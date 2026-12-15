@@ -1,0 +1,20 @@
+# Where clips come from. Folders list the video files directly inside them;
+# globs may use ** to search subfolders. Relative paths are relative to this folder.
+clip_sources:
+  - "C:/Users/rats3/Videos/NVIDIA/Battlefield 6"
+  - "C:/Users/rats3/Videos/NVIDIA/Battlefield 6/Final"
+exclude:
+  - "**/*_trimmed.mp4"
+extensions: [mp4, mkv, mov]   # used for plain folder entries
+
+# Your in-game name, as shown in the kill feed.
+player_name: rats3g
+
+# Optional tuning (defaults shown).
+# moment_gap: 5          # kills at most this many seconds apart form one moment
+# pad_before: 3          # moment start = first kill - pad_before
+# pad_after: 2           # moment end = last kill + pad_after
+# preview_margin: 10     # previews extend this far beyond the default moment
+# sample_fps: 3          # kill-feed samples per second
+# low_confidence: 0.7    # kills below this are listed for review
+# hwaccel: auto          # auto | cuda | none
