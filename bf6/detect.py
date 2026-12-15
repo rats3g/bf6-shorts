@@ -1,0 +1,327 @@
+"""Stage 2: find my kills in the kill feed.
+
+The BF6 kill feed (top right) lists "killer [weapon icon] victim" lines. New lines are
+added at the bottom and older ones scroll up and fade. My own name is drawn in white
+with a small "▸" marker in front of it; everyone else's name is tinted by team. A line
+where I am the killer starts with "▸ rats3g"; when I am the victim "▸ rats3g" sits at the
+right-hand end of the line instead.
+
+We sample the feed a few times per second, template-match the white "▸ rats3g" mask,
+track each matched line as it scrolls, and record one kill per line.
+"""
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass, field
+
+import cv2
+import numpy as np
+from rapidfuzz import fuzz
+
+from .ocr import ocr_line, prep_text
+from .util import ASSETS, atomic_imwrite, find_tool, log
+
+# Kill-feed region as fractions of the frame (x0, y0, x1, y1).
+FEED = (0.70, 0.03, 1.00, 0.26)
+# A "▸ rats3g" match ending right of this fraction of the frame width is a line where I
+# am the victim (the name is right-aligned at the end of the line).
+VICTIM_END_X = 0.955
+MATCH_MIN = 0.55          # template score to consider at all
+# "▸ rats3g" templates, cut from real frames and stored as white top-hat images: the
+# top-hat keeps thin strokes brighter than their surroundings, so text stays visible
+# on bright sky or snow where a plain brightness threshold fails.
+TEMPLATES = {1080: "tophat_1080.png", 720: "tophat_720.png"}
+ICON_MAX_W = 150          # px at 1080p: widest weapon icon + margin
+ICON_H = 30               # height of the saved icon window (1080p reference)
+
+
+def white_mask(img: np.ndarray) -> np.ndarray:
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    return (((hsv[..., 2] > 190) & (hsv[..., 1] < 60)) * 255).astype(np.uint8)
+
+
+def red_mask(img: np.ndarray) -> np.ndarray:
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    return (((h < 12) | (h > 165)) & (s > 90) & (v > 150)).astype(np.uint8) * 255
+
+
+def light_mask(img: np.ndarray) -> np.ndarray:
+    """Pale pixels: my weapon icon is drawn white / pale green."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    return ((hsv[..., 2] > 135) & (hsv[..., 1] < 120)).astype(np.uint8) * 255
+
+
+def tophat_kernel(height: int) -> int:
+    return max(5, int(round(9 * height / 1080)) | 1)
+
+
+def tophat(img: np.ndarray, k: int) -> np.ndarray:
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    return cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
+
+
+def load_template(height: int) -> tuple[np.ndarray, float]:
+    ref = min(TEMPLATES, key=lambda h: abs(h - height))
+    tpl = cv2.imread(str(ASSETS / TEMPLATES[ref]), cv2.IMREAD_GRAYSCALE)
+    scale = height / ref
+    if abs(scale - 1) > 0.02:
+        tpl = cv2.resize(tpl, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    return tpl, height / 1080
+
+
+def feed_rect(w: int, h: int) -> tuple[int, int, int, int]:
+    x0, y0 = int(FEED[0] * w), int(FEED[1] * h)
+    return x0, y0, int(FEED[2] * w) - x0, int(FEED[3] * h) - y0
+
+
+def iter_feed(path: str, w: int, h: int, fps: float, hwaccel: str = "auto"):
+    """Yield (t, feed_crop_bgr) at `fps` samples per second, decoded by ffmpeg."""
+    x0, y0, cw, ch = feed_rect(w, h)
+    frame_bytes = cw * ch * 3
+    modes = {"auto": ["cuda", None], "cuda": ["cuda"], "none": [None]}.get(hwaccel, [None])
+    for mode in modes:
+        cmd = [find_tool("ffmpeg"), "-hide_banner", "-v", "quiet", "-nostdin"]
+        if mode:
+            cmd += ["-hwaccel", mode]
+        cmd += ["-i", path, "-an", "-sn", "-dn", "-vf", f"fps={fps},crop={cw}:{ch}:{x0}:{y0}",
+                "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        i = 0
+        try:
+            while True:
+                buf = p.stdout.read(frame_bytes)
+                if len(buf) < frame_bytes:
+                    break
+                yield i / fps, np.frombuffer(buf, np.uint8).reshape(ch, cw, 3)
+                i += 1
+        finally:
+            p.stdout.close()
+            p.wait()
+        if i > 0:
+            return
+    raise RuntimeError(f"ffmpeg could not decode {path}")
+
+
+@dataclass
+class Track:
+    y: int
+    x: int
+    first_t: float
+    last_t: float
+    obs: list = field(default_factory=list)   # (score, t, y, x, band_crop, line_crop, name_crop)
+    hits: int = 0
+    best: float = 0.0
+    sig: np.ndarray | None = None              # appearance of icon + victim, to tell lines apart
+
+
+SIG_W, SIG_H = 120, 12
+
+
+def signature(band: np.ndarray) -> np.ndarray | None:
+    """Red (victim name) pixels of a line's right-hand part, normalised. A weak cue: it
+    only has to tell lines apart after a line was hidden for a moment."""
+    if band is None or band.size == 0:
+        return None
+    m = (red_mask(band) > 0).astype(np.float32)
+    m = cv2.resize(m, (SIG_W, SIG_H), interpolation=cv2.INTER_AREA)
+    m = cv2.GaussianBlur(m, (5, 3), 0)
+    m -= m.mean()
+    n = np.linalg.norm(m)
+    return m / n if n > 1e-6 else None
+
+
+def sig_sim(a, b) -> float:
+    if a is None or b is None:
+        return 0.0
+    return float((a * b).sum())
+
+
+def find_hits(crop: np.ndarray, tpl: np.ndarray, frame_w: int, x0: int, k: int = 9) -> list[tuple[int, int, float]]:
+    r = cv2.matchTemplate(tophat(crop, k), tpl, cv2.TM_CCOEFF_NORMED)
+    th, tw = tpl.shape
+    hits = []
+    ys, xs = np.where(r >= MATCH_MIN)
+    for y, x in sorted(zip(ys.tolist(), xs.tolist()), key=lambda p: -r[p[0], p[1]]):
+        if any(abs(y - hy) < th * 0.8 and abs(x - hx) < tw * 0.6 for hy, hx, _ in hits):
+            continue
+        if (x0 + x + tw) / frame_w > VICTIM_END_X:
+            continue   # I'm the victim on this line
+        hits.append((y, x, float(r[y, x])))
+    return sorted(hits)
+
+
+def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
+    """Return {"kills": [...], "preexisting": n}. Saves icon/line crops via out_dir_cb(ts)."""
+    w, h = info["width"], info["height"]
+    fps = float(cfg.get("sample_fps", 3))
+    tpl, s = load_template(h)
+    th, tw = tpl.shape
+    kern = tophat_kernel(h)
+    x0, y0, cw, ch = feed_rect(w, h)
+    tol = int(5 * s)           # lines only ever move up (older lines expire above them)
+    keep_after_miss = 8.0      # a feed line lives ~9 s; bright backgrounds can hide it for a while
+    band_pad = int(5 * s)
+    icon_w = int(ICON_MAX_W * s)
+    line_end = int(0.99 * w) - x0
+
+    active: list[Track] = []
+    done: list[Track] = []
+    first_t = None
+    for t, crop in iter_feed(path, w, h, fps, cfg.get("hwaccel", "auto")):
+        if first_t is None:
+            first_t = t
+        hits = find_hits(crop, tpl, w, x0, kern)
+        sigs = []
+        for (y, x, sc) in hits:
+            by0, by1 = max(0, y - band_pad), min(ch, y + th + band_pad)
+            sigs.append(signature(crop[by0:by1, x + tw:line_end]))
+        # All plausible (hit, track) pairs, cheapest first. Lines only move up, and a
+        # settled line keeps its x exactly; while sliding in, x only increases.
+        pairs = []
+        for hi, (y, x, sc) in enumerate(hits):
+            for ti, tr in enumerate(active):
+                if y > tr.y + tol:
+                    continue
+                young = t - tr.first_t < 1.0
+                dx = x - tr.x
+                if young:
+                    if not (-int(3 * s) <= dx <= int(50 * s)):
+                        continue
+                elif abs(dx) > int(3 * s):
+                    continue
+                gap = t - tr.last_t
+                sim = sig_sim(sigs[hi], tr.sig) if tr.sig is not None and sigs[hi] is not None else 0.5
+                if gap > 1.0 and sim < 0.3:
+                    continue
+                cost = abs(dx) / s + 0.05 * abs(tr.y - y) / s + (1 - sim) * 3
+                pairs.append((cost, hi, ti))
+        pairs.sort()
+        hit_track: dict[int, Track] = {}
+        taken: set[int] = set()
+        for cost, hi, ti in pairs:
+            if hi in hit_track or ti in taken:
+                continue
+            hit_track[hi] = active[ti]
+            taken.add(ti)
+        for hi, (y, x, sc) in enumerate(hits):
+            tr = hit_track.get(hi)
+            if tr is None:
+                tr = Track(y=y, x=x, first_t=t, last_t=t)
+                active.append(tr)
+            tr.y, tr.x, tr.last_t = y, x, t
+            tr.hits += 1
+            tr.best = max(tr.best, sc)
+            if sigs[hi] is not None and (tr.sig is None or sc >= 0.6):
+                tr.sig = sigs[hi]
+            bx0, bx1 = x + tw, x + tw + icon_w
+            if y - band_pad >= 0 and y + th + band_pad <= ch and bx1 <= cw:
+                band = crop[y - band_pad:y + th + band_pad, bx0:bx1].copy()
+                line = crop[y - band_pad:y + th + band_pad, max(0, x - int(6 * s)):].copy()
+                name = crop[max(0, y - 2):y + th + 2, x:x + tw].copy()
+                tr.obs.append((sc, t, y, x, band, line, name))
+                tr.obs = sorted(tr.obs, key=lambda o: -o[0])[:6]
+        still = []
+        for tr in active:
+            (still if t - tr.last_t <= keep_after_miss else done).append(tr)
+        active = still
+    done += active
+
+    kills, pre = [], 0
+    for tr in sorted(done, key=lambda tr: tr.first_t):
+        if first_t is not None and tr.first_t <= first_t + 1e-6:
+            pre += 1          # already on screen when the clip starts: kill happened before it
+            continue
+        k = _finish_track(tr, fps, s, cfg)
+        if k:
+            kills.append(k)
+    kills = _dedupe(kills)
+    for k in kills:
+        out_dir_cb(k)
+    return {"kills": kills, "preexisting": pre}
+
+
+def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
+    if not tr.obs:
+        return None
+    name_ok = None
+    conf = float(np.clip((tr.best - 0.50) / 0.25, 0, 1))
+    if tr.hits >= 3:
+        conf = min(1.0, conf + 0.15)
+    if conf < 0.75:
+        # Confirm weak matches by reading the killer name.
+        txt = ocr_line(prep_text(white_mask(tr.obs[0][6])))
+        name_ok = fuzz.partial_ratio(cfg.get("player_name", "rats3g").lower(), txt.lower()) >= 75
+        if name_ok:
+            conf = max(conf, 0.8)
+        elif tr.best < 0.62 and tr.hits < 2:
+            return None
+    bands = [o[4] for o in tr.obs]
+    med = np.median(np.stack(bands), axis=0).astype(np.uint8) if len(bands) >= 3 else bands[0]
+    _, victim_img = split_icon_victim(med, s)
+    # Fixed window right of my name, scaled to the 1080p reference size: the icon always
+    # starts at the same offset, so weapons compare without guessing a bounding box.
+    icon = cv2.resize(med, (ICON_MAX_W, ICON_H), interpolation=cv2.INTER_AREA)
+    victim = ""
+    if victim_img is not None and victim_img.size:
+        victim = ocr_line(prep_text(red_mask(victim_img)))
+        victim = "".join(ch for ch in victim if ch.isalnum() or ch in " _-.?").strip()
+        toks = [t for t in victim.split() if len(t) >= 3]
+        victim = " ".join(toks) if len(toks) <= 2 else max(toks, key=len)   # best effort only
+    ts = max(0.0, tr.first_t - 0.5 / fps)
+    return {"timestamp": round(ts, 2), "detect_conf": round(conf, 2), "victim": victim,
+            "icon": icon, "line": tr.obs[0][5], "score": round(tr.best, 3), "hits": tr.hits}
+
+
+def split_icon_victim(band: np.ndarray, s: float) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """Split the strip right of my name into the weapon icon and the victim name."""
+    red = red_mask(band)
+    light = light_mask(band) & ~red
+    gap = max(2, int(4 * s))
+    cols_red = (red > 0).sum(axis=0)
+    # Victim name: the first run of red columns at least ~1 letter wide after the icon area.
+    start = int(10 * s)
+    vstart = None
+    run = 0
+    for c in range(start, band.shape[1]):
+        run = run + 1 if cols_red[c] >= 2 else 0
+        if run >= max(3, int(5 * s)):
+            vstart = c - run + 1
+            break
+    icon_end = (vstart - gap) if vstart else band.shape[1]
+    cols_light = (light[:, :icon_end] > 0).sum(axis=0)
+    lc = np.where(cols_light >= 2)[0]
+    if lc.size == 0:
+        return None, band[:, vstart:] if vstart else None
+    cx0, cx1 = max(0, lc[0] - 2), min(icon_end, lc[-1] + 3)
+    rows = np.where((light[:, cx0:cx1] > 0).sum(axis=1) >= 2)[0]
+    ry0, ry1 = (max(0, rows[0] - 2), min(band.shape[0], rows[-1] + 3)) if rows.size else (0, band.shape[0])
+    icon = band[ry0:ry1, cx0:cx1]
+    victim = band[:, vstart:] if vstart else None
+    return icon, victim
+
+
+def _dedupe(kills: list[dict]) -> list[dict]:
+    """Drop a kill that re-appears (same victim within 8 s) after the feed flickered."""
+    out: list[dict] = []
+    for k in kills:
+        dup = next((o for o in out if k["timestamp"] - o["timestamp"] < 8 and k["victim"] and o["victim"]
+                    and fuzz.ratio(k["victim"].lower(), o["victim"].lower()) >= 85), None)
+        if dup:
+            continue
+        out.append(k)
+    return out
+
+
+def snapshot(path: str, t: float, out, width: int = 960):
+    p = subprocess.run([find_tool("ffmpeg"), "-v", "quiet", "-nostdin", "-ss", f"{t:.3f}", "-i", path,
+                        "-frames:v", "1", "-vf", f"scale={width}:-2", "-f", "image2pipe", "-vcodec", "mjpeg",
+                        "-q:v", "4", "-"], capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if p.stdout:
+        img = cv2.imdecode(np.frombuffer(p.stdout, np.uint8), cv2.IMREAD_COLOR)
+        if img is not None:
+            atomic_imwrite(out, img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            return True
+    return False

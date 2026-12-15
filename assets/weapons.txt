@@ -1,0 +1,64 @@
+# Battlefield 6 weapon names used to tidy up names you type (fuzzy matched).
+# One per line; edit freely. Names you give that don't match anything are kept as typed.
+# Assault rifles
+M433
+NVO-228E
+B36A4
+SOR-556 Mk2
+L85A3
+AK4D
+KORD 6P67
+TR-7
+# Carbines
+M4A1
+M417 A2
+GRT-BC
+SG 553R
+AK-205
+QBZ-192
+# SMGs
+P90
+MP7
+SGX
+PW5A3
+UMG-40
+KV9
+SL9
+SCW-10
+# LMGs
+M250
+M/60
+L110
+KTS100 MK8
+RPKM
+DRS-IAR
+M123K
+# DMRs
+M39 EMR
+SVK-8.6
+LMR27
+SVDM
+# Sniper rifles
+PSR
+M2010 ESR
+Mini Scout
+SV-98
+# Shotguns
+M87A1
+M1014
+185KS-K
+DB-12
+# Pistols
+P18
+M45A1
+ES 5.7
+M44
+GGH-22
+M357 Trait
+# Other
+Knife
+Grenade
+C4
+Mine
+Vehicle
+Explosive

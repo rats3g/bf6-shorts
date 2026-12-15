@@ -1,0 +1,185 @@
+"""Shared helpers: project paths, tool discovery, atomic file writes, config."""
+from __future__ import annotations
+
+import csv
+import glob
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+WORK = ROOT / "work"
+CLIPS_JSON = ROOT / "clips.json"
+KILLS_CSV = ROOT / "kills.csv"
+MOMENTS_CSV = ROOT / "moments.csv"
+ICONS = ROOT / "icons"
+ASSETS = ROOT / "assets"
+RECIPES = ROOT / "recipes"
+STYLES = ROOT / "styles"
+REELS = ROOT / "reels"
+CONFIG = ROOT / "config.yaml"
+
+DEFAULTS = {
+    "clip_sources": ["clips/"],
+    "exclude": [],
+    "extensions": ["mp4", "mkv", "mov"],
+    "player_name": "rats3g",
+    "moment_gap": 5.0,
+    "pad_before": 3.0,
+    "pad_after": 2.0,
+    "preview_margin": 10.0,
+    "sample_fps": 3,
+    "low_confidence": 0.7,
+    "hwaccel": "auto",
+}
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+# ---------------------------------------------------------------- config
+def load_config() -> dict:
+    if not CONFIG.exists():
+        atomic_write_text(CONFIG, "clip_sources: [clips/]\n")
+        log(f"Created {CONFIG.name} with clip_sources: [clips/]")
+    data = yaml.safe_load(CONFIG.read_text(encoding="utf-8")) or {}
+    cfg = dict(DEFAULTS)
+    cfg.update({k: v for k, v in data.items() if v is not None})
+    return cfg
+
+
+# ---------------------------------------------------------------- atomic IO
+def atomic_write_bytes(path: Path, data: bytes):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def atomic_write_text(path: Path, text: str):
+    atomic_write_bytes(path, text.encode("utf-8"))
+
+
+def atomic_write_json(path: Path, obj):
+    atomic_write_text(path, json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
+
+
+def read_json(path: Path, default=None):
+    path = Path(path)
+    if not path.exists():
+        return default
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def read_csv(path: Path) -> list[dict]:
+    path = Path(path)
+    if not path.exists():
+        return []
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
+def write_csv(path: Path, rows: list[dict], fields: list[str]):
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
+    w.writeheader()
+    for r in rows:
+        w.writerow(r)
+    atomic_write_text(path, buf.getvalue())
+
+
+def atomic_imwrite(path: Path, img, params=None):
+    import cv2
+
+    ext = Path(path).suffix or ".png"
+    ok, enc = cv2.imencode(ext, img, params or [])
+    if not ok:
+        raise RuntimeError(f"could not encode {path}")
+    atomic_write_bytes(path, enc.tobytes())
+
+
+def imread(path: Path, flags=None):
+    """cv2.imread that handles non-ASCII Windows paths."""
+    import cv2
+    import numpy as np
+
+    if not Path(path).exists():
+        return None
+    data = np.fromfile(str(path), dtype=np.uint8)
+    if data.size == 0:
+        return None
+    return cv2.imdecode(data, cv2.IMREAD_COLOR if flags is None else flags)
+
+
+# ---------------------------------------------------------------- tools
+_TOOL_CACHE: dict[str, str] = {}
+
+
+def find_tool(name: str) -> str:
+    if name in _TOOL_CACHE:
+        return _TOOL_CACHE[name]
+    exe = shutil.which(name)
+    if not exe:
+        local = Path(os.environ.get("LOCALAPPDATA", ""))
+        candidates = []
+        if name in ("ffmpeg", "ffprobe"):
+            candidates += glob.glob(str(local / "Microsoft/WinGet/Packages/Gyan.FFmpeg*/*/bin" / f"{name}.exe"))
+            candidates += glob.glob(str(local / "Microsoft/WinGet/Links" / f"{name}.exe"))
+            candidates += [rf"C:\ffmpeg\bin\{name}.exe"]
+        if name == "tesseract":
+            candidates += [str(local / "Programs/Tesseract-OCR/tesseract.exe"),
+                           r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+                           r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"]
+        exe = next((c for c in sorted(candidates, reverse=True) if Path(c).exists()), None)
+    if not exe:
+        sys.exit(f"Could not find {name}. Install it (e.g. winget) or add it to PATH.")
+    _TOOL_CACHE[name] = exe
+    return exe
+
+
+def run(cmd: list, check=True, capture=True, **kw) -> subprocess.CompletedProcess:
+    cmd = [str(c) for c in cmd]
+    p = subprocess.run(cmd, capture_output=capture, **kw)
+    if check and p.returncode != 0:
+        err = p.stderr.decode("utf-8", "replace")[-2000:] if capture and p.stderr else ""
+        raise RuntimeError(f"command failed ({p.returncode}): {' '.join(cmd[:6])} ...\n{err}")
+    return p
+
+
+# ---------------------------------------------------------------- time
+def parse_since(s: str) -> timedelta:
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([smhdw])\s*", str(s))
+    if not m:
+        raise ValueError(f"bad duration {s!r}; use e.g. 18h, 3d, 90m")
+    n, u = float(m.group(1)), m.group(2)
+    return timedelta(seconds=n * {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[u])
+
+
+def parse_dt(s) -> datetime:
+    if isinstance(s, datetime):
+        return s
+    s = str(s).strip().replace("/", "-")
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s, fmt)
+        except ValueError:
+            pass
+    return datetime.fromisoformat(s)
+
+
+def fmt_time(t: float) -> str:
+    m, s = divmod(max(0.0, float(t)), 60)
+    return f"{int(m)}:{s:04.1f}"

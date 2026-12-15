@@ -1,0 +1,142 @@
+"""Analysis stages 1-6 with incremental, resumable bookkeeping."""
+from __future__ import annotations
+
+import shutil
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta
+
+from . import kills as K
+from .detect import detect_clip, snapshot
+from .inventory import run_inventory, save_clips
+from .util import WORK, atomic_imwrite, log
+
+
+def _rec_plus(rec: str, t: float) -> str:
+    try:
+        return (datetime.fromisoformat(rec) + timedelta(seconds=float(t))).isoformat(timespec="seconds")
+    except (TypeError, ValueError):
+        return rec or ""
+
+
+def detect_one(cid: str, entry: dict, cfg: dict) -> dict:
+    """Run kill detection for one clip and write its crops. Returns rows (not yet saved)."""
+    path = entry["path"]
+    for sub in ("crops", "lines", "snaps"):
+        shutil.rmtree(WORK / sub / cid, ignore_errors=True)
+
+    def save_media(k):
+        if k.get("icon") is not None and k["icon"].size:
+            atomic_imwrite(K.crop_path(cid, k["timestamp"]), k["icon"])
+        atomic_imwrite(K.line_path(cid, k["timestamp"]), k["line"])
+        snapshot(path, k["timestamp"] + 0.5, K.snap_path(cid, k["timestamp"]))
+
+    t0 = time.time()
+    res = detect_clip(path, entry, cfg, save_media)
+    rows = [{
+        "clip": cid, "timestamp": f"{k['timestamp']:.2f}",
+        "recorded_at": _rec_plus(entry.get("recorded_at"), k["timestamp"]),
+        "weapon": "", "method": "", "confidence": f"{k['detect_conf']:.2f}", "manual": "false",
+        "victim": k["victim"], "detect_conf": f"{k['detect_conf']:.2f}",
+    } for k in res["kills"]]
+    return {"rows": rows, "preexisting": res["preexisting"], "secs": round(time.time() - t0, 1)}
+
+
+def keep_manual(old: list[dict], new: list[dict]) -> list[dict]:
+    """When redoing, carry over weapon names you corrected (manual=true) to kills within ±1 s."""
+    manual = [r for r in old if K.is_true(r.get("manual"))]
+    for r in new:
+        t = float(r["timestamp"])
+        m = min(manual, key=lambda o: abs(float(o["timestamp"]) - t), default=None)
+        if m and abs(float(m["timestamp"]) - t) <= 1.0:
+            r.update(weapon=m["weapon"], method="manual", confidence="1.00", manual="true")
+            manual.remove(m)
+    return new
+
+
+def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2) -> dict:
+    log(f"Stage 2: kill detection ({len(todo)} clip{'s' if len(todo) != 1 else ''} to process)")
+    results = {}
+    if not todo:
+        return results
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = {ex.submit(detect_one, cid, clips[cid], cfg): cid for cid in todo}
+        for n, fut in enumerate(as_completed(futs), 1):
+            cid = futs[fut]
+            name = clips[cid]["name"]
+            try:
+                res = fut.result()
+            except Exception as e:  # keep going; the clip stays unfinished and is retried next run
+                log(f"  [{n}/{len(todo)}] {name}: FAILED ({e})")
+                continue
+            old = [r for r in K.load() if r["clip"] == cid]
+            rows = keep_manual(old, res["rows"])
+            K.replace_clip_rows(cid, rows)            # kills first ...
+            st = clips[cid].setdefault("stages", {})
+            st.pop("weapons", None)
+            st["detect"] = {"done": datetime.now().isoformat(timespec="seconds"), "kills": len(rows),
+                            "preexisting_lines": res["preexisting"]}
+            save_clips(clips)                         # ... then mark the clip done
+            results[cid] = res
+            log(f"  [{n}/{len(todo)}] {name}: {len(rows)} kill(s) in {res['secs']}s")
+    return results
+
+
+def plan(clips: dict, active: list[str], redo: str | None, stage: int | None) -> dict:
+    """Decide which clips stages 2/3 must process."""
+    redo_ids: set[str] = set()
+    if redo:
+        if redo == "all":
+            redo_ids = set(active)
+        else:
+            redo_ids = {c for c in active if c == redo or c.startswith(redo)
+                        or clips[c]["name"] == redo or clips[c]["path"] == redo
+                        or redo.lower() in clips[c]["name"].lower()}
+            if not redo_ids:
+                raise SystemExit(f"--redo: no clip matches {redo!r}")
+    det, wep, skipped, new = [], [], [], []
+    for cid in active:
+        st = clips[cid].get("stages", {})
+        redo_det = cid in redo_ids and stage in (None, 2)
+        redo_wep = cid in redo_ids and stage == 3
+        if redo_det or not st.get("detect"):
+            det.append(cid)
+            (new if cid not in redo_ids else []).append(cid)
+        if redo_det or redo_wep or not st.get("weapons"):
+            wep.append(cid)
+        if cid not in redo_ids and st.get("detect") and st.get("weapons"):
+            skipped.append(cid)
+    return {"detect": det, "weapons": wep, "redo": sorted(redo_ids), "skipped": skipped, "new": new}
+
+
+def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None = None,
+            interactive: bool = True, workers: int = 2):
+    from .weapons import run_weapons
+
+    inv = run_inventory(cfg, sources)
+    clips, active = inv["clips"], inv["active"]
+    p = plan(clips, active, redo, stage)
+    if stage == 3 and redo:
+        # Redoing weapon labels only: clear automatic labels (manual ones are kept).
+        rows = K.load()
+        for r in rows:
+            if r["clip"] in p["redo"] and not K.is_true(r["manual"]):
+                r.update(weapon="", method="", confidence=r.get("detect_conf", r["confidence"]))
+        K.save(rows)
+    if stage in (None, 2):
+        run_detection(clips, p["detect"], cfg, workers)
+    if stage in (None, 2, 3):
+        todo = sorted(set(p["weapons"]) | set(p["detect"]))
+        todo = [c for c in todo if clips[c].get("stages", {}).get("detect")]
+        run_weapons(clips, todo, interactive)
+    if stage in (None, 4):
+        from .moments import run_moments
+        run_moments(cfg)
+    if stage in (None, 5):
+        from .lowconf import run_lowconf
+        run_lowconf(cfg)
+    if stage in (None, 6):
+        from .previews import run_previews
+        run_previews(cfg)
+    log(f"\nClips: {len(p['new'])} new, {len(p['skipped'])} skipped, {len(p['redo'])} redone"
+        f" ({len(active)} in sources, {sum(1 for e in clips.values() if e.get('missing'))} missing)")

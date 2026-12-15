@@ -1,0 +1,331 @@
+"""Stage 3: name the weapon used for each kill from its kill-feed icon.
+
+BF6 shows no weapon name by the ammo counter, only an icon, so every kill is labelled
+from the icon on its own kill-feed line (never per clip: weapon switches happen).
+
+Icons are see-through, so crops are compared as normalised pale-pixel masks plus edge
+maps at a standard size. Crops that match a saved template in icons/ are labelled
+directly; the rest are grouped by similarity and each group is named once by you.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+from rapidfuzz import fuzz, process
+
+from . import kills as K
+from .detect import light_mask
+from .util import ASSETS, ICONS, WORK, atomic_imwrite, atomic_write_json, imread, log, read_json
+
+STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
+MATCH_OK = 0.87          # similarity to accept a saved icon
+GROUP_T = 0.87           # similarity to join an existing group
+GROUPS_JSON = WORK / "groups" / "groups.json"
+
+
+# ---------------------------------------------------------------- features
+SHIFT = 3   # px of misalignment tolerated when comparing icons
+
+
+def feature(img: np.ndarray) -> np.ndarray | None:
+    """Icon window (fixed size, starts right after my name) -> normalised feature image.
+
+    The icon is see-through, so instead of raw pixels we keep what is brighter than its
+    local surroundings (a large white top-hat, which flattens sky and walls), combined with
+    edges, and blank out the red victim name that follows short icons.
+    """
+    if img is None or img.size == 0:
+        return None
+    img = cv2.resize(img, (STD_W, STD_H), interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    th = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (25, 25)))
+    th = th.astype(np.float32)
+    gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+    e = cv2.magnitude(gx, gy)
+    f = th / (th.max() + 1e-6) + 0.5 * e / (e.max() + 1e-6)
+    # Blank out everything from the victim name (first wide run of red) onward.
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    red = (((hsv[..., 0] < 12) | (hsv[..., 0] > 165)) & (hsv[..., 1] > 90) & (hsv[..., 2] > 140))
+    cols = red.sum(axis=0) >= 2
+    run = 0
+    for c in range(8, STD_W):
+        run = run + 1 if cols[c] else 0
+        if run >= 4:
+            f[:, c - run + 1:] = 0
+            break
+    f = cv2.GaussianBlur(f, (3, 3), 0)
+    return f.astype(np.float32)
+
+
+def aspect(img) -> float:
+    return 1.0
+
+
+def similarity(fa, fb, aa: float = 1.0, ab: float = 1.0) -> float:
+    """Best normalised correlation of two feature images over small shifts."""
+    if fa is None or fb is None:
+        return 0.0
+    padded = cv2.copyMakeBorder(fa, SHIFT, SHIFT, SHIFT, SHIFT, cv2.BORDER_CONSTANT, value=0)
+    r = cv2.matchTemplate(padded, fb, cv2.TM_CCOEFF_NORMED)
+    return float(r.max())
+
+
+def sim_to_conf(sim: float) -> float:
+    return float(np.clip((sim - 0.80) / 0.15, 0.0, 1.0))
+
+
+# ---------------------------------------------------------------- names
+def weapon_list() -> list[str]:
+    p = ASSETS / "weapons.txt"
+    if not p.exists():
+        return []
+    return [ln.strip() for ln in p.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#")]
+
+
+def normalise_name(name: str) -> str:
+    name = name.strip()
+    names = weapon_list()
+    if not names or not name:
+        return name
+    best = process.extractOne(name, names, scorer=fuzz.WRatio)
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+    if best and (best[1] >= 92 or norm(best[0]) == norm(name)):
+        return best[0]
+    return name
+
+
+def safe_file(name: str) -> str:
+    return re.sub(r'[\\/:*?"<>|]', "_", name).strip() or "unnamed"
+
+
+# ---------------------------------------------------------------- templates
+def load_templates() -> list[tuple[str, np.ndarray, float, Path]]:
+    out = []
+    for p in sorted(ICONS.glob("*.png")):
+        img = imread(p)
+        f = feature(img)
+        if f is not None:
+            out.append((p.stem.split("~")[0], f, aspect(img), p))
+    return out
+
+
+def best_template(img, templates) -> tuple[str | None, float]:
+    f, a = feature(img), aspect(img) if img is not None else 1.0
+    best, bs = None, -1.0
+    for name, tf, ta, _ in templates:
+        s = similarity(f, tf, a, ta)
+        if s > bs:
+            best, bs = name, s
+    return best, bs
+
+
+def save_template(name: str, img: np.ndarray) -> Path:
+    ICONS.mkdir(exist_ok=True)
+    base = safe_file(name)
+    p = ICONS / f"{base}.png"
+    n = 2
+    while p.exists():
+        p = ICONS / f"{base}~{n}.png"
+        n += 1
+    atomic_imwrite(p, img)
+    return p
+
+
+# ---------------------------------------------------------------- stage 3
+def run_weapons(clips: dict, todo: list[str], interactive: bool) -> dict:
+    """Label kills of clips in `todo`. Returns counts. Clips whose kills all have a weapon
+    are marked done; kills in unnamed groups wait for `run.py name`."""
+    log(f"Stage 3: weapon identification ({len(todo)} clip{'s' if len(todo) != 1 else ''})")
+    rows = K.load()
+    templates = load_templates()
+    todo_set = set(todo)
+    pending = []
+    matched = 0
+    for r in rows:
+        if r["clip"] not in todo_set or K.is_true(r["manual"]) or r.get("weapon"):
+            continue
+        img = imread(K.crop_path(r["clip"], r["timestamp"]))
+        if img is None:
+            r["weapon"], r["method"] = "unknown", "no-icon"
+            r["confidence"] = f"{min(float(r['detect_conf'] or 0), 0.3):.2f}"
+            continue
+        name, sim = best_template(img, templates)
+        if name and sim >= MATCH_OK:
+            _set_weapon(r, name, "icon-match", sim)
+            matched += 1
+        else:
+            pending.append(r)
+    K.save(rows)
+    log(f"  {matched} kills matched saved icons, {len(pending)} need a name")
+    if pending:
+        groups = build_groups(pending)
+        if interactive and sys.stdin.isatty():
+            ask_names(groups)
+            rows = K.load()
+        else:
+            log(f"  {len(groups)} unnamed icon group(s): see {GROUPS_JSON.parent}")
+            log("  name them with: python run.py name <group> \"<weapon>\"  (python run.py name --list)")
+    mark_weapon_stage(clips, todo)
+    return {"matched": matched, "pending": len(pending)}
+
+
+def _set_weapon(r: dict, name: str, method: str, sim: float):
+    r["weapon"] = name
+    r["method"] = method
+    wconf = sim_to_conf(sim)
+    r["confidence"] = f"{min(float(r.get('detect_conf') or 1), wconf):.2f}"
+
+
+def mark_weapon_stage(clips: dict, todo: list[str]):
+    from datetime import datetime
+    from .inventory import save_clips
+
+    rows = K.load()
+    for cid in todo:
+        if cid not in clips:
+            continue
+        mine = [r for r in rows if r["clip"] == cid]
+        if all(r.get("weapon") for r in mine) and clips[cid].get("stages", {}).get("detect"):
+            clips[cid].setdefault("stages", {})["weapons"] = {"done": datetime.now().isoformat(timespec="seconds")}
+        else:
+            clips[cid].get("stages", {}).pop("weapons", None)
+    save_clips(clips)
+
+
+def build_groups(pending: list[dict]) -> list[dict]:
+    """Group unlabelled crops by visual similarity; write a sample sheet per group."""
+    items = []
+    for r in pending:
+        img = imread(K.crop_path(r["clip"], r["timestamp"]))
+        f = feature(img)
+        if f is not None:
+            items.append({"key": K.key(r), "row": r, "img": img, "f": f, "a": aspect(img)})
+    # Strongest detections first so the group leaders are clean crops.
+    items.sort(key=lambda it: -float(it["row"].get("detect_conf") or 0))
+    groups: list[list[dict]] = []
+    for it in items:
+        best, bs = None, -1.0
+        for g in groups:
+            s = max(similarity(it["f"], m["f"]) for m in g[:25])
+            if s > bs:
+                best, bs = g, s
+        if best is not None and bs >= GROUP_T:
+            best.append(it)
+        else:
+            groups.append([it])
+    groups.sort(key=len, reverse=True)
+
+    gdir = GROUPS_JSON.parent
+    gdir.mkdir(parents=True, exist_ok=True)
+    for old in gdir.glob("group_*.png"):
+        old.unlink()
+    from .inventory import load_clips
+    clips = load_clips()
+    out = []
+    for i, g in enumerate(groups, 1):
+        rep = max(g, key=lambda m: np.mean([similarity(m["f"], o["f"], m["a"], o["a"]) for o in g]))
+        gid = f"group_{i:02d}"
+        sheet = group_sheet(rep, g)
+        atomic_imwrite(gdir / f"{gid}.png", sheet)
+        proposal, why = propose(g, clips)
+        out.append({"id": gid, "size": len(g), "members": [m["key"] for m in g], "rep": rep["key"],
+                    "proposal": proposal, "why": why, "image": str(gdir / f"{gid}.png")})
+    atomic_write_json(GROUPS_JSON, out)
+    return out
+
+
+def group_sheet(rep: dict, members: list[dict]) -> np.ndarray:
+    """Large sample on top, then up to 12 members, all on a dark background."""
+    def fit(img, h):
+        return cv2.resize(img, (max(1, int(img.shape[1] * h / img.shape[0])), h), interpolation=cv2.INTER_CUBIC)
+    top = fit(rep["img"], 96)
+    thumbs = [fit(m["img"], 40) for m in members[:12]]
+    width = max(top.shape[1], sum(t.shape[1] + 8 for t in thumbs) // 2 + 8, 320)
+    canvas = np.full((96 + 16 + 2 * 48 + 8, width, 3), 30, np.uint8)
+    canvas[8:8 + 96, 8:8 + top.shape[1]] = top[:, : width - 8]
+    x, y = 8, 96 + 16
+    for t in thumbs:
+        if x + t.shape[1] > width - 8:
+            x, y = 8, y + 48
+        if y + 40 > canvas.shape[0]:
+            break
+        canvas[y:y + 40, x:x + t.shape[1]] = t
+        x += t.shape[1] + 8
+    return canvas
+
+
+def propose(group: list[dict], clips: dict) -> tuple[str | None, str]:
+    """Guess a name from clip file names like 'P90_Triple_Kill.mp4' (the label you used)."""
+    votes: dict[str, int] = {}
+    for m in group:
+        name = clips.get(m["row"]["clip"], {}).get("name", "")
+        pre = re.match(r"([A-Za-z0-9]+)_", name)
+        if pre and not re.match(r"\d{4}", pre.group(1)):
+            w = normalise_name(pre.group(1))
+            if w in weapon_list():
+                votes[w] = votes.get(w, 0) + 1
+    if not votes:
+        return None, ""
+    w, n = max(votes.items(), key=lambda kv: kv[1])
+    total = sum(votes.values())
+    if n / total >= 0.75:
+        return w, f"{n} of {total} kills from clips you named {w}_*"
+    return None, ""
+
+
+def apply_group_name(group_id: str, name: str) -> int:
+    groups = read_json(GROUPS_JSON, []) or []
+    g = next((g for g in groups if g["id"] == group_id), None)
+    if not g:
+        raise SystemExit(f"No group {group_id}. Run `python run.py name --list`.")
+    name = normalise_name(name)
+    rows = K.load()
+    by_key = {K.key(r): r for r in rows}
+    rep = by_key.get(g["rep"])
+    if name.lower() != "skip":
+        # Save the representative plus up to two members that look most different from it
+        # (e.g. on bright backgrounds), so later kills of this weapon match without asking.
+        imgs = [imread(K.crop_path(by_key[k]["clip"], by_key[k]["timestamp"])) for k in g["members"] if k in by_key]
+        rep_img = imread(K.crop_path(rep["clip"], rep["timestamp"])) if rep else None
+        if rep_img is not None:
+            keep = [rep_img]
+            rf0 = feature(rep_img)
+            others = sorted((similarity(feature(i), rf0), n) for n, i in enumerate(imgs) if i is not None)
+            keep += [imgs[n] for sim, n in others[:2] if sim < 0.95]
+            for img in keep:
+                p = save_template(name, img)
+                log(f"  saved template icons/{p.name}")
+    rf, ra = None, 1.0
+    if rep:
+        ri = imread(K.crop_path(rep["clip"], rep["timestamp"]))
+        rf, ra = feature(ri), aspect(ri)
+    n = 0
+    for k in g["members"]:
+        r = by_key.get(k)
+        if not r or K.is_true(r["manual"]):
+            continue
+        img = imread(K.crop_path(r["clip"], r["timestamp"]))
+        sim = similarity(feature(img), rf, aspect(img), ra) if img is not None else 0.0
+        _set_weapon(r, "unknown" if name.lower() == "skip" else name, "icon-group", max(sim, 0.85))
+        n += 1
+    K.save(rows)
+    groups = [x for x in groups if x["id"] != group_id]
+    atomic_write_json(GROUPS_JSON, groups)
+    return n
+
+
+def ask_names(groups: list[dict]):
+    for g in groups:
+        hint = f" [proposed: {g['proposal']} — {g['why']}]" if g.get("proposal") else ""
+        print(f"\n{g['id']}: {g['size']} kill(s). Sample: {g['image']}{hint}")
+        ans = input("  Weapon name (Enter to accept proposal, 'skip' for unknown, blank to leave): ").strip()
+        if not ans and g.get("proposal"):
+            ans = g["proposal"]
+        if ans:
+            apply_group_name(g["id"], ans)
