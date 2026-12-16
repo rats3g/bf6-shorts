@@ -67,16 +67,26 @@ The run ends with a count of new, skipped and redone clips.
 ### Naming weapons
 
 Battlefield 6 shows only an icon by the ammo counter, so weapons are recognised from the
-kill-feed icon. When new icons turn up:
+kill-feed icon. Icons that match nothing in `icons/` are grouped, and you name each group
+once. Several groups can be named in one command, and group ids don't change while you name:
 
 ```powershell
-python run.py name --list                 # groups with a sample image each (work/groups/overview.png)
-python run.py name group_03 "P90"         # saves icons/P90.png and labels the group
-python run.py name group_05 "not a kill"  # marks entries that aren't kills
+python run.py name --list                             # sample images: work/groups/overview.png
+python run.py name group_02=M250 "group_05=not a kill"
+python run.py rename "SCW" "SCW-10"                   # rename a weapon in kills.csv and icons/
 ```
 
-In an interactive terminal, `python run.py` asks for names directly. When a group's kills
-come from clips you named like `P90_Something.mp4`, it proposes that name.
+- Naming saves up to 12 varied example icons per weapon, so later kills match on their own.
+- Groups of one or two kills get a best guess with low confidence instead of a question.
+  They show up in the low-confidence review.
+- `assets/weapons.txt` lists Battlefield 6 weapon names, checked against EA's roster and
+  update notes. Its `alias = name` lines map short names to them; your clip prefixes
+  (`P90`, `B36`, `MP7`, …) are already listed. When most kills in a group come from clips
+  named like `M250_Something.mp4`, that name is proposed.
+- `not a kill` removes an entry from moments.
+
+Squad wipes, pings, battle royale circle deaths and downed-player eliminations are
+already left out.
 
 ### Fixing a kill
 
@@ -124,6 +134,11 @@ This opens a local page. Every change is saved straight to the short folder.
 Red marks on the timeline are kills. The grey bar shows the default padding.
 
 ## Recipes
+
+Included: `all` (every moment), `triples-plus` (3+ kills) and `marauders` (5+ kills, Shorts
+style). For example, `python run.py new week --from marauders --since 7d`.
+
+
 
 `recipes/*.yaml` are reusable selection templates:
 
