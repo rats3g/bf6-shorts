@@ -261,6 +261,11 @@ def join_all(files: list[Path], trans: list[tuple[str, float]], dst: Path, style
 
 # ---------------------------------------------------------------- step 3: audio
 def finish_audio(src: Path, dst: Path, style: dict):
+    """Mix music under the game audio (if any) and normalise loudness.
+
+    Loudness is two-pass: measure the whole mix (EBU R128), then apply one exact gain and a
+    true-peak limiter (oversampled) at -1.5 dBTP. Single-pass loudnorm undershoots on short
+    clips and pumps the volume."""
     audio = style.get("audio") or {}
     music = audio.get("music")
     loud = audio.get("loudnorm", True)
@@ -268,24 +273,50 @@ def finish_audio(src: Path, dst: Path, style: dict):
         shutil.copyfile(src, dst)
         return
     dur = probe_duration(src)
-    cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-i", src]
+    inputs = ["-i", src]
     if music:
         mp = Path(music)
         mp = mp if mp.is_absolute() else ROOT / mp
         if not mp.exists():
             raise SystemExit(f"Music file not found: {mp}")
-        cmd += ["-stream_loop", "-1", "-i", mp]
+        inputs += ["-stream_loop", "-1", "-i", mp]
         fade = min(3.0, dur / 4)
-        g = f"[0:a]volume={float(audio.get('duck', 0.35))}[g]"
-        m = (f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(audio.get('music_volume', 0.8))},"
-             f"atrim=0:{dur:.3f},afade=t=in:d=1,afade=t=out:st={dur - fade:.3f}:d={fade:.3f}[m]")
-        mix = "[g][m]amix=inputs=2:duration=first:normalize=0"
-        graph = f"{g};{m};{mix}" + (f",loudnorm=I={audio.get('target_lufs', -14)}:TP=-1.5:LRA=11" if loud else "") + ",aresample=48000[out]"
+        pre = (f"[0:a]volume={float(audio.get('duck', 0.35))}[g];"
+               f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(audio.get('music_volume', 0.8))},"
+               f"atrim=0:{dur:.3f},afade=t=in:d=1,afade=t=out:st={dur - fade:.3f}:d={fade:.3f}[m];"
+               f"[g][m]amix=inputs=2:duration=first:normalize=0")
     else:
-        graph = f"[0:a]loudnorm=I={audio.get('target_lufs', -14)}:TP=-1.5:LRA=11,aresample=48000[out]"
-    cmd += ["-filter_complex", graph, "-map", "0:v:0", "-map", "[out]", "-c:v", "copy", "-c:a", "aac",
-            "-b:a", "256k", "-ar", "48000", "-t", f"{dur:.3f}", "-movflags", "+faststart", dst]
-    run(cmd)
+        pre = "[0:a]anull"
+    ff = [find_tool("ffmpeg"), "-hide_banner", "-y", "-nostdin"]
+    if loud:
+        target = f"I={audio.get('target_lufs', -14)}:TP=-1.5:LRA=11"
+        want = float(audio.get("target_lufs", -14))
+        limit = 10 ** (-1.5 / 20)
+
+        def chain(gain: float) -> str:
+            # Gain, then a fast true-peak limiter (oversampled) so gunshot peaks stay under
+            # -1.5 dBTP; plain linear loudnorm can't lift quiet-but-peaky game audio.
+            return (f"volume={gain:.2f}dB,aresample=192000,"
+                    f"alimiter=limit={limit:.4f}:attack=1:release=60:level=disabled,aresample=48000")
+
+        def measure(extra: str) -> float:
+            p = run(ff + inputs + ["-filter_complex", f"{pre}{extra},loudnorm={target}:print_format=json[out]",
+                                   "-map", "[out]", "-t", f"{dur:.3f}", "-f", "null", "-"])
+            err = p.stderr.decode("utf-8", "replace")
+            return float(json.loads(err[err.rindex("{"):err.rindex("}") + 1])["input_i"])
+
+        gain = want - measure("")
+        for _ in range(3):           # limiting lowers loudness a little; top up and re-check
+            got = measure("," + chain(gain))
+            if abs(want - got) < 0.2:
+                break
+            gain += want - got
+        graph = f"{pre},{chain(gain)}[out]"
+    else:
+        graph = f"{pre},aresample=48000[out]"
+    run(ff + ["-v", "error"] + inputs + ["-filter_complex", graph, "-map", "0:v:0", "-map", "[out]",
+             "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-t", f"{dur:.3f}",
+             "-movflags", "+faststart", dst])
 
 
 # ---------------------------------------------------------------- main

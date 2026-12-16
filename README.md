@@ -218,7 +218,8 @@ You get a warning if a transition is longer than the lead-in before the incoming
 For vertical output you also get a warning if the short runs over 3 minutes, YouTube's limit
 for a Short.
 
-Audio is normalised to −14 LUFS with a −1.5 dBTP true-peak ceiling. That is the level
+Audio is normalised to −14 LUFS: the mix is measured, given one exact gain, and peak-limited
+at −1.5 dBTP, then measured again and topped up if limiting cost loudness. That is the level
 YouTube (Shorts included) plays everything at: louder uploads are only turned down, and
 quieter ones are left quiet.
 
