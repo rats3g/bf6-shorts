@@ -47,8 +47,7 @@ def fix_kill(clip: str, t: float, weapon: str | None, not_a_kill: bool):
     if not cands:
         raise SystemExit(f"No kill within 0.6 s of {t} in {clip!r}")
     r = min(cands, key=lambda r: abs(float(r["timestamp"]) - t))
-    from .weapons import normalise_name
-    r["weapon"] = "not a kill" if not_a_kill else normalise_name(weapon)
+    r["weapon"] = "not a kill" if not_a_kill else weapon.strip()
     r.update(method="manual", confidence="1.00", manual="true")
     K.save(rows)
     log(f"{clips[r['clip']]['name']} @ {r['timestamp']}: {r['weapon']} (manual)")

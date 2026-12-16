@@ -2,6 +2,7 @@
 
   python run.py [--stage N] [--redo <clip|all>] [--source <folder-or-glob> ...]
   python run.py name [--list | <group> "<weapon>"]
+  python run.py rename "<old weapon>" "<new weapon>"
   python run.py fix <clip> <time> (--weapon NAME | --not-a-kill)
   python run.py new <reel> --from <recipe> [--since 18h | --from-date D --to-date D]
   python run.py review <reel> [--port 8765]
@@ -56,8 +57,18 @@ def cmd_name(argv):
         pairs = [a.pairs]
     for gid, weapon in pairs:
         n = W.apply_group_name(gid.strip(), weapon.strip())
-        log(f"{gid}: labelled {n} kill(s) as {W.normalise_name(weapon.strip())}")
+        log(f"{gid}: labelled {n} kill(s) as {weapon.strip()}")
     W.rematch_pending()
+
+
+def cmd_rename(argv):
+    ap = argparse.ArgumentParser(prog="run.py rename", description="Rename a weapon in kills.csv and icons/.")
+    ap.add_argument("old")
+    ap.add_argument("new")
+    a = ap.parse_args(argv)
+    from bf6.weapons import rename_weapon
+    n, f = rename_weapon(a.old, a.new)
+    log(f"{a.old} -> {a.new}: {n} kill(s), {f} icon file(s)")
 
 
 def cmd_fix(argv):
@@ -102,7 +113,7 @@ def cmd_build(argv):
     build_reel(a.name)
 
 
-COMMANDS = {"name": cmd_name, "fix": cmd_fix, "new": cmd_new, "review": cmd_review, "build": cmd_build}
+COMMANDS = {"name": cmd_name, "rename": cmd_rename, "fix": cmd_fix, "new": cmd_new, "review": cmd_review, "build": cmd_build}
 
 if __name__ == "__main__":
     args = sys.argv[1:]

@@ -23,6 +23,9 @@ from .util import ASSETS, ICONS, WORK, atomic_imwrite, atomic_write_json, imread
 
 STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
 MATCH_OK = 0.93          # similarity to accept a saved icon (other rifles reach ~0.92)
+GUESS_MIN = 0.80         # below MATCH_OK but above this: best guess, flagged for review
+GUESS_CONF = 0.6         # confidence cap for guesses (below the 0.7 review threshold)
+LEFTOVER_MAX = 2         # groups this small are guessed and reviewed rather than asked about
 GROUP_T = 0.90           # average similarity within a group
 GROUPS_JSON = WORK / "groups" / "groups.json"
 
@@ -92,7 +95,7 @@ def sim_to_conf(sim: float) -> float:
 
 
 # ---------------------------------------------------------------- names
-def weapon_list() -> list[str]:
+def _weapon_lines() -> list[str]:
     p = ASSETS / "weapons.txt"
     if not p.exists():
         return []
@@ -100,8 +103,23 @@ def weapon_list() -> list[str]:
             if ln.strip() and not ln.lstrip().startswith("#")]
 
 
+def weapon_list() -> list[str]:
+    return [ln for ln in _weapon_lines() if "=" not in ln]
+
+
+def aliases() -> dict[str, str]:
+    out = {}
+    for ln in _weapon_lines():
+        if "=" in ln:
+            a, _, b = ln.partition("=")
+            out[a.strip().lower()] = b.strip()
+    return out
+
+
 def normalise_name(name: str) -> str:
     name = name.strip()
+    if name.lower() in aliases():
+        return aliases()[name.lower()]
     names = weapon_list()
     if not names or not name:
         return name
@@ -177,7 +195,9 @@ def run_weapons(clips: dict, todo: list[str], interactive: bool) -> dict:
     log(f"  {matched} kills matched saved icons, {len(pending)} need a name")
     if pending:
         groups = build_groups(pending)
-        if interactive and sys.stdin.isatty():
+        if label_leftovers():
+            log("  only tiny groups: labelled with best guesses for the low-confidence review")
+        elif interactive and sys.stdin.isatty():
             ask_names(groups)
             rows = K.load()
         else:
@@ -320,7 +340,7 @@ def apply_group_name(group_id: str, name: str) -> int:
     g = next((g for g in groups if g["id"] == group_id), None)
     if not g:
         raise SystemExit(f"No group {group_id}. Run `python run.py name --list`.")
-    name = normalise_name(name)
+    name = name.strip()          # names you give are used exactly as typed
     rows = K.load()
     by_key = {K.key(r): r for r in rows}
     rep = by_key.get(g["rep"])
@@ -356,6 +376,54 @@ def apply_group_name(group_id: str, name: str) -> int:
     return n
 
 
+def label_leftovers() -> int:
+    """Kills still unnamed once every group of LEFTOVER_MAX+1 or more kills is named: give
+    each its best guess (or 'unknown') with low confidence so the low-confidence review
+    (stage 5) covers them instead of a question per tiny group."""
+    templates = load_templates()
+    rows = K.load()
+    groups = read_json(GROUPS_JSON, []) or []
+    if not groups or any(g["size"] > LEFTOVER_MAX for g in groups):
+        return 0
+    keys = {k for g in groups for k in g["members"]}
+    n = 0
+    for r in rows:
+        if K.key(r) not in keys or r.get("weapon") or K.is_true(r["manual"]):
+            continue
+        img = imread(K.crop_path(r["clip"], r["timestamp"]))
+        name, sim = best_template(img, templates) if img is not None else (None, 0.0)
+        if name and sim >= GUESS_MIN:
+            r["weapon"], r["method"] = name, "icon-guess"
+        else:
+            r["weapon"], r["method"] = "unknown", "icon-unmatched"
+        r["confidence"] = f"{min(float(r.get('detect_conf') or 1), GUESS_CONF * max(0.0, min(1.0, sim)) / 0.93):.2f}"
+        n += 1
+    K.save(rows)
+    atomic_write_json(GROUPS_JSON, [])
+    return n
+
+
+def rename_weapon(old: str, new: str) -> tuple[int, int]:
+    """Rename a weapon everywhere: kills.csv (manual rows too) and its icons/ templates."""
+    import os
+
+    rows = K.load()
+    n = 0
+    for r in rows:
+        if r.get("weapon") == old:
+            r["weapon"] = new
+            n += 1
+    K.save(rows)
+    files = [p for p in ICONS.glob("*.png") if p.stem.split("~")[0] == safe_file(old)]
+    existing = [p for p in ICONS.glob("*.png") if p.stem.split("~")[0] == safe_file(new)]
+    k = len(existing) + 1
+    for p in sorted(files):
+        dst = ICONS / (f"{safe_file(new)}.png" if k == 1 else f"{safe_file(new)}~{k}.png")
+        os.replace(p, dst)
+        k += 1
+    return n, len(files)
+
+
 def rematch_pending():
     """After naming: label pending kills that now match a saved icon, and drop them from
     their groups. Group ids stay as they are (no regrouping) so you can keep naming."""
@@ -388,6 +456,11 @@ def rematch_pending():
     mark_weapon_stage(load_clips(), sorted({r["clip"] for r in rows}))
     log(f"{matched} more kill(s) matched the saved icons; {sum(g['size'] for g in groups)} kill(s) "
         f"in {len(groups)} group(s) still unnamed")
+    n = label_leftovers()
+    if n:
+        log(f"Only groups of {LEFTOVER_MAX} or fewer kills were left: gave those {n} kill(s) a best guess with low "
+            f"confidence; they are listed by the low-confidence review (stage 5)")
+        mark_weapon_stage(load_clips(), sorted({r["clip"] for r in K.load()}))
 
 
 def ask_names(groups: list[dict]):

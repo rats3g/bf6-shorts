@@ -1,64 +1,87 @@
-# Battlefield 6 weapon names used to tidy up names you type (fuzzy matched).
-# One per line; edit freely. Names you give that don't match anything are kept as typed.
+# Battlefield 6 weapon names (as of Season 5, December 2026), used for proposing and
+# tidying weapon names. Sources: EA's "Loadout Creation and Weapon Classes" roster, EA
+# update notes 1.4.1.0 and 2.1.1.0, the EA Season 2 roadmap, and several current guides
+# (gamerant, dotesports, gamesatlas, timesaver). Edit freely.
+#
+# Lines "alias = name" map a short name (e.g. from your clip file names) to a weapon.
+
 # Assault rifles
-M433
-NVO-228E
 B36A4
+M433
 SOR-556 Mk2
+NVO-228E
+TR-7
 L85A3
 AK4D
 KORD 6P67
-TR-7
+EF88
+Mk 24
 # Carbines
 M4A1
+QBZ-192
+SG 553R
 M417 A2
 GRT-BC
-SG 553R
+M277
 AK-205
-QBZ-192
+BROD 3
 # SMGs
-P90
-MP7
 SGX
 PW5A3
+PW7A2
 UMG-40
+USG-90
 KV9
-SL9
 SCW-10
+SL9
 # LMGs
-M250
-M/60
 L110
-KTS100 MK8
-RPKM
 DRS-IAR
+M60
+RPKM
 M123K
+M250
+KTS100 MK8
+M240L
+Z84M
+M121 A2
 # DMRs
 M39 EMR
-SVK-8.6
 LMR27
+SVK-8.6
 SVDM
+VSSM
+MK 1 Mod 0
 # Sniper rifles
-PSR
 M2010 ESR
-Mini Scout
 SV-98
+PSR
+Mini Scout
+Interdictor
+ELR-40
+# Class not checked
+RSPR
+VCR-2
+CZ3A1
+VZ.61
 # Shotguns
-M87A1
+18.5KS-K
 M1014
-185KS-K
-DB-12
-# Pistols
-P18
-M45A1
-ES 5.7
+# Sidearms
 M44
-GGH-22
+ES 5.7
 M357 Trait
-# Other
-Knife
+# Gadgets, vehicles, other
+Claymore
 Grenade
-C4
-Mine
-Vehicle
-Explosive
+Tank
+not a kill
+unknown
+
+# Short names you use in clip file names
+P90 = USG-90
+B36 = B36A4
+NVO = NVO-228E
+KORD = KORD 6P67
+SVK = SVK-8.6
+MP7 = PW7A2
