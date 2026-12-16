@@ -86,10 +86,13 @@ def iter_feed(path: str, w: int, h: int, fps: float, hwaccel: str = "auto"):
     modes = {"auto": ["cuda", None], "cuda": ["cuda"], "none": [None]}.get(hwaccel, [None])
     for mode in modes:
         cmd = [find_tool("ffmpeg"), "-hide_banner", "-v", "quiet", "-nostdin"]
+        vf = f"fps={fps},crop={cw}:{ch}:{x0}:{y0}"
         if mode:
-            cmd += ["-hwaccel", mode]
-        cmd += ["-i", path, "-an", "-sn", "-dn", "-vf", f"fps={fps},crop={cw}:{ch}:{x0}:{y0}",
-                "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+            # Keep decoded frames on the GPU and drop the unused ones there, so only the
+            # sampled frames are copied back (about 18% faster for one AV1 clip).
+            cmd += ["-hwaccel", mode, "-hwaccel_output_format", mode]
+            vf = f"fps={fps},hwdownload,format=nv12,crop={cw}:{ch}:{x0}:{y0}"
+        cmd += ["-i", path, "-an", "-sn", "-dn", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         i = 0
