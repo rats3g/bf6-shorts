@@ -424,6 +424,42 @@ def rename_weapon(old: str, new: str) -> tuple[int, int]:
     return n, len(files)
 
 
+TEMPLATES_PER_WEAPON = 12
+
+
+def enrich_templates(max_per_weapon: int = TEMPLATES_PER_WEAPON) -> int:
+    """Add varied examples of each named weapon to icons/ (farthest-point sampling over
+    confidently labelled kills that still look like that weapon's saved icons), so later
+    kills on unusual backgrounds match without being asked about again."""
+    templates = load_templates()
+    by_name: dict[str, list] = {}
+    for name, f, _, _ in templates:
+        by_name.setdefault(name, []).append(f)
+    cands: dict[str, list] = {}
+    for r in K.load():
+        w = r.get("weapon") or ""
+        if w not in by_name or (float(r.get("confidence") or 0) < 0.7 and not K.is_true(r["manual"])):
+            continue
+        img = imread(K.crop_path(r["clip"], r["timestamp"]))
+        f = feature(img) if img is not None else None
+        if f is not None and max(similarity(f, t) for t in by_name[w]) >= 0.85:
+            cands.setdefault(w, []).append((img, f))
+    added = 0
+    for w, items in cands.items():
+        have = list(by_name[w])
+        while len(have) < max_per_weapon and items:
+            # The candidate least like anything we already keep, if it isn't a near-duplicate.
+            scored = [(max(similarity(f, h) for h in have), i) for i, (_, f) in enumerate(items)]
+            best_sim, i = min(scored)
+            if best_sim >= 0.97:
+                break
+            img, f = items.pop(i)
+            save_template(w, img)
+            have.append(f)
+            added += 1
+    return added
+
+
 def rematch_pending():
     """After naming: label pending kills that now match a saved icon, and drop them from
     their groups. Group ids stay as they are (no regrouping) so you can keep naming."""

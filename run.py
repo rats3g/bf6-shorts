@@ -58,6 +58,9 @@ def cmd_name(argv):
     for gid, weapon in pairs:
         n = W.apply_group_name(gid.strip(), weapon.strip())
         log(f"{gid}: labelled {n} kill(s) as {weapon.strip()}")
+    added = W.enrich_templates()
+    if added:
+        log(f"Added {added} more example icon(s) to icons/")
     W.rematch_pending()
 
 

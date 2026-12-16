@@ -11,6 +11,7 @@ track each matched line as it scrolls, and record one kill per line.
 """
 from __future__ import annotations
 
+import re
 import subprocess
 from dataclasses import dataclass, field
 
@@ -37,6 +38,7 @@ ICON_H = 30               # height of the saved icon window (1080p reference)
 # my name); squad-wipe notices put red marks straight after the name (~12 px).
 SQUAD_WIPE_RED_X = 30
 NO_VICTIM_RED = 20        # min red columns (1080p px) for a line to have a victim name
+NOT_A_KILL_TEXT = re.compile(r"ping|cancel", re.I)   # "Pinged a location", "Canceled ping"
 
 
 def white_mask(img: np.ndarray) -> np.ndarray:
@@ -184,34 +186,30 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
         for (y, x, sc) in hits:
             by0, by1 = max(0, y - band_pad), min(ch, y + th + band_pad)
             sigs.append(signature(crop[by0:by1, x + tw:line_end]))
-        # All plausible (hit, track) pairs, cheapest first. Lines only move up, and a
-        # settled line keeps its x exactly; while sliding in, x only increases.
-        pairs = []
-        for hi, (y, x, sc) in enumerate(hits):
-            for ti, tr in enumerate(active):
+        # Feed lines never change order: older lines only move up and new ones enter at the
+        # bottom. So match tracks to hits top-down, each track taking the topmost compatible
+        # hit below the previous match; hits left over at the bottom are new lines.
+        hit_track: dict[int, Track] = {}
+        next_hit = 0
+        for tr in sorted(active, key=lambda tr: tr.y):
+            young = t - tr.first_t < 1.0
+            for hi in range(next_hit, len(hits)):
+                y, x, sc = hits[hi]
                 if y > tr.y + tol:
-                    continue
-                young = t - tr.first_t < 1.0
+                    break
                 dx = x - tr.x
                 if young:
-                    if not (-int(3 * s) <= dx <= int(50 * s)):
-                        continue
-                elif abs(dx) > int(3 * s):
-                    continue
+                    ok = -int(3 * s) <= dx <= int(80 * s)          # still sliding in from the left
+                else:
+                    ok = abs(dx) <= int(3 * s)                     # settled lines keep their x
                 gap = t - tr.last_t
-                sim = sig_sim(sigs[hi], tr.sig) if tr.sig is not None and sigs[hi] is not None else 0.5
-                if gap > 1.0 and sim < 0.3:
-                    continue
-                cost = abs(dx) / s + 0.05 * abs(tr.y - y) / s + (1 - sim) * 3
-                pairs.append((cost, hi, ti))
-        pairs.sort()
-        hit_track: dict[int, Track] = {}
-        taken: set[int] = set()
-        for cost, hi, ti in pairs:
-            if hi in hit_track or ti in taken:
-                continue
-            hit_track[hi] = active[ti]
-            taken.add(ti)
+                if ok and gap > 1.0 and abs(dx) > int(2 * s) + 1:
+                    sim = sig_sim(sigs[hi], tr.sig) if tr.sig is not None and sigs[hi] is not None else 0.5
+                    ok = sim >= 0.3
+                if ok:
+                    hit_track[hi] = tr
+                    next_hit = hi + 1
+                    break
         for hi, (y, x, sc) in enumerate(hits):
             tr = hit_track.get(hi)
             if tr is None:
@@ -273,6 +271,14 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     # "Canceled ping") also start with my name but have no victim.
     if max(red_columns(o[5]) for o in tr.obs) < NO_VICTIM_RED * s:
         return None
+    # Pings can sit over an orange or red background and pass the red check: read the text.
+    best_line = tr.obs[0][5]
+    tw = int(round(tr.obs[0][6].shape[1]))
+    rest = best_line[:, int(6 * s) + tw:]
+    if rest.size:
+        _, m = cv2.threshold(tophat(rest, tophat_kernel(int(round(s * 1080)))), 60, 255, cv2.THRESH_BINARY)
+        if NOT_A_KILL_TEXT.search(ocr_line(prep_text(m))):
+            return None
     # The template ignores colour; a squadmate's green or a teammate's blue name can match it.
     if np.median([team_coloured(o[6]) for o in tr.obs]) > 0.5:
         return None
