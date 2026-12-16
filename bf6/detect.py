@@ -37,6 +37,7 @@ ICON_H = 30               # height of the saved icon window (1080p reference)
 # Real kills have a pale weapon icon before the red victim name (red starts >= ~60 px after
 # my name); squad-wipe notices put red marks straight after the name (~12 px).
 SQUAD_WIPE_RED_X = 30
+SQUAD_WIPE_MAX_PALE = 25   # a weapon icon has ~50+ pale columns; squad-wipe marks ~12
 NO_VICTIM_RED = 20        # min red columns (1080p px) for a line to have a victim name
 NOT_A_KILL_TEXT = re.compile(r"ping|cancel", re.I)   # "Pinged a location", "Canceled ping"
 
@@ -289,8 +290,10 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     # starts at the same offset, so weapons compare without guessing a bounding box.
     icon = cv2.resize(med, (ICON_MAX_W, ICON_H), interpolation=cv2.INTER_AREA)
     rs = red_start(icon)
-    if rs is not None and rs < SQUAD_WIPE_RED_X:
-        return None   # red marks right after my name and no weapon icon: a squad-wipe notice
+    if rs is not None and rs < SQUAD_WIPE_RED_X and pale_icon_columns(icon) < SQUAD_WIPE_MAX_PALE:
+        # Red marks right after my name and no pale weapon icon: a squad-wipe notice.
+        # (Red alone isn't enough: blood or an explosion behind the icon also reads as red.)
+        return None
     victim = ""
     if victim_img is not None and victim_img.size:
         victim = ocr_line(prep_text(red_mask(victim_img)))
@@ -317,6 +320,12 @@ def team_coloured(name_crop: np.ndarray) -> float:
     m = th >= np.percentile(th, 93)
     h, sat = hsv[..., 0][m], hsv[..., 1][m]
     return float(np.mean((h >= 35) & (h <= 130) & (sat > 60))) if m.any() else 0.0
+
+
+def pale_icon_columns(icon_window: np.ndarray, upto: int = 70) -> int:
+    """Columns (1080p px) near the start of the icon window holding pale icon strokes."""
+    light = (light_mask(icon_window[:, :upto]) > 0) & ~(red_mask(icon_window[:, :upto]) > 0)
+    return int((light.sum(axis=0) >= 2).sum())
 
 
 def red_start(icon_window: np.ndarray) -> int | None:

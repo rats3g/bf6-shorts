@@ -145,14 +145,27 @@ def load_templates() -> list[tuple[str, np.ndarray, float, Path]]:
     return out
 
 
+MARGIN_MIN = 0.02        # best weapon must beat the runner-up by this much to be trusted
+
+
 def best_template(img, templates) -> tuple[str | None, float]:
-    f, a = feature(img), aspect(img) if img is not None else 1.0
-    best, bs = None, -1.0
-    for name, tf, ta, _ in templates:
-        s = similarity(f, tf, a, ta)
-        if s > bs:
-            best, bs = name, s
-    return best, bs
+    name, sim, _ = best_template_margin(img, templates)
+    return name, sim
+
+
+def best_template_margin(img, templates) -> tuple[str | None, float, float]:
+    """Best weapon, its similarity, and its lead over the next-best *different* weapon."""
+    f = feature(img)
+    per: dict[str, float] = {}
+    for name, tf, _, _ in templates:
+        s = similarity(f, tf)
+        if s > per.get(name, -1.0):
+            per[name] = s
+    if not per:
+        return None, -1.0, 0.0
+    ranked = sorted(per.items(), key=lambda kv: -kv[1])
+    second = ranked[1][1] if len(ranked) > 1 else -1.0
+    return ranked[0][0], ranked[0][1], ranked[0][1] - second
 
 
 def save_template(name: str, img: np.ndarray) -> Path:
@@ -185,9 +198,11 @@ def run_weapons(clips: dict, todo: list[str], interactive: bool) -> dict:
             r["weapon"], r["method"] = "unknown", "no-icon"
             r["confidence"] = f"{min(float(r['detect_conf'] or 0), 0.3):.2f}"
             continue
-        name, sim = best_template(img, templates)
+        name, sim, margin = best_template_margin(img, templates)
         if name and sim >= MATCH_OK:
             _set_weapon(r, name, "icon-match", sim)
+            if margin < MARGIN_MIN:     # nearly tied with another weapon: flag for review
+                r["confidence"] = f"{min(float(r['confidence']), GUESS_CONF):.2f}"
             matched += 1
         else:
             pending.append(r)
@@ -477,9 +492,11 @@ def rematch_pending():
             if not r or r.get("weapon") or K.is_true(r["manual"]):
                 continue
             img = imread(K.crop_path(r["clip"], r["timestamp"]))
-            name, sim = best_template(img, templates) if img is not None else (None, 0)
+            name, sim, margin = best_template_margin(img, templates) if img is not None else (None, 0, 0)
             if name and sim >= MATCH_OK:
                 _set_weapon(r, name, "icon-match", sim)
+                if margin < MARGIN_MIN:
+                    r["confidence"] = f"{min(float(r['confidence']), GUESS_CONF):.2f}"
                 matched += 1
             else:
                 keep.append(k)
