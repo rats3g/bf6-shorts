@@ -58,6 +58,18 @@ def feature(img: np.ndarray) -> np.ndarray | None:
         if run >= 4:
             f[:, c - run + 1:] = 0
             break
+    # Keep only the weapon icon: stop at the first clear gap after it, so modifier icons
+    # that follow it (e.g. the arrow marker) don't split one weapon into several groups.
+    cols = (th > 40).sum(axis=0) >= 2
+    on = np.where(cols)[0]
+    if on.size:
+        gap, c = 0, on[0]
+        while c < STD_W:
+            gap = 0 if cols[c] else gap + 1
+            if gap >= 7:
+                f[:, c - gap + 1:] = 0
+                break
+            c += 1
     f = cv2.GaussianBlur(f, (3, 3), 0)
     return f.astype(np.float32)
 

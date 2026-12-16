@@ -36,6 +36,7 @@ ICON_H = 30               # height of the saved icon window (1080p reference)
 # Real kills have a pale weapon icon before the red victim name (red starts >= ~60 px after
 # my name); squad-wipe notices put red marks straight after the name (~12 px).
 SQUAD_WIPE_RED_X = 30
+NO_VICTIM_RED = 20        # min red columns (1080p px) for a line to have a victim name
 
 
 def white_mask(img: np.ndarray) -> np.ndarray:
@@ -265,6 +266,13 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
             conf = max(conf, 0.8)
         elif tr.best < 0.62 and tr.hits < 2:
             return None
+    # Only lines with a red (enemy) victim are kills: pings ("Pinged a location",
+    # "Canceled ping") also start with my name but have no victim.
+    if max(red_columns(o[5]) for o in tr.obs) < NO_VICTIM_RED * s:
+        return None
+    # The template ignores colour; a squadmate's green or a teammate's blue name can match it.
+    if np.median([team_coloured(o[6]) for o in tr.obs]) > 0.5:
+        return None
     bands = [o[4] for o in tr.obs]
     med = np.median(np.stack(bands), axis=0).astype(np.uint8) if len(bands) >= 3 else bands[0]
     _, victim_img = split_icon_victim(med, s)
@@ -285,6 +293,21 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     ts = max(0.0, tr.first_t - 0.5 / fps)
     return {"timestamp": round(ts, 2), "detect_conf": round(conf, 2), "victim": victim,
             "icon": icon, "line": tr.obs[0][5], "score": round(tr.best, 3), "hits": tr.hits}
+
+
+def red_columns(img: np.ndarray) -> int:
+    return int(((red_mask(img) > 0).sum(axis=0) >= 2).sum())
+
+
+def team_coloured(name_crop: np.ndarray) -> float:
+    """Share of the brightest name strokes that are clearly green/blue (another player's name)."""
+    if name_crop is None or name_crop.size == 0:
+        return 0.0
+    th = tophat(name_crop, 7)
+    hsv = cv2.cvtColor(name_crop, cv2.COLOR_BGR2HSV)
+    m = th >= np.percentile(th, 93)
+    h, sat = hsv[..., 0][m], hsv[..., 1][m]
+    return float(np.mean((h >= 35) & (h <= 130) & (sat > 60))) if m.any() else 0.0
 
 
 def red_start(icon_window: np.ndarray) -> int | None:
