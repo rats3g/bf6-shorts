@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reel review</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
+    --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+  .tabs button { background: none; border: 0; color: var(--muted); padding: 8px 12px; font: inherit; cursor: pointer;
+                 border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .filter { color: var(--muted); font-size: 12px; margin-left: auto; }
+  #status { font-size: 12px; color: var(--muted); min-width: 60px; text-align: right; }
+  main { padding: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .card .media { position: relative; aspect-ratio: 16/9; background: #000; cursor: pointer; }
+  .card .media img, .card .media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.72); padding: 2px 8px; border-radius: 4px;
+           font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .badge.k3 { background: #8a5cf6; } .badge.k4, .badge.k5, .badge.kmany { background: #e0457b; } .badge.k2 { background: #2f7de1; }
+  .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .15s; }
+  .card .media:hover .play { opacity: 1; }
+  .play span { background: rgba(0,0,0,.6); border-radius: 50%; width: 48px; height: 48px; display: grid; place-items: center; font-size: 20px; }
+  .meta { padding: 10px 12px; }
+  .meta .w { font-weight: 600; }
+  .meta .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .low { color: var(--warn); }
+  .actions { display: flex; gap: 8px; padding: 0 12px 12px; }
+  button.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+             padding: 6px 12px; font: inherit; cursor: pointer; }
+  button.b:hover { border-color: #46505e; }
+  button.b.accept { background: #1f4d34; border-color: #2c6b48; }
+  button.b.skip { color: var(--muted); }
+  button.b.small { padding: 3px 8px; font-size: 12px; }
+  button.b:disabled { opacity: .4; cursor: default; }
+  .empty { color: var(--muted); padding: 40px; text-align: center; }
+
+  .cutwrap { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; gap: 18px; align-items: start; }
+  .cutlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .item { display: grid; grid-template-columns: 22px 96px 1fr; gap: 10px; align-items: center; padding: 8px;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .item.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .item.drag { opacity: .4; } .item.over { border-top: 2px solid var(--accent); }
+  .item .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; cursor: grab; }
+  .item img { width: 96px; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; display: block; }
+  .item .row { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  .item select, .item input, .editor select, .editor input { background: var(--panel2); color: var(--text);
+          border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; font: inherit; font-size: 12px; }
+  .item input[type=number] { width: 56px; }
+  .tabnum { font-variant-numeric: tabular-nums; }
+  .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; position: sticky; top: 70px; }
+  .editor video { width: 100%; background: #000; border-radius: 6px; display: block; max-height: 60vh; }
+  .timeline { position: relative; height: 34px; margin: 12px 0 4px; background: var(--panel2); border-radius: 5px; cursor: pointer; }
+  .timeline .range { position: absolute; top: 0; bottom: 0; background: rgba(79,140,255,.28); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+  .timeline .def { position: absolute; top: 26px; height: 6px; background: rgba(255,255,255,.15); }
+  .timeline .kill { position: absolute; top: 4px; width: 2px; height: 18px; background: var(--bad); }
+  .timeline .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .controls .grp { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid var(--line); }
+  .controls .grp:last-child { border-right: 0; }
+  .kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+  .times { display: flex; gap: 16px; color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .times b { color: var(--text); font-weight: 600; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 20; }
+  .modal.on { display: grid; }
+  .modal video { max-width: 90vw; max-height: 80vh; border-radius: 8px; }
+  .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
+  .warn { color: var(--warn); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Reel</h1>
+  <div class="tabs">
+    <button id="tab-c" class="on" onclick="show('c')">Candidates <span id="nc"></span></button>
+    <button id="tab-l" onclick="show('l')">Cut list <span id="nl"></span></button>
+  </div>
+  <div class="filter" id="filter"></div>
+  <div id="status"></div>
+</header>
+<main>
+  <section id="view-c"><div class="grid" id="grid"></div></section>
+  <section id="view-l" hidden>
+    <div class="cutwrap">
+      <ul class="cutlist" id="cutlist"></ul>
+      <div class="editor" id="editor"><div class="empty">Select a cut to trim it.</div></div>
+    </div>
+  </section>
+</main>
+<div class="modal" id="modal" onclick="closeModal(event)"><span class="x">&times;</span><video id="mvideo" controls></video></div>
+
+<script>
+let S = null, sel = null, tab = 'c';
+const $ = id => document.getElementById(id);
+const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const kcls = k => k >= 4 ? 'k4' : 'k' + k;
+
+async function load() {
+  S = await (await fetch('/api/state')).json();
+  $('title').textContent = 'Reel: ' + S.reel;
+  const r = S.recipe, f = [];
+  if (r.kills_min > 1) f.push(r.kills_min + '+ kills');
+  if (r.weapons && r.weapons !== 'any') f.push([].concat(r.weapons).join(', '));
+  const rec = r.recorded || {};
+  if (rec.from || rec.since) f.push('from ' + (rec.from || rec.since));
+  if (rec.to) f.push('to ' + rec.to);
+  f.push('style ' + (r.style || 'clean'));
+  $('filter').textContent = f.join(' · ') + (S.skipped ? ` · ${S.skipped} skipped` : '');
+  $('nc').textContent = `(${S.candidates.length})`;
+  $('nl').textContent = `(${S.cutlist.length})`;
+  if (!load.done) {   // #cut or #cut/N opens the cut list (and selects item N)
+    load.done = true;
+    const h = location.hash.match(/^#cut(?:\/(\d+))?/);
+    if (h) { show('l'); if (h[1] !== undefined && S.cutlist[+h[1]]) sel = +h[1]; }
+  }
+  renderGrid(); renderCut();
+}
+function status(t) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', 1500); }
+async function post(url, body) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  status(r.ok ? 'Saved' : 'Save failed');
+}
+function show(t) {
+  tab = t;
+  $('view-c').hidden = t !== 'c'; $('view-l').hidden = t !== 'l';
+  $('tab-c').classList.toggle('on', t === 'c'); $('tab-l').classList.toggle('on', t === 'l');
+}
+
+// ------------------------------------------------------------ candidates
+function renderGrid() {
+  const g = $('grid');
+  if (!S.candidates.length) { g.innerHTML = '<div class="empty">No candidates left. Everything matching this reel is accepted or skipped.</div>'; return; }
+  g.innerHTML = S.candidates.map(m => `
+    <div class="card" id="c-${m.id}">
+      <div class="media" onclick="openModal('${m.id}')" onmouseenter="hoverPlay(this,'${m.id}')" onmouseleave="hoverStop(this)">
+        <img src="${m.thumb}" loading="lazy" alt="">
+        <span class="badge ${kcls(m.kills)}">${esc(m.label)}</span>
+        <div class="play"><span>&#9654;</span></div>
+      </div>
+      <div class="meta">
+        <div class="w">${esc(m.weapons)}</div>
+        <div class="sub">${esc(m.recorded_at.replace('T', ' '))} · ${esc(m.clip_name)}</div>
+        <div class="sub ${m.min_confidence < 0.7 ? 'low' : ''}">${m.kills} kill${m.kills > 1 ? 's' : ''} · confidence ${m.min_confidence.toFixed(2)}</div>
+      </div>
+      <div class="actions">
+        <button class="b accept" onclick="accept('${m.id}')">Accept</button>
+        <button class="b skip" onclick="skip('${m.id}')">Skip</button>
+      </div>
+    </div>`).join('');
+}
+const byId = id => S.candidates.find(m => m.id === id) || S.cutlist.find(m => m.id === id);
+function hoverPlay(el, id) {
+  const m = byId(id);
+  const v = document.createElement('video');
+  v.muted = true; v.src = m.preview; v.playsInline = true;
+  v.addEventListener('loadedmetadata', () => { v.currentTime = Math.max(0, m.default_in - m.preview_start); v.play().catch(() => {}); });
+  el.querySelector('img').style.display = 'none'; el.prepend(v);
+}
+function hoverStop(el) { const v = el.querySelector('video'); if (v) { v.pause(); v.remove(); } el.querySelector('img').style.display = ''; }
+function openModal(id) {
+  const m = byId(id), v = $('mvideo');
+  v.src = m.preview; $('modal').classList.add('on');
+  v.onloadedmetadata = () => { v.currentTime = Math.max(0, m.default_in - m.preview_start); v.play(); };
+}
+function closeModal(e) { if (e.target.id === 'mvideo') return; $('mvideo').pause(); $('modal').classList.remove('on'); }
+async function accept(id) { await post('/api/accept', {id}); await load(); }
+async function skip(id) { await post('/api/skip', {id}); await load(); }
+
+// ------------------------------------------------------------ cut list
+function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition})); }
+async function saveCut() { await post('/api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; }
+
+function trOptions(cur) {
+  const [type, dur] = (cur || '').split(':');
+  const opts = ['<option value="">default (' + esc(S.default_transition) + ')</option>', `<option value="cut" ${type === 'cut' ? 'selected' : ''}>cut</option>`]
+    .concat(S.xfade_types.map(t => `<option value="${t}" ${t === type ? 'selected' : ''}>${t}</option>`));
+  return {html: opts.join(''), dur: dur || ''};
+}
+function renderCut() {
+  const ul = $('cutlist');
+  if (!S.cutlist.length) { ul.innerHTML = '<div class="empty">Nothing accepted yet. Accept moments in Candidates.</div>'; renderEditor(); return; }
+  ul.innerHTML = S.cutlist.map((c, i) => {
+    const t = trOptions(c.transition);
+    return `
+    <li class="item ${sel === i ? 'sel' : ''}" draggable="true" data-i="${i}" onclick="select(${i})">
+      <div class="n" title="Drag to reorder">${i + 1}</div>
+      ${c.missing ? '<div></div>' : `<img src="${c.thumb}" alt="">`}
+      <div>
+        <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons)}</b></div>
+        <div class="sub tabnum" style="color:var(--muted);font-size:12px">${fmt(c.in)} → ${fmt(c.out)} (${(c.out - c.in).toFixed(1)} s)</div>
+        <div class="row" onclick="event.stopPropagation()">
+          <button class="b small" onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up">&#9650;</button>
+          <button class="b small" onclick="move(${i},1)" ${i === S.cutlist.length - 1 ? 'disabled' : ''} title="Move down">&#9660;</button>
+          <select onchange="setTr(${i}, this.value, this.nextElementSibling.value)" title="Transition into this cut">${t.html}</select>
+          <input type="number" step="0.1" min="0" placeholder="s" value="${t.dur}" title="Transition duration (s)"
+                 onchange="setTr(${i}, this.previousElementSibling.value, this.value)">
+          <button class="b small" onclick="removeCut(${i})" title="Remove from cut list">Remove</button>
+        </div>
+      </div>
+    </li>`; }).join('');
+  ul.querySelectorAll('.item').forEach(li => {
+    li.addEventListener('dragstart', e => { li.classList.add('drag'); e.dataTransfer.setData('text/plain', li.dataset.i); });
+    li.addEventListener('dragend', () => li.classList.remove('drag'));
+    li.addEventListener('dragover', e => { e.preventDefault(); li.classList.add('over'); });
+    li.addEventListener('dragleave', () => li.classList.remove('over'));
+    li.addEventListener('drop', e => {
+      e.preventDefault(); li.classList.remove('over');
+      const from = +e.dataTransfer.getData('text/plain'), to = +li.dataset.i;
+      if (from === to) return;
+      const [it] = S.cutlist.splice(from, 1); S.cutlist.splice(to, 0, it);
+      sel = to; saveCut(); renderCut();
+    });
+  });
+  renderEditor();
+}
+function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist[j], S.cutlist[i]]; if (sel === i) sel = j; else if (sel === j) sel = i; saveCut(); renderCut(); }
+function removeCut(i) { S.cutlist.splice(i, 1); if (sel === i) sel = null; else if (sel > i) sel--; saveCut(); renderCut(); load(); }
+function setTr(i, type, dur) {
+  S.cutlist[i].transition = !type ? '' : (type === 'cut' ? 'cut' : (dur ? `${type}:${(+dur).toFixed(2)}` : type));
+  saveCut();
+}
+function select(i) { sel = i; renderCut(); }
+
+// ------------------------------------------------------------ trim editor
+let vid = null;
+function renderEditor() {
+  const ed = $('editor');
+  const c = sel !== null ? S.cutlist[sel] : null;
+  if (!c || c.missing) { ed.innerHTML = '<div class="empty">' + (c ? 'This moment no longer exists (clip re-analysed?). Remove it.' : 'Select a cut to trim it.') + '</div>'; vid = null; return; }
+  if (vid && ed.dataset.id === c.moment_id) { drawTimeline(); return; }
+  ed.dataset.id = c.moment_id;
+  ed.innerHTML = `
+    <video id="ev" src="${c.preview}" controls preload="auto"></video>
+    <div class="timeline" id="tl"></div>
+    <div class="times tabnum"><span>In <b id="tin"></b></span><span>Out <b id="tout"></b></span><span>Length <b id="tlen"></b></span><span>Playhead <b id="thead"></b></span></div>
+    <div class="controls">
+      <div class="grp"><button class="b" onclick="setIn()">Set In<span class="kbd">I</span></button>
+        <button class="b small" onclick="nudge('in',-0.5)">−0.5</button><button class="b small" onclick="nudge('in',0.5)">+0.5</button></div>
+      <div class="grp"><button class="b" onclick="setOut()">Set Out<span class="kbd">O</span></button>
+        <button class="b small" onclick="nudge('out',-0.5)">−0.5</button><button class="b small" onclick="nudge('out',0.5)">+0.5</button></div>
+      <div class="grp"><button class="b" onclick="playCut()">Play cut<span class="kbd">P</span></button>
+        <button class="b" onclick="resetCut()">Reset</button></div>
+    </div>
+    <div class="warn" id="ewarn"></div>`;
+  vid = $('ev');
+  vid.addEventListener('loadedmetadata', () => { vid.currentTime = Math.max(0, c.in - c.preview_start); drawTimeline(); });
+  vid.addEventListener('timeupdate', () => {
+    drawHead();
+    const cc = S.cutlist[sel];
+    if (vid.dataset.loop && cc && abs() >= cc.out) { vid.pause(); delete vid.dataset.loop; }
+  });
+  $('tl').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const cc = S.cutlist[sel];
+    vid.currentTime = (e.clientX - r.left) / r.width * (cc.preview_end - cc.preview_start);
+  });
+  drawTimeline();
+}
+const abs = () => S.cutlist[sel].preview_start + (vid ? vid.currentTime : 0);
+function pct(c, t) { return ((t - c.preview_start) / (c.preview_end - c.preview_start) * 100).toFixed(3) + '%'; }
+function drawTimeline() {
+  const c = S.cutlist[sel], tl = $('tl'); if (!tl) return;
+  tl.innerHTML = `<div class="def" style="left:${pct(c, c.default_in)};width:calc(${pct(c, c.default_out)} - ${pct(c, c.default_in)})" title="default padding"></div>
+    <div class="range" style="left:${pct(c, c.in)};width:calc(${pct(c, c.out)} - ${pct(c, c.in)})"></div>
+    ${c.kill_times.map(k => `<div class="kill" style="left:${pct(c, k)}" title="kill at ${fmt(k)}"></div>`).join('')}
+    <div class="head" id="head"></div>`;
+  $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = (c.out - c.in).toFixed(1) + ' s';
+  const lead = c.kill_times[0] - c.in;
+  $('ewarn').textContent = lead < 0.5 ? 'In point is at or after the first kill.' : (c.out <= c.kill_times[c.kill_times.length - 1] ? 'Out point cuts off the last kill.' : '');
+  drawHead();
+}
+function drawHead() { const c = S.cutlist[sel], h = $('head'); if (!h || !vid) return; h.style.left = pct(c, abs()); $('thead').textContent = fmt(abs()); }
+function clampSave(c) {
+  c.in = Math.max(c.preview_start, Math.min(c.in, c.out - 0.5));
+  c.out = Math.min(c.preview_end, Math.max(c.out, c.in + 0.5));
+  c.in = +c.in.toFixed(2); c.out = +c.out.toFixed(2);
+  drawTimeline(); saveCut();
+  const li = document.querySelector(`.item[data-i="${sel}"] .sub`);
+  if (li) li.textContent = `${fmt(c.in)} → ${fmt(c.out)} (${(c.out - c.in).toFixed(1)} s)`;
+}
+function setIn() { const c = S.cutlist[sel]; c.in = abs(); if (c.in >= c.out) c.out = Math.min(c.preview_end, c.in + 2); clampSave(c); }
+function setOut() { const c = S.cutlist[sel]; c.out = abs(); if (c.out <= c.in) c.in = Math.max(c.preview_start, c.out - 2); clampSave(c); }
+function nudge(which, d) { const c = S.cutlist[sel]; c[which] += d; clampSave(c); vid.currentTime = c[which] - c.preview_start; }
+function resetCut() { const c = S.cutlist[sel]; c.in = c.default_in; c.out = c.default_out; clampSave(c); vid.currentTime = c.in - c.preview_start; }
+function playCut() { const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
+
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); }
+  if (tab !== 'l' || sel === null || !vid) return;
+  if (e.key === 'i' || e.key === 'I') setIn();
+  else if (e.key === 'o' || e.key === 'O') setOut();
+  else if (e.key === 'p' || e.key === 'P') playCut();
+  else if (e.key === ' ') { e.preventDefault(); vid.paused ? vid.play() : vid.pause(); }
+  else if (e.key === 'ArrowLeft') vid.currentTime = Math.max(0, vid.currentTime - (e.shiftKey ? 1 : 1 / 30));
+  else if (e.key === 'ArrowRight') vid.currentTime += e.shiftKey ? 1 : 1 / 30;
+});
+load();
+</script>
+</body>
+</html>

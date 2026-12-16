@@ -1,0 +1,329 @@
+"""`run.py build <reel>`: render the cut list to reels/<name>/<name>.mp4.
+
+1. Each cut is rendered to work/cuts/<hash>.mp4 with identical resolution, fps and audio
+   format, overlays burned in. The hash covers source, in/out, style and overlay text, so
+   unchanged cuts are reused.
+2. Cuts are joined in order: stream copy when every transition is a hard cut, otherwise
+   xfade/acrossfade a few clips at a time. Intro/outro are added as extra segments.
+3. Music (with the game audio lowered under it) and loudness normalisation are applied
+   in a final pass.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+from pathlib import Path
+
+from . import reels as R
+from .inventory import load_clips
+from .moments import load as load_moments
+from .util import ROOT, WORK, find_tool, log, run
+
+CUTS = WORK / "cuts"
+RENDER_VERSION = 3          # bump to invalidate cached cuts when rendering changes
+BATCH = 4                   # segments joined per xfade pass
+FONT_CANDIDATES = [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\arial.ttf",
+                   "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/System/Library/Fonts/Helvetica.ttc"]
+
+
+# ---------------------------------------------------------------- helpers
+def font_path() -> str:
+    f = next((p for p in FONT_CANDIDATES if Path(p).exists()), None)
+    if not f:
+        raise SystemExit("No font found for title cards/overlays; disable them in the style.")
+    # drawtext option escaping: forward slashes, and escape the drive colon.
+    return f.replace("\\", "/").replace(":", r"\:")
+
+
+def probe_duration(path: Path) -> float:
+    p = run([find_tool("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of",
+             "default=nw=1:nk=1", path])
+    return float(p.stdout.decode().strip() or 0)
+
+
+def has_audio(path) -> bool:
+    p = run([find_tool("ffprobe"), "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+             "-of", "csv=p=0", path], check=False)
+    return bool(p.stdout.strip())
+
+
+def pos_xy(pos: str, margin: int) -> tuple[str, str]:
+    pos = (pos or "top-left").lower()
+    x = {"left": f"{margin}", "right": f"w-text_w-{margin}"}.get(pos.split("-")[-1], "(w-text_w)/2")
+    if pos in ("top", "center", "bottom"):
+        x = "(w-text_w)/2"
+    y = f"{margin}" if pos.startswith("top") else (f"h-text_h-{margin}" if pos.startswith("bottom") else "(h-text_h)/2")
+    return x, y
+
+
+def text_file(text: str) -> str:
+    """drawtext reads text from a file, so no quoting of user text is needed."""
+    d = CUTS / "text"
+    d.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
+    p = d / f"{h}.txt"
+    if not p.exists():
+        p.write_text(text, encoding="utf-8")
+    return p.relative_to(ROOT).as_posix()          # relative: no drive colon to escape
+
+
+def parse_transition(spec: str, style: dict) -> tuple[str, float]:
+    st = style.get("transition") or {}
+    default_type = st.get("type") or "cut"
+    default_dur = float(st.get("duration") or 0.5)
+    spec = (spec or "").strip()
+    if not spec:
+        return (default_type, 0.0 if default_type == "cut" else default_dur)
+    if spec == "cut":
+        return ("cut", 0.0)
+    typ, _, dur = spec.partition(":")
+    return (typ, float(dur) if dur else default_dur)
+
+
+# ---------------------------------------------------------------- step 1: cuts
+def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool) -> str:
+    s = H / 1080
+    vf = [f"scale={W}:{H}:force_original_aspect_ratio=decrease", f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black",
+          "setsar=1", f"fps={fps}", "format=yuv420p"]
+    if overlays:
+        font = font_path()
+        dur = seg["out"] - seg["in"]
+        tc = style.get("title_cards") or {}
+        if tc.get("enabled"):
+            text = str(tc.get("text", "{label}")).format(label=seg["label"].capitalize(), kills=seg["kills"],
+                                                         weapons=seg["weapons"].replace(";", ","))
+            td = min(float(tc.get("duration", 2.0)), dur)
+            x, y = pos_xy(tc.get("position", "top-left"), int(48 * s))
+            size = int(int(tc.get("size", 48)) * s)
+            fade = f"if(lt(t,{td - 0.3:.2f}),1,max(0,({td:.2f}-t)/0.3))"
+            vf.append(f"drawtext=fontfile='{font}':textfile='{text_file(text)}':fontsize={size}:fontcolor=white"
+                      f":box=1:boxcolor=black@0.55:boxborderw={int(14 * s)}:x={x}:y={y}"
+                      f":alpha='{fade}':enable='lt(t,{td:.2f})'")
+        kc = (style.get("overlays") or {}).get("kill_counter") or {}
+        if kc.get("enabled"):
+            x, y = pos_xy(kc.get("position", "top-right"), int(48 * s))
+            size = int(int(kc.get("size", 64)) * s)
+            rel = [t - seg["in"] for t in seg["kill_times"]]
+            base = seg.get("counter_offset", 0)
+            for k, t0 in enumerate(rel):
+                if t0 >= dur:
+                    break
+                t1 = rel[k + 1] if k + 1 < len(rel) else dur + 1
+                vf.append(f"drawtext=fontfile='{font}':textfile='{text_file(f'x{base + k + 1}')}':fontsize={size}"
+                          f":fontcolor=white:borderw={max(2, int(3 * s))}:bordercolor=black@0.8:x={x}:y={y}"
+                          f":enable='between(t,{max(0, t0):.2f},{t1:.2f})'")
+        wm = (style.get("overlays") or {}).get("watermark") or None
+        if wm and wm.get("text"):
+            x, y = pos_xy(wm.get("position", "bottom-right"), int(36 * s))
+            vf.append(f"drawtext=fontfile='{font}':textfile='{text_file(str(wm['text']))}'"
+                      f":fontsize={int(int(wm.get('size', 32)) * s)}:fontcolor=white@{float(wm.get('opacity', 0.6)):.2f}"
+                      f":borderw=2:bordercolor=black@0.4:x={x}:y={y}")
+    return ",".join(vf)
+
+
+def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
+    out = style.get("output") or {}
+    W, H = int(out.get("width", 1920)), int(out.get("height", 1080))
+    fps = int(out.get("fps", 60))
+    audio = style.get("audio") or {}
+    key = {"v": RENDER_VERSION, "src": seg["src_id"], "in": round(seg["in"], 2), "out": round(seg["out"], 2),
+           "output": out, "title": style.get("title_cards") if overlays else None,
+           "overlays": style.get("overlays") if overlays else None, "gain": audio.get("game_volume", 1.0),
+           "label": seg.get("label"), "weapons": seg.get("weapons"), "kills": seg.get("kill_times"),
+           "counter_offset": seg.get("counter_offset", 0)}
+    h = hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    dst = CUTS / f"{h}.mp4"
+    if dst.exists():
+        return dst
+    CUTS.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.stem + ".part.mp4")
+    dur = seg["out"] - seg["in"]
+    vf = cut_filters(style, seg, fps, W, H, overlays)
+    af = f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={float(audio.get('game_volume', 1.0))}"
+    cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{seg['in']:.3f}", "-t", f"{dur:.3f}",
+           "-i", seg["src"]]
+    if has_audio(seg["src"]):
+        amap = ["-map", "0:a:0", "-af", af]
+    else:
+        cmd += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+        amap = ["-map", "1:a:0"]
+    cmd += ["-map", "0:v:0", "-vf", vf, *amap, "-t", f"{dur:.3f}",
+            "-c:v", "libx264", "-preset", str(out.get("preset", "medium")), "-crf", str(out.get("crf", 18)),
+            "-pix_fmt", "yuv420p", "-r", str(fps), "-video_track_timescale", str(fps * 1000),
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", tmp]
+    run(cmd, cwd=str(ROOT))
+    tmp.replace(dst)
+    return dst
+
+
+# ---------------------------------------------------------------- step 2: join
+def concat_copy(files: list[Path], dst: Path):
+    lst = dst.with_suffix(".txt")
+    lst.write_text("".join(f"file '{f.as_posix()}'\n" for f in files), encoding="utf-8")
+    run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-f", "concat", "-safe", "0", "-i", lst,
+         "-c", "copy", "-movflags", "+faststart", dst])
+    lst.unlink()
+
+
+def join_batch(files: list[Path], durs: list[float], trans: list[tuple[str, float]], dst: Path, style: dict):
+    """Join files[0..n] where trans[i] is the transition from files[i] into files[i+1]."""
+    out = style.get("output") or {}
+    fps = int(out.get("fps", 60))
+    parts = []
+    for i in range(len(files)):
+        parts.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps}[v{i}];[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
+    v, a, acc = "v0", "a0", durs[0]
+    for i, (typ, d) in enumerate(trans, start=1):
+        nv, na = f"vx{i}", f"ax{i}"
+        if typ == "cut" or d <= 0:
+            parts.append(f"[{v}][{a}][v{i}][a{i}]concat=n=2:v=1:a=1[{nv}c][{na}]")
+            parts.append(f"[{nv}c]settb=AVTB,fps={fps}[{nv}]")      # xfade needs a matching timebase
+            acc += durs[i]
+        else:
+            d = min(d, acc - 0.05, durs[i] - 0.05)
+            parts.append(f"[{v}][v{i}]xfade=transition={typ}:duration={d:.3f}:offset={acc - d:.3f},settb=AVTB,fps={fps}[{nv}]")
+            parts.append(f"[{a}][a{i}]acrossfade=d={d:.3f}[{na}]")
+            acc += durs[i] - d
+        v, a = nv, na
+    cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin"]
+    for f in files:
+        cmd += ["-i", f]
+    cmd += ["-filter_complex", ";".join(parts), "-map", f"[{v}]", "-map", f"[{a}]",
+            "-c:v", "libx264", "-preset", str(out.get("preset", "medium")), "-crf", str(max(10, int(out.get("crf", 18)) - 4)),
+            "-pix_fmt", "yuv420p", "-r", str(fps), "-video_track_timescale", str(fps * 1000),
+            "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", dst]
+    run(cmd)
+
+
+def join_all(files: list[Path], trans: list[tuple[str, float]], dst: Path, style: dict, tmpdir: Path):
+    if all(t == "cut" or d <= 0 for t, d in trans):
+        concat_copy(files, dst)
+        return
+    durs = [probe_duration(f) for f in files]
+    cur, cur_d = files[0], durs[0]
+    i, n = 1, 0
+    while i < len(files):
+        chunk = files[i:i + BATCH - 1]
+        cd = durs[i:i + BATCH - 1]
+        tr = trans[i - 1:i - 1 + len(chunk)]
+        n += 1
+        last = i + len(chunk) >= len(files)
+        out = dst if last else tmpdir / f"join_{n:03d}.mp4"
+        log(f"  joining segments {i + 1}-{i + len(chunk)} of {len(files)}")
+        join_batch([cur] + chunk, [cur_d] + cd, tr, out, style)
+        cur, cur_d = out, probe_duration(out)
+        i += len(chunk)
+    if len(files) == 1:
+        shutil.copyfile(files[0], dst)
+
+
+# ---------------------------------------------------------------- step 3: audio
+def finish_audio(src: Path, dst: Path, style: dict):
+    audio = style.get("audio") or {}
+    music = audio.get("music")
+    loud = audio.get("loudnorm", True)
+    if not music and not loud:
+        shutil.copyfile(src, dst)
+        return
+    dur = probe_duration(src)
+    cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-i", src]
+    if music:
+        mp = Path(music)
+        mp = mp if mp.is_absolute() else ROOT / mp
+        if not mp.exists():
+            raise SystemExit(f"Music file not found: {mp}")
+        cmd += ["-stream_loop", "-1", "-i", mp]
+        fade = min(3.0, dur / 4)
+        g = f"[0:a]volume={float(audio.get('duck', 0.35))}[g]"
+        m = (f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(audio.get('music_volume', 0.8))},"
+             f"atrim=0:{dur:.3f},afade=t=in:d=1,afade=t=out:st={dur - fade:.3f}:d={fade:.3f}[m]")
+        mix = "[g][m]amix=inputs=2:duration=first:normalize=0"
+        graph = f"{g};{m};{mix}" + (f",loudnorm=I={audio.get('target_lufs', -14)}:TP=-1.5:LRA=11" if loud else "") + ",aresample=48000[out]"
+    else:
+        graph = f"[0:a]loudnorm=I={audio.get('target_lufs', -14)}:TP=-1.5:LRA=11,aresample=48000[out]"
+    cmd += ["-filter_complex", graph, "-map", "0:v:0", "-map", "[out]", "-c:v", "copy", "-c:a", "aac",
+            "-b:a", "256k", "-ar", "48000", "-t", f"{dur:.3f}", "-movflags", "+faststart", dst]
+    run(cmd)
+
+
+# ---------------------------------------------------------------- main
+def build_reel(name: str):
+    reel = R.load_reel(name)
+    recipe, cut = reel["recipe"], reel["cutlist"]
+    if not cut:
+        raise SystemExit(f"Cut list of {name!r} is empty. Accept moments with: python run.py review {name}")
+    style = R.find_style(recipe.get("style", "clean"))
+    moments = {m["id"]: m for m in load_moments()}
+    clips = load_clips()
+    reel_mode = ((style.get("overlays") or {}).get("kill_counter") or {}).get("mode", "cut") == "reel"
+
+    segs, total_kills = [], 0
+    for r in cut:
+        m = moments.get(r["moment_id"])
+        if not m:
+            log(f"  warning: moment {r['moment_id']} no longer exists; skipped")
+            continue
+        info = clips.get(m["clip"], {})
+        if info.get("missing") or not Path(info.get("path", "")).exists():
+            log(f"  warning: clip for {r['moment_id']} is missing; skipped")
+            continue
+        kt = [float(t) for t in m["kill_times"].split(";")]
+        a, b = float(r["in"]), float(r["out"])
+        segs.append({"src": info["path"], "src_id": m["clip"], "in": a, "out": b, "label": m["label"],
+                     "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
+                     "transition": r.get("transition") or "", "counter_offset": total_kills if reel_mode else 0})
+        total_kills += sum(1 for t in kt if a <= t <= b)
+    if not segs:
+        raise SystemExit("Nothing to render.")
+
+    # Transitions into each segment after the first, with the lead-in warning.
+    trans = []
+    for prev, seg in zip(segs, segs[1:]):
+        typ, d = parse_transition(seg["transition"], style)
+        lead = min(seg["kill_times"]) - seg["in"]
+        if typ != "cut" and d > lead:
+            log(f"  warning: {typ} transition ({d:.2f}s) into {seg['id']} is longer than its lead-in "
+                f"before the first kill ({lead:.2f}s); the kill will happen mid-transition")
+        trans.append((typ, d))
+
+    log(f"Building {name}: {len(segs)} cuts, style {recipe.get('style', 'clean')}")
+    files = []
+    for i, seg in enumerate(segs, 1):
+        f = render_segment(seg, style)
+        log(f"  cut {i}/{len(segs)}: {seg['id']} {seg['in']:.1f}-{seg['out']:.1f}s -> {f.name}")
+        files.append(f)
+
+    st = style.get("transition") or {}
+    dtr = (st.get("type") or "cut", 0.0 if (st.get("type") or "cut") == "cut" else float(st.get("duration") or 0.5))
+    for key, at_start in (("intro", True), ("outro", False)):
+        p = style.get(key)
+        if not p:
+            continue
+        pp = Path(p) if Path(p).is_absolute() else ROOT / p
+        if not pp.exists():
+            raise SystemExit(f"{key} clip not found: {pp}")
+        d = probe_duration(pp)
+        f = render_segment({"src": str(pp), "src_id": f"{key}:{pp}:{pp.stat().st_mtime}", "in": 0.0, "out": d,
+                            "label": "", "kills": 0, "weapons": "", "kill_times": []}, style, overlays=False)
+        if at_start:
+            files.insert(0, f)
+            trans.insert(0, dtr)
+        else:
+            files.append(f)
+            trans.append(dtr)
+
+    d = R.reel_dir(name)
+    tmpdir = WORK / "build" / name
+    shutil.rmtree(tmpdir, ignore_errors=True)
+    tmpdir.mkdir(parents=True, exist_ok=True)
+    joined = tmpdir / "joined.mp4"
+    join_all(files, trans, joined, style, tmpdir)
+    final_tmp = d / f"{name}.part.mp4"
+    log("  mixing audio" + (" with music" if (style.get("audio") or {}).get("music") else "") + " and normalising loudness")
+    finish_audio(joined, final_tmp, style)
+    final = d / f"{name}.mp4"
+    os.replace(final_tmp, final)
+    shutil.rmtree(tmpdir, ignore_errors=True)
+    log(f"Wrote {final} ({probe_duration(final):.1f} s)")
