@@ -391,14 +391,14 @@ def apply_group_name(group_id: str, name: str) -> int:
     return n
 
 
-def label_leftovers() -> int:
+def label_leftovers(force: bool = False) -> int:
     """Kills still unnamed once every group of LEFTOVER_MAX+1 or more kills is named: give
     each its best guess (or 'unknown') with low confidence so the low-confidence review
     (stage 5) covers them instead of a question per tiny group."""
     templates = load_templates()
     rows = K.load()
     groups = read_json(GROUPS_JSON, []) or []
-    if not groups or any(g["size"] > LEFTOVER_MAX for g in groups):
+    if not groups or (not force and any(g["size"] > LEFTOVER_MAX for g in groups)):
         return 0
     keys = {k for g in groups for k in g["members"]}
     n = 0

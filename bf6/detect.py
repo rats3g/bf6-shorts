@@ -278,7 +278,13 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     rest = best_line[:, int(6 * s) + tw:]
     if rest.size:
         _, m = cv2.threshold(tophat(rest, tophat_kernel(int(round(s * 1080)))), 60, 255, cv2.THRESH_BINARY)
-        if NOT_A_KILL_TEXT.search(ocr_line(prep_text(m))):
+        txt = ocr_line(prep_text(m))
+        if NOT_A_KILL_TEXT.search(txt):
+            return None
+        # "<name> SQUAD" lines announce a squad wipe. Their red marks can look like an icon
+        # on orange backgrounds, so read the text too (a plain grey read helps on orange).
+        gray_txt = ocr_line(prep_text(255 - cv2.cvtColor(rest, cv2.COLOR_BGR2GRAY)))
+        if is_squad_wipe_text(txt) or is_squad_wipe_text(gray_txt):
             return None
     # The template ignores colour; a squadmate's green or a teammate's blue name can match it.
     if np.median([team_coloured(o[6]) for o in tr.obs]) > 0.5:
@@ -305,6 +311,14 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     ts = max(0.0, tr.first_t - 0.5 / fps)
     return {"timestamp": round(ts, 2), "detect_conf": round(conf, 2), "victim": victim,
             "icon": icon, "line": tr.obs[0][5], "score": round(tr.best, 3), "hits": tr.hits}
+
+
+def is_squad_wipe_text(text: str) -> bool:
+    """The line ends in a word that reads like SQUAD (OCR gives e.g. SQUAR, SoUAD).
+    A player called 'CREEP SQUAD 194' ends in 194, so stays a kill."""
+    words = re.findall(r"[A-Za-z0-9]+", text or "")
+    w = words[-1].upper() if words else ""
+    return 4 <= len(w) <= 6 and fuzz.ratio(w, "SQUAD") >= 70
 
 
 def red_columns(img: np.ndarray) -> int:
