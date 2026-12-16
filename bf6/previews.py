@@ -51,6 +51,17 @@ def run_previews(cfg: dict, workers: int = 3):
         if need_prev or need_thumb:
             jobs.append((m, info["path"], thumb, prev, meta, rng, need_prev, need_thumb))
     log(f"Stage 6: previews ({len(jobs)} of {len(moments)} moments need media)")
+    # Moments merge or split when kills or moment_gap change; drop media nobody refers to.
+    keep = {m["id"] for m in moments}
+    stale = 0
+    for folder, pattern in (("work/previews", "*.*"), ("work/thumbs", "*.jpg")):
+        for f in (ROOT / folder).glob(pattern):
+            mid = f.name.split(".")[0]
+            if mid not in keep:
+                f.unlink(missing_ok=True)
+                stale += 1
+    if stale:
+        log(f"  removed {stale} file(s) of moments that no longer exist")
 
     def work(job):
         m, src, thumb, prev, meta, rng, need_prev, need_thumb = job
