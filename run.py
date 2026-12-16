@@ -32,32 +32,32 @@ def cmd_analyse(argv):
 
 
 def cmd_name(argv):
-    ap = argparse.ArgumentParser(prog="run.py name", description="Name an icon group as a weapon.")
-    ap.add_argument("group", nargs="?")
-    ap.add_argument("weapon", nargs="?")
+    ap = argparse.ArgumentParser(prog="run.py name", description="Name icon groups as weapons.",
+                                 epilog='e.g.  run.py name group_02=M250 group_04=P90 "group_09=not a kill"')
+    ap.add_argument("pairs", nargs="*", help='group=weapon pairs (or: <group> "<weapon>")')
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args(argv)
     from bf6 import weapons as W
-    from bf6.inventory import load_clips
     from bf6.util import read_json
     groups = read_json(W.GROUPS_JSON, []) or []
-    if a.list or not a.group:
+    if a.list or not a.pairs:
         if not groups:
             log("No unnamed icon groups.")
         for g in groups:
             prop = f"  proposed: {g['proposal']} ({g['why']})" if g.get("proposal") else ""
-            log(f"{g['id']}: {g['size']} kill(s)  {g['image']}{prop}")
+            log(f"{g['id']}: {g['size']} kill(s){prop}")
+        if groups:
+            log(f"Sample images: {W.GROUPS_JSON.parent / 'overview.png'}")
         return
-    if not a.weapon:
-        sys.exit("usage: python run.py name <group> \"<weapon>\"")
-    n = W.apply_group_name(a.group, a.weapon)
-    log(f"Labelled {n} kill(s) in {a.group} as {W.normalise_name(a.weapon)}")
-    # Re-match what is still pending against the enlarged icon library.
-    clips = load_clips()
-    pending_clips = sorted({k.split("@")[0] for g in read_json(W.GROUPS_JSON, []) or [] for k in g["members"]})
-    W.run_weapons(clips, sorted(set(pending_clips) | {c for c in clips if not clips[c].get("stages", {}).get("weapons")
-                                                       and clips[c].get("stages", {}).get("detect")}),
-                  interactive=False)
+    pairs = [p.split("=", 1) for p in a.pairs if "=" in p]
+    if not pairs:
+        if len(a.pairs) != 2:
+            sys.exit('usage: python run.py name group_02=M250 [group_03=...]  or  name <group> "<weapon>"')
+        pairs = [a.pairs]
+    for gid, weapon in pairs:
+        n = W.apply_group_name(gid.strip(), weapon.strip())
+        log(f"{gid}: labelled {n} kill(s) as {W.normalise_name(weapon.strip())}")
+    W.rematch_pending()
 
 
 def cmd_fix(argv):

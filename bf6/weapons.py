@@ -22,8 +22,8 @@ from .detect import light_mask
 from .util import ASSETS, ICONS, WORK, atomic_imwrite, atomic_write_json, imread, log, read_json
 
 STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
-MATCH_OK = 0.87          # similarity to accept a saved icon
-GROUP_T = 0.87           # similarity to join an existing group
+MATCH_OK = 0.93          # similarity to accept a saved icon (other rifles reach ~0.92)
+GROUP_T = 0.90           # average similarity within a group
 GROUPS_JSON = WORK / "groups" / "groups.json"
 
 
@@ -218,19 +218,25 @@ def build_groups(pending: list[dict]) -> list[dict]:
         f = feature(img)
         if f is not None:
             items.append({"key": K.key(r), "row": r, "img": img, "f": f, "a": aspect(img)})
-    # Strongest detections first so the group leaders are clean crops.
-    items.sort(key=lambda it: -float(it["row"].get("detect_conf") or 0))
-    groups: list[list[dict]] = []
-    for it in items:
-        best, bs = None, -1.0
-        for g in groups:
-            s = max(similarity(it["f"], m["f"]) for m in g[:25])
-            if s > bs:
-                best, bs = g, s
-        if best is not None and bs >= GROUP_T:
-            best.append(it)
-        else:
-            groups.append([it])
+    # Average-linkage clustering: a crop joins a group only if it resembles the group as a
+    # whole, so similar rifles don't chain together the way nearest-member grouping does.
+    # (Checked on clips named after their weapon: ~96% of kills land with their own weapon.)
+    groups: list[list[dict]] = [[it] for it in items]
+    if len(items) > 1:
+        from scipy.cluster.hierarchy import fcluster, linkage
+        from scipy.spatial.distance import squareform
+
+        n = len(items)
+        S = np.eye(n, dtype=np.float32)
+        for i in range(n):
+            for j in range(i + 1, n):
+                S[i, j] = S[j, i] = similarity(items[i]["f"], items[j]["f"])
+        Z = linkage(squareform(np.clip(1 - S, 0, 2), checks=False), "average")
+        labels = fcluster(Z, 1 - GROUP_T, "distance")
+        by: dict[int, list[dict]] = {}
+        for it, lab in zip(items, labels):
+            by.setdefault(int(lab), []).append(it)
+        groups = list(by.values())
     groups.sort(key=len, reverse=True)
 
     gdir = GROUPS_JSON.parent
@@ -304,7 +310,7 @@ def propose(group: list[dict], clips: dict) -> tuple[str | None, str]:
         return None, ""
     w, n = max(votes.items(), key=lambda kv: kv[1])
     total = sum(votes.values())
-    if n / total >= 0.75:
+    if n >= 2 and n / total >= 0.7:
         return w, f"{n} of {total} kills from clips you named {w}_*"
     return None, ""
 
@@ -319,15 +325,15 @@ def apply_group_name(group_id: str, name: str) -> int:
     by_key = {K.key(r): r for r in rows}
     rep = by_key.get(g["rep"])
     if name.lower() != "skip":
-        # Save the representative plus up to two members that look most different from it
-        # (e.g. on bright backgrounds), so later kills of this weapon match without asking.
+        # Save the representative plus up to four varied members (e.g. on bright backgrounds)
+        # so later kills of this weapon match without asking.
         imgs = [imread(K.crop_path(by_key[k]["clip"], by_key[k]["timestamp"])) for k in g["members"] if k in by_key]
         rep_img = imread(K.crop_path(rep["clip"], rep["timestamp"])) if rep else None
         if rep_img is not None:
             keep = [rep_img]
             rf0 = feature(rep_img)
             others = sorted((similarity(feature(i), rf0), n) for n, i in enumerate(imgs) if i is not None)
-            keep += [imgs[n] for sim, n in others[:2] if sim < 0.95]
+            keep += [imgs[n] for sim, n in others if 0.85 <= sim < 0.95][:4]
             for img in keep:
                 p = save_template(name, img)
                 log(f"  saved template icons/{p.name}")
@@ -348,6 +354,40 @@ def apply_group_name(group_id: str, name: str) -> int:
     groups = [x for x in groups if x["id"] != group_id]
     atomic_write_json(GROUPS_JSON, groups)
     return n
+
+
+def rematch_pending():
+    """After naming: label pending kills that now match a saved icon, and drop them from
+    their groups. Group ids stay as they are (no regrouping) so you can keep naming."""
+    from .inventory import load_clips
+
+    templates = load_templates()
+    rows = K.load()
+    by_key = {K.key(r): r for r in rows}
+    groups = read_json(GROUPS_JSON, []) or []
+    matched = 0
+    for g in groups:
+        keep = []
+        for k in g["members"]:
+            r = by_key.get(k)
+            if not r or r.get("weapon") or K.is_true(r["manual"]):
+                continue
+            img = imread(K.crop_path(r["clip"], r["timestamp"]))
+            name, sim = best_template(img, templates) if img is not None else (None, 0)
+            if name and sim >= MATCH_OK:
+                _set_weapon(r, name, "icon-match", sim)
+                matched += 1
+            else:
+                keep.append(k)
+        g["members"], g["size"] = keep, len(keep)
+        if keep and g["rep"] not in keep:
+            g["rep"] = keep[0]
+    groups = [g for g in groups if g["members"]]
+    K.save(rows)
+    atomic_write_json(GROUPS_JSON, groups)
+    mark_weapon_stage(load_clips(), sorted({r["clip"] for r in rows}))
+    log(f"{matched} more kill(s) matched the saved icons; {sum(g['size'] for g in groups)} kill(s) "
+        f"in {len(groups)} group(s) still unnamed")
 
 
 def ask_names(groups: list[dict]):
