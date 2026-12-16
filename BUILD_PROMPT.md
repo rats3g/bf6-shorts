@@ -17,7 +17,7 @@ Build a resumable Python tool in this folder that finds the kills in my Battlefi
 - Relative paths are relative to this folder. Expand ~ and environment variables. Use pathlib/glob so Windows paths with spaces work.
 - If the same file matches more than one source, include it once (dedupe by fingerprint). A source that doesn't exist or matches nothing gives a warning, not an error.
 - `--source <folder-or-glob>` (repeatable) on any analysis command replaces config.yaml's sources for that run.
-- If config.yaml is missing, create it with `clip_sources: [clips/]`.
+- config.yaml is per-user and not committed. If it is missing, copy config.example.yaml to it.
 - Everything downstream (kills, moments, cut lists) refers to clips by their fingerprint id, not by path. clips.json maps each id to its current path, so moving a clip between sources only updates the path.
 
 ## Data model

@@ -259,7 +259,7 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     if conf < 0.75:
         # Confirm weak matches by reading the killer name.
         txt = ocr_line(prep_text(white_mask(tr.obs[0][6])))
-        name_ok = fuzz.partial_ratio(cfg.get("player_name", "rats3g").lower(), txt.lower()) >= 75
+        name_ok = fuzz.partial_ratio(cfg.get("player_name", "").lower(), txt.lower()) >= 75
         if name_ok:
             conf = max(conf, 0.8)
         elif tr.best < 0.62 and tr.hits < 2:

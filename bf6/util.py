@@ -26,12 +26,13 @@ RECIPES = ROOT / "recipes"
 STYLES = ROOT / "styles"
 SHORTS = ROOT / "shorts"
 CONFIG = ROOT / "config.yaml"
+CONFIG_EXAMPLE = ROOT / "config.example.yaml"
 
 DEFAULTS = {
     "clip_sources": ["clips/"],
     "exclude": [],
     "extensions": ["mp4", "mkv", "mov"],
-    "player_name": "rats3g",
+    "player_name": "",
     "moment_gap": 8.0,
     "pad_before": 3.0,
     "pad_after": 2.0,
@@ -53,8 +54,12 @@ def log(*a):
 # ---------------------------------------------------------------- config
 def load_config() -> dict:
     if not CONFIG.exists():
-        atomic_write_text(CONFIG, "clip_sources: [clips/]\n")
-        log(f"Created {CONFIG.name} with clip_sources: [clips/]")
+        if CONFIG_EXAMPLE.exists():
+            atomic_write_text(CONFIG, CONFIG_EXAMPLE.read_text(encoding="utf-8"))
+            log(f"Created {CONFIG.name} from {CONFIG_EXAMPLE.name}: set clip_sources and player_name in it")
+        else:
+            atomic_write_text(CONFIG, "clip_sources: [clips/]\n")
+            log(f"Created {CONFIG.name} with clip_sources: [clips/]")
     data = yaml.safe_load(CONFIG.read_text(encoding="utf-8")) or {}
     cfg = dict(DEFAULTS)
     cfg.update({k: v for k, v in data.items() if v is not None})

@@ -1,14 +1,18 @@
+# Copy this file to config.yaml (run.py does it for you on first run) and edit it.
+# config.yaml is yours and is not committed.
+
 # Where clips come from. Folders list the video files directly inside them;
 # globs may use ** to search subfolders. Relative paths are relative to this folder.
 clip_sources:
-  - "C:/Users/rats3/Videos/NVIDIA/Battlefield 6"
-  - "C:/Users/rats3/Videos/NVIDIA/Battlefield 6/Final"
+  - clips/
+  # - "C:/Users/<you>/Videos/NVIDIA/Battlefield 6"
+  # - "D:/Captures/Battlefield 6/**/*.mp4"
 exclude:
   - "**/*_trimmed.mp4"
 extensions: [mp4, mkv, mov]   # used for plain folder entries
 
-# Your in-game name, as shown in the kill feed.
-player_name: rats3g
+# Your in-game name, exactly as shown in the kill feed.
+player_name: ""
 
 # Optional tuning (defaults shown).
 moment_gap: 8              # kills at most this many seconds apart form one moment (BF6 multi-kill window)

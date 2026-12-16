@@ -16,16 +16,17 @@ Run everything with `.venv\Scripts\python run.py …` (or activate the venv firs
 
 ## Clip sources
 
-`config.yaml` says where clips come from:
+`config.yaml` says where clips come from. It is yours and not committed: the first run copies
+[config.example.yaml](config.example.yaml) to it (or copy it yourself), then edit it:
 
 ```yaml
 clip_sources:
-  - "C:/Users/rats3/Videos/NVIDIA/Battlefield 6"         # a folder: the video files directly inside it
+  - "C:/Users/<you>/Videos/NVIDIA/Battlefield 6"         # a folder: the video files directly inside it
   - "D:/Captures/Battlefield 6/**/*.mp4"                 # a glob; ** searches subfolders
 exclude:
   - "**/*_trimmed.mp4"
 extensions: [mp4, mkv, mov]                              # used for plain folder entries
-player_name: rats3g
+player_name: YourName
 ```
 
 - Relative paths are relative to this folder; `~` and `%VARS%`/`$VARS` are expanded.
