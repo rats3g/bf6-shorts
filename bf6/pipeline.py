@@ -123,6 +123,10 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
             if r["clip"] in p["redo"] and not K.is_true(r["manual"]):
                 r.update(weapon="", method="", confidence=r.get("detect_conf", r["confidence"]))
         K.save(rows)
+    if stage in (None, 2) and p["detect"]:
+        from .names import ensure
+        if not ensure(cfg, clips, p["detect"]):
+            raise SystemExit(1)
     if stage in (None, 2):
         run_detection(clips, p["detect"], cfg, workers)
     if stage in (None, 2, 3):

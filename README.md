@@ -33,6 +33,9 @@ player_name: rats3g
 - The same file found through two sources is used once.
 - `--source <folder-or-glob>` (repeatable) on `run.py` replaces the configured sources for that run.
 
+`player_name` is your name exactly as the kill feed shows it, next to the "▸" marker. See
+[Your name in the kill feed](#your-name-in-the-kill-feed).
+
 Optional settings: `moment_gap` (8 s, the BF6 multi-kill window), `pad_before` (3 s), `pad_after` (2 s),
 `preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto).
 
@@ -50,7 +53,8 @@ This runs the analysis stages and only does slow work for clips it hasn't finish
    its first 4 MB), so renamed or moved clips aren't reprocessed. Clips that vanish are
    marked `missing`, and their data is kept.
 2. **Kill detection**: samples the kill feed 3 times a second and records each new feed
-   line that starts with "▸ rats3g" (you as the killer). Squad-wipe notices are ignored.
+   line that starts with "▸ " plus your `player_name` (you as the killer). Squad-wipe
+   notices are ignored.
 3. **Weapons**: each kill's weapon icon is matched against `icons/`. Icons that don't match
    are grouped, and you name each group once (see below).
 4. **Moments**: `moments.csv`, rebuilt from `kills.csv` every run.
@@ -236,6 +240,28 @@ quieter ones are left quiet.
 | `work/` | Crops, snapshots, previews, cut cache; safe to delete (crops/snapshots come back with `--redo`) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
-The kill-feed matching templates in `assets/` were cut for the name `rats3g`. To use
-another name, replace `assets/tophat_1080.png` and `assets/tophat_720.png` with the white
-top-hat of your own "▸ name" from a 1080p and a 720p frame.
+
+## Your name in the kill feed
+
+Detection looks for an image of "▸ <player_name>" in the kill feed. The first time it runs
+for a name, it builds that image from your own clips, once for each video height
+(1080p, 720p, ...):
+
+1. It samples the kill feed of up to 12 clips once a second and finds the "▸" marker, which
+   the game draws only next to your own name.
+2. It reads the text after the marker and keeps it if it matches `player_name`.
+3. It combines the matches (24 at most, 8 at least) into one image in `work/names/`.
+
+This takes about 10 seconds per video height. Check the result in
+`work/names/<name>_<height>_check.png`: the combined image comes first, then the kill-feed
+crops it was built from. Every crop should show your name.
+
+```powershell
+python run.py find-name              # build now, without running detection
+python run.py find-name --rebuild    # build again, e.g. after adding more clips
+```
+
+If your name isn't found, check `player_name` is spelled as the kill feed shows it (capital
+letters don't matter), and that the clips include some of your kills. A height with too few
+matches uses the image from the nearest other height, scaled. Images in `assets/names/` are
+shipped (for `rats3g`), and images built in `work/names/` take precedence over them.

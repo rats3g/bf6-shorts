@@ -7,7 +7,8 @@ where I am the killer starts with "▸ rats3g"; when I am the victim "▸ rats3g
 right-hand end of the line instead.
 
 We sample the feed a few times per second, template-match the white "▸ rats3g" mask,
-track each matched line as it scrolls, and record one kill per line.
+track each matched line as it scrolls, and record one kill per line. The "▸ <name>"
+templates come from names.py (shipped, or built from the player's own clips).
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ import numpy as np
 from rapidfuzz import fuzz
 
 from .ocr import ocr_line, prep_text
-from .util import ASSETS, atomic_imwrite, find_tool, log
+from .util import atomic_imwrite, find_tool, log
 
 # Kill-feed region as fractions of the frame (x0, y0, x1, y1).
 FEED = (0.70, 0.03, 1.00, 0.26)
@@ -28,10 +29,9 @@ FEED = (0.70, 0.03, 1.00, 0.26)
 # am the victim (the name is right-aligned at the end of the line).
 VICTIM_END_X = 0.955
 MATCH_MIN = 0.55          # template score to consider at all
-# "▸ rats3g" templates, cut from real frames and stored as white top-hat images: the
+# "▸ <player>" templates (names.py) are white top-hat images cut from real frames: the
 # top-hat keeps thin strokes brighter than their surroundings, so text stays visible
 # on bright sky or snow where a plain brightness threshold fails.
-TEMPLATES = {1080: "tophat_1080.png", 720: "tophat_720.png"}
 ICON_MAX_W = 150          # px at 1080p: widest weapon icon + margin
 ICON_H = 30               # height of the saved icon window (1080p reference)
 # Real kills have a pale weapon icon before the red victim name (red starts >= ~60 px after
@@ -68,13 +68,9 @@ def tophat(img: np.ndarray, k: int) -> np.ndarray:
     return cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
 
 
-def load_template(height: int) -> tuple[np.ndarray, float]:
-    ref = min(TEMPLATES, key=lambda h: abs(h - height))
-    tpl = cv2.imread(str(ASSETS / TEMPLATES[ref]), cv2.IMREAD_GRAYSCALE)
-    scale = height / ref
-    if abs(scale - 1) > 0.02:
-        tpl = cv2.resize(tpl, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    return tpl, height / 1080
+def load_template(height: int, player: str) -> tuple[np.ndarray, float]:
+    from .names import template_for
+    return template_for(player, height), height / 1080
 
 
 def feed_rect(w: int, h: int) -> tuple[int, int, int, int]:
@@ -166,7 +162,7 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
     """Return {"kills": [...], "preexisting": n}. Saves icon/line crops via out_dir_cb(ts)."""
     w, h = info["width"], info["height"]
     fps = float(cfg.get("sample_fps", 3))
-    tpl, s = load_template(h)
+    tpl, s = load_template(h, cfg.get("player_name", ""))
     th, tw = tpl.shape
     kern = tophat_kernel(h)
     x0, y0, cw, ch = feed_rect(w, h)

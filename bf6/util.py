@@ -43,7 +43,11 @@ DEFAULTS = {
 
 
 def log(*a):
-    print(*a, flush=True)
+    try:
+        print(*a, flush=True)
+    except UnicodeEncodeError:   # a console code page without the character (e.g. a player name)
+        enc = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(*(str(x).encode(enc, "replace").decode(enc) for x in a), flush=True)
 
 
 # ---------------------------------------------------------------- config

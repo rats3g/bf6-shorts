@@ -30,3 +30,24 @@ def prep_text(mask_or_gray: np.ndarray, scale: float = 3.0) -> np.ndarray:
     g = cv2.resize(g, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     g = 255 - g
     return cv2.copyMakeBorder(g, 12, 12, 12, 12, cv2.BORDER_CONSTANT, value=255)
+
+
+def ocr_words(img: np.ndarray, psm: int = 7) -> list[tuple[str, int, int, int, int, float]]:
+    """OCR a line and return its words as (text, left, top, width, height, confidence),
+    in the coordinates of `img`."""
+    if img is None or img.size == 0:
+        return []
+    ok, png = cv2.imencode(".png", img)
+    cmd = [find_tool("tesseract"), "stdin", "stdout", "--psm", str(psm), "-l", "eng", "tsv"]
+    p = subprocess.run(cmd, input=png.tobytes(), capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    words = []
+    for line in p.stdout.decode("utf-8", "replace").splitlines()[1:]:
+        f = line.split("\t")
+        if len(f) < 12 or not f[11].strip():
+            continue
+        try:
+            words.append((f[11].strip(), int(f[6]), int(f[7]), int(f[8]), int(f[9]), float(f[10])))
+        except ValueError:
+            continue
+    return words

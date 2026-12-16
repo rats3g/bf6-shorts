@@ -1,6 +1,7 @@
 """BF6 highlight tool.
 
   python run.py [--stage N] [--redo <clip|all>] [--source <folder-or-glob> ...]
+  python run.py find-name [--rebuild]
   python run.py name [--list | <group> "<weapon>"]
   python run.py rename "<old weapon>" "<new weapon>"
   python run.py fix <clip> <time> (--weapon NAME | --not-a-kill)
@@ -31,6 +32,23 @@ def cmd_analyse(argv):
         run_inventory(load_config(), a.source)
         return
     run_all(load_config(), a.source, a.stage, a.redo, interactive=not a.no_input, workers=a.workers)
+
+
+def cmd_find_name(argv):
+    ap = argparse.ArgumentParser(prog="run.py find-name",
+                                 description="Find player_name in the kill feed and save it as the detection template "
+                                             "(done automatically before the first detection).")
+    ap.add_argument("--rebuild", action="store_true", help="build again even if a template exists")
+    ap.add_argument("--source", action="append", help="folder or glob replacing config.yaml's sources (repeatable)")
+    a = ap.parse_args(argv)
+    from bf6.inventory import run_inventory
+    from bf6.names import available, ensure
+    cfg = load_config()
+    inv = run_inventory(cfg, a.source)
+    if not ensure(cfg, inv["clips"], inv["active"], rebuild=a.rebuild):
+        sys.exit(1)
+    for h, p in sorted(available(cfg["player_name"]).items()):
+        log(f"{h}p: {p}")
 
 
 def cmd_name(argv):
@@ -131,7 +149,7 @@ def cmd_build(argv):
     build_short(a.name)
 
 
-COMMANDS = {"name": cmd_name, "rename": cmd_rename, "fix": cmd_fix, "review-kills": cmd_review_kills, "new": cmd_new, "review": cmd_review, "build": cmd_build}
+COMMANDS = {"find-name": cmd_find_name, "name": cmd_name, "rename": cmd_rename, "fix": cmd_fix, "review-kills": cmd_review_kills, "new": cmd_new, "review": cmd_review, "build": cmd_build}
 
 if __name__ == "__main__":
     args = sys.argv[1:]
