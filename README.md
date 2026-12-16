@@ -126,6 +126,7 @@ the same. Editing the `weapon` column in `kills.csv` by hand works too: the row 
 ```powershell
 python run.py new friday --from triples-plus --since 18h
 python run.py new december --from all --from-date 2026-12-01 --to-date 2026-12-31
+python run.py new month --from marauders --since 30d --style shorts-plain   # use another style
 ```
 
 This creates `shorts/<name>/` containing:
@@ -177,6 +178,7 @@ style: montage
 `styles/*.yaml` control how a short looks and sounds. Three come with the project:
 
 - `shorts`: YouTube Shorts, vertical 1080×1920.
+- `shorts-plain`: the same, without title cards or the kill counter.
 - `montage`: 16:9 with fades and overlays.
 - `clean`: 16:9 with hard cuts and no overlays.
 

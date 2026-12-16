@@ -39,7 +39,7 @@ def find_style(name: str) -> dict:
     raise SystemExit(f"No style {name!r} in styles/")
 
 
-def new_short(name: str, template: str, since=None, from_date=None, to_date=None):
+def new_short(name: str, template: str, since=None, from_date=None, to_date=None, style=None):
     d = short_dir(name)
     if d.exists() and any(d.iterdir()):
         raise SystemExit(f"Short {name!r} already exists at {d}")
@@ -56,8 +56,11 @@ def new_short(name: str, template: str, since=None, from_date=None, to_date=None
         rec["from"] = parse_dt(from_date).isoformat()
     if to_date:
         rec["to"] = parse_dt(to_date).isoformat()
+    if style:
+        find_style(style)                       # fail early on a typo
+        recipe["style"] = style
     d.mkdir(parents=True, exist_ok=True)
-    if rec != (recipe.get("recorded") or {}):
+    if rec != (recipe.get("recorded") or {}) or style:
         recipe["recorded"] = rec
         body = yaml.safe_dump(recipe, sort_keys=False, allow_unicode=True)
         text = f"# Copied from {src.name} on {datetime.now():%Y-%m-%d %H:%M}{note}\n" + body

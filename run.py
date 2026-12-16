@@ -4,7 +4,7 @@
   python run.py name [--list | <group> "<weapon>"]
   python run.py rename "<old weapon>" "<new weapon>"
   python run.py fix <clip> <time> (--weapon NAME | --not-a-kill)
-  python run.py new <short> --from <recipe> [--since 18h | --from-date D --to-date D]
+  python run.py new <short> --from <recipe> [--since 18h | --from-date D --to-date D] [--style NAME]
   python run.py review <short> [--port 8765]
   python run.py build <short>
   python run.py review-kills [--weapon NAME | --clip PART]
@@ -94,9 +94,10 @@ def cmd_new(argv):
     ap.add_argument("--since", help="only moments recorded in the last e.g. 18h, 3d")
     ap.add_argument("--from-date")
     ap.add_argument("--to-date")
+    ap.add_argument("--style", help="style in styles/ to use instead of the recipe's")
     a = ap.parse_args(argv)
     from bf6.shorts import new_short
-    new_short(a.name, a.template, a.since, a.from_date, a.to_date)
+    new_short(a.name, a.template, a.since, a.from_date, a.to_date, a.style)
 
 
 def cmd_review(argv):
