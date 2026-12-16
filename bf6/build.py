@@ -22,8 +22,9 @@ from .moments import load as load_moments
 from .util import ROOT, WORK, find_tool, log, run
 
 CUTS = WORK / "cuts"
-RENDER_VERSION = 3          # bump to invalidate cached cuts when rendering changes
+RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
 BATCH = 4                   # segments joined per xfade pass
+SHORTS_MAX = 180            # YouTube Shorts length limit (seconds)
 FONT_CANDIDATES = [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\arial.ttf",
                    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/System/Library/Fonts/Helvetica.ttc"]
 
@@ -49,12 +50,12 @@ def has_audio(path) -> bool:
     return bool(p.stdout.strip())
 
 
-def pos_xy(pos: str, margin: int) -> tuple[str, str]:
+def pos_xy(pos: str, mx: int, my: int) -> tuple[str, str]:
     pos = (pos or "top-left").lower()
-    x = {"left": f"{margin}", "right": f"w-text_w-{margin}"}.get(pos.split("-")[-1], "(w-text_w)/2")
+    x = {"left": f"{mx}", "right": f"w-text_w-{mx}"}.get(pos.split("-")[-1], "(w-text_w)/2")
     if pos in ("top", "center", "bottom"):
         x = "(w-text_w)/2"
-    y = f"{margin}" if pos.startswith("top") else (f"h-text_h-{margin}" if pos.startswith("bottom") else "(h-text_h)/2")
+    y = f"{my}" if pos.startswith("top") else (f"h-text_h-{my}" if pos.startswith("bottom") else "(h-text_h)/2")
     return x, y
 
 
@@ -83,10 +84,49 @@ def parse_transition(spec: str, style: dict) -> tuple[str, float]:
 
 
 # ---------------------------------------------------------------- step 1: cuts
+# Kill feed area of a 16:9 source frame (x0, y0, x1, y1), for framing: crop-feed.
+FEED_BOX = (0.72, 0.035, 0.995, 0.19)
+FRAMINGS = ("fit", "crop", "blur", "crop-feed")
+
+
+def framing_filters(out: dict, W: int, H: int) -> str:
+    """Fit the source into a W x H frame.
+
+    fit        whole frame, letterboxed (black bars)
+    crop       fill the frame, cutting the sides (a centre crop for vertical output)
+    blur       whole frame centred over a blurred, zoomed copy of itself
+    crop-feed  centre crop with the kill feed pasted back in near the top
+    """
+    mode = str(out.get("framing", "fit")).lower()
+    cover = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
+    if mode == "crop":
+        return cover
+    if mode == "blur":
+        return (f"split[bg][fg];[bg]{cover},boxblur=24:2,eq=brightness=-0.10[bgb];"
+                f"[fg]scale={W}:{H}:force_original_aspect_ratio=decrease[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)/2")
+    if mode == "crop-feed":
+        x0, y0, x1, y1 = FEED_BOX
+        fw = int(W * float(out.get("feed_width", 0.9))) // 2 * 2
+        fy = int(H * float(out.get("feed_top", 0.09)))
+        return (f"split[m][f];[m]{cover}[mc];[f]crop=iw*{x1 - x0:.3f}:ih*{y1 - y0:.3f}:iw*{x0:.3f}:ih*{y0:.3f},"
+                f"scale={fw}:-2[fd];[mc][fd]overlay=(W-w)/2:{fy}")
+    if mode != "fit":
+        raise SystemExit(f"Unknown output.framing {mode!r}; use one of {', '.join(FRAMINGS)}")
+    return f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
+
+
+def margins(cfg: dict, default: int, s: float) -> tuple[int, int]:
+    """Overlay margin: a number, or {x: .., y: ..} (1080p-reference pixels)."""
+    m = cfg.get("margin", default)
+    if isinstance(m, dict):
+        return int(float(m.get("x", default)) * s), int(float(m.get("y", default)) * s)
+    return int(float(m) * s), int(float(m) * s)
+
+
 def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool) -> str:
-    s = H / 1080
-    vf = [f"scale={W}:{H}:force_original_aspect_ratio=decrease", f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black",
-          "setsar=1", f"fps={fps}", "format=yuv420p"]
+    s = min(W, H) / 1080          # text scales with the short side, so vertical output isn't oversized
+    out = style.get("output") or {}
+    vf = [framing_filters(out, W, H), "setsar=1", f"fps={fps}", "format=yuv420p"]
     if overlays:
         font = font_path()
         dur = seg["out"] - seg["in"]
@@ -95,7 +135,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
             text = str(tc.get("text", "{label}")).format(label=seg["label"].capitalize(), kills=seg["kills"],
                                                          weapons=seg["weapons"].replace(";", ","))
             td = min(float(tc.get("duration", 2.0)), dur)
-            x, y = pos_xy(tc.get("position", "top-left"), int(48 * s))
+            x, y = pos_xy(tc.get("position", "top-left"), *margins(tc, 48, s))
             size = int(int(tc.get("size", 48)) * s)
             fade = f"if(lt(t,{td - 0.3:.2f}),1,max(0,({td:.2f}-t)/0.3))"
             vf.append(f"drawtext=fontfile='{font}':textfile='{text_file(text)}':fontsize={size}:fontcolor=white"
@@ -103,7 +143,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
                       f":alpha='{fade}':enable='lt(t,{td:.2f})'")
         kc = (style.get("overlays") or {}).get("kill_counter") or {}
         if kc.get("enabled"):
-            x, y = pos_xy(kc.get("position", "top-right"), int(48 * s))
+            x, y = pos_xy(kc.get("position", "top-right"), *margins(kc, 48, s))
             size = int(int(kc.get("size", 64)) * s)
             rel = [t - seg["in"] for t in seg["kill_times"]]
             base = seg.get("counter_offset", 0)
@@ -116,7 +156,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
                           f":enable='between(t,{max(0, t0):.2f},{t1:.2f})'")
         wm = (style.get("overlays") or {}).get("watermark") or None
         if wm and wm.get("text"):
-            x, y = pos_xy(wm.get("position", "bottom-right"), int(36 * s))
+            x, y = pos_xy(wm.get("position", "bottom-right"), *margins(wm, 36, s))
             vf.append(f"drawtext=fontfile='{font}':textfile='{text_file(str(wm['text']))}'"
                       f":fontsize={int(int(wm.get('size', 32)) * s)}:fontcolor=white@{float(wm.get('opacity', 0.6)):.2f}"
                       f":borderw=2:bordercolor=black@0.4:x={x}:y={y}")
@@ -288,6 +328,12 @@ def build_reel(name: str):
                 f"before the first kill ({lead:.2f}s); the kill will happen mid-transition")
         trans.append((typ, d))
 
+    out = style.get("output") or {}
+    est = sum(sg["out"] - sg["in"] for sg in segs) - sum(d for t, d in trans if t != "cut")
+    vertical = int(out.get("height", 1080)) > int(out.get("width", 1920))
+    if vertical and est > SHORTS_MAX:
+        log(f"  warning: about {est:.0f} s long; YouTube Shorts must be {SHORTS_MAX} s or less "
+            f"(it would be posted as a regular video)")
     log(f"Building {name}: {len(segs)} cuts, style {recipe.get('style', 'clean')}")
     files = []
     for i, seg in enumerate(segs, 1):
@@ -326,4 +372,7 @@ def build_reel(name: str):
     final = d / f"{name}.mp4"
     os.replace(final_tmp, final)
     shutil.rmtree(tmpdir, ignore_errors=True)
-    log(f"Wrote {final} ({probe_duration(final):.1f} s)")
+    total = probe_duration(final)
+    log(f"Wrote {final} ({total:.1f} s)")
+    if vertical and total > SHORTS_MAX:
+        log(f"  warning: {total:.0f} s is over the {SHORTS_MAX} s YouTube Shorts limit")

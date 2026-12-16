@@ -139,14 +139,28 @@ style: montage
 
 ## Styles
 
-`styles/*.yaml` control how a reel looks and sounds. See `styles/montage.yaml` for every
-option:
+`styles/*.yaml` control how a reel looks and sounds. Three come with the project:
 
-- **output**: resolution, fps, x264 crf/preset.
+- `shorts`: YouTube Shorts, vertical 1080×1920.
+- `montage`: 16:9 with fades and overlays.
+- `clean`: 16:9 with hard cuts and no overlays.
+
+Settings:
+
+- **output**: resolution, fps, x264 crf/preset, and `framing`. Framing controls how 16:9
+  gameplay fills a frame of another shape:
+  - `crop`: centre crop that fills the frame; the corners of the HUD are cut off. This is
+    the Shorts default.
+  - `blur`: the whole frame, centred over a blurred, zoomed copy of itself.
+  - `crop-feed`: centre crop with the kill feed pasted back in near the top
+    (`feed_width`, `feed_top`).
+  - `fit`: the whole frame with black bars.
 - **transition**: any ffmpeg xfade type (`fade`, `wipeleft`, `slideup`, `circleopen`, …)
   with a duration, or `cut`.
 - **intro / outro**: optional clips added at the start and end.
-- **title_cards**: text using `{label}`, `{kills}` and `{weapons}`, plus position, size and duration.
+- **title_cards**: text using `{label}`, `{kills}` and `{weapons}`, plus position, size,
+  duration and `margin` (a number or `{x, y}`). The Shorts style keeps text clear of the
+  YouTube overlay.
 - **overlays**: `kill_counter` (`mode: cut` counts within each cut, `mode: reel` keeps
   counting across the whole reel), and a text `watermark`.
 - **audio**: `game_volume`; an optional `music` track, which lowers the game audio to
@@ -166,6 +180,12 @@ Renders `reels/friday/friday.mp4`:
 3. Music is mixed in and loudness is normalised.
 
 You get a warning if a transition is longer than the lead-in before the incoming cut's first kill.
+For vertical output you also get a warning if the reel runs over 3 minutes, YouTube's limit
+for a Short.
+
+Audio is normalised to −14 LUFS with a −1.5 dBTP true-peak ceiling. That is the level
+YouTube (Shorts included) plays everything at: louder uploads are only turned down, and
+quieter ones are left quiet.
 
 ## Files
 
