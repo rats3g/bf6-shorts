@@ -237,7 +237,25 @@ def build_groups(pending: list[dict]) -> list[dict]:
         out.append({"id": gid, "size": len(g), "members": [m["key"] for m in g], "rep": rep["key"],
                     "proposal": proposal, "why": why, "image": str(gdir / f"{gid}.png")})
     atomic_write_json(GROUPS_JSON, out)
+    write_overview(out)
     return out
+
+
+def write_overview(groups: list[dict]):
+    """All group sample sheets stacked in one image: work/groups/overview.png."""
+    ims = []
+    for g in groups:
+        im = imread(g["image"])
+        if im is None:
+            continue
+        label = f"{g['id']}: {g['size']} kill(s)" + (f"  proposed: {g['proposal']}" if g.get("proposal") else "")
+        head = np.full((26, im.shape[1], 3), 60, np.uint8)
+        cv2.putText(head, label, (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+        ims.append(np.vstack([head, im]))
+    if ims:
+        w = max(i.shape[1] for i in ims)
+        ims = [cv2.copyMakeBorder(i, 0, 4, 0, w - i.shape[1], cv2.BORDER_CONSTANT, value=(30, 30, 30)) for i in ims]
+        atomic_imwrite(GROUPS_JSON.parent / "overview.png", np.vstack(ims))
 
 
 def group_sheet(rep: dict, members: list[dict]) -> np.ndarray:

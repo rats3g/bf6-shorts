@@ -33,6 +33,9 @@ MATCH_MIN = 0.55          # template score to consider at all
 TEMPLATES = {1080: "tophat_1080.png", 720: "tophat_720.png"}
 ICON_MAX_W = 150          # px at 1080p: widest weapon icon + margin
 ICON_H = 30               # height of the saved icon window (1080p reference)
+# Real kills have a pale weapon icon before the red victim name (red starts >= ~60 px after
+# my name); squad-wipe notices put red marks straight after the name (~12 px).
+SQUAD_WIPE_RED_X = 30
 
 
 def white_mask(img: np.ndarray) -> np.ndarray:
@@ -237,6 +240,11 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
         if k:
             kills.append(k)
     kills = _dedupe(kills)
+    # Kills that show up in the same sample (collaterals) still need distinct timestamps:
+    # media files and kill keys are named by clip + time.
+    for a, b in zip(kills, kills[1:]):
+        if b["timestamp"] <= a["timestamp"]:
+            b["timestamp"] = round(a["timestamp"] + 0.01, 2)
     for k in kills:
         out_dir_cb(k)
     return {"kills": kills, "preexisting": pre}
@@ -263,15 +271,31 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     # Fixed window right of my name, scaled to the 1080p reference size: the icon always
     # starts at the same offset, so weapons compare without guessing a bounding box.
     icon = cv2.resize(med, (ICON_MAX_W, ICON_H), interpolation=cv2.INTER_AREA)
+    rs = red_start(icon)
+    if rs is not None and rs < SQUAD_WIPE_RED_X:
+        return None   # red marks right after my name and no weapon icon: a squad-wipe notice
     victim = ""
     if victim_img is not None and victim_img.size:
         victim = ocr_line(prep_text(red_mask(victim_img)))
         victim = "".join(ch for ch in victim if ch.isalnum() or ch in " _-.?").strip()
         toks = [t for t in victim.split() if len(t) >= 3]
         victim = " ".join(toks) if len(toks) <= 2 else max(toks, key=len)   # best effort only
+    if victim.upper().endswith("SQUAD"):
+        return None   # "<name> SQUAD" lines announce a squad wipe, not another kill
     ts = max(0.0, tr.first_t - 0.5 / fps)
     return {"timestamp": round(ts, 2), "detect_conf": round(conf, 2), "victim": victim,
             "icon": icon, "line": tr.obs[0][5], "score": round(tr.best, 3), "hits": tr.hits}
+
+
+def red_start(icon_window: np.ndarray) -> int | None:
+    """First column (1080p reference px after my name) where red text/marks begin."""
+    cols = (red_mask(icon_window) > 0).sum(axis=0)
+    run = 0
+    for c in range(len(cols)):
+        run = run + 1 if cols[c] >= 2 else 0
+        if run >= 3:
+            return c - 2
+    return None
 
 
 def split_icon_victim(band: np.ndarray, s: float) -> tuple[np.ndarray | None, np.ndarray | None]:
