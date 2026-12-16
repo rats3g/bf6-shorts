@@ -24,7 +24,7 @@ ICONS = ROOT / "icons"
 ASSETS = ROOT / "assets"
 RECIPES = ROOT / "recipes"
 STYLES = ROOT / "styles"
-REELS = ROOT / "reels"
+SHORTS = ROOT / "shorts"
 CONFIG = ROOT / "config.yaml"
 
 DEFAULTS = {

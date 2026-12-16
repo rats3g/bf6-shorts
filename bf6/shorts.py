@@ -1,4 +1,4 @@
-"""Recipes (selection templates) and reel folders."""
+"""Recipes (selection templates) and short folders."""
 from __future__ import annotations
 
 import shutil
@@ -9,14 +9,14 @@ import yaml
 
 from .inventory import load_clips
 from .moments import load as load_moments
-from .util import (RECIPES, REELS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
+from .util import (RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
                    write_csv)
 
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition"]
 
 
-def reel_dir(name: str) -> Path:
-    return REELS / name
+def short_dir(name: str) -> Path:
+    return SHORTS / name
 
 
 def load_yaml(path: Path) -> dict:
@@ -39,17 +39,17 @@ def find_style(name: str) -> dict:
     raise SystemExit(f"No style {name!r} in styles/")
 
 
-def new_reel(name: str, template: str, since=None, from_date=None, to_date=None):
-    d = reel_dir(name)
+def new_short(name: str, template: str, since=None, from_date=None, to_date=None):
+    d = short_dir(name)
     if d.exists() and any(d.iterdir()):
-        raise SystemExit(f"Reel {name!r} already exists at {d}")
+        raise SystemExit(f"Short {name!r} already exists at {d}")
     src = find_recipe(template)
     text = src.read_text(encoding="utf-8")
     recipe = yaml.safe_load(text) or {}
     rec = dict(recipe.get("recorded") or {})
     note = ""
     if since:
-        # Freeze "since" to a fixed start so the reel's candidates don't drift over time.
+        # Freeze "since" to a fixed start so the short's candidates don't drift over time.
         rec = {"from": (datetime.now() - parse_since(since)).replace(microsecond=0).isoformat()}
         note = f"  # --since {since} at creation"
     if from_date:
@@ -126,11 +126,11 @@ def default_in_out(recipe: dict, m: dict, clips: dict | None = None) -> tuple[fl
     return round(a, 2), round(b, 2)
 
 
-# ---------------------------------------------------------------- reel files
-def load_reel(name: str) -> dict:
-    d = reel_dir(name)
+# ---------------------------------------------------------------- short files
+def load_short(name: str) -> dict:
+    d = short_dir(name)
     if not (d / "recipe.yaml").exists():
-        raise SystemExit(f"No reel {name!r}. Create it with: python run.py new {name} --from <recipe>")
+        raise SystemExit(f"No short {name!r}. Create it with: python run.py new {name} --from <recipe>")
     skipped = [s.strip() for s in (d / "skipped.txt").read_text(encoding="utf-8").splitlines() if s.strip()] \
         if (d / "skipped.txt").exists() else []
     cut = read_csv(d / "cutlist.csv")
@@ -142,8 +142,8 @@ def save_cutlist(name: str, items: list[dict]):
     rows = [{"order": i + 1, "moment_id": it["moment_id"], "in": f"{float(it['in']):.2f}",
              "out": f"{float(it['out']):.2f}", "transition": it.get("transition") or ""}
             for i, it in enumerate(items)]
-    write_csv(reel_dir(name) / "cutlist.csv", rows, CUT_FIELDS)
+    write_csv(short_dir(name) / "cutlist.csv", rows, CUT_FIELDS)
 
 
 def save_skipped(name: str, ids: list[str]):
-    atomic_write_text(reel_dir(name) / "skipped.txt", "".join(f"{i}\n" for i in ids))
+    atomic_write_text(short_dir(name) / "skipped.txt", "".join(f"{i}\n" for i in ids))

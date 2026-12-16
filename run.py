@@ -4,9 +4,9 @@
   python run.py name [--list | <group> "<weapon>"]
   python run.py rename "<old weapon>" "<new weapon>"
   python run.py fix <clip> <time> (--weapon NAME | --not-a-kill)
-  python run.py new <reel> --from <recipe> [--since 18h | --from-date D --to-date D]
-  python run.py review <reel> [--port 8765]
-  python run.py build <reel>
+  python run.py new <short> --from <recipe> [--since 18h | --from-date D --to-date D]
+  python run.py review <short> [--port 8765]
+  python run.py build <short>
 """
 from __future__ import annotations
 
@@ -87,19 +87,19 @@ def cmd_fix(argv):
 
 
 def cmd_new(argv):
-    ap = argparse.ArgumentParser(prog="run.py new", description="Create a reel folder from a recipe.")
+    ap = argparse.ArgumentParser(prog="run.py new", description="Create a short folder from a recipe.")
     ap.add_argument("name")
     ap.add_argument("--from", dest="template", required=True, help="recipe name in recipes/")
     ap.add_argument("--since", help="only moments recorded in the last e.g. 18h, 3d")
     ap.add_argument("--from-date")
     ap.add_argument("--to-date")
     a = ap.parse_args(argv)
-    from bf6.reels import new_reel
-    new_reel(a.name, a.template, a.since, a.from_date, a.to_date)
+    from bf6.shorts import new_short
+    new_short(a.name, a.template, a.since, a.from_date, a.to_date)
 
 
 def cmd_review(argv):
-    ap = argparse.ArgumentParser(prog="run.py review", description="Review a reel's moments in the browser.")
+    ap = argparse.ArgumentParser(prog="run.py review", description="Review a short's moments in the browser.")
     ap.add_argument("name")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
@@ -109,11 +109,11 @@ def cmd_review(argv):
 
 
 def cmd_build(argv):
-    ap = argparse.ArgumentParser(prog="run.py build", description="Render a reel's cut list.")
+    ap = argparse.ArgumentParser(prog="run.py build", description="Render a short's cut list.")
     ap.add_argument("name")
     a = ap.parse_args(argv)
-    from bf6.build import build_reel
-    build_reel(a.name)
+    from bf6.build import build_short
+    build_short(a.name)
 
 
 COMMANDS = {"name": cmd_name, "rename": cmd_rename, "fix": cmd_fix, "new": cmd_new, "review": cmd_review, "build": cmd_build}

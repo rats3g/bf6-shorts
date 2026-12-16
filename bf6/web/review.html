@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Reel review</title>
+<title>Short review</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
@@ -79,7 +79,7 @@
 </head>
 <body>
 <header>
-  <h1 id="title">Reel</h1>
+  <h1 id="title">Short</h1>
   <div class="tabs">
     <button id="tab-c" class="on" onclick="show('c')">Candidates <span id="nc"></span></button>
     <button id="tab-l" onclick="show('l')">Cut list <span id="nl"></span></button>
@@ -107,7 +107,7 @@ const kcls = k => k >= 4 ? 'k4' : 'k' + k;
 
 async function load() {
   S = await (await fetch('/api/state')).json();
-  $('title').textContent = 'Reel: ' + S.reel;
+  $('title').textContent = 'Short: ' + S.short;
   const r = S.recipe, f = [];
   if (r.kills_min > 1) f.push(r.kills_min + '+ kills');
   if (r.weapons && r.weapons !== 'any') f.push([].concat(r.weapons).join(', '));
@@ -139,7 +139,7 @@ function show(t) {
 // ------------------------------------------------------------ candidates
 function renderGrid() {
   const g = $('grid');
-  if (!S.candidates.length) { g.innerHTML = '<div class="empty">No candidates left. Everything matching this reel is accepted or skipped.</div>'; return; }
+  if (!S.candidates.length) { g.innerHTML = '<div class="empty">No candidates left. Everything matching this short is accepted or skipped.</div>'; return; }
   g.innerHTML = S.candidates.map(m => `
     <div class="card" id="c-${m.id}">
       <div class="media" onclick="openModal('${m.id}')" onmouseenter="hoverPlay(this,'${m.id}')" onmouseleave="hoverStop(this)">

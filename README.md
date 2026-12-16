@@ -1,7 +1,7 @@
 # bf6-shorts
 
 Finds your kills in Battlefield 6 clips, names the weapon for each one, groups them into
-moments (double, triple, …) and builds highlight reels from the ones you pick.
+moments (double, triple, …) and builds YouTube Shorts from the ones you pick.
 
 ## Setup
 
@@ -91,14 +91,14 @@ python run.py fix 77861f91d561 26.2 --weapon "M4A1"
 To check detections by eye, run `python -m bf6.sheet [clip ...]`. It writes contact sheets
 to `work/sheets/`.
 
-## Starting a reel
+## Starting a short
 
 ```powershell
 python run.py new friday --from triples-plus --since 18h
 python run.py new december --from all --from-date 2026-12-01 --to-date 2026-12-31
 ```
 
-This creates `reels/<name>/` containing:
+This creates `shorts/<name>/` containing:
 
 - `recipe.yaml`: its own copy of the recipe.
 - `cutlist.csv`: `order, moment_id, in, out, transition`.
@@ -111,7 +111,7 @@ This creates `reels/<name>/` containing:
 python run.py review friday
 ```
 
-This opens a local page. Every change is saved straight to the reel folder.
+This opens a local page. Every change is saved straight to the short folder.
 
 - **Candidates**: moments that match the recipe and are neither accepted nor skipped.
   Hover a card to preview it, click it to watch with sound, then press Accept or Skip.
@@ -139,7 +139,7 @@ style: montage
 
 ## Styles
 
-`styles/*.yaml` control how a reel looks and sounds. Three come with the project:
+`styles/*.yaml` control how a short looks and sounds. Three come with the project:
 
 - `shorts`: YouTube Shorts, vertical 1080×1920.
 - `montage`: 16:9 with fades and overlays.
@@ -161,8 +161,8 @@ Settings:
 - **title_cards**: text using `{label}`, `{kills}` and `{weapons}`, plus position, size,
   duration and `margin` (a number or `{x, y}`). The Shorts style keeps text clear of the
   YouTube overlay.
-- **overlays**: `kill_counter` (`mode: cut` counts within each cut, `mode: reel` keeps
-  counting across the whole reel), and a text `watermark`.
+- **overlays**: `kill_counter` (`mode: cut` counts within each cut, `mode: short` keeps
+  counting across the whole short), and a text `watermark`.
 - **audio**: `game_volume`; an optional `music` track, which lowers the game audio to
   `duck` while it plays; and `loudnorm` to `target_lufs`.
 
@@ -172,7 +172,7 @@ Settings:
 python run.py build friday
 ```
 
-Renders `reels/friday/friday.mp4`:
+Renders `shorts/friday/friday.mp4`:
 
 1. Each cut is rendered once to `work/cuts/` with its overlays. Unchanged cuts are reused.
 2. Cuts are joined by stream copy if every transition is a hard cut. Otherwise they are
@@ -180,7 +180,7 @@ Renders `reels/friday/friday.mp4`:
 3. Music is mixed in and loudness is normalised.
 
 You get a warning if a transition is longer than the lead-in before the incoming cut's first kill.
-For vertical output you also get a warning if the reel runs over 3 minutes, YouTube's limit
+For vertical output you also get a warning if the short runs over 3 minutes, YouTube's limit
 for a Short.
 
 Audio is normalised to −14 LUFS with a −1.5 dBTP true-peak ceiling. That is the level

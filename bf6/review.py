@@ -1,6 +1,6 @@
-"""`run.py review <reel>`: a local web page to pick and trim a reel's moments.
+"""`run.py review <short>`: a local web page to pick and trim a short's moments.
 
-Standard library only. Every change is written straight to the reel folder.
+Standard library only. Every change is written straight to the short folder.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from . import reels as R
+from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
 from .util import ROOT, log
@@ -27,8 +27,8 @@ _lock = threading.Lock()
 
 
 def state(name: str) -> dict:
-    reel = R.load_reel(name)
-    recipe = reel["recipe"]
+    short = R.load_short(name)
+    recipe = short["recipe"]
     moments = {m["id"]: m for m in load_moments()}
     clips = load_clips()
     style = {}
@@ -48,12 +48,12 @@ def state(name: str) -> dict:
                 "default_in": a, "default_out": b,
                 "thumb": f"/media/{m['thumbnail']}", "preview": f"/media/{m['preview']}"}
 
-    in_cut = {r["moment_id"] for r in reel["cutlist"]}
-    skipped = set(reel["skipped"])
+    in_cut = {r["moment_id"] for r in short["cutlist"]}
+    skipped = set(short["skipped"])
     cands = [view(m) for m in R.select(recipe, list(moments.values()))
              if m["id"] not in in_cut and m["id"] not in skipped]
     cut = []
-    for r in reel["cutlist"]:
+    for r in short["cutlist"]:
         m = moments.get(r["moment_id"])
         item = {"moment_id": r["moment_id"], "in": float(r["in"]), "out": float(r["out"]),
                 "transition": r.get("transition") or "", "missing": m is None}
@@ -61,12 +61,12 @@ def state(name: str) -> dict:
             item.update(view(m))
         cut.append(item)
     default_tr = "cut" if (tr.get("type") or "cut") == "cut" else f"{tr.get('type')}:{tr.get('duration', 0.5)}"
-    return {"reel": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
+    return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
             "skipped": len(skipped), "default_transition": default_tr, "xfade_types": XFADE_TYPES}
 
 
 class Handler(BaseHTTPRequestHandler):
-    reel = ""
+    short = ""
 
     def log_message(self, fmt, *args):
         pass
@@ -86,7 +86,7 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/", "/index.html"):
                 return self._file(WEB / "review.html")
             if path == "/api/state":
-                return self._json(state(self.reel))
+                return self._json(state(self.short))
             if path.startswith("/media/work/"):
                 rel = path[len("/media/"):]
                 f = (ROOT / rel).resolve()
@@ -102,21 +102,21 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(n) or b"{}")
         path = urlparse(self.path).path
         with _lock:
-            reel = R.load_reel(self.reel)
+            short = R.load_short(self.short)
             if path == "/api/accept":
                 m = next((m for m in load_moments() if m["id"] == data["id"]), None)
                 if not m:
                     return self._json({"error": "unknown moment"}, 404)
-                a, b = R.default_in_out(reel["recipe"], m)
-                items = [dict(r) for r in reel["cutlist"]] + [{"moment_id": m["id"], "in": a, "out": b, "transition": ""}]
-                R.save_cutlist(self.reel, items)
+                a, b = R.default_in_out(short["recipe"], m)
+                items = [dict(r) for r in short["cutlist"]] + [{"moment_id": m["id"], "in": a, "out": b, "transition": ""}]
+                R.save_cutlist(self.short, items)
             elif path == "/api/skip":
-                if data["id"] not in reel["skipped"]:
-                    R.save_skipped(self.reel, reel["skipped"] + [data["id"]])
+                if data["id"] not in short["skipped"]:
+                    R.save_skipped(self.short, short["skipped"] + [data["id"]])
             elif path == "/api/unskip_all":
-                R.save_skipped(self.reel, [])
+                R.save_skipped(self.short, [])
             elif path == "/api/cutlist":
-                R.save_cutlist(self.reel, data["items"])
+                R.save_cutlist(self.short, data["items"])
             else:
                 return self._json({"error": "not found"}, 404)
         return self._json({"ok": True})
@@ -158,11 +158,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(name: str, port: int = 8765, open_browser: bool = True):
-    R.load_reel(name)   # fail early if the reel doesn't exist
-    Handler.reel = name
+    R.load_short(name)   # fail early if the short doesn't exist
+    Handler.short = name
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/"
-    log(f"Reviewing reel {name!r} at {url}  (Ctrl+C to stop)")
+    log(f"Reviewing short {name!r} at {url}  (Ctrl+C to stop)")
     if open_browser:
         webbrowser.open(url)
     try:

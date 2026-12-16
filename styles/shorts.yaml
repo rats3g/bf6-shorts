@@ -1,5 +1,5 @@
 # YouTube Shorts: vertical 1080x1920, 60 fps, quick fades, loudness at YouTube's -14 LUFS.
-# Shorts must be 3 minutes or less; `build` warns when a vertical reel is longer.
+# Shorts must be 3 minutes or less; `build` warns when a vertical short is longer.
 output:
   width: 1080
   height: 1920
@@ -31,7 +31,7 @@ title_cards:
 overlays:
   kill_counter:
     enabled: true
-    mode: cut           # cut: counts within each cut; reel: keeps counting across the reel
+    mode: cut           # cut: counts within each cut; short: keeps counting across the short
     position: bottom
     margin: {x: 48, y: 670}
     size: 96

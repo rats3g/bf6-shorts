@@ -1,4 +1,4 @@
-"""`run.py build <reel>`: render the cut list to reels/<name>/<name>.mp4.
+"""`run.py build <short>`: render the cut list to shorts/<name>/<name>.mp4.
 
 1. Each cut is rendered to work/cuts/<hash>.mp4 with identical resolution, fps and audio
    format, overlays burned in. The hash covers source, in/out, style and overlay text, so
@@ -16,7 +16,7 @@ import os
 import shutil
 from pathlib import Path
 
-from . import reels as R
+from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
 from .util import ROOT, WORK, find_tool, log, run
@@ -289,15 +289,15 @@ def finish_audio(src: Path, dst: Path, style: dict):
 
 
 # ---------------------------------------------------------------- main
-def build_reel(name: str):
-    reel = R.load_reel(name)
-    recipe, cut = reel["recipe"], reel["cutlist"]
+def build_short(name: str):
+    short = R.load_short(name)
+    recipe, cut = short["recipe"], short["cutlist"]
     if not cut:
         raise SystemExit(f"Cut list of {name!r} is empty. Accept moments with: python run.py review {name}")
     style = R.find_style(recipe.get("style", "clean"))
     moments = {m["id"]: m for m in load_moments()}
     clips = load_clips()
-    reel_mode = ((style.get("overlays") or {}).get("kill_counter") or {}).get("mode", "cut") == "reel"
+    short_mode = ((style.get("overlays") or {}).get("kill_counter") or {}).get("mode", "cut") in ("short", "reel")
 
     segs, total_kills = [], 0
     for r in cut:
@@ -313,7 +313,7 @@ def build_reel(name: str):
         a, b = float(r["in"]), float(r["out"])
         segs.append({"src": info["path"], "src_id": m["clip"], "in": a, "out": b, "label": m["label"],
                      "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
-                     "transition": r.get("transition") or "", "counter_offset": total_kills if reel_mode else 0})
+                     "transition": r.get("transition") or "", "counter_offset": total_kills if short_mode else 0})
         total_kills += sum(1 for t in kt if a <= t <= b)
     if not segs:
         raise SystemExit("Nothing to render.")
@@ -360,7 +360,7 @@ def build_reel(name: str):
             files.append(f)
             trans.append(dtr)
 
-    d = R.reel_dir(name)
+    d = R.short_dir(name)
     tmpdir = WORK / "build" / name
     shutil.rmtree(tmpdir, ignore_errors=True)
     tmpdir.mkdir(parents=True, exist_ok=True)
