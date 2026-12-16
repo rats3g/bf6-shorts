@@ -1,0 +1,183 @@
+# bf6-shorts
+
+Finds your kills in Battlefield 6 clips, names the weapon for each one, groups them into
+moments (double, triple, …) and builds highlight reels from the ones you pick.
+
+## Setup
+
+Needs Windows with ffmpeg, Tesseract and Python 3.12 (`winget install Gyan.FFmpeg UB-Mannheim.TesseractOCR Python.Python.3.12`).
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+```
+
+Run everything with `.venv\Scripts\python run.py …` (or activate the venv first).
+
+## Clip sources
+
+`config.yaml` says where clips come from:
+
+```yaml
+clip_sources:
+  - "C:/Users/rats3/Videos/NVIDIA/Battlefield 6"         # a folder: the video files directly inside it
+  - "D:/Captures/Battlefield 6/**/*.mp4"                 # a glob; ** searches subfolders
+exclude:
+  - "**/*_trimmed.mp4"
+extensions: [mp4, mkv, mov]                              # used for plain folder entries
+player_name: rats3g
+```
+
+- Relative paths are relative to this folder; `~` and `%VARS%`/`$VARS` are expanded.
+- A source that is missing or matches nothing only gives a warning.
+- The same file found through two sources is used once.
+- `--source <folder-or-glob>` (repeatable) on `run.py` replaces the configured sources for that run.
+
+Optional settings: `moment_gap` (5 s), `pad_before` (3 s), `pad_after` (2 s),
+`preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto).
+
+## Adding clips
+
+Drop new clips into a source folder and run:
+
+```powershell
+python run.py
+```
+
+This runs the analysis stages and only does slow work for clips it hasn't finished:
+
+1. **Inventory**: `clips.json`. Each clip is identified by a fingerprint (size + hash of
+   its first 4 MB), so renamed or moved clips aren't reprocessed. Clips that vanish are
+   marked `missing`, and their data is kept.
+2. **Kill detection**: samples the kill feed 3 times a second and records each new feed
+   line that starts with "▸ rats3g" (you as the killer). Squad-wipe notices are ignored.
+3. **Weapons**: each kill's weapon icon is matched against `icons/`. Icons that don't match
+   are grouped, and you name each group once (see below).
+4. **Moments**: `moments.csv`, rebuilt from `kills.csv` every run.
+5. **Low-confidence review**: kills below 0.7 confidence are listed in `work/lowconf/`.
+6. **Previews**: a thumbnail and a 360p preview per moment, in `work/`.
+
+The run ends with a count of new, skipped and redone clips.
+
+- `python run.py --stage N` runs one stage.
+- `python run.py --redo <clip|all> [--stage 2|3]` reprocesses deliberately. Weapon
+  names you corrected are kept.
+- `python run.py --no-input` never prompts.
+
+### Naming weapons
+
+Battlefield 6 shows only an icon by the ammo counter, so weapons are recognised from the
+kill-feed icon. When new icons turn up:
+
+```powershell
+python run.py name --list                 # groups with a sample image each (work/groups/overview.png)
+python run.py name group_03 "P90"         # saves icons/P90.png and labels the group
+python run.py name group_05 "not a kill"  # marks entries that aren't kills
+```
+
+In an interactive terminal, `python run.py` asks for names directly. When a group's kills
+come from clips you named like `P90_Something.mp4`, it proposes that name.
+
+### Fixing a kill
+
+Edit the `weapon` column in `kills.csv`; the change is kept and the row becomes
+`manual=true`. Or use the command:
+
+```powershell
+python run.py fix "2026.12.08 - 22.47" 73.8 --not-a-kill
+python run.py fix 77861f91d561 26.2 --weapon "M4A1"
+```
+
+To check detections by eye, run `python -m bf6.sheet [clip ...]`. It writes contact sheets
+to `work/sheets/`.
+
+## Starting a reel
+
+```powershell
+python run.py new friday --from triples-plus --since 18h
+python run.py new december --from all --from-date 2026-12-01 --to-date 2026-12-31
+```
+
+This creates `reels/<name>/` containing:
+
+- `recipe.yaml`: its own copy of the recipe.
+- `cutlist.csv`: `order, moment_id, in, out, transition`.
+- `skipped.txt`: rejected moment ids.
+- `<name>.mp4`: written later by `build`.
+
+## Reviewing
+
+```powershell
+python run.py review friday
+```
+
+This opens a local page. Every change is saved straight to the reel folder.
+
+- **Candidates**: moments that match the recipe and are neither accepted nor skipped.
+  Hover a card to preview it, click it to watch with sound, then press Accept or Skip.
+- **Cut list**: drag items to reorder, or use ▲/▼. Click an item to trim it:
+  - Set In (`I`) and Set Out (`O`) at the playhead.
+  - ±0.5 s nudges, and Reset back to the default padding.
+  - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.
+  - Per cut, you can override the transition into it or remove the cut.
+
+Red marks on the timeline are kills. The grey bar shows the default padding.
+
+## Recipes
+
+`recipes/*.yaml` are reusable selection templates:
+
+```yaml
+recorded: {since: 18h}          # or {from: 2026-12-01T18:00, to: 2026-12-02}
+kills_min: 3
+weapons: any                    # or [P90, M250]
+confidence_min: 0
+order: kills_desc               # or chronological
+padding: {before: 3, after: 2}
+style: montage
+```
+
+## Styles
+
+`styles/*.yaml` control how a reel looks and sounds. See `styles/montage.yaml` for every
+option:
+
+- **output**: resolution, fps, x264 crf/preset.
+- **transition**: any ffmpeg xfade type (`fade`, `wipeleft`, `slideup`, `circleopen`, …)
+  with a duration, or `cut`.
+- **intro / outro**: optional clips added at the start and end.
+- **title_cards**: text using `{label}`, `{kills}` and `{weapons}`, plus position, size and duration.
+- **overlays**: `kill_counter` (`mode: cut` counts within each cut, `mode: reel` keeps
+  counting across the whole reel), and a text `watermark`.
+- **audio**: `game_volume`; an optional `music` track, which lowers the game audio to
+  `duck` while it plays; and `loudnorm` to `target_lufs`.
+
+## Building
+
+```powershell
+python run.py build friday
+```
+
+Renders `reels/friday/friday.mp4`:
+
+1. Each cut is rendered once to `work/cuts/` with its overlays. Unchanged cuts are reused.
+2. Cuts are joined by stream copy if every transition is a hard cut. Otherwise they are
+   joined with xfade a few at a time, and the intro/outro are added.
+3. Music is mixed in and loudness is normalised.
+
+You get a warning if a transition is longer than the lead-in before the incoming cut's first kill.
+
+## Files
+
+| File | What |
+|---|---|
+| `clips.json` | Each clip by fingerprint: path, source, duration, resolution, fps, `recorded_at`, finished stages |
+| `kills.csv` | One row per kill: `clip, timestamp, recorded_at, weapon, method, confidence, manual, victim, detect_conf` |
+| `moments.csv` | Rebuilt every run; never holds review decisions |
+| `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
+| `work/` | Crops, snapshots, previews, cut cache; safe to delete (crops/snapshots come back with `--redo`) |
+
+`victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
+The kill-feed matching templates in `assets/` were cut for the name `rats3g`. To use
+another name, replace `assets/tophat_1080.png` and `assets/tophat_720.png` with the white
+top-hat of your own "▸ name" from a 1080p and a 720p frame.
