@@ -88,18 +88,38 @@ python run.py rename "SCW" "SCW-10"                   # rename a weapon in kills
 Squad wipes, pings, battle royale circle deaths and downed-player eliminations are
 already left out.
 
-### Fixing a kill
+### Checking and fixing kills
 
-Edit the `weapon` column in `kills.csv`; the change is kept and the row becomes
-`manual=true`. Or use the command:
+Kills below 0.7 confidence (stage 5) stay in moments but are flagged. The usual causes are
+a guessed weapon, two lookalike icons, or a faded or overlapping feed line. To check them
+one by one:
 
 ```powershell
-python run.py fix "2026.12.08 - 22.47" 73.8 --not-a-kill
-python run.py fix 77861f91d561 26.2 --weapon "M4A1"
+python run.py review-kills                    # the low-confidence kills
+python run.py review-kills --weapon PW7A2     # every kill labelled PW7A2
+python run.py review-kills --clip KORD_       # every kill in matching clips
 ```
 
-To check detections by eye, run `python -m bf6.sheet [clip ...]`. It writes contact sheets
-to `work/sheets/`.
+Each kill shows the frame just after it, the enlarged kill-feed line, its icon, and the three
+closest saved icons. You can also play the moment.
+
+| Key | Action |
+|---|---|
+| `1`–`3` | pick a suggested weapon (or type any weapon) |
+| `Enter` | confirm |
+| `N` | not a kill |
+| `←`/`→` | move between kills |
+| `P` | play |
+
+Every decision is saved as a manual correction and moments are rebuilt. A confirmed icon is
+added to `icons/` when it would help later matching. Run `python run.py` afterwards to
+refresh previews.
+
+From the command line, `python run.py fix <clip> <time> --weapon NAME | --not-a-kill` does
+the same. Editing the `weapon` column in `kills.csv` by hand works too: the row becomes
+`manual=true`. Manual corrections are kept when a clip is re-analysed.
+
+`python -m bf6.sheet [clip ...] [--low 0.7]` writes contact sheets to `work/sheets/`.
 
 ## Starting a short
 

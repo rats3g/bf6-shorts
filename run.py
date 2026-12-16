@@ -7,6 +7,7 @@
   python run.py new <short> --from <recipe> [--since 18h | --from-date D --to-date D]
   python run.py review <short> [--port 8765]
   python run.py build <short>
+  python run.py review-kills [--weapon NAME | --clip PART]
 """
 from __future__ import annotations
 
@@ -108,6 +109,19 @@ def cmd_review(argv):
     serve(a.name, a.port, open_browser=not a.no_browser)
 
 
+def cmd_review_kills(argv):
+    ap = argparse.ArgumentParser(prog="run.py review-kills",
+                                 description="Check kills one by one in the browser (default: low-confidence ones).")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--weapon", help="check every kill labelled with this weapon instead")
+    g.add_argument("--clip", help="check every kill in clips whose name contains this (or a clip id)")
+    ap.add_argument("--port", type=int, default=8766)
+    ap.add_argument("--no-browser", action="store_true")
+    a = ap.parse_args(argv)
+    from bf6.kill_review import serve
+    serve(a.port, a.weapon, a.clip, open_browser=not a.no_browser)
+
+
 def cmd_build(argv):
     ap = argparse.ArgumentParser(prog="run.py build", description="Render a short's cut list.")
     ap.add_argument("name")
@@ -116,7 +130,7 @@ def cmd_build(argv):
     build_short(a.name)
 
 
-COMMANDS = {"name": cmd_name, "rename": cmd_rename, "fix": cmd_fix, "new": cmd_new, "review": cmd_review, "build": cmd_build}
+COMMANDS = {"name": cmd_name, "rename": cmd_rename, "fix": cmd_fix, "review-kills": cmd_review_kills, "new": cmd_new, "review": cmd_review, "build": cmd_build}
 
 if __name__ == "__main__":
     args = sys.argv[1:]
