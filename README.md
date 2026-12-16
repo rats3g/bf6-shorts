@@ -33,7 +33,7 @@ player_name: rats3g
 - The same file found through two sources is used once.
 - `--source <folder-or-glob>` (repeatable) on `run.py` replaces the configured sources for that run.
 
-Optional settings: `moment_gap` (5 s), `pad_before` (3 s), `pad_after` (2 s),
+Optional settings: `moment_gap` (8 s, the BF6 multi-kill window), `pad_before` (3 s), `pad_after` (2 s),
 `preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto).
 
 ## Adding clips

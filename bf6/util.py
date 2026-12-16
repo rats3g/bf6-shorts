@@ -32,7 +32,7 @@ DEFAULTS = {
     "exclude": [],
     "extensions": ["mp4", "mkv", "mov"],
     "player_name": "rats3g",
-    "moment_gap": 5.0,
+    "moment_gap": 8.0,
     "pad_before": 3.0,
     "pad_after": 2.0,
     "preview_margin": 10.0,

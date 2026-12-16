@@ -11,7 +11,7 @@ extensions: [mp4, mkv, mov]   # used for plain folder entries
 player_name: rats3g
 
 # Optional tuning (defaults shown).
-# moment_gap: 5          # kills at most this many seconds apart form one moment
+moment_gap: 8              # kills at most this many seconds apart form one moment (BF6 multi-kill window)
 # pad_before: 3          # moment start = first kill - pad_before
 # pad_after: 2           # moment end = last kill + pad_after
 # preview_margin: 10     # previews extend this far beyond the default moment
