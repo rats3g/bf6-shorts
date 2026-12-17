@@ -8,8 +8,9 @@
   2. Bundles run.py and the bf6 package with PyInstaller (one folder, console app).
   3. Copies the committed icons/, assets/, recipes/, styles/ and docs next to the exe.
   4. Adds ffmpeg (pinned Gyan build, SHA-256 checked) to tools/ffmpeg.
-  5. Adds Tesseract to tools/tesseract: copied from an installed Tesseract of the pinned
-     version, or else the pinned installer (SHA-256 checked) is run silently into build/.
+  5. Adds Tesseract to tools/tesseract, copied from an installed Tesseract of the pinned
+     version. On GitHub Actions the pinned installer (SHA-256 checked) is run silently
+     first if needed; locally the build stops and asks you to install it.
   6. Checks the bundled tools and the exe run, then zips the folder.
 
   Output: build/dist/bf6-shorts/ and build/bf6-shorts-<Version>-win64.zip.
@@ -71,8 +72,7 @@ function Get-Pinned($spec) {
 }
 
 function Find-Tesseract {
-    $dirs = @($TesseractDir, (Join-Path $Build "tesseract-install"),
-              (Join-Path $env:LOCALAPPDATA "Programs\Tesseract-OCR"),
+    $dirs = @($TesseractDir, (Join-Path $env:LOCALAPPDATA "Programs\Tesseract-OCR"),
               (Join-Path $env:ProgramFiles "Tesseract-OCR")) | Where-Object { $_ }
     foreach ($d in $dirs) {
         $exe = Join-Path $d "tesseract.exe"
@@ -141,13 +141,18 @@ Copy-Item (Join-Path $src "LICENSE") (Join-Path $dst "LICENSE.txt")
 Step "Tesseract"
 $tdir = Find-Tesseract
 if (-not $tdir) {
+    # Installing is fine on a throwaway CI machine, not on someone's own PC (it needs admin
+    # and installs system-wide), so locally the build stops and says what to do instead.
+    if (-not $env:GITHUB_ACTIONS) {
+        throw ("Tesseract $($Tesseract.Version) not found. Install it with " +
+               "``winget install UB-Mannheim.TesseractOCR``, or pass -TesseractDir <folder>.")
+    }
     $setup = Get-Pinned $Tesseract
-    $target = Join-Path $Build "tesseract-install"
-    Write-Host "Installing Tesseract $($Tesseract.Version) silently into $target"
-    $p = Start-Process $setup -ArgumentList "/S", "/D=$target" -Wait -PassThru
+    Write-Host "Installing Tesseract $($Tesseract.Version) silently (CI only)"
+    $p = Start-Process $setup -ArgumentList "/S" -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "Tesseract installer exited with $($p.ExitCode)" }
     $tdir = Find-Tesseract
-    if (-not $tdir) { throw "Tesseract was installed, but tesseract.exe wasn't found where expected" }
+    if (-not $tdir) { throw "Tesseract was installed, but tesseract.exe wasn't found in the usual folders" }
 }
 Write-Host "From $tdir"
 $dst = Join-Path $Tools "tesseract"
