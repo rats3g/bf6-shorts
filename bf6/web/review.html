@@ -308,9 +308,26 @@ function playCut() { solo = null; renderAudio(); const c = S.cutlist[sel]; vid.c
 
 // ------------------------------------------------------------ audio tracks
 // A clip can have several audio tracks (OBS: Full Mix, Battlefield, Discord, Mic, ...).
-// c.audio is the cut's own pick as "Battlefield+Mic" ('' = the config default). The video
-// plays muted and an <audio> mix of the picked tracks follows it.
-let solo = null;
+// c.audio is the cut's own pick as "Battlefield+Mic" ('' = the config default). The video's
+// own sound is routed into a silent Web Audio graph and an <audio> mix of the picked tracks
+// follows it, taking its volume and mute from the video's controls.
+let solo = null, actx = null;
+function silenceVideo(v) {
+  // Once routed through Web Audio, an element only sounds through the graph; with nothing
+  // connected it stays silent while its volume and mute controls keep working.
+  if (v.dataset.silenced) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    actx.createMediaElementSource(v);
+    v.dataset.silenced = '1';
+  } catch (e) { v.dataset.silenced = 'muted'; v.muted = true; }   // fallback: plain mute
+  v.addEventListener('volumechange', () => mirrorVolume(v));
+}
+function mirrorVolume(v) {
+  const ea = $('ea'); if (!ea) return;
+  ea.volume = v.volume;
+  ea.muted = v.dataset.silenced === 'muted' ? false : v.muted;
+}
 const multi = c => (c.tracks || []).length > 1;
 function pickedOf(c) {
   if (!c.audio) return c.default_tracks.slice();
@@ -329,8 +346,8 @@ function audioSummary(c) {
 function renderAudio() {
   const c = S.cutlist[sel], box = $('aud'), ea = $('ea');
   if (!box) return;
-  if (!multi(c)) { box.innerHTML = ''; box.hidden = true; vid.muted = false; return; }
-  box.hidden = false; vid.muted = true;
+  if (!multi(c)) { box.innerHTML = ''; box.hidden = true; return; }
+  box.hidden = false; silenceVideo(vid); mirrorVolume(vid);
   const picked = pickedOf(c);
   box.innerHTML = `<span class="lbl">Audio</span>` + c.tracks.map(t => `
       <span class="trk ${solo === t.n ? 'solo' : ''}">
@@ -376,6 +393,7 @@ async function syncMix() {
 function followVideo() {
   const ea = $('ea'); if (!ea || !ea.src || ea.hidden) return;
   if (vid.paused) { ea.pause(); return; }
+  if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
   if (Math.abs(ea.currentTime - vid.currentTime) > 0.2) ea.currentTime = vid.currentTime;
   if (ea.paused) ea.play().catch(() => {});
 }
