@@ -1,5 +1,5 @@
 # Builds the Windows release (bf6-shorts.exe with Python, ffmpeg and Tesseract) with
-# packaging/build.ps1.
+# packaging/build.ps1, after the unit tests, and tests its updater before publishing.
 #   - Push a tag like v0.1.0: builds and publishes a GitHub Release with the zip attached.
 #   - Run it by hand (Actions tab > Windows release > Run workflow): builds only; the
 #     result is a workflow artifact kept for 7 days.
@@ -29,11 +29,21 @@ jobs:
           path: build/downloads
           key: tool-downloads-${{ hashFiles('packaging/build.ps1') }}
 
+      - name: Unit tests
+        run: |
+          python -m pip install --disable-pip-version-check -q -r requirements-dev.txt
+          python -m pytest -m "not browser and not media"
+
       - name: Build
         shell: pwsh
         env:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
         run: ./packaging/build.ps1 -Version $env:VERSION -Python python
+
+      # The built exe updates itself to a newer test release (see the script). A release
+      # can't fix the updater it ships, so this must pass before anything is published.
+      - name: Test the updater
+        run: python packaging/test_update_exe.py build/dist/bf6-shorts
 
       - name: Upload build (manual runs)
         if: github.ref_type != 'tag'
