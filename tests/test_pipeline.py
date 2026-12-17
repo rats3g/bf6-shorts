@@ -16,6 +16,12 @@ def test_keep_manual_uses_each_correction_once():
     assert [r["weapon"] for r in new] == ["", "SCW-10"]
 
 
+def test_keep_manual_prefers_the_weapon_over_a_duplicates_not_a_kill():
+    old = [row(63.83, "not a kill", "true"), row(63.84, "PW7A2", "true")]
+    assert [r["weapon"] for r in keep_manual(old, [row(63.83)])] == ["PW7A2"]
+    assert sorted(r["weapon"] for r in keep_manual(old, [row(63.83), row(63.84)])) == ["PW7A2", "not a kill"]
+
+
 def clips():
     done = {"detect": {"done": "x"}, "weapons": {"done": "x"}}
     return {"a": {"name": "a.mp4", "path": "/a.mp4", "stages": dict(done)},

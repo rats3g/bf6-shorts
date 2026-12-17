@@ -51,11 +51,15 @@ def detect_one(cid: str, entry: dict, cfg: dict) -> dict:
 def keep_manual(old: list[dict], new: list[dict]) -> list[dict]:
     """When redoing, carry over weapon names you corrected (manual=true) to kills within ±1 s."""
     manual = [r for r in old if K.is_true(r.get("manual"))]
-    # Closest pairs first, so each correction goes to the kill nearest to it.
-    pairs = sorted((abs(float(m["timestamp"]) - float(r["timestamp"])), i, j)
+    # Closest pairs first, so each correction goes to the kill nearest to it. Where an old
+    # duplicate was marked "not a kill" next to the real kill (same moment, a tenth of a
+    # second apart), a single new kill there is the real one: weapon names go first.
+    pairs = sorted((round(abs(float(m["timestamp"]) - float(r["timestamp"])), 1),
+                    m["weapon"].strip().lower() == "not a kill",
+                    abs(float(m["timestamp"]) - float(r["timestamp"])), i, j)
                    for i, r in enumerate(new) for j, m in enumerate(manual))
     used_new, used_old = set(), set()
-    for d, i, j in pairs:
+    for _, _, d, i, j in pairs:
         if d > 1.0:
             break
         if i in used_new or j in used_old:
