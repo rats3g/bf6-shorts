@@ -57,15 +57,24 @@ Pick one per work session; update this file when something is done or decided.
 8. **Disk use.** Show what `work/` takes (previews, crops, mixes) and clean up what belongs
    to deleted clips or old shorts.
 9. **Fewer kills to name by hand.** Weapon icons over fire or explosions are tinted orange and
-   don't match the saved icons. Compare icons by shape instead of colour (like the name
-   matching does). Measure with `dev/eval_detection.py`: 154-156 of 171 weapons right in
-   v0.4.1, about 15 unnamed, mostly tinted.
+   don't match the saved icons. Tried and dropped on 2026-12-17, see below.
 
 ## Decided against
 
 - **Headshot moments** (the skull icon in the feed): not needed.
 - **Code signing** to remove the "Windows protected your PC" warning: not worth the
   yearly cost.
+- **Colour-insensitive icon matching** (tried 2026-12-17). Cause of the misses: in
+  `weapons.feature` the red-victim cut-off fires on the orange tint at the icon itself
+  (column 8-10 of 150), so almost nothing of a tinted icon is compared. Variants measured
+  leave-one-out on the library's 1120 icon crops (`work/crops`, truth from kills.csv):
+  no red cut-off, stricter red, red only where it stands out like text, and the palest
+  channel instead of grey, each at MATCH_OK 0.93-0.97. All were worse than the current
+  feature at every threshold: at ~22 wrong names the current one names 976 right, the best
+  variant 762-886; on the 177 kills checked by hand alone, at 8 wrong: 53 right vs 43. The
+  tinted icons it recovers look too much like other weapons (PW7A2, KORD 6P67, SGX) to
+  name safely, so they stay in review (`review-kills`), and each one named there adds an
+  example icon that helps next time.
 
 ## Known issues
 
