@@ -3,6 +3,36 @@
 Finds your kills in Battlefield 6 clips, names the weapon for each one, groups them into
 moments (double, triple, …) and builds YouTube Shorts from the ones you pick.
 
+## Quick start
+
+1. Install the tools (Windows):
+   ```powershell
+   winget install Gyan.FFmpeg UB-Mannheim.TesseractOCR Python.Python.3.12
+   ```
+2. Clone the repo and create the venv:
+   ```powershell
+   git clone https://github.com/rats3g/bf6-shorts
+   cd bf6-shorts
+   py -3.12 -m venv .venv
+   .venv\Scripts\pip install -r requirements.txt
+   ```
+3. Copy `config.example.yaml` to `config.yaml` and set:
+   - `clip_sources`: your clip folders, e.g. `C:/Users/<you>/Videos/NVIDIA/Battlefield 6`
+     (default: a `clips/` folder here).
+   - `player_name`: your name exactly as the kill feed shows it. Analysis stops until it is set.
+4. Analyse your clips: `.venv\Scripts\python run.py`. The first run builds an image of your
+   name from your clips (check `work/names/<name>_<height>_check.png`, see
+   [Your name in the kill feed](#your-name-in-the-kill-feed)) and asks you to name any weapon
+   icons that don't match `icons/` (see [Naming weapons](#naming-weapons)).
+5. Make a short:
+   ```powershell
+   .venv\Scripts\python run.py new friday --from triples-plus --since 18h
+   .venv\Scripts\python run.py review friday
+   .venv\Scripts\python run.py build friday
+   ```
+
+The sections below cover each step in detail.
+
 ## Setup
 
 Needs Windows with ffmpeg, Tesseract and Python 3.12 (`winget install Gyan.FFmpeg UB-Mannheim.TesseractOCR Python.Python.3.12`).
