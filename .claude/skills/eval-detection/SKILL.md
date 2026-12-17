@@ -24,7 +24,8 @@ description: Check bf6-shorts kill detection against the regression clips (24 fe
 |---|---|---|
 | MISSED | an expected kill wasn't reported | a regression unless the row is wrong: look at the video |
 | EXTRA | a line was reported that isn't expected | a new false positive, or a kill found for the first time |
-| WEAPON | the weapon changed | compare with the true weapon (shown) |
+| WEAPON | the weapon changed, not to the true one | compare with the true weapon (shown) |
+| BETTER | the weapon changed to the true one | fine (borderline icon matches can differ between machines) |
 | FIXED | a known non-kill line isn't reported any more | good |
 
 Look before deciding: the sandbox is `build\eval-run\<player>\` (its `kills.csv`, and

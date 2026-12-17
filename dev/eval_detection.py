@@ -15,7 +15,7 @@ expected.csv, one row per kill-feed line detection should report:
   weapon    the true weapon ('' when not known)
   detected  the weapon detection gave when the row was last accepted
   checked   yes: a person checked the kill (and weapon) in the video; no: accepted output
-A kill matches a reported line within 1 s. Missed kills, extra lines and changed weapons fail
+A kill matches a reported line within 1 s. Missed kills, extra lines and weapons changed to anything but the true one fail
 the check (exit code 1); `--update` accepts the current results.
 """
 from __future__ import annotations
@@ -136,7 +136,11 @@ def report(exp: list[dict], got: list[dict]) -> bool:
     fixed_fp = [e for e in missed if e["kind"] != "kill"]
     known_fp = [(e, g) for e, g in pairs if e["kind"] != "kill"]
     kills = [(e, g) for e, g in pairs if e["kind"] == "kill"]
+    # A weapon that changed to the true one is better (borderline icon matches can tip either
+    # way on another CPU); any other change fails.
     changed = [(e, g) for e, g in kills if g["weapon"] != e["detected"]]
+    better = [(e, g) for e, g in changed if e["weapon"] and g["weapon"] == e["weapon"]]
+    changed = [c for c in changed if c not in better]
     with_truth = [(e, g) for e, g in kills if e["weapon"]]
     right = sum(g["weapon"] == e["weapon"] for e, g in with_truth)
     base = sum(e["detected"] == e["weapon"] for e, g in with_truth)
@@ -150,12 +154,14 @@ def report(exp: list[dict], got: list[dict]) -> bool:
         line("EXTRA", g, g["weapon"] or "(unnamed icon)")
     for e, g in changed:
         line("WEAPON", g, f"{e['detected'] or '(unnamed)'} -> {g['weapon'] or '(unnamed)'} (true: {e['weapon'] or '?'})")
+    for e, g in better:
+        line("BETTER", g, f"{e['detected'] or '(unnamed)'} -> {g['weapon']} (the true weapon)")
     for e in fixed_fp:
         line("FIXED", e, "a known non-kill line is no longer reported")
     n_exp = sum(e["kind"] == "kill" for e in exp)
     print(f"\nKills: {len(kills)} of {n_exp} found, {len(missed_kills)} missed, {len(extra)} extra lines"
           f" ({len(known_fp)} known non-kill line(s) still reported)")
-    print(f"Weapons: {right} of {len(with_truth)} right (expected: {base}); {len(changed)} changed")
+    print(f"Weapons: {right} of {len(with_truth)} right (expected: {base}); {len(changed)} changed for the worse")
     ok = not (missed_kills or extra or changed)
     print("OK: no differences" if ok else "DIFFERENCES: check them in the video, fix, or accept with --update")
     return ok

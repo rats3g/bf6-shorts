@@ -22,6 +22,11 @@ def test_report_passes_with_known_non_kill_lines(capsys):
     assert "1 known non-kill" in capsys.readouterr().out
 
 
+def test_report_passes_when_a_weapon_changes_to_the_true_one(capsys):
+    assert report([e(10.0, weapon="PW7A2", detected="")], [g(10.0, weapon="PW7A2")])
+    assert "BETTER" in capsys.readouterr().out
+
+
 def test_report_fails_on_missed_extra_or_changed_weapon():
     assert not report([e(10.0)], [])
     assert not report([], [g(5.0)])
