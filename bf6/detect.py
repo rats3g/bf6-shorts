@@ -256,16 +256,10 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
         if k:
             kills.append(k)
     kills = _dedupe(kills)
-    # The HUD setting doesn't change within a clip: when most lines are text (one read
-    # confidently), a line that couldn't be read (bright background) is text too, never
-    # an icon to match or group.
-    texts = [k for k in kills if k["wtext"]]
-    if texts and 2 * len(texts) >= len(kills) and any(k["wtext"]["conf"] >= 0.75 for k in texts):
-        for k in kills:
-            if not k["wtext"]:
-                k["wtext"] = read_weapon(*k["_lines"], sure_text=True)
+    settle_hud_text(kills)
     for k in kills:
         k.pop("_lines", None)
+        k.pop("_until", None)
     # Kills that show up in the same sample (collaterals) still need distinct timestamps:
     # media files and kill keys are named by clip + time.
     for a, b in zip(kills, kills[1:]):
@@ -278,6 +272,7 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
 
 
 KEEP_AFTER_MISS = 8.0   # s a line may go unseen (a feed line lives ~9 s; bright backgrounds hide it)
+LINE_LIFE = 11.0        # s: no feed line stays longer (they last ~9.7 s); older tracks are finished
 
 
 def hud_sways(steps: list) -> bool:
@@ -313,8 +308,15 @@ class SteadyTracker:
         self.active: list[Track] = []
         self.done: list[Track] = []
 
+    def _retire(self, t: float):
+        """Finishes tracks whose line can't be on screen any more. Otherwise a track kept
+        through a gap (KEEP_AFTER_MISS) could claim a newer line that scrolled into its place."""
+        self.done += [tr for tr in self.active if t - tr.first_t > LINE_LIFE]
+        self.active = [tr for tr in self.active if t - tr.first_t <= LINE_LIFE]
+
     def step(self, t: float, found: list):
         s = self.s
+        self._retire(t)
         hit_track: dict[int, Track] = {}
         next_hit = 0
         for tr in sorted(self.active, key=lambda tr: tr.y):
@@ -367,6 +369,7 @@ class SwayingTracker(SteadyTracker):
         self.tol, self.sway = int(10 * s), int(14 * s)
 
     def step(self, t: float, found: list):
+        self._retire(t)
         hits = [(f[0], f[1], f[2]) for f in found]
         sigs = [f[3] for f in found]
         hit_track = _match(sorted(self.active, key=lambda tr: tr.y), hits, sigs, t, self.s, self.tol, self.sway)
@@ -449,6 +452,28 @@ def _match(tracks: list, hits: list, sigs: list, t: float, s: float, tol: int, s
     return out
 
 
+TEXT_SURE = 0.9   # a weapon-text read this confident is text even among icon lines
+
+
+def settle_hud_text(kills: list[dict], reread=read_weapon):
+    """The HUD setting (weapon icons or names) doesn't change within a clip, so settle each
+    kill's `wtext` by the clip's majority:
+    - most lines text (one read confidently): a line that couldn't be read (bright
+      background) is text too, never an icon to match or group;
+    - a few weak text reads among icon lines: OCR noise on icons ("[A]", "es"), so they are
+      icon lines."""
+    texts = [k for k in kills if k["wtext"]]
+    if not texts:
+        return
+    if 2 * len(texts) >= len(kills) and any(k["wtext"]["conf"] >= 0.75 for k in texts):
+        for k in kills:
+            if not k["wtext"]:
+                k["wtext"] = reread(*k["_lines"], sure_text=True)
+    elif 2 * len(texts) < len(kills) and not any(k["wtext"]["conf"] >= TEXT_SURE for k in texts):
+        for k in texts:
+            k["wtext"] = None
+
+
 def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     if not tr.obs:
         return None
@@ -513,7 +538,7 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     wtext = read_weapon(lines, name_w, s)
     return {"timestamp": round(ts, 2), "detect_conf": round(conf, 2), "victim": victim,
             "icon": icon, "line": tr.obs[0][5], "score": round(tr.best, 3), "hits": tr.hits,
-            "wtext": wtext, "_lines": (lines, name_w, s)}
+            "wtext": wtext, "_lines": (lines, name_w, s), "_until": tr.last_t}
 
 
 MARKER_MIN_MEDIAN = 0.45   # median "▸" score over a line's sightings: my lines ~0.7, others ~0
@@ -602,10 +627,13 @@ def split_icon_victim(band: np.ndarray, s: float) -> tuple[np.ndarray | None, np
 
 
 def _dedupe(kills: list[dict]) -> list[dict]:
-    """Drop a kill that re-appears (same victim within 8 s) after the feed flickered."""
+    """Drop a kill that re-appears (same victim within 8 s) after the feed flickered: one
+    line seen as two. Both together must fit in one line's lifetime; a later line with
+    the same victim (downed, revived, killed again) is a kill of its own."""
     out: list[dict] = []
     for k in kills:
         dup = next((o for o in out if k["timestamp"] - o["timestamp"] < 8 and k["victim"] and o["victim"]
+                    and k.get("_until", k["timestamp"]) - o["timestamp"] <= LINE_LIFE
                     and fuzz.ratio(k["victim"].lower(), o["victim"].lower()) >= 85), None)
         if dup:
             continue
