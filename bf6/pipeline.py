@@ -51,12 +51,18 @@ def detect_one(cid: str, entry: dict, cfg: dict) -> dict:
 def keep_manual(old: list[dict], new: list[dict]) -> list[dict]:
     """When redoing, carry over weapon names you corrected (manual=true) to kills within ±1 s."""
     manual = [r for r in old if K.is_true(r.get("manual"))]
-    for r in new:
-        t = float(r["timestamp"])
-        m = min(manual, key=lambda o: abs(float(o["timestamp"]) - t), default=None)
-        if m and abs(float(m["timestamp"]) - t) <= 1.0:
-            r.update(weapon=m["weapon"], method="manual", confidence="1.00", manual="true")
-            manual.remove(m)
+    # Closest pairs first, so each correction goes to the kill nearest to it.
+    pairs = sorted((abs(float(m["timestamp"]) - float(r["timestamp"])), i, j)
+                   for i, r in enumerate(new) for j, m in enumerate(manual))
+    used_new, used_old = set(), set()
+    for d, i, j in pairs:
+        if d > 1.0:
+            break
+        if i in used_new or j in used_old:
+            continue
+        used_new.add(i)
+        used_old.add(j)
+        new[i].update(weapon=manual[j]["weapon"], method="manual", confidence="1.00", manual="true")
     return new
 
 

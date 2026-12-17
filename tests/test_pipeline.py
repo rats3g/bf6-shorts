@@ -1,0 +1,38 @@
+from bf6.pipeline import keep_manual, plan
+
+
+def row(t, weapon="", manual="false"):
+    return {"timestamp": f"{t:.2f}", "weapon": weapon, "method": "", "confidence": "0.50", "manual": manual}
+
+
+def test_keep_manual_carries_corrections_to_kills_within_a_second():
+    old = [row(10.0, "SCW-10", "true"), row(30.0, "M67", "true"), row(50.0, "M4A1")]
+    new = keep_manual(old, [row(10.6), row(31.5), row(50.0)])
+    assert [(r["weapon"], r["manual"]) for r in new] == [("SCW-10", "true"), ("", "false"), ("", "false")]
+
+
+def test_keep_manual_uses_each_correction_once():
+    new = keep_manual([row(10.0, "SCW-10", "true")], [row(9.8), row(10.1)])
+    assert [r["weapon"] for r in new] == ["", "SCW-10"]
+
+
+def clips():
+    done = {"detect": {"done": "x"}, "weapons": {"done": "x"}}
+    return {"a": {"name": "a.mp4", "path": "/a.mp4", "stages": dict(done)},
+            "b": {"name": "b.mp4", "path": "/b.mp4", "stages": {"detect": {"done": "x"}}},
+            "c": {"name": "c.mp4", "path": "/c.mp4", "stages": {}}}
+
+
+def test_plan_runs_only_unfinished_clips():
+    p = plan(clips(), ["a", "b", "c"], None, None)
+    assert (p["detect"], sorted(p["weapons"]), p["skipped"], p["new"]) == (["c"], ["b", "c"], ["a"], ["c"])
+
+
+def test_plan_redo_all_detection():
+    p = plan(clips(), ["a", "b", "c"], "all", 2)
+    assert (sorted(p["detect"]), p["redo"], p["new"]) == (["a", "b", "c"], ["a", "b", "c"], [])
+
+
+def test_plan_redo_weapons_only_by_name():
+    p = plan(clips(), ["a", "b", "c"], "a.mp4", 3)
+    assert (p["detect"], sorted(p["weapons"]), p["redo"]) == (["c"], ["a", "b", "c"], ["a"])
