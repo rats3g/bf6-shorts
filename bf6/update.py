@@ -1,16 +1,19 @@
 """Updating the Windows release in place from GitHub Releases.
 
-A release carries _internal/bf6-release.json (written by packaging/build.ps1): its version
-and the SHA-256 of every project file it ships (icons/, recipes/, styles/, assets/, docs).
+A release carries _internal/bf6-release.json (written by packaging/build.ps1): its version,
+the SHA-256 of every project file it ships (icons/, recipes/, styles/, assets/, docs), and its
+"program": the top-level items (bf6-shorts.exe, _internal/, tools/, ...) that are replaced as
+a whole. The new release's list says what to install and the old one's what to retire, so a
+release can add or drop program folders without this (old) updater knowing about them.
 
 Updating:
   1. Downloads the newest release's zip into work/update/ and checks its SHA-256.
   2. Unpacks it there and merges the project files: new ones are added and ones you
      haven't changed are updated; icons, recipes and styles you added, edited, renamed or
      deleted are left as they are.
-  3. Last of all, swaps the program (bf6-shorts.exe, _internal/, tools/) for the new one.
-     Windows lets a running program rename its own files, so the old ones become *.old and
-     are deleted on the next start. After the swap this process must not import anything
+  3. Last of all, swaps the program for the new one. Windows lets a running program rename
+     its own files, so the old items become <name>.old-<time> and are deleted on the next
+     start. After the swap this process must not import anything
      (PyInstaller would read the new exe), so it only prints, starts the new exe or exits.
 
 Your data (config.yaml, kills.csv, moments.csv, clips.json, work/, shorts/) is never touched.
@@ -35,14 +38,18 @@ from .util import CMD, CONFIG, FROZEN, ROOT, WORK, atomic_write_json, log, read_
 
 REPO = "rats3g/bf6-shorts"
 # BF6_UPDATE_API points the updater at another "latest release" JSON (for testing updates).
-API =os.environ.get("BF6_UPDATE_API") or f"https://api.github.com/repos/{REPO}/releases/latest"
+API = os.environ.get("BF6_UPDATE_API") or f"https://api.github.com/repos/{REPO}/releases/latest"
 AGENT = "bf6-shorts-updater"
 CHECK_EVERY = 24 * 3600          # the start-up check asks GitHub at most once a day
 CHECK_TIMEOUT = 4                # seconds; the start-up check never holds up the tool for long
 CHECK_FILE = WORK / "update-check.json"
 STAGE = WORK / "update"
 EXE = "bf6-shorts.exe"
-PROGRAM = [EXE, "_internal", "tools"]                   # replaced as a whole
+PROGRAM = [EXE, "_internal", "tools"]   # program items of releases whose manifest doesn't list them
+# Never program items, whatever a release's manifest says: they hold your data.
+PROTECTED = {"config.yaml", "kills.csv", "moments.csv", "clips.json", "work", "shorts", "icons", "recipes",
+             "styles", "assets", "clips"}
+OLD = re.compile(r".+\.old-\d{14}")   # program items moved aside by an update
 MERGED = ("icons/", "recipes/", "styles/", "assets/")   # files you may add, edit, rename or delete
 SKIP_CLEANUP = "BF6_JUST_UPDATED"   # set for the new exe started right after a swap
 
@@ -123,7 +130,7 @@ def cleanup():
     if not FROZEN or os.environ.get(SKIP_CLEANUP):
         return
     for p in ROOT.iterdir():
-        if any(p.name.startswith(n + ".old") for n in PROGRAM):
+        if OLD.fullmatch(p.name):
             shutil.rmtree(p, ignore_errors=True) if p.is_dir() else _unlink(p)
     if STAGE.exists():
         shutil.rmtree(STAGE, ignore_errors=True)
@@ -199,7 +206,7 @@ def command(check_only: bool = False, force: bool = False):
     try:
         install(info)
     except UpdateError as e:
-        sys.exit(f"Update failed: {e}\nNothing was changed; {have} is still installed.")
+        sys.exit(f"Update failed: {e}\n{have} is still installed.")
     print(f"\nUpdated to {info['tag']}. Run {CMD} again to use it.", flush=True)
 
 
@@ -225,7 +232,7 @@ def install(info: dict):
     log("Updating icons, recipes and styles ...")
     _merge(new)
     log("Installing ...")
-    _swap(new)
+    _swap(new, _program(release_info()), _program(read_json(new / "_internal" / "bf6-release.json", {}) or {}))
 
 
 def _download(info: dict, dst: Path):
@@ -264,7 +271,19 @@ def _unpack(zip_path: Path, dst: Path) -> Path:
     app = dst / "bf6-shorts"
     if not (app / EXE).exists() or not (app / "_internal" / "bf6-release.json").exists():
         raise UpdateError("the download doesn't look like a bf6-shorts release")
+    program = _program(read_json(app / "_internal" / "bf6-release.json", {}) or {})
+    missing = [n for n in program if not (app / n).exists()]
+    if EXE not in program or "_internal" not in program or missing:
+        raise UpdateError(f"the download's program list doesn't match its files ({', '.join(missing) or EXE})")
     return app
+
+
+def _program(release: dict) -> list[str]:
+    names = release.get("program") or PROGRAM
+    bad = [n for n in names if n in PROTECTED or not n or "/" in n or "\\" in n or n.startswith(".")]
+    if bad:
+        raise UpdateError(f"the release lists {', '.join(bad)} as program files")
+    return list(names)
 
 
 def _sha256(p: Path) -> str:
@@ -317,20 +336,22 @@ def _copy(src: Path, dst: Path):
     os.replace(tmp, dst)
 
 
-def _swap(new: Path):
+def _swap(new: Path, old_program: list[str], new_program: list[str]):
     """Moves the running program aside and the new one into place, undoing it all if any
-    step fails."""
+    step fails. Old program items the new release no longer has are moved aside too (and
+    deleted on the next start)."""
     stamp = time.strftime("%Y%m%d%H%M%S")
     done: list[tuple[Path, Path]] = []
     try:
-        for name in PROGRAM:
+        for name in dict.fromkeys(old_program + new_program):   # each once, in order
             cur = ROOT / name
             if cur.exists():
                 aside = ROOT / f"{name}.old-{stamp}"
                 os.replace(cur, aside)
                 done.append((aside, cur))
-            os.replace(new / name, cur)
-            done.append((cur, new / name))
+            if name in new_program:
+                os.replace(new / name, cur)
+                done.append((cur, new / name))
     except OSError as e:
         for a, b in reversed(done):
             try:

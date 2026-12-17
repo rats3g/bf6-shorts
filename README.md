@@ -411,8 +411,11 @@ artifact.
 
 `bf6-shorts update` installs the newest release (GitHub's *latest*, so not drafts or
 pre-releases): it checks the zip's SHA-256 against the one GitHub lists for it, and uses
-`_internal/bf6-release.json` (the version, and the SHA-256 of each shipped icon, recipe, style and
-asset) to update only files the user hasn't changed. The zip's name must end in `-win64.zip`
+`_internal/bf6-release.json` to know what to replace. The build writes it: the version, the SHA-256
+of each shipped icon, recipe, style and asset (so only files the user hasn't changed are updated),
+and the program items, every other top-level item (`bf6-shorts.exe`, `_internal/`, `tools/`),
+which are swapped as a whole. The new release's list says what to install and the installed
+one's what to retire, so a release can add or drop top-level folders. The zip's name must end in `-win64.zip`
 and its tag must look like `v1.2.3`. To try an update locally, point `BF6_UPDATE_API` at your own
 copy of the release JSON (`tag_name`, `html_url`, `assets[].name/size/digest/browser_download_url`). Licenses of the bundled software are in
 [packaging/THIRD-PARTY-LICENSES.md](packaging/THIRD-PARTY-LICENSES.md).

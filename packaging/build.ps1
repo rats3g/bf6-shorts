@@ -6,14 +6,15 @@
 .DESCRIPTION
   1. Creates build/venv with the requirements and PyInstaller.
   2. Bundles run.py and the bf6 package with PyInstaller (one folder, console app).
-  3. Copies the committed icons/, assets/, recipes/, styles/ and docs next to the exe, and
-     lists them with their SHA-256 in _internal/bf6-release.json (with the version), which
-     `bf6-shorts update` uses to tell your own edits from files it can update.
+  3. Copies the committed icons/, assets/, recipes/, styles/ and docs next to the exe.
   4. Adds ffmpeg (pinned Gyan build, SHA-256 checked) to tools/ffmpeg.
   5. Adds Tesseract to tools/tesseract, copied from an installed Tesseract of the pinned
      version. On GitHub Actions the pinned installer (SHA-256 checked) is run silently
      first if needed; locally the build stops and asks you to install it.
-  6. Checks the bundled tools and the exe run, then zips the folder.
+  6. Writes _internal/bf6-release.json for `bf6-shorts update`: the version, the SHA-256 of
+     each file from step 3 (to tell the user's own edits from files it may update) and the
+     program items (every other top-level item, replaced as a whole when updating).
+  7. Checks the bundled tools and the exe run, then zips the folder.
 
   Output: build/dist/bf6-shorts/ and build/bf6-shorts-<Version>-win64.zip.
   Downloads are kept in build/downloads, so rebuilding is quick.
@@ -124,11 +125,7 @@ foreach ($f in $files) {
     Copy-Item (Join-Path $Root $f) $dest
 }
 Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-LICENSES.md") $App
-$release = @{ version = $Version; files = [ordered]@{} }
-foreach ($f in @($files) + "THIRD-PARTY-LICENSES.md" | Sort-Object) {
-    $release.files[$f] = (Get-FileHash (Join-Path $App $f) -Algorithm SHA256).Hash.ToLower()
-}
-$release | ConvertTo-Json -Depth 3 | Set-Content (Join-Path $App "_internal\bf6-release.json") -Encoding utf8NoBOM
+$projectFiles = @($files) + "THIRD-PARTY-LICENSES.md" | Sort-Object
 Write-Host "$($files.Count) files"
 
 # ------------------------------------------------------------------ ffmpeg
@@ -168,6 +165,21 @@ Copy-Item (Join-Path $tdir "tesseract.exe") $dst
 Copy-Item (Join-Path $tdir "*.dll") $dst
 Copy-Item (Join-Path $tdir "doc\LICENSE") (Join-Path $dst "LICENSE.txt")
 Copy-Files (Join-Path $tdir "tessdata") (Join-Path $dst "tessdata") eng.traineddata, configs, tessconfigs
+
+# ------------------------------------------------------------------ manifest
+Step "Release manifest"
+$hashes = [ordered]@{}
+foreach ($f in $projectFiles) {
+    $hashes[$f] = (Get-FileHash (Join-Path $App $f) -Algorithm SHA256).Hash.ToLower()
+}
+$projectTop = $projectFiles | ForEach-Object { ($_ -split "/")[0] } | Sort-Object -Unique
+$program = @(Get-ChildItem $App -Name | Where-Object { $_ -notin $projectTop } | Sort-Object)
+foreach ($need in "bf6-shorts.exe", "_internal", "tools") {
+    if ($need -notin $program) { throw "$need is missing from the program items: $($program -join ', ')" }
+}
+[ordered]@{ version = $Version; program = $program; files = $hashes } | ConvertTo-Json -Depth 3 |
+    Set-Content (Join-Path $App "_internal\bf6-release.json") -Encoding utf8NoBOM
+Write-Host "program: $($program -join ', '); $($hashes.Count) project files"
 
 # ------------------------------------------------------------------ check
 Step "Check"
