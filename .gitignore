@@ -11,3 +11,5 @@ shorts/
 config.yaml
 # Windows release build (packaging/build.ps1)
 /build/
+.pytest_cache/
+.claude/settings.local.json

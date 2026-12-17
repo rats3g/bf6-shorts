@@ -1,0 +1,5 @@
+# Tests (pytest) and browser tests (Playwright, driving the installed Microsoft Edge).
+-r requirements.txt
+pytest>=8,<9
+pytest-playwright>=0.7,<1
+

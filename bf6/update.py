@@ -34,7 +34,7 @@ from pathlib import Path
 
 import yaml
 
-from .util import CMD, CONFIG, FROZEN, ROOT, WORK, atomic_write_json, log, read_json
+from .util import APP, CMD, CONFIG, FROZEN, atomic_write_json, log, read_json
 
 REPO = "rats3g/bf6-shorts"
 # BF6_UPDATE_API points the updater at another "latest release" JSON (for testing updates).
@@ -42,8 +42,9 @@ API = os.environ.get("BF6_UPDATE_API") or f"https://api.github.com/repos/{REPO}/
 AGENT = "bf6-shorts-updater"
 CHECK_EVERY = 24 * 3600          # the start-up check asks GitHub at most once a day
 CHECK_TIMEOUT = 4                # seconds; the start-up check never holds up the tool for long
-CHECK_FILE = WORK / "update-check.json"
-STAGE = WORK / "update"
+ROOT = APP                       # the install folder (even when BF6_ROOT moves the data elsewhere)
+CHECK_FILE = ROOT / "work" / "update-check.json"
+STAGE = ROOT / "work" / "update"  # on the install's drive, so the swap can rename into place
 EXE = "bf6-shorts.exe"
 PROGRAM = [EXE, "_internal", "tools"]   # program items of releases whose manifest doesn't list them
 # Never program items, whatever a release's manifest says: they hold your data.

@@ -1,0 +1,52 @@
+import pytest
+
+from bf6 import shorts as R
+from bf6.util import write_csv
+
+M = {"recorded_at": "2026-12-15T21:00:00", "kills": "3", "min_confidence": "0.80", "weapons": "M4A1; M67",
+     "kill_times": "10.00;12.00;15.00", "clip": "c1", "start": "7.00"}
+
+
+@pytest.mark.parametrize("recipe, ok", [
+    ({}, True),
+    ({"kills_min": 3}, True),
+    ({"kills_min": 4}, False),
+    ({"confidence_min": 0.9}, False),
+    ({"weapons": ["m67"]}, True),
+    ({"weapons": "SCW-10"}, False),
+    ({"recorded": {"from": "2026-12-15", "to": "2026-12-16"}}, True),
+    ({"recorded": {"from": "2026-12-16"}}, False),
+])
+def test_matches(recipe, ok):
+    assert R.matches(recipe, M) is ok
+
+
+def test_default_in_out_pads_and_clamps_to_the_clip():
+    assert R.default_in_out({"padding": {"before": 3, "after": 2}}, M, {"c1": {"duration": 100}}) == (7.0, 17.0)
+    assert R.default_in_out({"padding": {"before": 20, "after": 2}}, M, {"c1": {"duration": 16}}) == (0.0, 16.0)
+
+
+def make_short(name):
+    d = R.short_dir(name)
+    d.mkdir(parents=True)
+    (d / "recipe.yaml").write_text("kills_min: 1\n", encoding="utf-8")
+    return d
+
+
+def test_cutlist_round_trip_keeps_audio_and_order():
+    make_short("round-trip")
+    R.save_cutlist("round-trip", [
+        {"moment_id": "b_1", "in": 1, "out": 9.555, "transition": "fade:0.50", "audio": "Battlefield+Mic"},
+        {"moment_id": "a_1", "in": 2, "out": 8, "transition": "", "audio": ""},
+    ])
+    cut = R.load_short("round-trip")["cutlist"]
+    assert [(r["order"], r["moment_id"], r["out"], r["transition"], r["audio"]) for r in cut] == [
+        ("1", "b_1", "9.55", "fade:0.50", "Battlefield+Mic"), ("2", "a_1", "8.00", "", "")]
+
+
+def test_old_cutlist_without_audio_column_still_loads():
+    d = make_short("old-cutlist")
+    write_csv(d / "cutlist.csv", [{"order": 1, "moment_id": "a_1", "in": "1.00", "out": "5.00", "transition": ""}],
+              ["order", "moment_id", "in", "out", "transition"])
+    (r,) = R.load_short("old-cutlist")["cutlist"]
+    assert r.get("audio") is None      # read as "use the config default"

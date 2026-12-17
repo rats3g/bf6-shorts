@@ -1,0 +1,132 @@
+"""The review page in a real browser (Microsoft Edge via Playwright) against a review server
+on the synthetic library: clip A has tracks Full Mix, Battlefield, Discord, Mic (config
+default: Battlefield) and moments triple + single; clip B has one track and a quad."""
+from __future__ import annotations
+
+import csv
+import json
+import urllib.request
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from conftest import wait_until
+
+pytestmark = pytest.mark.browser
+
+
+def cutlist(review) -> list[dict]:
+    with open(review.short / "cutlist.csv", newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def api(review, path: str, body=None):
+    req = urllib.request.Request(review.url + path.lstrip("/"), data=json.dumps(body).encode() if body else None,
+                                 headers={"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(req))
+
+
+def accept_all(review) -> list[dict]:
+    """Accepts every candidate (oldest first): the triple, the single, then the quad."""
+    for m in api(review, "api/state")["candidates"]:
+        api(review, "api/accept", {"id": m["id"]})
+    return api(review, "api/state")["cutlist"]
+
+
+def open_cut(page: Page, review, i: int):
+    page.goto(review.url + f"#cut/{i}")
+    page.wait_for_function("() => { const v = document.getElementById('ev'); return v && v.readyState >= 1; }",
+                           timeout=15000)
+
+
+def test_candidates_accept_and_skip(page: Page, review):
+    page.goto(review.url)
+    expect(page.locator("#title")).to_have_text("Short: demo")
+    expect(page.locator("#nc")).to_have_text("(3)")
+    cards = page.locator(".card")
+    expect(cards.first.locator(".badge")).to_have_text("triple")
+    expect(cards.first.locator("img")).to_have_js_property("naturalWidth", 480)   # the thumbnail loads
+
+    cards.first.get_by_role("button", name="Accept").click()
+    expect(page.locator("#nl")).to_have_text("(1)")
+    expect(page.locator("#nc")).to_have_text("(2)")
+    assert [r["audio"] for r in cutlist(review)] == [""]
+
+    skipped = page.locator(".card").first.get_attribute("id")[2:]
+    page.locator(".card").first.get_by_role("button", name="Skip").click()
+    expect(page.locator("#nc")).to_have_text("(1)")
+    assert (review.short / "skipped.txt").read_text().split() == [skipped]
+
+
+def test_preview_plays_in_the_modal(page: Page, review):
+    page.goto(review.url)
+    page.locator(".card .media").first.click()
+    page.wait_for_function("() => { const v = document.getElementById('mvideo'); return v.currentTime > 0.2; }",
+                           timeout=15000)
+    page.keyboard.press("Escape")
+    expect(page.locator("#modal")).not_to_have_class("modal on")
+
+
+def test_trim_reorder_and_transition_are_saved(page: Page, review):
+    first = accept_all(review)[0]
+    open_cut(page, review, 0)
+    expect(page.locator("#tin")).to_have_text("0:07.0")
+
+    page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()
+    wait_until(lambda: cutlist(review)[0]["in"] == f"{first['in'] + 0.5:.2f}", what="the new In point")
+    page.keyboard.press("o")                          # Set Out at the playhead (the In point)
+    wait_until(lambda: float(cutlist(review)[0]["out"]) > float(cutlist(review)[0]["in"]), what="the Out point")
+
+    page.locator(".item").nth(0).get_by_title("Move down").click()
+    wait_until(lambda: cutlist(review)[1]["moment_id"] == first["moment_id"], what="the new order")
+
+    page.locator(".item").nth(0).locator("select").select_option("fade")
+    wait_until(lambda: cutlist(review)[0]["transition"] == "fade", what="the transition")
+
+    page.locator(".item").nth(2).get_by_role("button", name="Remove").click()
+    wait_until(lambda: len(cutlist(review)) == 2, what="the removal")
+
+
+def test_audio_tracks_pick_save_and_reset(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 0)                         # the triple, from the 4-track clip
+    boxes = page.locator("#aud input[type=checkbox]")
+    expect(boxes).to_have_count(4)
+    expect(page.locator("#aud label")).to_have_text(["1 Full Mix", "2 Battlefield", "3 Discord", "4 Mic"])
+    assert [boxes.nth(i).is_checked() for i in range(4)] == [False, True, False, False]
+    expect(page.locator("#aud .note")).to_have_text("default (config: Battlefield)")
+    page.wait_for_function("() => document.getElementById('ea').src.includes('/media/work/mix/')")
+
+    boxes.nth(3).check()
+    wait_until(lambda: cutlist(review)[0]["audio"] == "Battlefield+Mic", what="the audio pick")
+    expect(page.locator(".item").nth(0)).to_contain_text("Audio: Battlefield + Mic")
+    page.wait_for_function("() => document.getElementById('ea').dataset.tracks.endsWith(':2,4')")
+
+    boxes.nth(1).uncheck()
+    boxes.nth(3).click()                              # the last track can't be unticked
+    expect(boxes.nth(3)).to_be_checked()
+    expect(page.locator("#status")).to_have_text("Keep at least one track")
+    wait_until(lambda: cutlist(review)[0]["audio"] == "Mic", what="Mic only")
+
+    page.get_by_role("button", name="Default").click()
+    wait_until(lambda: cutlist(review)[0]["audio"] == "", what="the default again")
+    expect(page.locator(".item").nth(0)).to_contain_text("Audio: default · Battlefield")
+
+
+def test_volume_and_mute_follow_the_video_controls(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 0)
+    page.wait_for_function("() => document.getElementById('ea').src !== ''")
+    page.evaluate("() => { document.getElementById('ev').volume = 0.3; }")
+    page.wait_for_function("() => Math.abs(document.getElementById('ea').volume - 0.3) < 0.01")
+    page.evaluate("() => { document.getElementById('ev').muted = true; }")
+    page.wait_for_function("() => document.getElementById('ea').muted")
+    page.evaluate("() => { document.getElementById('ev').muted = false; }")
+    page.wait_for_function("() => !document.getElementById('ea').muted")
+
+
+def test_single_track_clip_has_no_audio_choices(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 2)                         # the quad, from the one-track clip
+    expect(page.locator("#aud")).to_be_hidden()
+    expect(page.locator(".item").nth(2)).not_to_contain_text("Audio:")

@@ -17,10 +17,13 @@ from pathlib import Path
 import yaml
 
 # In the Windows release (PyInstaller, see packaging/) everything lives next to bf6-shorts.exe.
+# APP is where the program is; ROOT where its data is: the same folder, unless BF6_ROOT points
+# the data at another one (tests and dev/demo_review.py use a sandbox).
 FROZEN = bool(getattr(sys, "frozen", False))
-ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent.parent
+APP = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ["BF6_ROOT"]).resolve() if os.environ.get("BF6_ROOT") else APP
 CMD = "bf6-shorts" if FROZEN else "python run.py"   # how the user runs this tool, for hints
-TOOLS = ROOT / "tools"   # ffmpeg and Tesseract bundled with the Windows release
+TOOLS = APP / "tools"   # ffmpeg and Tesseract bundled with the Windows release
 WORK = ROOT / "work"
 CLIPS_JSON = ROOT / "clips.json"
 KILLS_CSV = ROOT / "kills.csv"
