@@ -310,8 +310,8 @@ python run.py find-name --rebuild    # build again, e.g. after adding more clips
 
 If your name isn't found, check `player_name` is spelled as the kill feed shows it (capital
 letters don't matter), and that the clips include some of your kills. A height with too few
-matches uses the image from the nearest other height, scaled. Images in `assets/names/` are
-shipped (for `rats3g`), and images built in `work/names/` take precedence over them.
+matches uses the image from the nearest other height, scaled. The images are yours and stay
+in `work/names/`; only the "▸" marker images in `assets/` ship with the project.
 
 ## License and disclaimer
 

@@ -8,8 +8,7 @@ so a new player's template is built from their own clips:
   2. read the text after it and keep it only if it matches `player_name` in config.yaml;
   3. line up the matching crops and take their median.
 
-One template is built per video height (1080p, 720p, ...). Templates shipped in
-assets/names/ are used as they are; built ones go to work/names/.
+One template is built per video height (1080p, 720p, ...) and saved in work/names/.
 """
 from __future__ import annotations
 
@@ -23,7 +22,6 @@ from rapidfuzz import fuzz
 from .ocr import ocr_words, prep_text
 from .util import ASSETS, WORK, atomic_imwrite, atomic_write_json, log, read_json
 
-SHIPPED = ASSETS / "names"
 BUILT = WORK / "names"
 BUILT_JSON = BUILT / "names.json"
 MARKERS = {1080: "marker_1080.png", 720: "marker_720.png"}
@@ -67,13 +65,12 @@ def marker_template(height: int) -> np.ndarray:
 
 
 def available(player: str) -> dict[int, "Path"]:
-    """{height: template path} for this player, built ones overriding shipped ones."""
+    """{height: template path} for this player."""
     out = {}
-    for d in (SHIPPED, BUILT):
-        for p in d.glob(f"{slug(player)}_*.png"):
-            m = re.fullmatch(re.escape(slug(player)) + r"_(\d+)", p.stem)
-            if m:
-                out[int(m.group(1))] = p
+    for p in BUILT.glob(f"{slug(player)}_*.png"):
+        m = re.fullmatch(re.escape(slug(player)) + r"_(\d+)", p.stem)
+        if m:
+            out[int(m.group(1))] = p
     return out
 
 
