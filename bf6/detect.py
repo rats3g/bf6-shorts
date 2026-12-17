@@ -39,7 +39,7 @@ ICON_H = 30               # height of the saved icon window (1080p reference)
 # my name); squad-wipe notices put red marks straight after the name (~12 px).
 SQUAD_WIPE_RED_X = 30
 SQUAD_WIPE_MAX_PALE = 25   # a weapon icon has ~50+ pale columns; squad-wipe marks ~12
-NO_VICTIM_RED = 20        # min red columns (1080p px) for a line to have a victim name
+NO_VICTIM_RED = 15        # min red columns (1080p px) for a line to have a victim name ("+5" has ~21)
 NOT_A_KILL_TEXT = re.compile(r"ping|cancel", re.I)   # "Pinged a location", "Canceled ping"
 
 
@@ -628,11 +628,14 @@ def split_icon_victim(band: np.ndarray, s: float) -> tuple[np.ndarray | None, np
 
 def _dedupe(kills: list[dict]) -> list[dict]:
     """Drop a kill that re-appears (same victim within 8 s) after the feed flickered: one
-    line seen as two. Both together must fit in one line's lifetime; a later line with
-    the same victim (downed, revived, killed again) is a kill of its own."""
+    line seen as two, one after the other. Lines on screen at the same time are different
+    lines, and both together must fit in one line's lifetime; a later line with the same
+    victim (downed, revived, killed again) is a kill of its own. (Victim names are read
+    roughly, so they alone can't tell.)"""
     out: list[dict] = []
     for k in kills:
         dup = next((o for o in out if k["timestamp"] - o["timestamp"] < 8 and k["victim"] and o["victim"]
+                    and o.get("_until", o["timestamp"]) < k["timestamp"] + 0.25
                     and k.get("_until", k["timestamp"]) - o["timestamp"] <= LINE_LIFE
                     and fuzz.ratio(k["victim"].lower(), o["victim"].lower()) >= 85), None)
         if dup:

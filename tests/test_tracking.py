@@ -35,7 +35,7 @@ def kill(t, victim, until):
 
 
 def test_dedupe_drops_one_line_seen_twice():
-    ks = D._dedupe([kill(52.83, "colinw_11", 55.0), kill(56.5, "colinw_1l", 62.0)])
+    ks = D._dedupe([kill(52.83, "colinw_11", 55.0), kill(56.5, "colinw_1l", 62.0)])   # gone 55.0-56.6
     assert [k["timestamp"] for k in ks] == [52.83]
 
 
@@ -43,6 +43,12 @@ def test_dedupe_keeps_a_second_line_with_the_same_victim():
     # Grenade at 53 s (line gone at 59.7), then the rifle at 60.7 s (seen until 70.3).
     ks = D._dedupe([kill(52.83, "colinw_11", 59.67), kill(60.5, "colinw_11", 70.33)])
     assert [k["timestamp"] for k in ks] == [52.83, 60.5]
+
+
+def test_dedupe_keeps_lines_on_screen_at_the_same_time():
+    # Victim names read roughly: MAleman77_ read as "Acelypert", Acehyperlama as "Acehypert".
+    ks = D._dedupe([kill(19.83, "Acelypert", 31.0), kill(21.17, "Acehypert", 29.0)])
+    assert len(ks) == 2
 
 
 def test_dedupe_keeps_different_victims():
