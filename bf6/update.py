@@ -363,6 +363,17 @@ def _swap(new: Path, old_program: list[str], new_program: list[str]):
                           "anything using its folder, then try again") from e
 
 
+def same_file(a, b) -> bool:
+    """Are these two paths the same file? Windows reports a program's path as it was started,
+    e.g. in 8.3 form (C:\\Users\\RUNNER~1\\...), so the text can differ."""
+    if Path(a).name.lower() != Path(b).name.lower() and "~" not in str(a) + str(b):
+        return False
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def _other_instances() -> int:
     """How many other processes are running this folder's bf6-shorts.exe."""
     if sys.platform != "win32":
@@ -371,7 +382,7 @@ def _other_instances() -> int:
     from ctypes import wintypes
 
     k = ctypes.windll.kernel32
-    me, exe = os.getpid(), str((ROOT / EXE).resolve()).lower()
+    me, exe = os.getpid(), ROOT / EXE
     pids = (wintypes.DWORD * 4096)()
     got = wintypes.DWORD()
     if not ctypes.windll.psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(got)):
@@ -385,7 +396,7 @@ def _other_instances() -> int:
             continue
         try:
             buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
-            if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) and buf.value.lower() == exe:
+            if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) and same_file(buf.value, exe):
                 n += 1
         finally:
             k.CloseHandle(h)

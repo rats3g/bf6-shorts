@@ -315,3 +315,16 @@ def test_update_check_false_in_config_turns_the_notice_off(frozen, tmp_path, cap
     (U.ROOT / "config.yaml").write_text("update_check: false\n")
     assert U.startup([], ask=True) is None
     assert capsys.readouterr().out == ""
+
+
+def test_same_file_matches_a_short_8dot3_path(tmp_path):
+    import ctypes
+    exe = tmp_path / "averylongfoldername" / "bf6-shorts.exe"
+    exe.parent.mkdir()
+    exe.write_text("x")
+    buf = ctypes.create_unicode_buffer(1024)
+    ctypes.windll.kernel32.GetShortPathNameW(str(exe), buf, 1024)
+    if "~" not in buf.value:
+        pytest.skip("this drive makes no 8.3 names")
+    assert U.same_file(buf.value, exe)
+    assert not U.same_file(str(exe.with_name("other.exe")), exe)
