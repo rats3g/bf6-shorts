@@ -15,11 +15,11 @@ from __future__ import annotations
 import argparse
 import sys
 
-from bf6.util import load_config, log
+from bf6.util import CMD, FROZEN, load_config, log
 
 
 def cmd_analyse(argv):
-    ap = argparse.ArgumentParser(prog="run.py", description="Run analysis stages 1-6.")
+    ap = argparse.ArgumentParser(prog=CMD, description="Run analysis stages 1-6.")
     ap.add_argument("--stage", type=int, choices=range(1, 7), help="run only this stage")
     ap.add_argument("--redo", help="clip (id, file name or part of it) or 'all' to reprocess")
     ap.add_argument("--source", action="append", help="folder or glob replacing config.yaml's sources (repeatable)")
@@ -35,7 +35,7 @@ def cmd_analyse(argv):
 
 
 def cmd_find_name(argv):
-    ap = argparse.ArgumentParser(prog="run.py find-name",
+    ap = argparse.ArgumentParser(prog=f"{CMD} find-name",
                                  description="Find player_name in the kill feed and save it as the detection template "
                                              "(done automatically before the first detection).")
     ap.add_argument("--rebuild", action="store_true", help="build again even if a template exists")
@@ -52,7 +52,7 @@ def cmd_find_name(argv):
 
 
 def cmd_name(argv):
-    ap = argparse.ArgumentParser(prog="run.py name", description="Name icon groups as weapons.",
+    ap = argparse.ArgumentParser(prog=f"{CMD} name", description="Name icon groups as weapons.",
                                  epilog='e.g.  run.py name group_02=M250 group_04=P90 "group_09=not a kill"')
     ap.add_argument("pairs", nargs="*", help='group=weapon pairs (or: <group> "<weapon>")')
     ap.add_argument("--list", action="store_true")
@@ -84,7 +84,7 @@ def cmd_name(argv):
 
 
 def cmd_rename(argv):
-    ap = argparse.ArgumentParser(prog="run.py rename", description="Rename a weapon in kills.csv and icons/.")
+    ap = argparse.ArgumentParser(prog=f"{CMD} rename", description="Rename a weapon in kills.csv and icons/.")
     ap.add_argument("old")
     ap.add_argument("new")
     a = ap.parse_args(argv)
@@ -94,7 +94,7 @@ def cmd_rename(argv):
 
 
 def cmd_fix(argv):
-    ap = argparse.ArgumentParser(prog="run.py fix", description="Correct one kill (sets manual=true).")
+    ap = argparse.ArgumentParser(prog=f"{CMD} fix", description="Correct one kill (sets manual=true).")
     ap.add_argument("clip")
     ap.add_argument("time", type=float)
     g = ap.add_mutually_exclusive_group(required=True)
@@ -106,7 +106,7 @@ def cmd_fix(argv):
 
 
 def cmd_new(argv):
-    ap = argparse.ArgumentParser(prog="run.py new", description="Create a short folder from a recipe.")
+    ap = argparse.ArgumentParser(prog=f"{CMD} new", description="Create a short folder from a recipe.")
     ap.add_argument("name")
     ap.add_argument("--from", dest="template", required=True, help="recipe name in recipes/")
     ap.add_argument("--since", help="only moments recorded in the last e.g. 18h, 3d")
@@ -119,7 +119,7 @@ def cmd_new(argv):
 
 
 def cmd_review(argv):
-    ap = argparse.ArgumentParser(prog="run.py review", description="Review a short's moments in the browser.")
+    ap = argparse.ArgumentParser(prog=f"{CMD} review", description="Review a short's moments in the browser.")
     ap.add_argument("name")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
@@ -129,7 +129,7 @@ def cmd_review(argv):
 
 
 def cmd_review_kills(argv):
-    ap = argparse.ArgumentParser(prog="run.py review-kills",
+    ap = argparse.ArgumentParser(prog=f"{CMD} review-kills",
                                  description="Check kills one by one in the browser (default: low-confidence ones).")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--weapon", help="check every kill labelled with this weapon instead")
@@ -142,7 +142,7 @@ def cmd_review_kills(argv):
 
 
 def cmd_build(argv):
-    ap = argparse.ArgumentParser(prog="run.py build", description="Render a short's cut list.")
+    ap = argparse.ArgumentParser(prog=f"{CMD} build", description="Render a short's cut list.")
     ap.add_argument("name")
     a = ap.parse_args(argv)
     from bf6.build import build_short
@@ -151,9 +151,45 @@ def cmd_build(argv):
 
 COMMANDS = {"find-name": cmd_find_name, "name": cmd_name, "rename": cmd_rename, "fix": cmd_fix, "review-kills": cmd_review_kills, "new": cmd_new, "review": cmd_review, "build": cmd_build}
 
-if __name__ == "__main__":
+def main():
     args = sys.argv[1:]
     if args and args[0] in COMMANDS:
         COMMANDS[args[0]](args[1:])
     else:
         cmd_analyse(args)
+
+
+def own_console() -> bool:
+    """True when the Windows release was started by double-click, so its console window
+    closes as soon as it exits."""
+    if not FROZEN or sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        return ctypes.windll.kernel32.GetConsoleProcessList((ctypes.c_uint * 2)(), 2) == 1
+    except Exception:
+        return False
+
+
+if __name__ == "__main__":
+    if not own_console():
+        main()
+    else:
+        code = 0
+        try:
+            main()
+        except SystemExit as e:
+            if isinstance(e.code, str):
+                print(e.code, file=sys.stderr)
+                code = 1
+            else:
+                code = e.code or 0
+        except BaseException:
+            import traceback
+            traceback.print_exc()
+            code = 1
+        try:
+            input("\nPress Enter to close ...")
+        except (EOFError, KeyboardInterrupt):
+            pass
+        sys.exit(code)

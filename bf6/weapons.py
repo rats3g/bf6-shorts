@@ -19,7 +19,7 @@ from rapidfuzz import fuzz, process
 
 from . import kills as K
 from .detect import light_mask
-from .util import ASSETS, ICONS, WORK, atomic_imwrite, atomic_write_json, imread, log, read_json
+from .util import ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_json, imread, log, read_json
 
 STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
 MATCH_OK = 0.93          # similarity to accept a saved icon (other rifles reach ~0.92)
@@ -219,7 +219,7 @@ def run_weapons(clips: dict, todo: list[str], interactive: bool) -> dict:
             rows = K.load()
         else:
             log(f"  {len(groups)} unnamed icon group(s): see {GROUPS_JSON.parent}")
-            log("  name them with: python run.py name <group> \"<weapon>\"  (python run.py name --list)")
+            log(f"  name them with: {CMD} name <group> \"<weapon>\"  ({CMD} name --list)")
     mark_weapon_stage(clips, todo)
     return {"matched": matched, "pending": len(pending)}
 
@@ -356,7 +356,7 @@ def apply_group_name(group_id: str, name: str) -> int:
     groups = read_json(GROUPS_JSON, []) or []
     g = next((g for g in groups if g["id"] == group_id), None)
     if not g:
-        raise SystemExit(f"No group {group_id}. Run `python run.py name --list`.")
+        raise SystemExit(f"No group {group_id}. Run `{CMD} name --list`.")
     name = name.strip()          # names you give are used exactly as typed
     rows = K.load()
     by_key = {K.key(r): r for r in rows}

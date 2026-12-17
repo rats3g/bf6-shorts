@@ -1,0 +1,32 @@
+# Third-party software in the Windows release
+
+The Windows release of bf6-shorts bundles the programs and libraries below. bf6-shorts
+itself is under the MIT License (see `LICENSE`). Each component keeps its own license.
+
+## Programs in `tools/`
+
+| Component | License | Source |
+|---|---|---|
+| FFmpeg 9.1 (Gyan.dev "full_build-shared" build) in `tools/ffmpeg/` | GPL v3; license text in `tools/ffmpeg/LICENSE.txt` | https://ffmpeg.org/download.html, build from https://www.gyan.dev/ffmpeg/builds/ and https://github.com/GyanD/codexffmpeg |
+| Tesseract OCR 5.4.0 (UB-Mannheim Windows build) and its libraries in `tools/tesseract/` | Apache 2.0; license text in `tools/tesseract/LICENSE.txt` | https://github.com/tesseract-ocr/tesseract, build from https://github.com/UB-Mannheim/tesseract |
+
+FFmpeg and Tesseract are separate programs that bf6-shorts runs; they are shipped unmodified.
+The corresponding FFmpeg source code is available from the links above.
+
+## Bundled in `bf6-shorts.exe` and `_internal/`
+
+| Component | License | Source |
+|---|---|---|
+| Python 3.12 | PSF License | https://www.python.org |
+| OpenCV (opencv-python), which includes its own LGPL FFmpeg build | Apache 2.0 (FFmpeg parts: LGPL 2.1) | https://github.com/opencv/opencv-python |
+| NumPy | BSD 3-Clause | https://numpy.org |
+| SciPy | BSD 3-Clause | https://scipy.org |
+| PyYAML | MIT | https://github.com/yaml/pyyaml |
+| RapidFuzz | MIT | https://github.com/rapidfuzz/RapidFuzz |
+| PyInstaller bootloader | GPL 2.0 with an exception that allows distribution with any program | https://pyinstaller.org |
+
+## Game images
+
+bf6-shorts is an unofficial fan tool, not affiliated with or endorsed by Electronic Arts
+Inc. or DICE. The weapon icons in `icons/` and the kill-feed images in `assets/` are captured
+from Battlefield 6 and belong to Electronic Arts.

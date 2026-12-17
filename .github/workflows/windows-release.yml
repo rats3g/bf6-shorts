@@ -1,0 +1,54 @@
+# Builds the Windows release (bf6-shorts.exe with Python, ffmpeg and Tesseract) with
+# packaging/build.ps1.
+#   - Push a tag like v0.1.0: builds and publishes a GitHub Release with the zip attached.
+#   - Run it by hand (Actions tab > Windows release > Run workflow): builds only; the
+#     result is a workflow artifact kept for 7 days.
+name: Windows release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Cache tool downloads
+        uses: actions/cache@v4
+        with:
+          path: build/downloads
+          key: tool-downloads-${{ hashFiles('packaging/build.ps1') }}
+
+      - name: Build
+        shell: pwsh
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+        run: ./packaging/build.ps1 -Version $env:VERSION -Python python
+
+      - name: Upload build (manual runs)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bf6-shorts-dev-win64
+          path: build/dist/
+          retention-days: 7
+
+      - name: Publish release (tags)
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create $env:GITHUB_REF_NAME
+          "build/bf6-shorts-$env:GITHUB_REF_NAME-win64.zip"
+          --title $env:GITHUB_REF_NAME --generate-notes

@@ -19,7 +19,7 @@ from pathlib import Path
 from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
-from .util import ROOT, WORK, find_tool, log, run
+from .util import CMD, ROOT, WORK, find_tool, log, run
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -324,7 +324,7 @@ def build_short(name: str):
     short = R.load_short(name)
     recipe, cut = short["recipe"], short["cutlist"]
     if not cut:
-        raise SystemExit(f"Cut list of {name!r} is empty. Accept moments with: python run.py review {name}")
+        raise SystemExit(f"Cut list of {name!r} is empty. Accept moments with: {CMD} review {name}")
     style = R.find_style(recipe.get("style", "clean"))
     moments = {m["id"]: m for m in load_moments()}
     clips = load_clips()

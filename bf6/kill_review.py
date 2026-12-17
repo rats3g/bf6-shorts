@@ -18,7 +18,7 @@ from . import weapons as W
 from .inventory import load_clips
 from .moments import FIELDS as MOMENT_FIELDS, NOT_KILLS, build as build_moments
 from .review import WEB, Handler as BaseHandler
-from .util import ICONS, MOMENTS_CSV, ROOT, imread, load_config, log, write_csv
+from .util import CMD, ICONS, MOMENTS_CSV, ROOT, imread, load_config, log, write_csv
 
 _lock = threading.Lock()
 TEMPLATE_HELPS = (0.75, 0.93)   # add a confirmed icon if it resembles the weapon but isn't matched yet
@@ -196,4 +196,4 @@ def serve(port: int = 8766, weapon: str | None = None, clip: str | None = None, 
     except KeyboardInterrupt:
         pass
     if st.reviewed:
-        log(f"Saved {len(st.reviewed)} decision(s). Run `python run.py` to refresh previews and the review list.")
+        log(f"Saved {len(st.reviewed)} decision(s). Run `{CMD}` to refresh previews and the review list.")

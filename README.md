@@ -5,6 +5,30 @@ moments (double, triple, …) and builds YouTube Shorts from the ones you pick.
 
 ## Quick start
 
+### Windows download (no Python or Git needed)
+
+1. Download `bf6-shorts-<version>-win64.zip` from
+   [Releases](https://github.com/rats3g/bf6-shorts/releases) and unzip it anywhere you can
+   write to (not `Program Files`). ffmpeg and Tesseract are included.
+2. Run `bf6-shorts.exe` once. It creates `config.yaml` next to it. Open that in Notepad and set
+   `clip_sources` (your clip folders) and `player_name` (your name as the kill feed shows it).
+3. Open a terminal in the folder (in Explorer: right-click > *Open in Terminal*) and run the
+   commands below with `.\bf6-shorts.exe` in place of `python run.py`, e.g.:
+   ```powershell
+   .\bf6-shorts.exe                                        # analyse your clips
+   .\bf6-shorts.exe new friday --from triples-plus --since 18h
+   .\bf6-shorts.exe review friday
+   .\bf6-shorts.exe build friday
+   ```
+
+Your data (`config.yaml`, `kills.csv`, `work/`, `shorts/`, icons you name) is kept in the same
+folder. To update, unzip the new version and copy those over.
+
+Windows may say "Windows protected your PC" because the exe isn't code-signed: click
+*More info* > *Run anyway*.
+
+### From source
+
 1. Install the tools (Windows):
    ```powershell
    winget install Gyan.FFmpeg UB-Mannheim.TesseractOCR Python.Python.3.12
@@ -312,6 +336,27 @@ If your name isn't found, check `player_name` is spelled as the kill feed shows 
 letters don't matter), and that the clips include some of your kills. A height with too few
 matches uses the image from the nearest other height, scaled. The images are yours and stay
 in `work/names/`; only the "▸" marker images in `assets/` ship with the project.
+
+## Building the Windows release
+
+`packaging/build.ps1` (PowerShell 7) builds `bf6-shorts.exe` with PyInstaller and bundles pinned,
+SHA-256-checked builds of ffmpeg and Tesseract in `tools/`:
+
+```powershell
+pwsh packaging/build.ps1            # -> build/dist/bf6-shorts/ and build/bf6-shorts-dev-win64.zip
+```
+
+The [Windows release](.github/workflows/windows-release.yml) workflow runs the same script on
+GitHub. Pushing a tag publishes a release with the zip attached:
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Running the workflow by hand (Actions tab) builds without releasing; the result is a workflow
+artifact. Licenses of the bundled software are in
+[packaging/THIRD-PARTY-LICENSES.md](packaging/THIRD-PARTY-LICENSES.md).
 
 ## License and disclaimer
 

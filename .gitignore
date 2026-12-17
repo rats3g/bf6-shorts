@@ -9,3 +9,5 @@ work/
 shorts/
 *.tmp
 config.yaml
+# Windows release build (packaging/build.ps1)
+/build/

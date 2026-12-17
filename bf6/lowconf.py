@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from . import kills as K
 from .inventory import load_clips
-from .util import WORK, log, write_csv
+from .util import CMD, WORK, log, write_csv
 
 LOWCONF_CSV = WORK / "lowconf" / "lowconf.csv"
 
@@ -32,7 +32,7 @@ def run_lowconf(cfg: dict):
     paths = sheets(rows, out, prefix="lowconf") if rows else []
     if rows:
         log(f"  listed in {LOWCONF_CSV.relative_to(WORK.parent)}; sheets: {len(paths)} in work/lowconf/")
-        log("  correct with: python run.py fix <clip> <time> --weapon NAME | --not-a-kill")
+        log(f"  correct with: {CMD} fix <clip> <time> --weapon NAME | --not-a-kill")
     return rows
 
 

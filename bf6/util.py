@@ -15,7 +15,11 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
+# In the Windows release (PyInstaller, see packaging/) everything lives next to bf6-shorts.exe.
+FROZEN = bool(getattr(sys, "frozen", False))
+ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent.parent
+CMD = "bf6-shorts" if FROZEN else "python run.py"   # how the user runs this tool, for hints
+TOOLS = ROOT / "tools"   # ffmpeg and Tesseract bundled with the Windows release
 WORK = ROOT / "work"
 CLIPS_JSON = ROOT / "clips.json"
 KILLS_CSV = ROOT / "kills.csv"
@@ -56,7 +60,9 @@ def load_config() -> dict:
     if not CONFIG.exists():
         if CONFIG_EXAMPLE.exists():
             atomic_write_text(CONFIG, CONFIG_EXAMPLE.read_text(encoding="utf-8"))
-            log(f"Created {CONFIG.name} from {CONFIG_EXAMPLE.name}: set clip_sources and player_name in it")
+            log(f"Created {CONFIG}.\nOpen it, set clip_sources (your clip folders) and player_name"
+                f" (your name as the kill feed shows it), then run {CMD} again.")
+            sys.exit(0)
         else:
             atomic_write_text(CONFIG, "clip_sources: [clips/]\n")
             log(f"Created {CONFIG.name} with clip_sources: [clips/]")
@@ -140,7 +146,8 @@ _TOOL_CACHE: dict[str, str] = {}
 def find_tool(name: str) -> str:
     if name in _TOOL_CACHE:
         return _TOOL_CACHE[name]
-    exe = shutil.which(name)
+    bundled = TOOLS / ("tesseract" if name == "tesseract" else "ffmpeg") / f"{name}.exe"
+    exe = str(bundled) if bundled.exists() else shutil.which(name)
     if not exe:
         local = Path(os.environ.get("LOCALAPPDATA", ""))
         candidates = []

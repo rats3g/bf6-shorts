@@ -1,4 +1,4 @@
-# Copy this file to config.yaml (run.py does it for you on first run) and edit it.
+# Copy this file to config.yaml (the first run does it for you) and edit it.
 # config.yaml is yours and is not committed.
 
 # Where clips come from. Folders list the video files directly inside them;

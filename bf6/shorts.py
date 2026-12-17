@@ -9,7 +9,7 @@ import yaml
 
 from .inventory import load_clips
 from .moments import load as load_moments
-from .util import (RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
+from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
                    write_csv)
 
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition"]
@@ -69,7 +69,7 @@ def new_short(name: str, template: str, since=None, from_date=None, to_date=None
     atomic_write_text(d / "skipped.txt", "")
     n = len(select(recipe))
     log(f"Created {d} from {src.name}: {n} matching moment(s).")
-    log(f"Next: python run.py review {name}")
+    log(f"Next: {CMD} review {name}")
 
 
 def resolve_recorded(rec: dict) -> tuple[datetime | None, datetime | None]:
@@ -133,7 +133,7 @@ def default_in_out(recipe: dict, m: dict, clips: dict | None = None) -> tuple[fl
 def load_short(name: str) -> dict:
     d = short_dir(name)
     if not (d / "recipe.yaml").exists():
-        raise SystemExit(f"No short {name!r}. Create it with: python run.py new {name} --from <recipe>")
+        raise SystemExit(f"No short {name!r}. Create it with: {CMD} new {name} --from <recipe>")
     skipped = [s.strip() for s in (d / "skipped.txt").read_text(encoding="utf-8").splitlines() if s.strip()] \
         if (d / "skipped.txt").exists() else []
     cut = read_csv(d / "cutlist.csv")

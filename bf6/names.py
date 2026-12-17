@@ -20,7 +20,7 @@ import numpy as np
 from rapidfuzz import fuzz
 
 from .ocr import ocr_words, prep_text
-from .util import ASSETS, WORK, atomic_imwrite, atomic_write_json, log, read_json
+from .util import ASSETS, CMD, WORK, atomic_imwrite, atomic_write_json, log, read_json
 
 BUILT = WORK / "names"
 BUILT_JSON = BUILT / "names.json"
@@ -78,7 +78,7 @@ def template_for(player: str, height: int) -> np.ndarray:
     """The name template for clips of this height, scaled from the nearest one if needed."""
     have = available(player)
     if not have:
-        raise RuntimeError(f"no name template for {player!r}: run `python run.py find-name`")
+        raise RuntimeError(f"no name template for {player!r}: run `{CMD} find-name`")
     ref = min(have, key=lambda h: abs(h - height))
     return _scaled(cv2.imread(str(have[ref]), cv2.IMREAD_GRAYSCALE), ref, height)
 
