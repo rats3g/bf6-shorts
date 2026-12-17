@@ -132,7 +132,7 @@ def cmd_review(argv):
 
 def cmd_review_kills(argv):
     ap = argparse.ArgumentParser(prog=f"{CMD} review-kills",
-                                 description="Check kills one by one in the browser (default: low-confidence ones).")
+                                 description="Check kills one by one in the browser (default: unnamed and low-confidence ones).")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--weapon", help="check every kill labelled with this weapon instead")
     g.add_argument("--clip", help="check every kill in clips whose name contains this (or a clip id)")

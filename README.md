@@ -195,7 +195,7 @@ a guessed weapon, two lookalike icons, or a faded or overlapping feed line. To c
 one by one:
 
 ```powershell
-python run.py review-kills                    # the low-confidence kills
+python run.py review-kills                    # kills without a weapon name, and low-confidence ones
 python run.py review-kills --weapon PW7A2     # every kill labelled PW7A2
 python run.py review-kills --clip KORD_       # every kill in matching clips
 ```

@@ -1,7 +1,8 @@
 """`run.py review-kills`: a local page for checking kills one by one.
 
-By default it lists the low-confidence kills (stage 5). With --weapon or --clip it lists
-every kill of that weapon or clip instead, e.g. to check a weapon that is easy to confuse.
+By default it lists kills without a weapon name and the low-confidence ones (stage 5). With
+--weapon or --clip it lists every kill of that weapon or clip instead, e.g. to check a weapon
+that is easy to confuse.
 Each decision is saved as a manual correction in kills.csv, moments.csv is rebuilt, and a
 confirmed icon that would help future matching is added to icons/.
 """
@@ -42,7 +43,9 @@ class State:
             ids = {c for c, v in clips.items() if c.startswith(self.clip) or self.clip.lower() in v["name"].lower()}
             pick = [r for r in rows if r["clip"] in ids]
         else:
-            pick = [r for r in rows if not K.is_true(r["manual"]) and float(r.get("confidence") or 0) < th
+            # Kills without a weapon name (icons no saved icon matches) and low-confidence ones.
+            pick = [r for r in rows if not K.is_true(r["manual"])
+                    and (not (r.get("weapon") or "").strip() or float(r.get("confidence") or 0) < th)
                     and (r.get("weapon") or "").lower() not in NOT_KILLS]
         pick.sort(key=lambda r: (r.get("recorded_at", ""), float(r["timestamp"])))
         return [K.key(r) for r in pick]
@@ -52,7 +55,7 @@ class State:
             return f"All {self.weapon} kills"
         if self.clip:
             return f"Kills in clips matching '{self.clip}'"
-        return "Low-confidence kills"
+        return "Kills to check (no weapon name, or low confidence)"
 
 
 def kill_view(st: State, r: dict, clips: dict, moments: list[dict]) -> dict:
