@@ -41,6 +41,17 @@ Pick one per work session; update this file when something is done or decided.
    - the upload scope is "sensitive": an unverified app shows a warning on sign-in and is
      limited to 100 users.
    So: first the copy-paste help; direct upload only after the audit, if wanted.
+
+   What it would take (the way DaVinci Resolve, OBS and Premiere do it: their API project
+   passed Google's reviews, and each user signs in once in a normal Google window):
+   - one Google Cloud project for bf6-shorts with the YouTube Data API enabled;
+   - YouTube's API compliance audit (form plus Google's review, can take weeks): lifts the
+     private-only lock, and is also how to get more than the default quota;
+   - Google's OAuth app verification for the sensitive upload scope: a public homepage and
+     privacy policy (GitHub Pages would likely do) and a short video of the sign-in and
+     upload; removes the unverified-app warning and the 100-user limit;
+   - the code, the small part: the installed-app OAuth flow, storing the refresh token
+     next to the user's data, `videos.insert` with the short's title, description and tags.
 7. **Stats page.** Kills by weapon, multi-kill rates, best sessions over time, from
    `kills.csv` and `moments.csv`.
 8. **Disk use.** Show what `work/` takes (previews, crops, mixes) and clean up what belongs
