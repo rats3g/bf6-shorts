@@ -1,0 +1,63 @@
+# Roadmap
+
+Ideas for future work, agreed with the owner on 2026-12-17 (after v0.4.1). Most useful first.
+Pick one per work session; update this file when something is done or decided.
+
+## Next: use it without a terminal (do 1-3 together)
+
+1. **Home page.** Double-clicking `bf6-shorts.exe` opens a local page: analysis progress,
+   the shorts, and buttons for analysing, starting a short from a recipe, reviewing,
+   building and naming kills (`review-kills`). Today that takes five or more typed commands.
+   The pages exist (`bf6/review.py`, `bf6/kill_review.py`); this links them and runs the
+   commands. The double-click console window could then just say "open http://...".
+2. **First-run setup.** Choose clip folders with a folder picker instead of editing
+   `config.yaml` in Notepad, and find the player's name automatically: `bf6/names.py`
+   already finds the "▸" marker and reads the name after it, so it can list the most common
+   names in the clips for the player to confirm.
+3. **Build from the review page.** A Build button with progress; the finished short plays on
+   the page, with a button to open its folder.
+
+## Later
+
+4. **Analyse new clips automatically, without disturbing games.** Clips come from a replay
+   buffer during play, so analysis must never compete with the game for the GPU (detection
+   decodes on the GPU, previews encode with ffmpeg). Ideas:
+   - only start while the game isn't running (check for its process; name in config), and
+     pause or stop when it starts;
+   - or run after a session: when the game exits, or at a set time;
+   - run at low process priority; offer CPU-only decoding (`hwaccel: none`, slower);
+   - tell the player when done ("3 new triples since yesterday").
+5. **Automatic short.** One click picks the best moments that fit in a Short (for example the
+   latest session's biggest multi-kills), ready for review.
+6. **Upload help.** A suggested title, description and tags from the short (kill counts,
+   weapons, date) and a thumbnail frame, to copy into YouTube.
+   Uploading straight to YouTube without a browser is possible with the YouTube Data API
+   (`videos.insert`, OAuth sign-in once, then a stored token), but:
+   - videos uploaded by an API project that hasn't passed YouTube's compliance audit stay
+     private (and reportedly can't be made public later); the audit is a form plus review
+     by Google, per project;
+   - default quota is 10,000 units a day and an upload costs 1,600, so about 6 uploads a day
+     per project (plenty for one player; shared by everyone if the tool ships one project);
+   - the upload scope is "sensitive": an unverified app shows a warning on sign-in and is
+     limited to 100 users.
+   So: first the copy-paste help; direct upload only after the audit, if wanted.
+7. **Stats page.** Kills by weapon, multi-kill rates, best sessions over time, from
+   `kills.csv` and `moments.csv`.
+8. **Disk use.** Show what `work/` takes (previews, crops, mixes) and clean up what belongs
+   to deleted clips or old shorts.
+9. **Fewer kills to name by hand.** Weapon icons over fire or explosions are tinted orange and
+   don't match the saved icons. Compare icons by shape instead of colour (like the name
+   matching does). Measure with `dev/eval_detection.py`: 154-156 of 171 weapons right in
+   v0.4.1, about 15 unnamed, mostly tinted.
+
+## Decided against
+
+- **Headshot moments** (the skull icon in the feed): not needed.
+- **Code signing** to remove the "Windows protected your PC" warning: not worth the
+  yearly cost.
+
+## Known issues
+
+- The v0.3.0 updater doesn't notice another running copy when the tool was started from a
+  short 8.3 path (fixed in v0.4.1; v0.3.0 users updating should close other bf6-shorts
+  windows first).

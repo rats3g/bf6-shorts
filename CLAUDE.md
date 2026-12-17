@@ -7,6 +7,8 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 
 ## Working here
 
+- Planned and declined features: ROADMAP.md (keep it current when something is done or decided).
+
 - Python: always the `.venv` in this folder (`.venv\Scripts\python`). Dev packages:
   `.venv\Scripts\python -m pip install -r requirements-dev.txt`.
 - Commits: conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`), one topic each.
