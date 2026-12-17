@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from . import kills as K
 from .detect import detect_clip, snapshot
 from .inventory import run_inventory, save_clips
-from .util import WORK, atomic_imwrite, log
+from .util import WORK, Progress, atomic_imwrite, log
 
 
 def _rec_plus(rec: str, t: float) -> str:
@@ -71,15 +71,20 @@ def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2) -> 
     results = {}
     if not todo:
         return results
+    # Time left goes by clip length (decoding time is about proportional to it).
+    length = {cid: float(clips[cid].get("duration") or 0) or 60.0 for cid in todo}
+    prog = Progress(sum(length.values()))
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {ex.submit(detect_one, cid, clips[cid], cfg): cid for cid in todo}
         for n, fut in enumerate(as_completed(futs), 1):
             cid = futs[fut]
             name = clips[cid]["name"]
+            left = prog.step(length[cid])
+            left = f", {left}" if left else ""
             try:
                 res = fut.result()
             except Exception as e:  # keep going; the clip stays unfinished and is retried next run
-                log(f"  [{n}/{len(todo)}] {name}: FAILED ({e})")
+                log(f"  [{n}/{len(todo)}] {name}: FAILED ({e}){left}")
                 continue
             old = [r for r in K.load() if r["clip"] == cid]
             rows = keep_manual(old, res["rows"])
@@ -90,7 +95,7 @@ def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2) -> 
                             "preexisting_lines": res["preexisting"]}
             save_clips(clips)                         # ... then mark the clip done
             results[cid] = res
-            log(f"  [{n}/{len(todo)}] {name}: {len(rows)} kill(s) in {res['secs']}s")
+            log(f"  [{n}/{len(todo)}] {name}: {len(rows)} kill(s) in {res['secs']}s{left}")
     return results
 
 

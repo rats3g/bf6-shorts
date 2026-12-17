@@ -1,0 +1,60 @@
+from datetime import datetime, timedelta
+
+import pytest
+
+from bf6.util import Progress, fmt_duration, fmt_time, parse_dt, parse_since
+
+
+def test_parse_since():
+    assert parse_since("18h") == timedelta(hours=18)
+    assert parse_since(" 3d ") == timedelta(days=3)
+    assert parse_since("1.5w") == timedelta(weeks=1.5)
+    with pytest.raises(ValueError):
+        parse_since("yesterday")
+
+
+@pytest.mark.parametrize("text", ["2026-12-15T21:46:58", "2026-12-15 21:46:58", "2026/12/15 21:46:58"])
+def test_parse_dt(text):
+    assert parse_dt(text) == datetime(2026, 12, 15, 21, 46, 58)
+
+
+def test_parse_dt_date_only():
+    assert parse_dt("2026-12-15") == datetime(2026, 12, 15)
+
+
+def test_fmt_time():
+    assert fmt_time(0) == "0:00.0"
+    assert fmt_time(75.25) == "1:15.2"
+    assert fmt_time(-3) == "0:00.0"
+
+
+@pytest.mark.parametrize("secs, text", [(0, "1 s"), (30, "30 s"), (90, "2 min"), (125, "2 min"),
+                                        (3600, "1 h"), (5400, "1 h 30 min")])
+def test_fmt_duration(secs, text):
+    assert fmt_duration(secs) == text
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_progress_estimates_from_weights():
+    clock = Clock()
+    p = Progress(100, clock)
+    clock.t = 10                      # 10 s for the first 10% of the work
+    assert p.step(10) == "about 2 min left"   # 90 s
+    clock.t = 60                      # then 60 s for 50%: 60 s left
+    assert p.step(40) == "about 1 min left"
+
+
+def test_progress_says_nothing_too_early_or_when_done():
+    clock = Clock()
+    p = Progress(2, clock)
+    clock.t = 0.5
+    assert p.step() == ""             # under a second: too early to tell
+    clock.t = 5
+    assert p.step() == ""             # finished

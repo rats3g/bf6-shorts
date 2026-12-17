@@ -12,7 +12,7 @@ from . import audio as A
 from .detect import snapshot
 from .inventory import load_clips
 from .moments import load as load_moments
-from .util import ROOT, find_tool, log, run
+from .util import ROOT, Progress, find_tool, log, run
 
 PREVIEW_HEIGHT = 360
 
@@ -84,6 +84,7 @@ def run_previews(cfg: dict, workers: int = 3):
         return m["id"]
 
     done = failed = 0
+    prog = Progress(len(jobs))
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = [ex.submit(work, j) for j in jobs]
         for f in futs:
@@ -93,7 +94,8 @@ def run_previews(cfg: dict, workers: int = 3):
             except Exception as e:
                 failed += 1
                 log(f"  preview failed: {e}")
-            if done and done % 25 == 0:
-                log(f"  {done}/{len(jobs)} done")
+            left = prog.step()
+            if (done + failed) % 25 == 0 and left:
+                log(f"  {done + failed}/{len(jobs)} done, {left}")
     if jobs:
         log(f"  {done} made, {failed} failed")

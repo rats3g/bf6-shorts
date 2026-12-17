@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -194,6 +195,34 @@ def parse_dt(s) -> datetime:
         except ValueError:
             pass
     return datetime.fromisoformat(s)
+
+
+class Progress:
+    """Estimates time left from the work done so far (weights, e.g. clip durations, or 1 per
+    item). Works with parallel workers: it goes by elapsed wall-clock time."""
+
+    def __init__(self, total: float, clock=time.monotonic):
+        self.total, self.done, self.clock, self.t0 = float(total), 0.0, clock, clock()
+
+    def step(self, weight: float = 1.0) -> str:
+        """Counts one finished item; returns e.g. "about 12 min left" ('' when finished or
+        too early to tell)."""
+        self.done += float(weight)
+        left = self.total - self.done
+        elapsed = self.clock() - self.t0
+        if left <= 0 or self.done <= 0 or elapsed < 1:
+            return ""
+        return "about " + fmt_duration(elapsed / self.done * left) + " left"
+
+
+def fmt_duration(s: float) -> str:
+    s = max(0, int(round(s)))
+    if s < 60:
+        return f"{max(s, 1)} s"
+    if s < 3600:
+        return f"{round(s / 60)} min"
+    h, m = divmod(round(s / 60), 60)
+    return f"{h} h {m} min" if m else f"{h} h"
 
 
 def fmt_time(t: float) -> str:
