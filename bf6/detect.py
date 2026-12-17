@@ -21,6 +21,7 @@ import numpy as np
 from rapidfuzz import fuzz
 
 from .ocr import ocr_line, prep_text
+from .weapon_text import read_weapon
 from .util import atomic_imwrite, find_tool, log
 
 # Kill-feed region as fractions of the frame (x0, y0, x1, y1).
@@ -195,11 +196,13 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
                 if y > tr.y + tol:
                     break
                 dx = x - tr.x
+                gap = t - tr.last_t
                 if young:
                     ok = -int(3 * s) <= dx <= int(80 * s)          # still sliding in from the left
                 else:
-                    ok = abs(dx) <= int(3 * s)                     # settled lines keep their x
-                gap = t - tr.last_t
+                    # Settled lines keep their x. Explosions shake the whole HUD by ~5 px for a
+                    # moment, so allow that for a line seen just now, not after a long gap.
+                    ok = abs(dx) <= int((6 if gap <= 1.0 else 3) * s)
                 if ok and gap > 1.0 and abs(dx) > int(2 * s) + 1:
                     sim = sig_sim(sigs[hi], tr.sig) if tr.sig is not None and sigs[hi] is not None else 0.5
                     ok = sim >= 0.3
@@ -217,9 +220,12 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
             tr.best = max(tr.best, sc)
             if sigs[hi] is not None and (tr.sig is None or sc >= 0.6):
                 tr.sig = sigs[hi]
-            bx0, bx1 = x + tw, x + tw + icon_w
-            if y - band_pad >= 0 and y + th + band_pad <= ch and bx1 <= cw:
-                band = crop[y - band_pad:y + th + band_pad, bx0:bx1].copy()
+            bx0, bx1 = x + tw, min(cw, x + tw + icon_w)
+            if y - band_pad >= 0 and y + th + band_pad <= ch and bx1 > bx0:
+                band = crop[y - band_pad:y + th + band_pad, bx0:bx1]
+                # A long name on a short line leaves less than a full window before the
+                # feed's right edge: pad it so every observation has the same size.
+                band = cv2.copyMakeBorder(band, 0, 0, 0, icon_w - band.shape[1], cv2.BORDER_CONSTANT, value=0)
                 line = crop[y - band_pad:y + th + band_pad, max(0, x - int(6 * s)):].copy()
                 name = crop[max(0, y - 2):y + th + 2, x:x + tw].copy()
                 tr.obs.append((sc, t, y, x, band, line, name))
@@ -239,6 +245,14 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
         if k:
             kills.append(k)
     kills = _dedupe(kills)
+    # The HUD setting doesn't change within a clip: once some lines are text, a line that
+    # couldn't be read (bright background) is text too, never an icon to match or group.
+    if any(k["wtext"] for k in kills):
+        for k in kills:
+            if not k["wtext"]:
+                k["wtext"] = read_weapon(*k["_lines"], sure_text=True)
+    for k in kills:
+        k.pop("_lines", None)
     # Kills that show up in the same sample (collaterals) still need distinct timestamps:
     # media files and kill keys are named by clip + time.
     for a, b in zip(kills, kills[1:]):
@@ -305,8 +319,13 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     if victim.upper().endswith("SQUAD"):
         return None   # "<name> SQUAD" lines announce a squad wipe, not another kill
     ts = max(0.0, tr.first_t - 0.5 / fps)
+    # The weapon may be written out ("[M67]") instead of drawn as an icon (a HUD option).
+    lines = [o[5] for o in tr.obs]
+    name_w = tr.obs[0][6].shape[1]
+    wtext = read_weapon(lines, name_w, s)
     return {"timestamp": round(ts, 2), "detect_conf": round(conf, 2), "victim": victim,
-            "icon": icon, "line": tr.obs[0][5], "score": round(tr.best, 3), "hits": tr.hits}
+            "icon": icon, "line": tr.obs[0][5], "score": round(tr.best, 3), "hits": tr.hits,
+            "wtext": wtext, "_lines": (lines, name_w, s)}
 
 
 def is_squad_wipe_text(text: str) -> bool:

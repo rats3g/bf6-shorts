@@ -86,7 +86,8 @@ This runs the analysis stages and only does slow work for clips it hasn't finish
 2. **Kill detection**: samples the kill feed 3 times a second and records each new feed
    line that starts with "▸ " plus your `player_name` (you as the killer). Squad-wipe
    notices are ignored.
-3. **Weapons**: each kill's weapon icon is matched against `icons/`. Icons that don't match
+3. **Weapons**: each kill's weapon icon is matched against `icons/` (weapons written as text
+   were already read in stage 2). Icons that don't match
    are grouped, and you name each group once (see below).
 4. **Moments**: `moments.csv`, rebuilt from `kills.csv` every run.
 5. **Low-confidence review**: kills below 0.7 confidence are listed in `work/lowconf/`.
@@ -122,6 +123,21 @@ python run.py rename "SCW" "SCW-10"                   # rename a weapon in kills
 
 Squad wipes, pings, battle royale circle deaths and downed-player eliminations are
 already left out.
+
+### Weapon names in the kill feed
+
+Battlefield 6 has a HUD option to show the weapon's name instead of its icon:
+"▸ Fluffalufugas [M67] 0HTL". Detection reads the bracketed name with OCR, so these kills
+get their weapon in stage 2, without grouping or naming. This is checked line by line:
+icon clips, text clips and clips with both work as they are, with nothing to configure.
+
+- The name is matched to `assets/weapons.txt`, aliases included, allowing small OCR
+  errors. A name that isn't listed is kept as the game wrote it, with low confidence, so
+  the low-confidence review shows it. Add it to the list once it's confirmed.
+- `kills.csv` keeps what was read in `weapon_text`. It is `?` when a line in a text clip
+  couldn't be read (its weapon is `unknown`, for review) and empty for icon lines.
+- Text lines never add images to `icons/`.
+- Grenades show as `M67` in text mode, where the icon mode has `Grenade`.
 
 ### Checking and fixing kills
 
@@ -265,7 +281,7 @@ quieter ones are left quiet.
 | File | What |
 |---|---|
 | `clips.json` | Each clip by fingerprint: path, source, duration, resolution, fps, `recorded_at`, finished stages |
-| `kills.csv` | One row per kill: `clip, timestamp, recorded_at, weapon, method, confidence, manual, victim, detect_conf` |
+| `kills.csv` | One row per kill: `clip, timestamp, recorded_at, weapon, method, confidence, manual, victim, detect_conf, weapon_text` |
 | `moments.csv` | Rebuilt every run; never holds review decisions |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
 | `work/` | Crops, snapshots, previews, cut cache; safe to delete (crops/snapshots come back with `--redo`) |

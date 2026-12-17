@@ -4,7 +4,9 @@ from __future__ import annotations
 from .util import KILLS_CSV, WORK, atomic_write_json, read_csv, read_json, write_csv
 
 FIELDS = ["clip", "timestamp", "recorded_at", "weapon", "method", "confidence", "manual",
-          "victim", "detect_conf"]
+          "victim", "detect_conf", "weapon_text"]
+# weapon_text: the weapon as the kill feed wrote it ("[M67]" lines, a HUD option), "?" for
+# such a line that couldn't be read, empty for icon lines.
 AUTO_JSON = WORK / "kills_auto.json"   # what the tool last wrote, to spot hand edits
 
 
@@ -22,6 +24,11 @@ def line_path(clip: str, ts: float):
 
 def snap_path(clip: str, ts: float):
     return WORK / "snaps" / clip / f"{float(ts):08.2f}.jpg"
+
+
+def is_text(row) -> bool:
+    """The kill-feed line showed the weapon as text, not an icon."""
+    return bool((row.get("weapon_text") or "").strip())
 
 
 def is_true(v) -> bool:

@@ -60,7 +60,14 @@ def kill_view(st: State, r: dict, clips: dict, moments: list[dict]) -> dict:
     info = clips.get(cid, {})
     img = imread(K.crop_path(cid, ts))
     cands = []
-    if img is not None:
+    if K.is_text(r):
+        # The weapon was written in the feed: offer what was read (snapped to the list).
+        from .weapon_text import snap
+        txt = r.get("weapon_text") or ""
+        if txt and txt != "?":
+            name, q = snap(txt)
+            cands = [{"weapon": name, "sim": q, "icon": None, "text": f"read: [{txt}]"}]
+    elif img is not None:
         f = W.feature(img)
         best: dict[str, tuple[float, str]] = {}
         for name, tf, _, path in st.templates:
@@ -80,6 +87,7 @@ def kill_view(st: State, r: dict, clips: dict, moments: list[dict]) -> dict:
         "snapshot": rel(K.snap_path(cid, ts)), "line": rel(K.line_path(cid, ts)),
         "crop": rel(K.crop_path(cid, ts)) if img is not None else None,
         "candidates": cands, "decision": st.reviewed.get(K.key(r)),
+        "weapon_text": r.get("weapon_text") or "",
         "preview": f"/media/{m['preview']}" if m else None,
         "preview_start": float(m["preview_start"]) if m else 0.0,
         "moment": f"{m['label']} ({m['kills']} kills)" if m else "",
@@ -114,7 +122,8 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
         old_icon.unlink()
         st.templates = W.load_templates()
     added = False
-    if not not_a_kill and weapon != "unknown":
+    # Only icon lines teach icons/: a text line's crop shows "[weapon]" text.
+    if not not_a_kill and weapon != "unknown" and not K.is_text(r):
         img = imread(K.crop_path(r["clip"], r["timestamp"]))
         if img is not None:
             f = W.feature(img)

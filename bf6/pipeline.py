@@ -33,12 +33,18 @@ def detect_one(cid: str, entry: dict, cfg: dict) -> dict:
 
     t0 = time.time()
     res = detect_clip(path, entry, cfg, save_media)
-    rows = [{
-        "clip": cid, "timestamp": f"{k['timestamp']:.2f}",
-        "recorded_at": _rec_plus(entry.get("recorded_at"), k["timestamp"]),
-        "weapon": "", "method": "", "confidence": f"{k['detect_conf']:.2f}", "manual": "false",
-        "victim": k["victim"], "detect_conf": f"{k['detect_conf']:.2f}",
-    } for k in res["kills"]]
+    rows = []
+    for k in res["kills"]:
+        wt = k.get("wtext")
+        rows.append({
+            "clip": cid, "timestamp": f"{k['timestamp']:.2f}",
+            "recorded_at": _rec_plus(entry.get("recorded_at"), k["timestamp"]),
+            # Weapons written as text are known now; icons are matched in stage 3.
+            "weapon": wt["weapon"] if wt else "", "method": "text" if wt else "",
+            "confidence": f"{min(k['detect_conf'], wt['conf']) if wt else k['detect_conf']:.2f}",
+            "manual": "false", "victim": k["victim"], "detect_conf": f"{k['detect_conf']:.2f}",
+            "weapon_text": wt["text"] if wt else "",
+        })
     return {"rows": rows, "preexisting": res["preexisting"], "secs": round(time.time() - t0, 1)}
 
 

@@ -40,8 +40,8 @@ NAME_INK = 0.5          # share of columns with ink right after the gap (the nam
 NAME_MATCH = 80         # fuzzy ratio between the OCR read and the player name
 SAMPLE_FPS = 1.0
 MAX_CLIPS = 12          # clips scanned per height
-PER_CLIP = 6            # samples kept per clip (different backgrounds matter more)
-OCR_PER_CLIP = 40
+PER_CLIP = 6            # samples kept per clip (different backgrounds matter more), raised
+OCR_PER_CLIP = 40       # when there are only a few clips to learn from
 WANT = 24               # stop after this many samples ...
 MIN_SAMPLES = 8         # ... and give up below this many
 
@@ -131,7 +131,7 @@ def _read_name(crop: np.ndarray, th: np.ndarray, y: int, x: int, s: float, playe
     return best[0], x + end
 
 
-def _scan_clip(path: str, entry: dict, player: str, hwaccel: str, budget: int):
+def _scan_clip(path: str, entry: dict, player: str, hwaccel: str, budget: int, per_clip: int = PER_CLIP):
     """Yield (top-hat crop, colour crop) samples of "▸ <player>" from one clip."""
     from .detect import feed_rect, iter_feed, tophat, tophat_kernel
 
@@ -185,7 +185,7 @@ def _scan_clip(path: str, entry: dict, player: str, hwaccel: str, budget: int):
                 continue
             yield th[y:y1, x:x1].copy(), crop[y:y1, x:x1].copy()
             found += 1
-            if found >= PER_CLIP:
+            if found >= per_clip:
                 return
         seen = now
 
@@ -214,10 +214,11 @@ def _combine(samples: list[np.ndarray]) -> np.ndarray:
 def build(player: str, key: int, entries: list[tuple[str, dict]], hwaccel: str = "auto") -> dict:
     """Build the template for one height from these clips. Returns a status record."""
     samples, colour, used = [], [], []
+    scale = max(1, -(-WANT // (PER_CLIP * max(1, min(len(entries), MAX_CLIPS)))))   # few clips: take more from each
     for cid, entry in entries[:MAX_CLIPS]:
         n = 0
         try:
-            for th, col in _scan_clip(entry["path"], entry, player, hwaccel, OCR_PER_CLIP):
+            for th, col in _scan_clip(entry["path"], entry, player, hwaccel, OCR_PER_CLIP * scale, PER_CLIP * scale):
                 samples.append(th)
                 colour.append(col)
                 n += 1

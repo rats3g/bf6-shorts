@@ -75,6 +75,7 @@ M357 Trait
 # Gadgets, vehicles, other
 Claymore
 Grenade
+M67
 Incendiary
 Tank
 not a kill

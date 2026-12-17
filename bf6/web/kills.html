@@ -114,14 +114,14 @@ function show(i) {
           <div class="w">${esc(k.decision ?? (k.weapon || 'none'))}</div>
           <div class="c ${k.confidence < 0.7 ? 'low' : ''}">confidence ${k.confidence.toFixed(2)} · detection ${k.detect_conf.toFixed(2)} · ${esc(k.method || '')}${k.manual ? ' · manual' : ''}</div>
         </div>
-        <h3>This kill's icon</h3>
+        <h3>${k.weapon_text ? "This kill's weapon text" : "This kill's icon"}</h3>
         <div class="icon-me">${k.crop ? `<img src="${k.crop}" alt="">` : '<div class="note">No icon crop.</div>'}</div>
-        <h3>Closest saved icons</h3>
+        <h3>${k.weapon_text ? 'Read from the kill feed' : 'Closest saved icons'}</h3>
         ${k.candidates.map((c, j) => `
           <div class="cand ${c.weapon === pick ? 'pick' : ''}" onclick="choose('${esc(c.weapon)}')">
-            <span class="k">${j + 1}</span><img src="${c.icon}" alt="">
-            <div><div class="n">${esc(c.weapon)}</div><div class="s">similarity ${c.sim.toFixed(2)}</div></div>
-          </div>`).join('') || '<div class="note">No saved icons yet.</div>'}
+            <span class="k">${j + 1}</span>${c.icon ? `<img src="${c.icon}" alt="">` : `<span class="s">${esc(c.text || '')}</span>`}
+            <div><div class="n">${esc(c.weapon)}</div><div class="s">${c.icon ? 'similarity' : 'match'} ${c.sim.toFixed(2)}</div></div>
+          </div>`).join('') || `<div class="note">${k.weapon_text ? 'The weapon text could not be read.' : 'No saved icons yet.'}</div>`}
         <div class="pick-row"><input type="text" id="wpn" list="weapons" value="${esc(pick ?? '')}" placeholder="Weapon name"
              oninput="pick=this.value; markPick()"></div>
         <div class="actions">

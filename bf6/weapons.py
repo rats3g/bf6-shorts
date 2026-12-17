@@ -207,7 +207,9 @@ def run_weapons(clips: dict, todo: list[str], interactive: bool) -> dict:
         else:
             pending.append(r)
     K.save(rows)
-    log(f"  {matched} kills matched saved icons, {len(pending)} need a name")
+    texts = sum(1 for r in rows if r["clip"] in todo_set and r.get("method") == "text")
+    log(f"  {matched} kills matched saved icons, {len(pending)} need a name"
+        + (f", {texts} read from weapon text" if texts else ""))
     if pending:
         groups = build_groups(pending)
         if label_leftovers():
@@ -455,6 +457,8 @@ def enrich_templates(max_per_weapon: int = TEMPLATES_PER_WEAPON) -> int:
         w = r.get("weapon") or ""
         if w not in by_name or (float(r.get("confidence") or 0) < 0.7 and not K.is_true(r["manual"])):
             continue
+        if K.is_text(r):
+            continue        # the crop shows "[weapon]" text, not an icon
         img = imread(K.crop_path(r["clip"], r["timestamp"]))
         f = feature(img) if img is not None else None
         if f is not None and max(similarity(f, t) for t in by_name[w]) >= 0.85:
