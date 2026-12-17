@@ -483,7 +483,9 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
         if is_squad_wipe_text(txt) or is_squad_wipe_text(gray_txt):
             return None
     # The template ignores colour; a squadmate's green or a teammate's blue name can match it.
-    if np.median([team_coloured(o[6]) for o in tr.obs]) > 0.5:
+    # The game drew my own name green too until mid-2026, so a green or blue line is only
+    # someone else's when it lacks the "▸" marker that only my own name gets.
+    if np.median([team_coloured(o[6]) for o in tr.obs]) > 0.5 and not has_marker(tr.obs, s):
         return None
     bands = [o[4] for o in tr.obs]
     med = np.median(np.stack(bands), axis=0).astype(np.uint8) if len(bands) >= 3 else bands[0]
@@ -512,6 +514,23 @@ def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
     return {"timestamp": round(ts, 2), "detect_conf": round(conf, 2), "victim": victim,
             "icon": icon, "line": tr.obs[0][5], "score": round(tr.best, 3), "hits": tr.hits,
             "wtext": wtext, "_lines": (lines, name_w, s)}
+
+
+MARKER_MIN_MEDIAN = 0.45   # median "▸" score over a line's sightings: my lines ~0.7, others ~0
+
+
+def has_marker(obs: list, s: float) -> bool:
+    """Do these sightings (their name crops start where the marker would be) show the "▸"
+    marker drawn only in front of my own name?"""
+    from .names import marker_template
+    mk = marker_template(int(round(s * 1080)))
+    k = tophat_kernel(int(round(s * 1080)))
+    scores = []
+    for o in obs:
+        th = tophat(o[6], k)[:, :mk.shape[1] + int(6 * s)]
+        if th.shape[0] >= mk.shape[0] and th.shape[1] >= mk.shape[1]:
+            scores.append(float(cv2.matchTemplate(th, mk, cv2.TM_CCOEFF_NORMED).max()))
+    return bool(scores) and float(np.median(scores)) >= MARKER_MIN_MEDIAN
 
 
 def is_squad_wipe_text(text: str) -> bool:

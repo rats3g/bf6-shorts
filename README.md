@@ -318,9 +318,12 @@ quieter ones are left quiet.
 
 ## Your name in the kill feed
 
-Detection looks for an image of "▸ <player_name>" in the kill feed. The first time it runs
-for a name, it builds that image from your own clips, once for each video height
-(1080p, 720p, ...):
+Detection looks for an image of "▸ <player_name>" in the kill feed. The image is matched
+by the shape of the text, not its colour. That matters because until about mid-2026 the
+game drew your own name bright green, like a squadmate's, and now draws it near-white. Green
+and blue lines count as squadmates' or teammates' only when they lack the "▸" marker, which
+only your own name gets. The first time detection runs for a name, it builds the image from
+your own clips, once for each video height (1080p, 720p, ...):
 
 1. It samples the kill feed of up to 12 clips once a second and finds the "▸" marker, which
    the game draws only next to your own name.
