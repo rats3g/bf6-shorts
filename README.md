@@ -320,10 +320,13 @@ You get a warning if a transition is longer than the lead-in before the incoming
 For vertical output you also get a warning if the short runs over 3 minutes, YouTube's limit
 for a Short.
 
-Audio is normalised to −14 LUFS: the mix is measured, given one exact gain, and peak-limited
-at −1.5 dBTP, then measured again and topped up if limiting cost loudness. That is the level
-YouTube (Shorts included) plays everything at: louder uploads are only turned down, and
-quieter ones are left quiet.
+Audio is normalised to −14 LUFS, the level YouTube (Shorts included) plays everything at:
+louder uploads are only turned down, and quieter ones are left quiet. The mix is measured,
+given one gain and peak-limited, then encoded, and the encoded audio is measured again (AAC
+encoding adds peaks of its own). Gain and limiter are adjusted until the encoded audio is
+within 0.3 LU of the target with true peaks at or below −1 dBTP, YouTube's recommended
+maximum. Very dynamic game audio can end slightly under −14 LUFS to keep peaks there; the
+build says so.
 
 ## Files
 

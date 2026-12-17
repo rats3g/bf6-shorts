@@ -24,6 +24,10 @@ from .util import CMD, ROOT, WORK, find_tool, load_config, log, run
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
+AUDIO_BITRATE = "256k"
+PEAK_MAX = -1.0             # dBTP of the final AAC audio (YouTube's recommended maximum)
+LOUDNESS_TOL = 0.3          # LU from target_lufs that counts as on target
+LOUDNESS_TRIES = 6
 BATCH = 4                   # segments joined per xfade pass
 SHORTS_MAX = 180            # YouTube Shorts length limit (seconds)
 FONT_CANDIDATES = [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\arial.ttf",
@@ -268,9 +272,10 @@ def join_all(files: list[Path], trans: list[tuple[str, float]], dst: Path, style
 def finish_audio(src: Path, dst: Path, style: dict):
     """Mix music under the game audio (if any) and normalise loudness.
 
-    Loudness is two-pass: measure the whole mix (EBU R128), then apply one exact gain and a
-    true-peak limiter (oversampled) at -1.5 dBTP. Single-pass loudnorm undershoots on short
-    clips and pumps the volume."""
+    Loudness: measure the whole mix (EBU R128), apply one gain and a true-peak limiter, encode,
+    and measure the encoded audio; repeat with adjusted gain and limiter ceiling until it is
+    within LOUDNESS_TOL of the target with true peaks at or under PEAK_MAX. Single-pass
+    loudnorm undershoots on short clips and pumps the volume."""
     audio = style.get("audio") or {}
     music = audio.get("music")
     loud = audio.get("loudnorm", True)
@@ -293,35 +298,56 @@ def finish_audio(src: Path, dst: Path, style: dict):
     else:
         pre = "[0:a]anull"
     ff = [find_tool("ffmpeg"), "-hide_banner", "-y", "-nostdin"]
-    if loud:
-        target = f"I={audio.get('target_lufs', -14)}:TP=-1.5:LRA=11"
-        want = float(audio.get("target_lufs", -14))
-        limit = 10 ** (-1.5 / 20)
+    if not loud:
+        run(ff + ["-v", "error"] + inputs + ["-filter_complex", f"{pre},aresample=48000[out]", "-map", "0:v:0",
+                 "-map", "[out]", "-c:v", "copy", "-c:a", "aac", "-b:a", AUDIO_BITRATE, "-ar", "48000",
+                 "-t", f"{dur:.3f}", "-movflags", "+faststart", dst])
+        return
 
-        def chain(gain: float) -> str:
-            # Gain, then a fast true-peak limiter (oversampled) so gunshot peaks stay under
-            # -1.5 dBTP; plain linear loudnorm can't lift quiet-but-peaky game audio.
-            return (f"volume={gain:.2f}dB,aresample=192000,"
-                    f"alimiter=limit={limit:.4f}:attack=1:release=60:level=disabled,aresample=48000")
+    want = float(audio.get("target_lufs", -14))
 
-        def measure(extra: str) -> float:
-            p = run(ff + inputs + ["-filter_complex", f"{pre}{extra},loudnorm={target}:print_format=json[out]",
-                                   "-map", "[out]", "-t", f"{dur:.3f}", "-f", "null", "-"])
-            err = p.stderr.decode("utf-8", "replace")
-            return float(json.loads(err[err.rindex("{"):err.rindex("}") + 1])["input_i"])
+    def chain(gain: float, ceiling: float) -> str:
+        # Gain, then a true-peak limiter (oversampled). A gentle attack matters: a 1 ms
+        # attack flattens gunshot peaks so hard that AAC encoding overshoots them by ~3 dB.
+        return (f"volume={gain:.2f}dB,aresample=192000,alimiter=limit={10 ** (ceiling / 20):.4f}"
+                f":attack=5:release=100:level=disabled,aresample=48000")
 
-        gain = want - measure("")
-        for _ in range(3):           # limiting lowers loudness a little; top up and re-check
-            got = measure("," + chain(gain))
-            if abs(want - got) < 0.2:
-                break
-            gain += want - got
-        graph = f"{pre},{chain(gain)}[out]"
-    else:
-        graph = f"{pre},aresample=48000[out]"
-    run(ff + ["-v", "error"] + inputs + ["-filter_complex", graph, "-map", "0:v:0", "-map", "[out]",
-             "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-t", f"{dur:.3f}",
-             "-movflags", "+faststart", dst])
+    def measure(args: list) -> tuple[float, float]:
+        """(integrated loudness LUFS, true peak dBTP) of the audio `args` produce."""
+        p = run(ff + args + ["-af", "loudnorm=print_format=json", "-f", "null", "-"])
+        err = p.stderr.decode("utf-8", "replace")
+        js = json.loads(err[err.rindex("{"):err.rindex("}") + 1])
+        return float(js["input_i"]), float(js["input_tp"])
+
+    # Loudness and peaks are measured on the encoded AAC, which is what gets uploaded (AAC
+    # adds its own peaks), then gain and limiter ceiling are adjusted together. The best
+    # encode with true peak at or under PEAK_MAX goes into the file as it is.
+    p0 = run(ff + inputs + ["-filter_complex", f"{pre},loudnorm=print_format=json[out]", "-map", "[out]",
+                            "-t", f"{dur:.3f}", "-f", "null", "-"])
+    err = p0.stderr.decode("utf-8", "replace")
+    gain = want - float(json.loads(err[err.rindex("{"):err.rindex("}") + 1])["input_i"])
+    ceiling = -1.5
+    tries = []                          # (path, loudness, true peak)
+    for i in range(LOUDNESS_TRIES):
+        enc = dst.with_name(f"{dst.stem}.audio{i}.m4a")
+        run(ff + ["-v", "error"] + inputs + ["-filter_complex", f"{pre},{chain(gain, ceiling)}[out]", "-map", "[out]",
+                 "-vn", "-c:a", "aac", "-b:a", AUDIO_BITRATE, "-ar", "48000", "-t", f"{dur:.3f}", enc])
+        got, peak = measure(["-i", enc])
+        tries.append((enc, got, peak))
+        if peak <= PEAK_MAX and abs(want - got) < LOUDNESS_TOL:
+            break
+        gain += want - got
+        ceiling = max(-6.0, min(-1.5, ceiling - (peak - (PEAK_MAX - 0.2))))
+    ok = [t for t in tries if t[2] <= PEAK_MAX]
+    enc, got, peak = min(ok, key=lambda t: abs(want - t[1])) if ok else min(tries, key=lambda t: t[2])
+    if not ok:
+        log(f"  warning: true peak {peak:+.1f} dBTP is over {PEAK_MAX:+.1f} after encoding")
+    elif abs(want - got) >= LOUDNESS_TOL:
+        log(f"  note: loudness {got:.1f} LUFS (target {want:.1f}) to keep peaks under {PEAK_MAX:+.1f} dBTP")
+    run(ff + ["-v", "error", "-i", src, "-i", enc, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
+             "-t", f"{dur:.3f}", "-movflags", "+faststart", dst])
+    for t in tries:
+        t[0].unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------- main
