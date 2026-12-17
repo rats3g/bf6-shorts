@@ -312,3 +312,13 @@ If your name isn't found, check `player_name` is spelled as the kill feed shows 
 letters don't matter), and that the clips include some of your kills. A height with too few
 matches uses the image from the nearest other height, scaled. Images in `assets/names/` are
 shipped (for `rats3g`), and images built in `work/names/` take precedence over them.
+
+## License and disclaimer
+
+The code is under the [MIT License](LICENSE).
+
+bf6-shorts is an unofficial fan tool. It is not affiliated with, endorsed by or sponsored by
+Electronic Arts Inc. or DICE. Battlefield and Battlefield 6 are trademarks of Electronic Arts
+Inc. The weapon icons in `icons/` and the kill-feed images in `assets/` are captured from the
+game and belong to Electronic Arts; the MIT License covers only this project's own code and
+documentation.
