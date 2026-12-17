@@ -27,3 +27,4 @@ moment_gap: 8              # kills at most this many seconds apart form one mome
 # low_confidence: 0.7    # kills below this are listed for review
 # hwaccel: auto          # auto | cuda | none
 # hud_sway: auto         # auto | true | false: does your HUD sway with movement? (checked per clip)
+# update_check: true      # Windows release: say when a newer release is out (asks GitHub once a day)

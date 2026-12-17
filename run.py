@@ -9,11 +9,13 @@
   python run.py review <short> [--port 8765]
   python run.py build <short>
   python run.py review-kills [--weapon NAME | --clip PART]
+  bf6-shorts update [--check | --force]     (Windows release; also: bf6-shorts --version)
 """
 from __future__ import annotations
 
 import argparse
 import sys
+import traceback   # imported up front: after an update has swapped the program, nothing can be imported
 
 from bf6.util import CMD, FROZEN, load_config, log
 
@@ -149,10 +151,34 @@ def cmd_build(argv):
     build_short(a.name)
 
 
-COMMANDS = {"find-name": cmd_find_name, "name": cmd_name, "rename": cmd_rename, "fix": cmd_fix, "review-kills": cmd_review_kills, "new": cmd_new, "review": cmd_review, "build": cmd_build}
+def cmd_update(argv):
+    ap = argparse.ArgumentParser(prog=f"{CMD} update",
+                                 description="Install the newest release from GitHub. Your config, kills, shorts "
+                                             "and the icons, recipes and styles you added or edited are kept.")
+    ap.add_argument("--check", action="store_true", help="only say whether a newer release is out")
+    ap.add_argument("--force", action="store_true", help="install the newest release even if it isn't newer")
+    a = ap.parse_args(argv)
+    from bf6.update import command
+    command(check_only=a.check, force=a.force)
 
-def main():
+
+COMMANDS = {"find-name": cmd_find_name, "name": cmd_name, "rename": cmd_rename, "fix": cmd_fix,
+            "review-kills": cmd_review_kills, "new": cmd_new, "review": cmd_review, "build": cmd_build,
+            "update": cmd_update}
+
+
+def main(ask: bool = False):
+    """ask: started by double-click, so a newer release may be offered with a prompt."""
     args = sys.argv[1:]
+    if args in (["--version"], ["version"]):
+        from bf6.update import current
+        print(f"bf6-shorts {current()}")
+        return
+    if FROZEN and args[:1] != ["update"] and not {"-h", "--help"} & set(args):
+        from bf6.update import startup
+        code = startup(args, ask)
+        if code is not None:   # updated, and the new version has run
+            sys.exit(code)
     if args and args[0] in COMMANDS:
         COMMANDS[args[0]](args[1:])
     else:
@@ -177,7 +203,7 @@ if __name__ == "__main__":
     else:
         code = 0
         try:
-            main()
+            main(ask=True)
         except SystemExit as e:
             if isinstance(e.code, str):
                 print(e.code, file=sys.stderr)
@@ -185,7 +211,6 @@ if __name__ == "__main__":
             else:
                 code = e.code or 0
         except BaseException:
-            import traceback
             traceback.print_exc()
             code = 1
         try:

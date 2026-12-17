@@ -22,7 +22,27 @@ moments (double, triple, …) and builds YouTube Shorts from the ones you pick.
    ```
 
 Your data (`config.yaml`, `kills.csv`, `work/`, `shorts/`, icons you name) is kept in the same
-folder. To update, unzip the new version and copy those over.
+folder.
+
+#### Updating
+
+When a new release is out, the tool says so when it starts (it asks GitHub at most once a day).
+If you started it by double-clicking, it asks *Update now?*: press Enter and it updates, then
+carries on with the new version. From a terminal, run:
+
+```powershell
+.\bf6-shorts.exe update           # download and install the newest release
+.\bf6-shorts.exe update --check   # only say whether there is one
+.\bf6-shorts.exe --version
+```
+
+Updating replaces the program in place and keeps everything of yours: `config.yaml`,
+`kills.csv`, `work/`, `shorts/`, and the icons, recipes and styles you added, edited, renamed or
+deleted. Close review pages and other bf6-shorts windows first. Set `update_check: false` in
+`config.yaml` to stop the start-up check. Releases before v0.3.0 can't update themselves:
+unzip the new version, copy your files over once (`config.yaml`, `kills.csv`, `moments.csv`,
+`clips.json`, `work/`, `shorts/`, `icons/`, and `recipes/` and `styles/` if you changed them),
+and use `update` from then on.
 
 Windows may say "Windows protected your PC" because the exe isn't code-signed: click
 *More info* > *Run anyway*.
@@ -92,7 +112,8 @@ player_name: YourName
 [Your name in the kill feed](#your-name-in-the-kill-feed).
 
 Optional settings: `moment_gap` (8 s, the BF6 multi-kill window), `pad_before` (3 s), `pad_after` (2 s),
-`preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto), `hud_sway` (auto).
+`preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto), `hud_sway` (auto),
+`update_check` (true; Windows release only, see [Updating](#updating)).
 
 `hud_sway`: some players' HUD sways with their movement, so kill-feed lines wobble by a few
 pixels. Detection measures that for each clip and follows lines differently when they sway.
@@ -386,7 +407,14 @@ git push origin v0.1.0
 ```
 
 Running the workflow by hand (Actions tab) builds without releasing; the result is a workflow
-artifact. Licenses of the bundled software are in
+artifact.
+
+`bf6-shorts update` installs the newest release (GitHub's *latest*, so not drafts or
+pre-releases): it checks the zip's SHA-256 against the one GitHub lists for it, and uses
+`_internal/bf6-release.json` (the version, and the SHA-256 of each shipped icon, recipe, style and
+asset) to update only files the user hasn't changed. The zip's name must end in `-win64.zip`
+and its tag must look like `v1.2.3`. To try an update locally, point `BF6_UPDATE_API` at your own
+copy of the release JSON (`tag_name`, `html_url`, `assets[].name/size/digest/browser_download_url`). Licenses of the bundled software are in
 [packaging/THIRD-PARTY-LICENSES.md](packaging/THIRD-PARTY-LICENSES.md).
 
 ## License and disclaimer

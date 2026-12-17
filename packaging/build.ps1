@@ -6,7 +6,9 @@
 .DESCRIPTION
   1. Creates build/venv with the requirements and PyInstaller.
   2. Bundles run.py and the bf6 package with PyInstaller (one folder, console app).
-  3. Copies the committed icons/, assets/, recipes/, styles/ and docs next to the exe.
+  3. Copies the committed icons/, assets/, recipes/, styles/ and docs next to the exe, and
+     lists them with their SHA-256 in _internal/bf6-release.json (with the version), which
+     `bf6-shorts update` uses to tell your own edits from files it can update.
   4. Adds ffmpeg (pinned Gyan build, SHA-256 checked) to tools/ffmpeg.
   5. Adds Tesseract to tools/tesseract, copied from an installed Tesseract of the pinned
      version. On GitHub Actions the pinned installer (SHA-256 checked) is run silently
@@ -122,6 +124,11 @@ foreach ($f in $files) {
     Copy-Item (Join-Path $Root $f) $dest
 }
 Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-LICENSES.md") $App
+$release = @{ version = $Version; files = [ordered]@{} }
+foreach ($f in @($files) + "THIRD-PARTY-LICENSES.md" | Sort-Object) {
+    $release.files[$f] = (Get-FileHash (Join-Path $App $f) -Algorithm SHA256).Hash.ToLower()
+}
+$release | ConvertTo-Json -Depth 3 | Set-Content (Join-Path $App "_internal\bf6-release.json") -Encoding utf8NoBOM
 Write-Host "$($files.Count) files"
 
 # ------------------------------------------------------------------ ffmpeg
@@ -171,6 +178,12 @@ $langs = & (Join-Path $Tools "tesseract\tesseract.exe") --list-langs 2>&1 | Out-
 if ($langs -notmatch "(?m)^eng\s*$") { throw "Bundled Tesseract can't find eng.traineddata:`n$langs" }
 Write-Host "Tesseract: eng found"
 & (Join-Path $App "bf6-shorts.exe") --help | Select-Object -First 1
+$reported = & (Join-Path $App "bf6-shorts.exe") --version
+if ($reported -ne "bf6-shorts $Version") { throw "bf6-shorts.exe --version says '$reported', expected 'bf6-shorts $Version'" }
+Write-Host $reported
+foreach ($d in "work", "config.yaml") {   # nothing the checks created may end up in the zip
+    if (Test-Path (Join-Path $App $d)) { throw "the checks left $d in the release folder" }
+}
 
 # ------------------------------------------------------------------ zip
 Step "Zip"
