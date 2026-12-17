@@ -404,6 +404,25 @@ in `work/names/`; only the "▸" marker images in `assets/` ship with the projec
   and measure video with ffmpeg (e.g. the shorts' loudness and true peaks).
 - [Tests](.github/workflows/tests.yml) run on every push and pull request.
 
+### Detection regression check
+
+```powershell
+.venv\Scripts\python dev\eval_detection.py     # about a minute; downloads ~140 MB of clips once
+```
+
+It runs detection on 24 real recordings (both players' HUD styles, 720p and 1080p) and
+compares the kills with [tests/eval/expected.csv](tests/eval/expected.csv): 176 kill-feed
+lines, most checked by hand in the video. The recordings would be 25 GB; detection only reads
+the kill-feed corner 3 times a second, so the clips are "feed-only" copies with everything
+else blacked out, 2-9 MB each, published as the pre-release
+[eval-data-v1](https://github.com/rats3g/bf6-shorts/releases/tag/eval-data-v1). It reports
+missed kills, extra lines and changed weapons; `--update` accepts results checked in the
+video. [dev/make_eval_data.py](dev/make_eval_data.py) builds the clips from the originals;
+[tests/eval/clips.csv](tests/eval/clips.csv) says why each is in the set. It runs on every
+push too.
+
+### Trying the review page
+
 To try the review page by hand without touching your shorts:
 
 ```powershell

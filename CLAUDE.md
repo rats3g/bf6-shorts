@@ -28,6 +28,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python -m pytest                    # all tests (~1 min)
 .venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
 .venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)
+.venv\Scripts\python dev\eval_detection.py        # detection on 24 regression clips (eval-detection skill)
 pwsh packaging/build.ps1                          # Windows build -> build/dist/bf6-shorts
 .venv\Scripts\python packaging\test_update_exe.py build\dist\bf6-shorts   # the built exe updating itself
 ```
@@ -53,7 +54,11 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
 - Moment ids are `<clip>_<first kill in centiseconds>`: re-detection that moves a first
   kill changes the id, and cut lists that use it show "missing moment".
 - detect.py runs two trackers side by side (steady and swaying HUD) and picks per clip.
-  Check detection changes on clips with known kills before committing.
+  Every detection change: run dev/eval_detection.py (the eval-detection skill); for bigger
+  ones also re-run the owner's library in a sandbox (BF6_ROOT=build/eval-lib, copies of
+  config.yaml, clips.json, kills.csv, work/names, assets, icons; `run.py --redo all --stage 2`)
+  and check every changed kill in the video before applying it to their data.
+- Victim names are OCR'd roughly ("+5" is a real player's name): never decide much on them.
 - Windows console code pages can't print every character: use `util.log`, not print.
 - Shorts audio: -14 LUFS, true peak <= -1 dBTP measured on the encoded AAC (bf6/build.py
   finish_audio; tests/test_build_audio.py).

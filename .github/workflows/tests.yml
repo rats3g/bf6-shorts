@@ -32,3 +32,44 @@ jobs:
       # Browser tests use the Microsoft Edge that comes with the runner.
       - name: pytest
         run: python -m pytest -v
+
+  # Kill detection on the regression clips (dev/eval_detection.py): feed-only copies of real
+  # recordings, downloaded once and cached.
+  detection:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: ffmpeg
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress
+
+      # The Tesseract version the Windows release bundles (packaging/build.ps1): OCR results
+      # differ a little between versions.
+      - name: Tesseract
+        shell: pwsh
+        run: |
+          $url = "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe"
+          Invoke-WebRequest $url -OutFile tesseract-setup.exe
+          $hash = (Get-FileHash tesseract-setup.exe -Algorithm SHA256).Hash
+          if ($hash -ne "C885FFF6998E0608BA4BB8AB51436E1C6775C2BAFC2559A19B423E18678B60C9") { throw "SHA-256 is $hash" }
+          $p = Start-Process .\tesseract-setup.exe -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
+
+      - name: Python packages
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Regression clips
+        uses: actions/cache@v4
+        with:
+          path: build/eval-data
+          key: eval-data-${{ hashFiles('tests/eval/data.json') }}
+
+      - name: Check detection
+        run: python dev/eval_detection.py
