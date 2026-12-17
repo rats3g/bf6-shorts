@@ -123,23 +123,56 @@ class Track:
     sig: np.ndarray | None = None              # appearance of icon + victim, to tell lines apart
 
 
-SIG_W, SIG_H = 120, 12
+SIG_W = 300          # px at 1080p after the name: weapon + victim name
+SIG_SHIFT = 4        # px of misalignment allowed when comparing
+SAME_LINE = 0.55     # same line from sample to sample: 0.7-1.0; different lines: 0.3-0.45
+                     # (up to ~0.7 when both have the red headshot skull)
 
 
-def signature(band: np.ndarray) -> np.ndarray | None:
-    """Red (victim name) pixels of a line's right-hand part, normalised. A weak cue: it
-    only has to tell lines apart after a line was hidden for a moment."""
+def signature(band: np.ndarray, s: float = 1.0) -> np.ndarray | None:
+    """Thin red strokes (the victim's name) of a line's right-hand part, full resolution.
+    Tells two of my lines apart when their positions don't (HUD sway, scrolling)."""
+    if band is None or band.size == 0 or band.shape[1] < 30:
+        return None
+    b = band.astype(np.int16)
+    rg = np.clip(b[..., 2] - np.maximum(b[..., 1], b[..., 0]), 0, 255).astype(np.uint8)
+    k = max(5, int(round(9 * s)) | 1)
+    f = cv2.morphologyEx(rg, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
+    f = f.astype(np.float32)
+    return f if f.std() >= 1 else None
+
+
+def sig_sim(a, b, shift: int = SIG_SHIFT) -> float | None:
+    """Best normalised correlation of two signatures within ±shift px; None if unknown."""
+    if a is None or b is None:
+        return None
+    w = min(a.shape[1], b.shape[1]) - 2 * shift
+    h = min(a.shape[0], b.shape[0]) - 2 * shift
+    if w < 20 or h < 6:
+        return None
+    t = b[shift:shift + h, shift:shift + w]
+    if t.std() < 1:
+        return None
+    return float(cv2.matchTemplate(a[:h + 2 * shift, :w + 2 * shift], t, cv2.TM_CCOEFF_NORMED).max())
+
+
+COARSE_W, COARSE_H = 120, 12
+
+
+def coarse_signature(band: np.ndarray) -> np.ndarray | None:
+    """Red (victim name) pixels of a line's right-hand part, blurred and normalised. A weak
+    cue for a steady HUD: it only has to tell lines apart after one was hidden a moment."""
     if band is None or band.size == 0:
         return None
     m = (red_mask(band) > 0).astype(np.float32)
-    m = cv2.resize(m, (SIG_W, SIG_H), interpolation=cv2.INTER_AREA)
+    m = cv2.resize(m, (COARSE_W, COARSE_H), interpolation=cv2.INTER_AREA)
     m = cv2.GaussianBlur(m, (5, 3), 0)
     m -= m.mean()
     n = np.linalg.norm(m)
     return m / n if n > 1e-6 else None
 
 
-def sig_sim(a, b) -> float:
+def coarse_sim(a, b) -> float:
     if a is None or b is None:
         return 0.0
     return float((a * b).sum())
@@ -167,59 +200,27 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
     th, tw = tpl.shape
     kern = tophat_kernel(h)
     x0, y0, cw, ch = feed_rect(w, h)
-    tol = int(5 * s)           # lines only ever move up (older lines expire above them)
-    keep_after_miss = 8.0      # a feed line lives ~9 s; bright backgrounds can hide it for a while
     band_pad = int(5 * s)
     icon_w = int(ICON_MAX_W * s)
     line_end = int(0.99 * w) - x0
 
-    active: list[Track] = []
-    done: list[Track] = []
-    first_t = None
+    # Follow each line from sample to sample. Some players' HUD sways with their movement
+    # (a game option), which needs looser, look-based matching than a steady HUD. Which one
+    # a clip has is only clear once it's been seen whole, so both trackers run side by side
+    # (sharing the crops) and the clip's measured sway picks one at the end.
+    steady, swaying = SteadyTracker(s), SwayingTracker(s)
+    steps: list[int] = []      # sample-to-sample x movement of lines that stayed put
+    prev = None
+    first_t = t = None
     for t, crop in iter_feed(path, w, h, fps, cfg.get("hwaccel", "auto")):
         if first_t is None:
             first_t = t
-        hits = find_hits(crop, tpl, w, x0, kern)
-        sigs = []
-        for (y, x, sc) in hits:
+        found = []             # (y, x, score, fine_sig, coarse_sig, obs or None)
+        for (y, x, sc) in find_hits(crop, tpl, w, x0, kern):
             by0, by1 = max(0, y - band_pad), min(ch, y + th + band_pad)
-            sigs.append(signature(crop[by0:by1, x + tw:line_end]))
-        # Feed lines never change order: older lines only move up and new ones enter at the
-        # bottom. So match tracks to hits top-down, each track taking the topmost compatible
-        # hit below the previous match; hits left over at the bottom are new lines.
-        hit_track: dict[int, Track] = {}
-        next_hit = 0
-        for tr in sorted(active, key=lambda tr: tr.y):
-            young = t - tr.first_t < 1.0
-            for hi in range(next_hit, len(hits)):
-                y, x, sc = hits[hi]
-                if y > tr.y + tol:
-                    break
-                dx = x - tr.x
-                gap = t - tr.last_t
-                if young:
-                    ok = -int(3 * s) <= dx <= int(80 * s)          # still sliding in from the left
-                else:
-                    # Settled lines keep their x. Explosions shake the whole HUD by ~5 px for a
-                    # moment, so allow that for a line seen just now, not after a long gap.
-                    ok = abs(dx) <= int((6 if gap <= 1.0 else 3) * s)
-                if ok and gap > 1.0 and abs(dx) > int(2 * s) + 1:
-                    sim = sig_sim(sigs[hi], tr.sig) if tr.sig is not None and sigs[hi] is not None else 0.5
-                    ok = sim >= 0.3
-                if ok:
-                    hit_track[hi] = tr
-                    next_hit = hi + 1
-                    break
-        for hi, (y, x, sc) in enumerate(hits):
-            tr = hit_track.get(hi)
-            if tr is None:
-                tr = Track(y=y, x=x, first_t=t, last_t=t)
-                active.append(tr)
-            tr.y, tr.x, tr.last_t = y, x, t
-            tr.hits += 1
-            tr.best = max(tr.best, sc)
-            if sigs[hi] is not None and (tr.sig is None or sc >= 0.6):
-                tr.sig = sigs[hi]
+            fine = signature(crop[by0:by1, x + tw:min(line_end, x + tw + int(SIG_W * s))], s)
+            coarse = coarse_signature(crop[by0:by1, x + tw:line_end])
+            obs = None
             bx0, bx1 = x + tw, min(cw, x + tw + icon_w)
             if y - band_pad >= 0 and y + th + band_pad <= ch and bx1 > bx0:
                 band = crop[y - band_pad:y + th + band_pad, bx0:bx1]
@@ -228,26 +229,38 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
                 band = cv2.copyMakeBorder(band, 0, 0, 0, icon_w - band.shape[1], cv2.BORDER_CONSTANT, value=0)
                 line = crop[y - band_pad:y + th + band_pad, max(0, x - int(6 * s)):].copy()
                 name = crop[max(0, y - 2):y + th + 2, x:x + tw].copy()
-                tr.obs.append((sc, t, y, x, band, line, name))
-                tr.obs = sorted(tr.obs, key=lambda o: -o[0])[:6]
-        still = []
-        for tr in active:
-            (still if t - tr.last_t <= keep_after_miss else done).append(tr)
-        active = still
-    done += active
+                obs = (sc, t, y, x, band, line, name)
+            found.append((y, x, sc, fine, coarse, obs))
+        if prev is not None:
+            for y, x, *_ in found:
+                near = [abs(x - px) for py, px, *_ in prev if abs(y - py) <= 3 * s and abs(x - px) <= 20 * s]
+                if near:
+                    steps.append(min(near))
+        prev = found
+        steady.step(t, found)
+        swaying.step(t, found)
+    if first_t is None:
+        return {"kills": [], "preexisting": 0}
+    sway = cfg.get("hud_sway", "auto")
+    sway = hud_sways(steps) if sway in (None, "auto") else bool(sway)
+    done = (swaying if sway else steady).result()
 
     kills, pre = [], 0
     for tr in sorted(done, key=lambda tr: tr.first_t):
         if first_t is not None and tr.first_t <= first_t + 1e-6:
             pre += 1          # already on screen when the clip starts: kill happened before it
             continue
+        if sway and tr.hits < 2 and tr.last_t < t - 1e-6:
+            continue          # seen once (a half-drawn frame mid-animation); a real line stays for seconds
         k = _finish_track(tr, fps, s, cfg)
         if k:
             kills.append(k)
     kills = _dedupe(kills)
-    # The HUD setting doesn't change within a clip: once some lines are text, a line that
-    # couldn't be read (bright background) is text too, never an icon to match or group.
-    if any(k["wtext"] for k in kills):
+    # The HUD setting doesn't change within a clip: when most lines are text (one read
+    # confidently), a line that couldn't be read (bright background) is text too, never
+    # an icon to match or group.
+    texts = [k for k in kills if k["wtext"]]
+    if texts and 2 * len(texts) >= len(kills) and any(k["wtext"]["conf"] >= 0.75 for k in texts):
         for k in kills:
             if not k["wtext"]:
                 k["wtext"] = read_weapon(*k["_lines"], sure_text=True)
@@ -261,6 +274,179 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
     for k in kills:
         out_dir_cb(k)
     return {"kills": kills, "preexisting": pre}
+
+
+
+KEEP_AFTER_MISS = 8.0   # s a line may go unseen (a feed line lives ~9 s; bright backgrounds hide it)
+
+
+def hud_sways(steps: list) -> bool:
+    """Does the HUD sway? `steps`: how far (frame px) lines that stayed put moved sideways
+    from one sample to the next. A steady HUD: 75% of steps 0 px, 90% within 1 px; a
+    swaying one: 1-4 px. In frame pixels, as matching is exact to about a pixel anyway."""
+    if len(steps) < 20:
+        return False
+    return float(np.percentile(steps, 75)) >= 1.5 or float(np.percentile(steps, 90)) >= 2.5
+
+
+def _add_hit(tr: "Track", hit, t: float, fine: bool):
+    y, x, sc, fine_sig, coarse_sig, obs = hit
+    tr.y, tr.x, tr.last_t = y, x, t
+    tr.hits += 1
+    tr.best = max(tr.best, sc)
+    sig = fine_sig if fine else coarse_sig
+    if sig is not None and (tr.sig is None or sc >= 0.6):
+        tr.sig = sig
+    if obs is not None:
+        tr.obs.append(obs)
+        tr.obs = sorted(tr.obs, key=lambda o: -o[0])[:6]
+
+
+class SteadyTracker:
+    """Tracking for a steady HUD. Feed lines never change order: older lines only move up
+    and new ones enter at the bottom. So match tracks to hits top-down, each track taking
+    the topmost compatible hit below the previous match; hits left over are new lines."""
+
+    def __init__(self, s: float):
+        self.s = s
+        self.tol = int(5 * s)          # lines only ever move up (older lines expire above them)
+        self.active: list[Track] = []
+        self.done: list[Track] = []
+
+    def step(self, t: float, found: list):
+        s = self.s
+        hit_track: dict[int, Track] = {}
+        next_hit = 0
+        for tr in sorted(self.active, key=lambda tr: tr.y):
+            young = t - tr.first_t < 1.0
+            for hi in range(next_hit, len(found)):
+                y, x = found[hi][0], found[hi][1]
+                if y > tr.y + self.tol:
+                    break
+                dx = x - tr.x
+                gap = t - tr.last_t
+                if young:
+                    ok = -int(3 * s) <= dx <= int(80 * s)          # still sliding in from the left
+                else:
+                    # Settled lines keep their x; explosions shake the HUD by ~5 px for a
+                    # moment, so allow that for a line seen just now, not after a long gap.
+                    ok = abs(dx) <= int((6 if gap <= 1.0 else 3) * s)
+                if ok and gap > 1.0 and abs(dx) > int(2 * s) + 1:
+                    sim = coarse_sim(found[hi][4], tr.sig) if tr.sig is not None and found[hi][4] is not None else 0.5
+                    ok = sim >= 0.3
+                if ok:
+                    hit_track[hi] = tr
+                    next_hit = hi + 1
+                    break
+        self._apply(t, found, hit_track, fine=False)
+
+    def _apply(self, t: float, found: list, hit_track: dict, fine: bool):
+        for hi, hit in enumerate(found):
+            tr = hit_track.get(hi)
+            if tr is None:
+                tr = Track(y=hit[0], x=hit[1], first_t=t, last_t=t)
+                self.active.append(tr)
+            _add_hit(tr, hit, t, fine)
+        still = []
+        for tr in self.active:
+            (still if t - tr.last_t <= KEEP_AFTER_MISS else self.done).append(tr)
+        self.active = still
+
+    def result(self) -> list:
+        return self.done + self.active
+
+
+class SwayingTracker(SteadyTracker):
+    """Tracking for a swaying HUD: up to ~10 px sideways and ~6 px down between samples
+    (lines are 30 px apart, so this stays unambiguous). Positions alone can't tell two of
+    my lines apart then, so each sample's hits are matched to tracks as a whole, keeping
+    their order and preferring pairs whose victim names look alike (see _match)."""
+
+    def __init__(self, s: float):
+        super().__init__(s)
+        self.tol, self.sway = int(10 * s), int(14 * s)
+
+    def step(self, t: float, found: list):
+        hits = [(f[0], f[1], f[2]) for f in found]
+        sigs = [f[3] for f in found]
+        hit_track = _match(sorted(self.active, key=lambda tr: tr.y), hits, sigs, t, self.s, self.tol, self.sway)
+        self._apply(t, found, hit_track, fine=True)
+
+NEW_LINE_COST = 0.3     # starting a new line instead of continuing one
+UNKNOWN_LOOK = 0.2      # pair score when the lines' look can't be compared
+INSERTED_LINE = 0.2     # extra cost for a new line above one that continues (they enter at the bottom)
+WORST_PAIR = -0.25      # a possible pair never scores below this: looks only decide between
+                        # tracks competing for a hit, never split a line (small text compares badly)
+
+
+def _pair_score(tr: "Track", hit, sig, t: float, s: float, tol: int, sway: int) -> float | None:
+    """How well a hit continues a track, or None if it can't."""
+    y, x, sc = hit
+    if y > tr.y + tol:
+        return None                     # lines never move down (beyond HUD sway)
+    dx = x - tr.x
+    gap = t - tr.last_t
+    young = t - tr.first_t < 1.0
+    if young:
+        if not -sway <= dx <= int(80 * s):        # still sliding in from the left
+            return None
+    else:
+        # Settled lines keep their x apart from HUD sway. A weak track (one or two
+        # sightings, maybe a false match) only takes a hit at its exact x after a gap.
+        solid = tr.hits >= 3 and tr.best >= 0.7
+        if abs(dx) > (sway if gap <= 1.0 or solid else int(3 * s)):
+            return None
+    if young:
+        # A line still sliding and fading in changes its look too much to compare; it is
+        # neutral, so an established line that looks right wins a contested hit.
+        score = 0.0
+    else:
+        sim = sig_sim(sig, tr.sig)
+        score = UNKNOWN_LOOK if sim is None else sim - SAME_LINE
+    # Lines mostly stay put: moving (up only when the feed scrolls) costs a little, which
+    # settles near-ties between look-alike lines. Sliding in from the left is expected.
+    score -= (0.002 * (0 if young else abs(dx)) + 0.002 * max(0, y - tr.y) + 0.004 * max(0, tr.y - y)) / s
+    return max(WORST_PAIR, score)
+
+
+def _match(tracks: list, hits: list, sigs: list, t: float, s: float, tol: int, sway: int) -> dict:
+    """Order-preserving assignment of hits to tracks (both sorted top-down), maximising the
+    summed pair scores. New lines enter at the bottom, so a leftover hit above a matched one
+    costs more. Returns {hit index: track}."""
+    T, H = len(tracks), len(hits)
+    tr_up, hit_up = tracks[::-1], list(range(H))[::-1]      # bottom-up
+    dp: dict = {(0, 0, 0): 0.0}
+    back: dict = {}
+
+    def relax(state, val, prev, pair):
+        if val > dp.get(state, -1e9):
+            dp[state] = val
+            back[state] = (prev, pair)
+
+    for i in range(T + 1):
+        for j in range(H + 1):
+            for f in (0, 1):                 # f: a hit below has been matched already
+                cur = dp.get((i, j, f))
+                if cur is None:
+                    continue
+                if i < T:                                            # track unseen this sample
+                    relax((i + 1, j, f), cur, (i, j, f), None)
+                if j < H:                                            # hit starts a new line
+                    cost = NEW_LINE_COST + (INSERTED_LINE if f else 0.0)
+                    relax((i, j + 1, f), cur - cost, (i, j, f), None)
+                if i < T and j < H:
+                    hj = hit_up[j]
+                    sc = _pair_score(tr_up[i], hits[hj], sigs[hj], t, s, tol, sway)
+                    if sc is not None:
+                        relax((i + 1, j + 1, 1), cur + sc, (i, j, f), (hj, tr_up[i]))
+    state = max(((T, H, f) for f in (0, 1) if (T, H, f) in dp), key=lambda st: dp[st])
+    out = {}
+    while state != (0, 0, 0):
+        prev, pair = back[state]
+        if pair:
+            out[pair[0]] = pair[1]
+        state = prev
+    return out
 
 
 def _finish_track(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:

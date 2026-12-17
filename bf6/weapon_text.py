@@ -20,15 +20,27 @@ from rapidfuzz import fuzz
 
 from .ocr import ocr_line, prep_text
 
-# "[...]" as Tesseract reads it: brackets sometimes come out as ( ) or { }.
+# "[...]" as Tesseract reads it: brackets sometimes come out as ( ) or { }, and an opening
+# bracket at the very start sometimes as E, I, l or |.
 BRACKET = re.compile(r"[\[\(\{]\s*([^\[\]\(\)\{\}]{1,30}?)\s*[\]\)\}]")
+LEADING = re.compile(r"^\W*[EIl|]?\s*([A-Za-z0-9][A-Za-z0-9 .\-]{0,24}?)\s*[\]\)\}]")
+WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-. []()"
 TEXT_W = 260            # px at 1080p after the name: the longest "[weapon]" plus a margin
-SNAP_MIN = 80           # fuzzy ratio to snap a read to a listed weapon name
-READS = 4               # observations read per kill at most
+SNAP_MIN = 80           # fuzzy ratio (look-alike characters folded) to snap to a listed name
+READS = 6               # observations read per kill at most (stops once two reads agree)
+# Characters Tesseract confuses in this font, folded together before comparing names.
+# No two names in assets/weapons.txt fold to the same text.
+FOLD = str.maketrans({"o": "0", "q": "0", "d": "0", "i": "1", "l": "1", "t": "1", "7": "1",
+                      "j": "1", "s": "5", "z": "2", "b": "8", "3": "8", "e": "c", "g": "c",
+                      "6": "c", "a": "4", "u": "v", "y": "v"})
 
 
 def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _fold(text: str) -> str:
+    return _norm(text).translate(FOLD)
 
 
 def _clean(text: str) -> str:
@@ -50,8 +62,13 @@ def read_groups(line: np.ndarray, name_w: int, s: float) -> list[str]:
     if th.max() == 0:
         return []
     img = cv2.normalize(th, None, 0, 255, cv2.NORM_MINMAX)
-    txt = ocr_line(prep_text(img, float(np.clip(3 / s, 3, 5))))
-    return [g for g in (m.group(1) for m in BRACKET.finditer(txt)) if _norm(g)]
+    txt = ocr_line(prep_text(img, float(np.clip(4 / s, 4, 6))), whitelist=WHITELIST)
+    groups = [g for g in (m.group(1) for m in BRACKET.finditer(txt)) if _norm(g)]
+    if not groups:
+        m = LEADING.match(txt)
+        if m and _norm(m.group(1)):
+            groups = [m.group(1)]
+    return groups
 
 
 def snap(raw: str) -> tuple[str, float]:
@@ -61,15 +78,18 @@ def snap(raw: str) -> tuple[str, float]:
     al = aliases()
     if raw.strip().lower() in al:
         return al[raw.strip().lower()], 1.0
-    n = _norm(raw)
+    n, f = _norm(raw), _fold(raw)
     names = [w for w in weapon_list() if w not in ("not a kill", "unknown")]
+    for w in names:
+        if _norm(w) == n:
+            return w, 1.0
     best, ratio = None, 0.0
     for w in names:
-        r = fuzz.ratio(_norm(w), n)
+        r = fuzz.ratio(_fold(w), f)
         if r > ratio:
             best, ratio = w, r
     if best and ratio >= 100:
-        return best, 1.0
+        return best, 0.95          # same once look-alike characters are folded
     if best and ratio >= SNAP_MIN:
         return best, 0.85
     return _clean(raw), 0.5
@@ -80,9 +100,8 @@ def read_weapon(lines: list[np.ndarray], name_w: int, s: float, sure_text: bool 
     Returns {"weapon", "text", "conf"}, or None for an icon line. With `sure_text` (other
     lines of the clip were text) an unreadable line still counts as text."""
     votes: list[tuple[str, float, str]] = []
-    tries = 0
+    empty = 0
     for line in lines[:READS]:
-        tries += 1
         groups = read_groups(line, name_w, s)
         if groups:
             # A clan tag is bracketed too ("Name [TAG] [weapon]"): take the group that
@@ -90,17 +109,23 @@ def read_weapon(lines: list[np.ndarray], name_w: int, s: float, sure_text: bool 
             raw = max(groups, key=lambda g: snap(g)[1])
             name, q = snap(raw)
             votes.append((name, q, raw))
-        elif not votes and tries >= 2 and not sure_text:
-            return None                    # two reads without "[...]": an icon line
-        if len(votes) >= 2 and votes[0][0] == votes[1][0] and tries == 2:
-            break                          # two agreeing reads are enough
-    if not votes:
+        else:
+            empty += 1
+        if not sure_text and empty >= 2 and len(votes) <= 1:
+            return None                    # mostly no "[...]": an icon line (OCR noise aside)
+        listed = Counter(v[0] for v in votes if v[1] >= 0.85)
+        if listed and listed.most_common(1)[0][1] >= 2:
+            break                          # two reads agree on a listed weapon
+    if not votes or (len(votes) == 1 and len(lines) > 1 and not sure_text):
         return {"weapon": "unknown", "text": "?", "conf": 0.3} if sure_text else None
-    count = Counter(v[0] for v in votes)
-    name, n = max(count.items(), key=lambda kv: (kv[1], sum(v[1] for v in votes if v[0] == kv[0])))
-    quality = max(v[1] for v in votes if v[0] == name)
-    raw = Counter(v[2] for v in votes if v[0] == name).most_common(1)[0][0]
-    conf = quality * n / len(votes)
-    if len(votes) == 1:
-        conf = min(conf, 0.9)
+    # Reads of listed weapons outvote garbled ones (a garbled read names no weapon).
+    listed = [v for v in votes if v[1] >= 0.85]
+    pool = listed or votes
+    count = Counter(v[0] for v in pool)
+    name, n = max(count.items(), key=lambda kv: (kv[1], sum(v[1] for v in pool if v[0] == kv[0])))
+    quality = max(v[1] for v in pool if v[0] == name)
+    raw = Counter(v[2] for v in pool if v[0] == name).most_common(1)[0][0]
+    conf = quality * n / len(pool)
+    if n == 1:
+        conf = min(conf, 0.75 if listed else 0.5)    # a single read: worth a look in review
     return {"weapon": name, "text": _clean(raw) or "?", "conf": round(conf, 2)}

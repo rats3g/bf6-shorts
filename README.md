@@ -92,7 +92,11 @@ player_name: YourName
 [Your name in the kill feed](#your-name-in-the-kill-feed).
 
 Optional settings: `moment_gap` (8 s, the BF6 multi-kill window), `pad_before` (3 s), `pad_after` (2 s),
-`preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto).
+`preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto), `hud_sway` (auto).
+
+`hud_sway`: some players' HUD sways with their movement, so kill-feed lines wobble by a few
+pixels. Detection measures that for each clip and follows lines differently when they sway.
+Set `true` or `false` only if the automatic check gets it wrong for you.
 
 ## Adding clips
 
