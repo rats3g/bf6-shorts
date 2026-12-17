@@ -389,6 +389,32 @@ letters don't matter), and that the clips include some of your kills. A height w
 matches uses the image from the nearest other height, scaled. The images are yours and stay
 in `work/names/`; only the "▸" marker images in `assets/` ship with the project.
 
+## Development
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements-dev.txt   # pytest and Playwright
+.venv\Scripts\python -m pytest                                # all tests, about a minute
+.venv\Scripts\python -m pytest -m "not browser and not media" # unit tests only
+```
+
+- Tests never touch your data: they set `BF6_ROOT` (the folder the tool keeps its data in) to
+  an empty temporary folder and make what they need with [dev/synthetic.py](dev/synthetic.py),
+  a small library of test-pattern clips with named audio tracks.
+- `browser` tests drive the review page in Microsoft Edge with Playwright, `media` tests make
+  and measure video with ffmpeg (e.g. the shorts' loudness and true peaks).
+- [Tests](.github/workflows/tests.yml) run on every push and pull request.
+
+To try the review page by hand without touching your shorts:
+
+```powershell
+.venv\Scripts\python dev\demo_review.py              # synthetic clips (works anywhere)
+.venv\Scripts\python dev\demo_review.py --library    # a copy of your analysed library
+.venv\Scripts\python dev\demo_review.py --clips D:\Clips\Some --player NAME   # analyse clips from scratch
+```
+
+The sandbox is kept in `build/demo/<mode>/`; build its short with
+`$env:BF6_ROOT = "build\demo\<mode>"; .venv\Scripts\python run.py build demo`.
+
 ## Building the Windows release
 
 `packaging/build.ps1` (PowerShell 7) builds `bf6-shorts.exe` with PyInstaller and bundles pinned,
@@ -406,8 +432,11 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Running the workflow by hand (Actions tab) builds without releasing; the result is a workflow
-artifact.
+The workflow runs the unit tests first and, after building,
+[packaging/test_update_exe.py](packaging/test_update_exe.py): the built exe updates itself to a
+newer test release (keeping data and edits, swapping program folders, putting everything back
+when the swap fails). Nothing is published unless it passes. Running the workflow by hand
+(Actions tab) builds without releasing; the result is a workflow artifact.
 
 `bf6-shorts update` installs the newest release (GitHub's *latest*, so not drafts or
 pre-releases): it checks the zip's SHA-256 against the one GitHub lists for it, and uses

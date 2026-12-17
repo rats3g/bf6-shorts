@@ -1,0 +1,59 @@
+# bf6-shorts
+
+Finds a player's kills in Battlefield 6 clips (kill-feed template matching, OCR), names the
+weapons, groups kills into moments and builds YouTube Shorts from moments picked on a local
+review page. Python 3.12, ffmpeg, Tesseract. Shipped as a Windows exe (PyInstaller) that
+updates itself from GitHub Releases. README.md documents the tool for users.
+
+## Working here
+
+- Python: always the `.venv` in this folder (`.venv\Scripts\python`). Dev packages:
+  `.venv\Scripts\python -m pip install -r requirements-dev.txt`.
+- Commits: conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`), one topic each.
+- Ask before pushing, tagging or releasing. Releases: the `release` skill.
+- The owner wants to be involved as little as possible: decide what has a sensible default,
+  then report what you decided.
+- The owner's real data lives next to run.py: `config.yaml`, `kills.csv` (with hand
+  corrections, manual=true), `moments.csv`, `clips.json`, `work/`, `shorts/`. Don't
+  overwrite it to test something. Use a sandbox (below), or back up first
+  (`work/backup-<date>/`) when the real data must change, e.g. re-running detection.
+- Clips: the owner's in their configured `clip_sources`; another player's
+  (Fluffalufugas: swaying HUD, weapon names as text, name drawn green before mid-2026) in
+  `C:\Users\rats3\Videos\Fluffalufugas`.
+
+## Commands
+
+```powershell
+.venv\Scripts\python run.py                       # analyse (stages 1-6, resumable)
+.venv\Scripts\python -m pytest                    # all tests (~1 min)
+.venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
+.venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)
+pwsh packaging/build.ps1                          # Windows build -> build/dist/bf6-shorts
+.venv\Scripts\python packaging\test_update_exe.py build\dist\bf6-shorts   # the built exe updating itself
+```
+
+## Sandboxes and tests
+
+- `BF6_ROOT=<folder>` points the tool at another folder for all its data (bf6/util.py).
+  tests/conftest.py sets it to an empty temp folder before bf6 is imported.
+- `dev/synthetic.py` makes a small library from test-pattern clips with named audio tracks
+  (kills written directly; moments, previews and a short made by the tool). Used by the
+  browser tests and the synthetic demo.
+- Browser tests (tests/test_review_page.py) use Playwright with the installed Microsoft
+  Edge (`--browser-channel msedge` in pytest.ini): Playwright's Chromium can't play H.264.
+- Add a test with every fix or feature. CI (.github/workflows/tests.yml) runs everything on
+  push; the release workflow also runs the unit tests and the exe update test.
+
+## Things that bite
+
+- The updater (bf6/update.py) that runs is the installed release's, so a release can't fix
+  its own updater. Change it carefully and keep packaging/test_update_exe.py passing. After
+  it swaps the program files, the old process must not import anything (PyInstaller reads
+  modules from the exe): import what you need up front.
+- Moment ids are `<clip>_<first kill in centiseconds>`: re-detection that moves a first
+  kill changes the id, and cut lists that use it show "missing moment".
+- detect.py runs two trackers side by side (steady and swaying HUD) and picks per clip.
+  Check detection changes on clips with known kills before committing.
+- Windows console code pages can't print every character: use `util.log`, not print.
+- Shorts audio: -14 LUFS, true peak <= -1 dBTP measured on the encoded AAC (bf6/build.py
+  finish_audio; tests/test_build_audio.py).
