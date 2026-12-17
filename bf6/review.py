@@ -4,6 +4,7 @@ Standard library only. Every change is written straight to the short folder.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import mimetypes
 import re
@@ -11,12 +12,13 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
+from . import audio as A
 from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
-from .util import ROOT, log
+from .util import ROOT, WORK, find_tool, load_config, log, run
 
 WEB = Path(__file__).parent / "web"
 XFADE_TYPES = ["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "wipeup", "wipedown",
@@ -24,6 +26,8 @@ XFADE_TYPES = ["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperi
                "circleclose", "circlecrop", "rectcrop", "radial", "pixelize", "hblur", "zoomin", "distance",
                "diagtl", "diagtr", "diagbl", "diagbr", "squeezeh", "squeezev"]
 _lock = threading.Lock()
+_mix_lock = threading.Lock()
+MIXES = WORK / "mix"
 
 
 def state(name: str) -> dict:
@@ -48,6 +52,7 @@ def state(name: str) -> dict:
                 "default_in": a, "default_out": b,
                 "thumb": f"/media/{m['thumbnail']}", "preview": f"/media/{m['preview']}"}
 
+    default_audio = A.text(load_config().get("audio_tracks"))
     in_cut = {r["moment_id"] for r in short["cutlist"]}
     skipped = set(short["skipped"])
     cands = [view(m) for m in R.select(recipe, list(moments.values()))
@@ -56,13 +61,41 @@ def state(name: str) -> dict:
     for r in short["cutlist"]:
         m = moments.get(r["moment_id"])
         item = {"moment_id": r["moment_id"], "in": float(r["in"]), "out": float(r["out"]),
-                "transition": r.get("transition") or "", "missing": m is None}
+                "transition": r.get("transition") or "", "audio": A.text(r.get("audio")), "missing": m is None}
         if m:
             item.update(view(m))
+            path = clips.get(m["clip"], {}).get("path", "")
+            # The clip's audio tracks, and which of them the config default picks for it.
+            item["tracks"] = A.tracks(path)
+            item["default_tracks"] = A.resolve(path, default_audio)[0]
         cut.append(item)
     default_tr = "cut" if (tr.get("type") or "cut") == "cut" else f"{tr.get('type')}:{tr.get('duration', 0.5)}"
     return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
-            "skipped": len(skipped), "default_transition": default_tr, "xfade_types": XFADE_TYPES}
+            "skipped": len(skipped), "default_transition": default_tr, "xfade_types": XFADE_TYPES,
+            "default_audio": default_audio}
+
+
+def mix_audio(moment_id: str, picked: list[int]) -> Path:
+    """work/mix/<...>.m4a: the picked tracks of a moment's clip, mixed, over its preview range
+    (so it plays in step with the preview video). Made once, then reused."""
+    m = next((m for m in load_moments() if m["id"] == moment_id), None)
+    if not m:
+        raise KeyError(moment_id)
+    path = load_clips().get(m["clip"], {}).get("path", "")
+    avail = {t["n"] for t in A.tracks(path)}
+    picked = [n for n in picked if n in avail] or [1]
+    a, b = float(m["preview_start"]), float(m["preview_end"])
+    key = json.dumps([m["clip"], round(a, 2), round(b, 2), picked])
+    out = MIXES / f"{moment_id}_{hashlib.sha1(key.encode()).hexdigest()[:10]}.m4a"
+    with _mix_lock:
+        if not out.exists():
+            MIXES.mkdir(parents=True, exist_ok=True)
+            tmp = out.with_name(out.stem + ".part.m4a")
+            run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{a:.3f}", "-to", f"{b:.3f}",
+                 "-i", path, "-filter_complex", A.mix_filter(picked), "-map", "[a]", "-vn",
+                 "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", tmp])
+            tmp.replace(out)
+    return out
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -87,6 +120,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(WEB / "review.html")
             if path == "/api/state":
                 return self._json(state(self.short))
+            if path == "/api/mix":
+                q = parse_qs(urlparse(self.path).query)
+                picked = [int(n) for n in (q.get("tracks", [""])[0] or "1").split(",") if n.strip().isdigit()]
+                try:
+                    f = mix_audio(q.get("id", [""])[0], picked)
+                except KeyError:
+                    return self._json({"error": "unknown moment"}, 404)
+                return self._json({"url": "/media/" + f.relative_to(ROOT).as_posix()})
             if path.startswith("/media/work/"):
                 rel = path[len("/media/"):]
                 f = (ROOT / rel).resolve()
@@ -108,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not m:
                     return self._json({"error": "unknown moment"}, 404)
                 a, b = R.default_in_out(short["recipe"], m)
-                items = [dict(r) for r in short["cutlist"]] + [{"moment_id": m["id"], "in": a, "out": b, "transition": ""}]
+                items = [dict(r) for r in short["cutlist"]] + [{"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": ""}]
                 R.save_cutlist(self.short, items)
             elif path == "/api/skip":
                 if data["id"] not in short["skipped"]:

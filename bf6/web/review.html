@@ -75,6 +75,12 @@
   .modal video { max-width: 90vw; max-height: 80vh; border-radius: 8px; }
   .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
   .warn { color: var(--warn); font-size: 12px; }
+  .audio { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .audio .lbl { color: var(--muted); font-size: 12px; margin-right: 2px; }
+  .audio label { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; cursor: pointer; }
+  .audio .trk { display: inline-flex; gap: 4px; align-items: center; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; }
+  .audio .trk.solo { border-color: var(--warn); }
+  .audio .note { color: var(--muted); font-size: 12px; }
 </style>
 </head>
 <body>
@@ -177,7 +183,7 @@ async function accept(id) { await post('/api/accept', {id}); await load(); }
 async function skip(id) { await post('/api/skip', {id}); await load(); }
 
 // ------------------------------------------------------------ cut list
-function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition})); }
+function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || ''})); }
 async function saveCut() { await post('/api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; }
 
 function trOptions(cur) {
@@ -198,6 +204,7 @@ function renderCut() {
       <div>
         <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons)}</b></div>
         <div class="sub tabnum" style="color:var(--muted);font-size:12px">${fmt(c.in)} → ${fmt(c.out)} (${(c.out - c.in).toFixed(1)} s)</div>
+        ${(c.tracks || []).length > 1 ? `<div style="color:var(--muted);font-size:12px">Audio: ${esc(audioSummary(c))}</div>` : ''}
         <div class="row" onclick="event.stopPropagation()">
           <button class="b small" onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up">&#9650;</button>
           <button class="b small" onclick="move(${i},1)" ${i === S.cutlist.length - 1 ? 'disabled' : ''} title="Move down">&#9660;</button>
@@ -237,7 +244,7 @@ function renderEditor() {
   const ed = $('editor');
   const c = sel !== null ? S.cutlist[sel] : null;
   if (!c || c.missing) { ed.innerHTML = '<div class="empty">' + (c ? 'This moment no longer exists (clip re-analysed?). Remove it.' : 'Select a cut to trim it.') + '</div>'; vid = null; return; }
-  if (vid && ed.dataset.id === c.moment_id) { drawTimeline(); return; }
+  if (vid && ed.dataset.id === c.moment_id) { drawTimeline(); renderAudio(); return; }
   ed.dataset.id = c.moment_id;
   ed.innerHTML = `
     <video id="ev" src="${c.preview}" controls preload="auto"></video>
@@ -251,13 +258,18 @@ function renderEditor() {
       <div class="grp"><button class="b" onclick="playCut()">Play cut<span class="kbd">P</span></button>
         <button class="b" onclick="resetCut()">Reset</button></div>
     </div>
-    <div class="warn" id="ewarn"></div>`;
+    <div class="warn" id="ewarn"></div>
+    <div class="audio" id="aud"></div>
+    <audio id="ea" preload="auto"></audio>`;
   vid = $('ev');
+  renderAudio();
   vid.addEventListener('loadedmetadata', () => { vid.currentTime = Math.max(0, c.in - c.preview_start); drawTimeline(); });
+  ['play', 'pause', 'seeked', 'ratechange'].forEach(ev => vid.addEventListener(ev, () => multi(S.cutlist[sel]) && followVideo()));
   vid.addEventListener('timeupdate', () => {
     drawHead();
     const cc = S.cutlist[sel];
     if (vid.dataset.loop && cc && abs() >= cc.out) { vid.pause(); delete vid.dataset.loop; }
+    if (cc && multi(cc)) followVideo();
   });
   $('tl').addEventListener('click', e => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -292,7 +304,81 @@ function setIn() { const c = S.cutlist[sel]; c.in = abs(); if (c.in >= c.out) c.
 function setOut() { const c = S.cutlist[sel]; c.out = abs(); if (c.out <= c.in) c.in = Math.max(c.preview_start, c.out - 2); clampSave(c); }
 function nudge(which, d) { const c = S.cutlist[sel]; c[which] += d; clampSave(c); vid.currentTime = c[which] - c.preview_start; }
 function resetCut() { const c = S.cutlist[sel]; c.in = c.default_in; c.out = c.default_out; clampSave(c); vid.currentTime = c.in - c.preview_start; }
-function playCut() { const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
+function playCut() { solo = null; renderAudio(); const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
+
+// ------------------------------------------------------------ audio tracks
+// A clip can have several audio tracks (OBS: Full Mix, Battlefield, Discord, Mic, ...).
+// c.audio is the cut's own pick as "Battlefield+Mic" ('' = the config default). The video
+// plays muted and an <audio> mix of the picked tracks follows it.
+let solo = null;
+const multi = c => (c.tracks || []).length > 1;
+function pickedOf(c) {
+  if (!c.audio) return c.default_tracks.slice();
+  const out = [];
+  for (const tok of c.audio.split('+')) {
+    const t = /^\d+$/.test(tok) ? c.tracks.find(t => t.n === +tok) : c.tracks.find(t => t.label.toLowerCase() === tok.toLowerCase());
+    if (t && !out.includes(t.n)) out.push(t.n);
+  }
+  return out.length ? out : [1];
+}
+const trackName = t => t.label || 'Track ' + t.n;
+function audioSummary(c) {
+  const names = pickedOf(c).map(n => trackName(c.tracks.find(t => t.n === n)));
+  return (c.audio ? '' : 'default · ') + names.join(' + ');
+}
+function renderAudio() {
+  const c = S.cutlist[sel], box = $('aud'), ea = $('ea');
+  if (!box) return;
+  if (!multi(c)) { box.innerHTML = ''; box.hidden = true; vid.muted = false; return; }
+  box.hidden = false; vid.muted = true;
+  const picked = pickedOf(c);
+  box.innerHTML = `<span class="lbl">Audio</span>` + c.tracks.map(t => `
+      <span class="trk ${solo === t.n ? 'solo' : ''}">
+        <label><input type="checkbox" ${picked.includes(t.n) ? 'checked' : ''} onchange="toggleTrack(${t.n}, this.checked)">${t.n} ${esc(t.label || '')}</label>
+        <button class="b small" onclick="soloTrack(${t.n})" title="Play this cut with only this track (not saved)">Solo</button>
+      </span>`).join('') +
+    `<button class="b small" onclick="defaultAudio()" ${c.audio ? '' : 'disabled'} title="Use audio_tracks from config.yaml">Default</button>
+     <span class="note">${c.audio ? 'own pick' : 'default (config: ' + esc(S.default_audio || 'first track') + ')'}</span>`;
+  syncMix();
+}
+function saveAudio(c, picked) {
+  const same = picked.length === c.default_tracks.length && picked.every(n => c.default_tracks.includes(n));
+  c.audio = same ? '' : picked.map(n => { const t = c.tracks.find(t => t.n === n); return t.label || String(n); }).join('+');
+  saveCut();
+  renderCut();
+}
+function toggleTrack(n, on) {
+  const c = S.cutlist[sel];
+  let picked = pickedOf(c).filter(x => x !== n);
+  if (on) picked.push(n);
+  picked.sort((a, b) => a - b);
+  if (!picked.length) { status('Keep at least one track'); renderAudio(); return; }
+  solo = null; saveAudio(c, picked);
+}
+function defaultAudio() { const c = S.cutlist[sel]; c.audio = ''; solo = null; saveCut(); renderCut(); }
+function soloTrack(n) {
+  solo = solo === n ? null : n; renderAudio();
+  const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play();
+}
+async function syncMix() {
+  const c = S.cutlist[sel], ea = $('ea');
+  if (!ea || !multi(c)) return;
+  const tracks = (solo ? [solo] : pickedOf(c)).join(',');
+  if (ea.dataset.tracks === c.moment_id + ':' + tracks) return;
+  ea.dataset.tracks = c.moment_id + ':' + tracks;
+  status('Mixing audio…');
+  const r = await (await fetch(`/api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}`)).json();
+  if (ea.dataset.tracks !== c.moment_id + ':' + tracks) return;   // changed meanwhile
+  ea.src = r.url; status('');
+  ea.currentTime = vid.currentTime;
+  if (!vid.paused) ea.play().catch(() => {});
+}
+function followVideo() {
+  const ea = $('ea'); if (!ea || !ea.src || ea.hidden) return;
+  if (vid.paused) { ea.pause(); return; }
+  if (Math.abs(ea.currentTime - vid.currentTime) > 0.2) ea.currentTime = vid.currentTime;
+  if (ea.paused) ea.play().catch(() => {});
+}
 
 document.addEventListener('keydown', e => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;

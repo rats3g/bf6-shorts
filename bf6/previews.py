@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from concurrent.futures import ThreadPoolExecutor
 
+from . import audio as A
 from .detect import snapshot
 from .inventory import load_clips
 from .moments import load as load_moments
@@ -16,11 +17,13 @@ from .util import ROOT, find_tool, log, run
 PREVIEW_HEIGHT = 360
 
 
-def make_preview(src: str, a: float, b: float, out, hwaccel: str = "auto"):
+def make_preview(src: str, a: float, b: float, out, hwaccel: str = "auto", tracks: list[int] | None = None):
+    """`tracks`: audio tracks (1-based) to mix, for a recording with several; default: the first."""
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.stem + ".part.mp4")
     base = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin"]
-    tail = ["-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", src,
+    amap = ["-filter_complex", A.mix_filter(tracks), "-map", "0:v:0", "-map", "[a]"] if tracks and tracks != [1] else []
+    tail = ["-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", src, *amap,
             "-vf", f"scale=-2:{PREVIEW_HEIGHT}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30",
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", tmp]
     modes = ["cuda", None] if hwaccel in ("auto", "cuda") else [None]
@@ -38,6 +41,7 @@ def make_preview(src: str, a: float, b: float, out, hwaccel: str = "auto"):
 def run_previews(cfg: dict, workers: int = 3):
     moments = load_moments()
     clips = load_clips()
+    want_audio = cfg.get("audio_tracks")
     jobs = []
     for m in moments:
         info = clips.get(m["clip"], {})
@@ -46,6 +50,12 @@ def run_previews(cfg: dict, workers: int = 3):
         thumb, prev = ROOT / m["thumbnail"], ROOT / m["preview"]
         meta = prev.with_suffix(".json")
         rng = {"a": float(m["preview_start"]), "b": float(m["preview_end"]), "src": m["clip"]}
+        if want_audio:
+            # Previews play the default audio_tracks mix (only checked when it's set; a
+            # recording with one track always uses it).
+            picked = A.resolve(info["path"], want_audio)[0]
+            if picked and picked != [1]:
+                rng["audio"] = picked
         need_prev = not prev.exists() or not meta.exists() or json.loads(meta.read_text()) != rng
         need_thumb = not thumb.exists()
         if need_prev or need_thumb:
@@ -69,7 +79,7 @@ def run_previews(cfg: dict, workers: int = 3):
             first = float(m["kill_times"].split(";")[0])
             snapshot(src, first + 0.4, thumb, width=480)
         if need_prev:
-            make_preview(src, rng["a"], rng["b"], prev, cfg.get("hwaccel", "auto"))
+            make_preview(src, rng["a"], rng["b"], prev, cfg.get("hwaccel", "auto"), rng.get("audio"))
             meta.write_text(json.dumps(rng))
         return m["id"]
 

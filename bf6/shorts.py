@@ -12,7 +12,7 @@ from .moments import load as load_moments
 from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
                    write_csv)
 
-CUT_FIELDS = ["order", "moment_id", "in", "out", "transition"]
+CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio"]   # audio: "" = config default
 
 
 def short_dir(name: str) -> Path:
@@ -143,7 +143,8 @@ def load_short(name: str) -> dict:
 
 def save_cutlist(name: str, items: list[dict]):
     rows = [{"order": i + 1, "moment_id": it["moment_id"], "in": f"{float(it['in']):.2f}",
-             "out": f"{float(it['out']):.2f}", "transition": it.get("transition") or ""}
+             "out": f"{float(it['out']):.2f}", "transition": it.get("transition") or "",
+             "audio": it.get("audio") or ""}
             for i, it in enumerate(items)]
     write_csv(short_dir(name) / "cutlist.csv", rows, CUT_FIELDS)
 

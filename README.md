@@ -211,7 +211,7 @@ python run.py new month --from marauders --since 30d --style shorts-plain   # us
 This creates `shorts/<name>/` containing:
 
 - `recipe.yaml`: its own copy of the recipe.
-- `cutlist.csv`: `order, moment_id, in, out, transition`.
+- `cutlist.csv`: `order, moment_id, in, out, transition, audio`.
 - `skipped.txt`: rejected moment ids.
 - `<name>.mp4`: written later by `build`.
 
@@ -230,8 +230,28 @@ This opens a local page. Every change is saved straight to the short folder.
   - ±0.5 s nudges, and Reset back to the default padding.
   - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.
   - Per cut, you can override the transition into it or remove the cut.
+  - Audio, for a recording with several audio tracks: tick the tracks to mix for this cut.
+    Solo plays the cut with one track only, Default goes back to `audio_tracks` from
+    `config.yaml`, and Play cut plays the chosen mix.
 
 Red marks on the timeline are kills. The grey bar shows the default padding.
+
+### Audio tracks
+
+Recorders such as OBS can save several audio tracks per recording, one per source (for
+example Full Mix, Battlefield, Discord, Mic). Pick the default in `config.yaml` by the
+names the recorder gave them, or by number for unnamed tracks (1 = first):
+
+```yaml
+audio_tracks: [Battlefield, Mic]
+```
+
+Names keep working if the recorder numbers the tracks differently between recordings. A
+name a recording doesn't have is skipped; if none match, the first track is used, which is
+also the default when `audio_tracks` isn't set. Previews use this default too. The picked
+tracks are mixed at their own levels before the short's loudness is set. A per-cut pick on
+the review page is saved in the cut list's `audio` column (`Battlefield+Discord`, empty for
+the default).
 
 ## Recipes
 
@@ -290,7 +310,8 @@ python run.py build friday
 
 Renders `shorts/friday/friday.mp4`:
 
-1. Each cut is rendered once to `work/cuts/` with its overlays. Unchanged cuts are reused.
+1. Each cut is rendered once to `work/cuts/` with its overlays and its audio tracks (see
+   [Audio tracks](#audio-tracks)). Unchanged cuts are reused.
 2. Cuts are joined by stream copy if every transition is a hard cut. Otherwise they are
    joined with xfade a few at a time, and the intro/outro are added.
 3. Music is mixed in and loudness is normalised.

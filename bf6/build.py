@@ -16,10 +16,11 @@ import os
 import shutil
 from pathlib import Path
 
+from . import audio as A
 from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
-from .util import CMD, ROOT, WORK, find_tool, log, run
+from .util import CMD, ROOT, WORK, find_tool, load_config, log, run
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -173,6 +174,9 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
            "overlays": style.get("overlays") if overlays else None, "gain": audio.get("game_volume", 1.0),
            "label": seg.get("label"), "weapons": seg.get("weapons"), "kills": seg.get("kill_times"),
            "counter_offset": seg.get("counter_offset", 0)}
+    picked = seg.get("audio") or [1]
+    if picked != [1]:
+        key["audio"] = picked           # (first track only: same key as before tracks were selectable)
     h = hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]
     dst = CUTS / f"{h}.mp4"
     if dst.exists():
@@ -185,7 +189,8 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{seg['in']:.3f}", "-t", f"{dur:.3f}",
            "-i", seg["src"]]
     if has_audio(seg["src"]):
-        amap = ["-map", "0:a:0", "-af", af]
+        # The chosen tracks, mixed (see audio.py), then the usual level and format.
+        amap = ["-filter_complex", f"{A.mix_filter(picked)};[a]{af}[aout]", "-map", "[aout]"]
     else:
         cmd += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
         amap = ["-map", "1:a:0"]
@@ -329,6 +334,7 @@ def build_short(name: str):
     moments = {m["id"]: m for m in load_moments()}
     clips = load_clips()
     short_mode = ((style.get("overlays") or {}).get("kill_counter") or {}).get("mode", "cut") in ("short", "reel")
+    default_audio = load_config().get("audio_tracks")
 
     segs, total_kills = [], 0
     for r in cut:
@@ -342,7 +348,10 @@ def build_short(name: str):
             continue
         kt = [float(t) for t in m["kill_times"].split(";")]
         a, b = float(r["in"]), float(r["out"])
-        segs.append({"src": info["path"], "src_id": m["clip"], "in": a, "out": b, "label": m["label"],
+        picked, notes = A.resolve(info["path"], r.get("audio") or default_audio)
+        if notes:
+            log(f"  {r['moment_id']}: {'; '.join(notes)} (tracks: {A.describe(info['path'])})")
+        segs.append({"src": info["path"], "src_id": m["clip"], "in": a, "out": b, "label": m["label"], "audio": picked,
                      "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
                      "transition": r.get("transition") or "", "counter_offset": total_kills if short_mode else 0})
         total_kills += sum(1 for t in kt if a <= t <= b)
