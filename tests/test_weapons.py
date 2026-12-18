@@ -1,0 +1,99 @@
+"""Naming weapons from kill-feed icons: matching that tolerates where the icon sits, which crops
+become icons, faint crops never named for sure, and the check on kills with a known weapon."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from bf6 import weapons as W
+from bf6.util import ROOT
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def icon(shape: str, x: int = 20, bg: int = 30, seed: int = 0, barrel: int = 70) -> np.ndarray:
+    """A kill-feed crop: a pale weapon-like shape at column x over a background of level bg."""
+    rng = np.random.default_rng(seed)
+    img = rng.integers(max(0, bg - 10), bg + 10, (30, 150, 3), dtype=np.uint8)
+    white = (235, 235, 235)
+    if shape == "rifle":
+        cv2.rectangle(img, (x, 12), (x + barrel, 17), white, -1)
+        cv2.rectangle(img, (x + 25, 17), (x + 32, 27), white, -1)
+    elif shape == "smg":
+        cv2.rectangle(img, (x, 10), (x + 45, 17), white, -1)
+        cv2.rectangle(img, (x + 8, 17), (x + 16, 27), white, -1)
+        cv2.rectangle(img, (x + 30, 17), (x + 36, 25), white, -1)
+    return img
+
+
+def test_an_icon_that_starts_further_along_the_line_still_matches():
+    a, b = W.feature(icon("rifle", x=8)), W.feature(icon("rifle", x=30, seed=1))
+    assert W.similarity(a, b) >= W.MATCH_OK
+    assert W.similarity(a, W.feature(icon("smg", x=8, seed=2))) < W.MATCH_OK
+
+
+def test_faint_crops_are_not_named_for_sure():
+    templates = [("SCW-10", W.feature(icon("rifle")), 1.0, Path("SCW-10.png"))]
+    clear, faint = icon("rifle", seed=3), icon("rifle", bg=200, seed=4)
+    assert W.contrast(clear) >= W.ICON_CONTRAST_MIN > W.contrast(faint)
+    r = {"weapon": "", "method": "", "confidence": "0.90", "detect_conf": "0.90"}
+    assert W.match_icon(r, clear, templates) == "SCW-10" and float(r["confidence"]) >= 0.7
+    r = dict(r, weapon="", confidence="0.90")
+    if W.match_icon(r, faint, templates):
+        assert float(r["confidence"]) < 0.7      # named only as a guess: you're asked
+
+
+def test_pick_icons_keeps_clear_typical_examples_without_near_copies():
+    ex = [("SCW-10", W.feature(icon("rifle", seed=i, barrel=60 + 4 * i)), W.contrast(icon("rifle", seed=i)))
+          for i in range(6)]
+    ex.append(("SCW-10", W.feature(icon("rifle", seed=9)), 40.0))            # faint: never an icon
+    ex.append(("SCW-10", ex[0][1].copy(), ex[0][2]))                         # a copy of the first
+    picked = W.pick_icons(ex, per_weapon=12)
+    assert 6 not in picked and not {0, 7} <= set(picked)
+    assert len(W.pick_icons(ex, per_weapon=2)) == 2
+
+
+@pytest.fixture
+def library():
+    def clean():
+        for p in ("work", "icons"):
+            shutil.rmtree(ROOT / p, ignore_errors=True)
+        (ROOT / "kills.csv").unlink(missing_ok=True)
+    clean()
+    yield ROOT
+    clean()
+
+
+def test_only_weapons_you_named_add_icons(library):
+    import csv
+    from bf6 import kills as K
+    from bf6.util import atomic_imwrite
+
+    rows = []
+    for t, manual, shape in ((10.0, "true", "rifle"), (20.0, "false", "smg"), (30.0, "true", "rifle")):
+        atomic_imwrite(K.crop_path("c1", t), icon(shape, x=20 + int(t) // 10, seed=int(t)))
+        rows.append({"clip": "c1", "timestamp": f"{t:.2f}", "recorded_at": "", "weapon": "SCW-10",
+                     "method": "manual" if manual == "true" else "icon-match", "confidence": "0.95",
+                     "manual": manual, "victim": "x", "detect_conf": "0.95", "weapon_text": ""})
+    with open(library / "kills.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, K.FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    W.save_template("SCW-10", icon("rifle", seed=99))
+    W.enrich_templates()
+    feats = [t[1] for t in W.load_templates()]
+    smg = W.feature(icon("smg", x=22, seed=20))
+    assert all(W.similarity(smg, f) < 0.9 for f in feats)    # the tool's own (wrong) guess taught nothing
+
+
+def test_the_weapon_check_names_no_kill_wrongly():
+    """dev/eval_weapons.py on the kills with a known weapon: a fresh start names none wrongly."""
+    out = subprocess.run([sys.executable, str(REPO / "dev" / "eval_weapons.py")], capture_output=True, text=True,
+                         cwd=REPO)
+    assert out.returncode == 0, out.stdout + out.stderr

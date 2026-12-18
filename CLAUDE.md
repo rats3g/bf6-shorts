@@ -32,6 +32,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
 .venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)
 .venv\Scripts\python dev\eval_detection.py        # detection on 24 regression clips (eval-detection skill)
+.venv\Scripts\python dev\eval_weapons.py          # weapon naming on kills with a known weapon (tests/eval/weapons)
 pwsh packaging/build.ps1                          # Windows build -> build/dist/bf6-shorts
 .venv\Scripts\python packaging\test_update_exe.py build\dist\bf6-shorts   # the built exe updating itself
 ```
@@ -66,6 +67,10 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
   ones also re-run the owner's library in a sandbox (BF6_ROOT=build/eval-lib, copies of
   config.yaml, clips.json, kills.csv, work/names, assets, icons; `run.py --redo all --stage 2`)
   and check every changed kill in the video before applying it to their data.
+- Weapon naming (bf6/weapons.py, icons/): run dev/eval_weapons.py after any change; it must name
+  no kill wrongly. Its examples (tests/eval/weapons.csv) come from dev/make_weapon_eval.py:
+  hand corrections minus a DOUBTFUL list, and kills in clips named after their weapon.
+  Look-alike rifles (M4A1, NSW-4, B36A4, M433) score 0.90-0.95 against each other.
 - Victim names are OCR'd roughly ("+5" is a real player's name): never decide much on them.
 - Windows console code pages can't print every character: use `util.log`, not print.
 - Shorts audio: -14 LUFS, true peak <= -1 dBTP measured on the encoded AAC (bf6/build.py

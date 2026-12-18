@@ -206,7 +206,11 @@ python run.py name group_02=M250 "group_05=not a kill"
 python run.py rename "SCW" "SCW-10"                   # rename a weapon in kills.csv and icons/
 ```
 
-- Naming saves up to 12 varied example icons per weapon, so later kills match on their own.
+- Naming saves up to 12 example icons per weapon, so later kills match on their own. Only
+  kills you named teach `icons/`, and only clear ones (not faint icons over a bright sky).
+- A kill is named from `icons/` only when one weapon clearly matches best. Look-alikes
+  (similar rifles) that nearly tie, and faint icons, get the best match as a guess with low
+  confidence, so the low-confidence review asks you about them.
 - When only groups of one or two kills are left, they get a best guess with low confidence.
   They show up in the low-confidence review.
 - `assets/weapons.txt` lists Battlefield 6 weapon names, checked against EA's roster and

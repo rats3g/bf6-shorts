@@ -4,8 +4,11 @@ BF6 shows no weapon name by the ammo counter, only an icon, so every kill is lab
 from the icon on its own kill-feed line (never per clip: weapon switches happen).
 
 Icons are see-through, so crops are compared as normalised pale-pixel masks plus edge
-maps at a standard size. Crops that match a saved template in icons/ are labelled
-directly; the rest are grouped by similarity and each group is named once by you.
+maps at a standard size, each icon cut to its own extent and slid along the other line.
+Crops that match a saved template in icons/ clearly better than any other weapon are
+labelled directly; the rest are grouped by similarity and each group is named once by you.
+Only weapons you named become icons, and only clear crops (not faint ones on bright
+backgrounds). dev/eval_weapons.py measures all this against kills with a known weapon.
 """
 from __future__ import annotations
 
@@ -21,16 +24,19 @@ from .detect import light_mask
 from .util import ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_json, imread, locked, log, read_json
 
 STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
-MATCH_OK = 0.93          # similarity to accept a saved icon (other rifles reach ~0.92)
+MATCH_OK = 0.93          # similarity to accept a saved icon
+MARGIN_MIN = 0.03        # ... and its lead over the next weapon (look-alike rifles tie closer)
 GUESS_MIN = 0.80         # below MATCH_OK but above this: best guess, flagged for review
 GUESS_CONF = 0.6         # confidence cap for guesses (below the 0.7 review threshold)
 LEFTOVER_MAX = 2         # groups this small are guessed and reviewed rather than asked about
-GROUP_T = 0.90           # average similarity within a group
+GROUP_T = 0.88           # average similarity within a group
+ICON_CONTRAST_MIN = 100  # fainter crops (icon over a bright background) never become icons or get named for sure
+ICONS_PER_WEAPON = 12
 GROUPS_JSON = WORK / "groups" / "groups.json"
 
 
 # ---------------------------------------------------------------- features
-SHIFT = 3   # px of misalignment tolerated when comparing icons
+SHIFT_Y = 4   # px of vertical misalignment tolerated when comparing icons (any horizontal)
 
 
 def feature(img: np.ndarray) -> np.ndarray | None:
@@ -80,13 +86,68 @@ def aspect(img) -> float:
     return 1.0
 
 
+def _icon_extent(f: np.ndarray) -> np.ndarray:
+    """The part of a feature image that holds the icon (rows and columns with feature mass)."""
+    col, row = f.sum(0), f.sum(1)
+    cs = np.where(col > 0.08 * col.max())[0]
+    rs = np.where(row > 0.08 * row.max())[0]
+    if not cs.size or not rs.size:
+        return f
+    return f[rs[0]:rs[-1] + 1, cs[0]:cs[-1] + 1]
+
+
 def similarity(fa, fb, aa: float = 1.0, ab: float = 1.0) -> float:
-    """Best normalised correlation of two feature images over small shifts."""
+    """How alike two icons are: each, cut to its own extent, is slid along the other's whole
+    line (so a crop that starts early still lines up) and the lower of the two scores counts."""
     if fa is None or fb is None:
         return 0.0
-    padded = cv2.copyMakeBorder(fa, SHIFT, SHIFT, SHIFT, SHIFT, cv2.BORDER_CONSTANT, value=0)
-    r = cv2.matchTemplate(padded, fb, cv2.TM_CCOEFF_NORMED)
-    return float(r.max())
+    out = 1.0
+    for line, icon in ((fa, fb), (fb, fa)):
+        t = _icon_extent(icon)
+        if t.shape[0] < 4 or t.shape[1] < 8 or t.std() < 1e-6:
+            return 0.0
+        padded = cv2.copyMakeBorder(line, SHIFT_Y, SHIFT_Y, 4, 4, cv2.BORDER_CONSTANT, value=0)
+        if padded.shape[0] < t.shape[0] or padded.shape[1] < t.shape[1]:
+            return 0.0
+        out = min(out, float(cv2.matchTemplate(padded, t, cv2.TM_CCOEFF_NORMED).max()))
+    return out
+
+
+def contrast(img) -> float:
+    """How clearly the icon stands out (peak of a white top-hat): low over bright backgrounds."""
+    if img is None or img.size == 0:
+        return 0.0
+    gray = cv2.cvtColor(cv2.resize(img, (STD_W, STD_H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+    return float(cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (25, 25))).max())
+
+
+def pick_icons(examples: list[tuple[str, np.ndarray | None, float]], per_weapon: int = ICONS_PER_WEAPON,
+               keep: set[int] = frozenset(), sim=None) -> list[int]:
+    """Which examples (weapon, feature, contrast) to keep as icons: per weapon, the kept ones
+    (`keep`, e.g. icons already saved) and then clear examples, most typical first (most like
+    the weapon's other examples), skipping near-copies, up to per_weapon. Returns indexes.
+    Typical rather than varied: an odd example (overlapping line, cut-off icon) makes a bad
+    icon that names other weapons' kills. sim(i, j): similarity of two examples (cached by
+    callers that pick often)."""
+    if sim is None:
+        sim = lambda i, j: similarity(examples[i][1], examples[j][1])
+    by: dict[str, list[int]] = {}
+    for i, (w, f, c) in enumerate(examples):
+        if f is not None and (i in keep or c >= ICON_CONTRAST_MIN):
+            by.setdefault(w, []).append(i)
+    out: list[int] = []
+    for w, idx in by.items():
+        def typical(i):
+            s = sorted((sim(i, j) for j in idx if j != i), reverse=True)[:5]
+            return float(np.mean(s)) if s else 1.0
+        have = [i for i in idx if i in keep]
+        for i in sorted((i for i in idx if i not in keep), key=typical, reverse=True):
+            if len(have) >= per_weapon:
+                break
+            if not have or max(sim(i, h) for h in have) < 0.985:
+                have.append(i)
+        out += have
+    return out
 
 
 def sim_to_conf(sim: float) -> float:
@@ -147,9 +208,6 @@ def load_templates() -> list[tuple[str, np.ndarray, float, Path]]:
     return out
 
 
-MARGIN_MIN = 0.02        # best weapon must beat the runner-up by this much to be trusted
-
-
 def best_template(img, templates) -> tuple[str | None, float]:
     name, sim, _ = best_template_margin(img, templates)
     return name, sim
@@ -201,11 +259,7 @@ def run_weapons(clips: dict, todo: list[str], hint: str | None = None) -> dict:
             r["weapon"], r["method"] = "unknown", "no-icon"
             r["confidence"] = f"{min(float(r['detect_conf'] or 0), 0.3):.2f}"
             continue
-        name, sim, margin = best_template_margin(img, templates)
-        if name and sim >= MATCH_OK:
-            _set_weapon(r, name, "icon-match", sim)
-            if margin < MARGIN_MIN:     # nearly tied with another weapon: flag for review
-                r["confidence"] = f"{min(float(r['confidence']), GUESS_CONF):.2f}"
+        if match_icon(r, img, templates):
             matched += 1
         else:
             pending.append(r)
@@ -223,6 +277,18 @@ def run_weapons(clips: dict, todo: list[str], hint: str | None = None) -> dict:
             log(f"  name them {where} (naming one names the look-alikes)")
     mark_weapon_stage(clips, todo)
     return {"matched": matched, "pending": len(pending)}
+
+
+def match_icon(r: dict, img, templates) -> str | None:
+    """Name kill `r` from a saved icon its crop matches (MATCH_OK). Nearly tied with another
+    weapon, or a faint crop (bright background): named with low confidence, so you're asked."""
+    name, sim, margin = best_template_margin(img, templates)
+    if not name or sim < MATCH_OK:
+        return None
+    _set_weapon(r, name, "icon-match", sim)
+    if margin < MARGIN_MIN or contrast(img) < ICON_CONTRAST_MIN:
+        r["confidence"] = f"{min(float(r['confidence']), GUESS_CONF):.2f}"
+    return name
 
 
 def _set_weapon(r: dict, name: str, method: str, sim: float):
@@ -372,7 +438,7 @@ def apply_group_name(group_id: str, name: str) -> int:
             rf0 = feature(rep_img)
             others = sorted((similarity(feature(i), rf0), n) for n, i in enumerate(imgs) if i is not None)
             keep += [imgs[n] for sim, n in others if 0.85 <= sim < 0.95][:4]
-            for img in keep:
+            for img in (i for i in keep if contrast(i) >= ICON_CONTRAST_MIN):
                 p = save_template(name, img)
                 log(f"  saved template icons/{p.name}")
     rf, ra = None, 1.0
@@ -442,40 +508,34 @@ def rename_weapon(old: str, new: str) -> tuple[int, int]:
     return n, len(files)
 
 
-TEMPLATES_PER_WEAPON = 12
-
-
-def enrich_templates(max_per_weapon: int = TEMPLATES_PER_WEAPON) -> int:
-    """Add varied examples of each named weapon to icons/ (farthest-point sampling over
-    confidently labelled kills that still look like that weapon's saved icons), so later
-    kills on unusual backgrounds match without being asked about again."""
-    templates = load_templates()
-    by_name: dict[str, list] = {}
-    for name, f, _, _ in templates:
-        by_name.setdefault(name, []).append(f)
-    cands: dict[str, list] = {}
+def trusted_examples() -> list[tuple[str, np.ndarray, dict]]:
+    """Kill crops whose weapon you decided (manual=true): (weapon, crop, kills.csv row).
+    Only these teach icons/: a kill the tool named itself may be wrong, and saving its icon
+    would name more kills wrongly."""
+    out = []
     for r in K.load():
-        w = r.get("weapon") or ""
-        if w not in by_name or (float(r.get("confidence") or 0) < 0.7 and not K.is_true(r["manual"])):
-            continue
-        if K.is_text(r):
-            continue        # the crop shows "[weapon]" text, not an icon
+        w = (r.get("weapon") or "").strip()
+        if not K.is_true(r["manual"]) or not w or w == "unknown" or K.is_text(r):
+            continue        # text lines: the crop shows "[weapon]" text, not an icon
         img = imread(K.crop_path(r["clip"], r["timestamp"]))
-        f = feature(img) if img is not None else None
-        if f is not None and max(similarity(f, t) for t in by_name[w]) >= 0.85:
-            cands.setdefault(w, []).append((img, f))
+        if img is not None:
+            out.append((w, img, r))
+    return out
+
+
+def enrich_templates(max_per_weapon: int = ICONS_PER_WEAPON) -> int:
+    """Add examples of each weapon you named to icons/ (see pick_icons), so later kills on
+    other backgrounds match without being asked about again. Returns how many were added."""
+    templates = load_templates()
+    named = {n for n, _, _, _ in templates}
+    ex = [(n, f, 255.0) for n, f, _, _ in templates]
+    keep = set(range(len(ex)))
+    cands = [(w, img) for w, img, _ in trusted_examples() if w in named]
+    ex += [(w, feature(img), contrast(img)) for w, img in cands]
     added = 0
-    for w, items in cands.items():
-        have = list(by_name[w])
-        while len(have) < max_per_weapon and items:
-            # The candidate least like anything we already keep, if it isn't a near-duplicate.
-            scored = [(max(similarity(f, h) for h in have), i) for i, (_, f) in enumerate(items)]
-            best_sim, i = min(scored)
-            if best_sim >= 0.97:
-                break
-            img, f = items.pop(i)
-            save_template(w, img)
-            have.append(f)
+    for i in pick_icons(ex, max_per_weapon, keep):
+        if i not in keep:
+            save_template(*cands[i - len(templates)])
             added += 1
     return added
 
@@ -496,11 +556,8 @@ def match_saved_icons(keys=None, templates=None) -> list[tuple[str, str]]:
         if not r or r.get("weapon") or K.is_true(r["manual"]) or k in matched:
             continue
         img = imread(K.crop_path(r["clip"], r["timestamp"]))
-        name, sim, margin = best_template_margin(img, templates) if img is not None else (None, 0, 0)
-        if name and sim >= MATCH_OK:
-            _set_weapon(r, name, "icon-match", sim)
-            if margin < MARGIN_MIN:
-                r["confidence"] = f"{min(float(r['confidence']), GUESS_CONF):.2f}"
+        name = match_icon(r, img, templates) if img is not None else None
+        if name:
             matched[k] = name
     if matched:
         K.save(rows)
