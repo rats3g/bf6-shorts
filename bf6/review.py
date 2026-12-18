@@ -78,6 +78,7 @@ def state(name: str, order: str | None = None) -> dict:
             "order": order, "recipe_order": R.order_of(recipe),
             "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
             "skipped": len(skipped), "default_transition": default_tr, "xfade_types": XFADE_TYPES,
+            "transition_duration": float(tr.get("duration") or 0.5),   # of an xfade picked without one
             "default_audio": default_audio, "style": R.style_of(recipe), "styles": R.styles()}
 
 
@@ -105,8 +106,8 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
 
 
 def post(name: str, action: str, data: dict) -> dict:
-    """The review page's changes to short `name`: accept, accept_streak, skip, unskip_all,
-    cutlist or style."""
+    """The review page's changes to short `name`: accept, accept_streak, skip, unskip (undo of
+    one skip), unskip_all, cutlist or style."""
     with _lock:
         short = R.load_short(name)
         recipe = short["recipe"]
@@ -153,6 +154,9 @@ def post(name: str, action: str, data: dict) -> dict:
         elif action == "skip":
             if data["id"] not in short["skipped"]:
                 R.save_skipped(name, short["skipped"] + [data["id"]])
+        elif action == "unskip":
+            if data.get("id") in short["skipped"]:
+                R.save_skipped(name, [s for s in short["skipped"] if s != data["id"]])
         elif action == "unskip_all":
             R.save_skipped(name, [])
         elif action == "cutlist":
