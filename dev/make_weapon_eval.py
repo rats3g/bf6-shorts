@@ -40,9 +40,8 @@ DOUBTFUL = {
     ("Battlefield 6 2026.11.27 - 22.40.56.102.DVR.mp4", 78.83), ("Battlefield 6 2026.11.27 - 22.40.56.102.DVR.mp4", 87.17),
     ("Battlefield 6 2026.11.27 - 22.40.56.102.DVR.mp4", 115.17),
     ("Battlefield 6 2026.08.23 - 22.59.42.11.DVR.mp4", 52.83),     # B36A4, but the M4A1 icon
-    # Interdictor or Mk 24; PW7A2 or M250; PW7A2 or SGX; SGX or M123K,
+    # PW7A2 or M250; PW7A2 or SGX; SGX or M123K,
     # MK 1 Mod 0 or NSW-4.
-    ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 116.50), ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 117.50),
     ("Battlefield 6 2026.01.17 - 14.14.13.08.DVR.mp4", 111.50),
     ("Battlefield 6 2026.12.07 - 22.50.05.31.DVR.mp4", 110.83),
     ("Battlefield 6 2026.12.06 - 21.38.48.18.DVR.mp4", 117.50),
