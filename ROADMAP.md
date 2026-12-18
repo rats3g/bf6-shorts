@@ -67,11 +67,14 @@ Pick one per work session; update this file when something is done or decided.
 9. **Fewer kills to name by hand.** Weapon icons over fire or explosions are tinted orange and
    don't match the saved icons. Tried and dropped on 2026-12-17, see below.
 
-10. ~~**Clean weapon icons.**~~ Started 2026-12-18: icons/ had mislabeled icons (M4A1 and
+10. ~~**Clean weapon icons.**~~ Done 2026-12-18: icons/ had mislabeled icons (M4A1 and
    NSW-4 saved as B36A4) and fed the tool's own guesses back in. New: `dev/eval_weapons.py`
    (346 kills with a known weapon); icons slid along the line instead of compared in place;
    named only with a clear lead (MARGIN_MIN 0.03) and a clear crop; only your decisions teach
    icons/, typical clear examples. Fresh start: 179 named, 0 wrong (was ~191 named, 9 wrong).
+   icons/ started over the same day (`dev/rebuild_icons.py`: 144 icons from those kills, plus
+   the clear icons of weapons without examples). The library then: 592 kills named, 313 in 59
+   look-alike groups to name on the kill check page.
 
 ## Decided against
 

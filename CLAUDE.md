@@ -70,6 +70,7 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
 - Weapon naming (bf6/weapons.py, icons/): run dev/eval_weapons.py after any change; it must name
   no kill wrongly. Its examples (tests/eval/weapons.csv) come from dev/make_weapon_eval.py:
   hand corrections minus a DOUBTFUL list, and kills in clips named after their weapon.
+  dev/rebuild_icons.py starts icons/ over from them (icons/ ships to every user).
   Look-alike rifles (M4A1, NSW-4, B36A4, M433) score 0.90-0.95 against each other.
 - Victim names are OCR'd roughly ("+5" is a real player's name): never decide much on them.
 - Windows console code pages can't print every character: use `util.log`, not print.
