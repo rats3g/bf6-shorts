@@ -312,6 +312,9 @@ straight to the short folder.
 
 - **Candidates**: moments that match the recipe and are neither accepted nor skipped.
   Hover a card to preview it, click it to watch with sound, then press Accept or Skip.
+  After Accept, Skip or Accept streak a note with **Undo** shows for a few seconds (`U` or
+  `Ctrl+Z` undo the last one too, until the next change). **Restore N skipped** in the
+  header brings every skipped moment back.
   **Sort** changes their order (oldest or newest first, most or fewest kills, least
   confident first, weapon, longest streaks). It starts at the recipe's `order`; a different
   choice is remembered for that short in this browser and doesn't change the recipe.
