@@ -40,10 +40,9 @@ DOUBTFUL = {
     ("Battlefield 6 2026.11.27 - 22.40.56.102.DVR.mp4", 78.83), ("Battlefield 6 2026.11.27 - 22.40.56.102.DVR.mp4", 87.17),
     ("Battlefield 6 2026.11.27 - 22.40.56.102.DVR.mp4", 115.17),
     ("Battlefield 6 2026.08.23 - 22.59.42.11.DVR.mp4", 52.83),     # B36A4, but the M4A1 icon
-    # Interdictor or MK 1 Mod 0; Mk 24 or MK 1 Mod 0; PW7A2 or M250; PW7A2 or SGX; SGX or M123K,
+    # Interdictor or MK 1 Mod 0; PW7A2 or M250; PW7A2 or SGX; SGX or M123K,
     # MK 1 Mod 0 or NSW-4.
     ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 116.50), ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 117.50),
-    ("Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4", 117.17),
     ("Battlefield 6 2026.01.17 - 14.14.13.08.DVR.mp4", 111.50),
     ("Battlefield 6 2026.12.07 - 22.50.05.31.DVR.mp4", 110.83),
     ("Battlefield 6 2026.12.06 - 21.38.48.18.DVR.mp4", 117.50),
@@ -62,8 +61,6 @@ DOUBTFUL = {
     ("Battlefield 6 2026.01.12 - 00.10.27.05.DVR.mp4", 32.83),   # another line overlaps
     ("2026-01-18_4_rats3g.mov", 77.50),                          # faint
     ("KORD_9_Streak.mp4", 62.17),                                # faint
-    ("Battlefield 6 2026.12.13 - 22.16.07.101.DVR.mp4", 0.50),   # Mk 24, but like MK 1 Mod 0
-    ("Battlefield 6 2026.12.13 - 22.16.07.101.DVR.mp4", 4.83),   # Mk 24, but like MK 1 Mod 0
     ("Battlefield 6 2026.01.31 - 01.14.53.11.DVR.mp4", 106.50),  # M123K, but like B36A4
     ("Battlefield 6 2026.01.31 - 01.14.53.11.DVR.mp4", 75.50),   # M123K, but like B36A4
     ("AK4D_Marauder_5_In_A_Box.mp4", 14.17),                     # a name hides the icon
@@ -72,12 +69,6 @@ DOUBTFUL = {
     ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 7.17),
     ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 8.83),
     ("Battlefield 6 2026.10.18 - 22.04.30.13.DVR.mp4", 59.83),
-    # NVO-228E by hand, but each shows another gun: B36A4-like, AK-like, ... (the owner,
-    # 2026-12-18; the clip once named NVO_Marauder_7.mp4 is an SVK-8.6 one, now SVK_Marauder_7).
-    ("B36_Right_Wing_Extremists.mp4", 74.83),
-    ("Battlefield 6 2026.01.27 - 23.14.20.09.DVR.mp4", 2.83),
-    ("Battlefield 6 2026.01.30 - 21.20.13.04.DVR.mp4", 109.17),
-    ("Battlefield 6 2026.12.08 - 22.03.07.35.DVR.mp4", 116.83),
 }
 
 

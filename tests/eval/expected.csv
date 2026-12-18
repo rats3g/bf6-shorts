@@ -59,7 +59,7 @@ rats3g,Battlefield 6 2026.01.18 - 13.23.32.14.DVR.mp4,15.83,kill,M250,M250,no,
 rats3g,Battlefield 6 2026.01.18 - 13.23.32.14.DVR.mp4,59.50,kill,PW7A2,,yes,
 rats3g,Battlefield 6 2026.01.18 - 13.23.32.14.DVR.mp4,63.83,kill,PW7A2,,yes,
 rats3g,Battlefield 6 2026.01.18 - 13.23.32.14.DVR.mp4,72.17,kill,M250,,no,
-rats3g,Battlefield 6 2026.01.18 - 13.23.32.14.DVR.mp4,82.17,kill,PW7A2,PW7A2,yes,
+rats3g,Battlefield 6 2026.01.18 - 13.23.32.14.DVR.mp4,82.17,kill,PW7A2,,yes,
 rats3g,Battlefield 6 2026.01.18 - 13.23.32.14.DVR.mp4,106.83,kill,M250,M250,no,
 rats3g,Battlefield 6 2026.01.18 - 13.23.32.14.DVR.mp4,108.50,kill,M250,M250,no,
 rats3g,Battlefield 6 2026.01.18 - 13.23.32.14.DVR.mp4,111.50,kill,M250,M250,no,
@@ -106,7 +106,7 @@ rats3g,Battlefield 6 2026.11.11 - 23.01.53.05.DVR.mp4,105.83,kill,NSW-4,NSW-4,ye
 rats3g,Battlefield 6 2026.11.11 - 23.01.53.05.DVR.mp4,117.83,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked at 93.5 and 105.83"
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,7.50,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,24.17,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
-rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,28.83,kill,NSW-4,,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
+rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,28.83,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,48.83,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,56.50,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,67.17,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
@@ -115,7 +115,7 @@ rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,75.83,kill,NSW-4,NSW-4,no,
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,81.17,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,87.17,kill,NSW-4,NSW-4,no,"was B36A4 (checked): flat-stock icon, as the NSW-4 kills checked in 23.01.53"
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,89.17,kill,NSW-4,NSW-4,no,"was B36A4 (checked): flat-stock icon, as the NSW-4 kills checked in 23.01.53"
-rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,94.17,kill,NSW-4,NSW-4,no,"was B36A4 (checked): flat-stock icon, as the NSW-4 kills checked in 23.01.53"
+rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,94.17,kill,NSW-4,,no,"was B36A4 (checked): flat-stock icon, as the NSW-4 kills checked in 23.01.53"
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,98.83,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
 rats3g,Battlefield 6 2026.11.12 - 20.31.08.10.DVR.mp4,105.50,kill,NSW-4,NSW-4,no,"was B36A4: flat-stock icon, as the NSW-4 kills checked in 23.01.53"
 rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,58.50,kill,M123K,M123K,yes,
@@ -123,10 +123,10 @@ rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,66.17,kill,M123K,M123K,yes
 rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,76.83,kill,M123K,M123K,yes,
 rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,79.83,kill,M123K,M123K,yes,
 rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,83.83,kill,M123K,M123K,yes,
-rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,85.83,kill,M123K,,yes,
-rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,88.83,kill,M123K,,yes,
+rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,85.83,kill,M123K,M123K,yes,
+rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,88.83,kill,M123K,M123K,yes,
 rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,101.17,kill,M123K,M123K,yes,
-rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,108.17,kill,M123K,,no,
+rats3g,Battlefield 6 2026.11.13 - 15.00.22.27.DVR.mp4,108.17,kill,M123K,M123K,no,
 rats3g,Battlefield 6 2026.11.27 - 23.02.19.103.DVR.mp4,17.83,kill,KTS100 MK8,KTS100 MK8,no,
 rats3g,Battlefield 6 2026.11.27 - 23.02.19.103.DVR.mp4,24.50,kill,KTS100 MK8,KTS100 MK8,no,
 rats3g,Battlefield 6 2026.11.27 - 23.02.19.103.DVR.mp4,36.83,kill,KTS100 MK8,KTS100 MK8,no,
@@ -144,15 +144,15 @@ rats3g,Battlefield 6 2026.11.29 - 21.46.49.109.DVR.mp4,88.50,kill,KTS100 MK8,KTS
 rats3g,Battlefield 6 2026.11.29 - 21.46.49.109.DVR.mp4,115.17,kill,KTS100 MK8,KTS100 MK8,no,
 rats3g,Battlefield 6 2026.11.29 - 21.46.49.109.DVR.mp4,116.17,kill,KTS100 MK8,KTS100 MK8,no,
 rats3g,Battlefield 6 2026.11.29 - 21.46.49.109.DVR.mp4,118.17,kill,KTS100 MK8,KTS100 MK8,no,
-rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,45.83,kill,MK 1 Mod 0,,yes,the victim is called +5: little red
-rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,85.83,kill,Grenade,Grenade,no,
-rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,86.83,kill,MK 1 Mod 0,,no,
-rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,99.17,kill,MK 1 Mod 0,,yes,
-rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,100.50,kill,MK 1 Mod 0,,yes,
+rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,45.83,kill,Mk 24,Mk 24,no,was MK 1 Mod 0 (checked); the owner named 99.17 Mk 24 on 2026-12-18; the victim is called +5: little red
+rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,85.83,kill,Grenade,,no,
+rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,86.83,kill,Mk 24,Mk 24,no,was MK 1 Mod 0; the owner named 99.17 Mk 24 on 2026-12-18
+rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,99.17,kill,Mk 24,Mk 24,yes,was MK 1 Mod 0 (checked); the owner named 99.17 Mk 24 on 2026-12-18
+rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,100.50,kill,Mk 24,Mk 24,no,was MK 1 Mod 0 (checked); the owner named 99.17 Mk 24 on 2026-12-18
 rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,117.17,kill,Mk 24,,yes,
 rats3g,Battlefield 6 2026.12.13 - 22.15.44.100.DVR.mp4,117.18,kill,Mk 24,,yes,
-rats3g,Battlefield 6 2026.12.16 - 00.12.16.04.DVR.mp4,84.83,kill,M121 A2,,yes,
-rats3g,Battlefield 6 2026.12.16 - 00.12.16.04.DVR.mp4,86.17,kill,M121 A2,,yes,
+rats3g,Battlefield 6 2026.12.16 - 00.12.16.04.DVR.mp4,84.83,kill,M121 A2,M121 A2,yes,
+rats3g,Battlefield 6 2026.12.16 - 00.12.16.04.DVR.mp4,86.17,kill,M121 A2,M121 A2,yes,
 rats3g,Battlefield 6 2026.12.16 - 00.12.16.04.DVR.mp4,117.83,kill,M121 A2,M121 A2,yes,
 rats3g,KORD_9_Streak.mp4,4.83,kill,KORD 6P67,KORD 6P67,no,
 rats3g,KORD_9_Streak.mp4,13.17,kill,KORD 6P67,KORD 6P67,yes,
@@ -173,5 +173,5 @@ rats3g,P90_5_Kills_Overwatch.mp4,6.83,kill,USG-90,USG-90,yes,
 rats3g,P90_5_Kills_Overwatch.mp4,11.17,kill,USG-90,USG-90,yes,
 rats3g,P90_5_Kills_Overwatch.mp4,14.50,kill,USG-90,USG-90,yes,
 rats3g,P90_5_Kills_Overwatch.mp4,16.17,kill,USG-90,USG-90,yes,
-rats3g,SVK_2_Shots_2_Kills.mp4,1.83,kill,SVK-8.6,,yes,
+rats3g,SVK_2_Shots_2_Kills.mp4,1.83,kill,SVK-8.6,SVK-8.6,yes,
 rats3g,SVK_2_Shots_2_Kills.mp4,2.50,kill,SVK-8.6,,yes,
