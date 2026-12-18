@@ -72,8 +72,8 @@ DOUBTFUL = {
     ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 7.17),
     ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 8.83),
     ("Battlefield 6 2026.10.18 - 22.04.30.13.DVR.mp4", 59.83),
-    # NVO-228E by hand, but none shows the icon of the kills in NVO_Marauder_7.mp4 (which look
-    # like the SVK-8.6's): B36A4-like, AK-like, another gun (the owner, 2026-12-18).
+    # NVO-228E by hand, but each shows another gun: B36A4-like, AK-like, ... (the owner,
+    # 2026-12-18; the clip once named NVO_Marauder_7.mp4 is an SVK-8.6 one, now SVK_Marauder_7).
     ("B36_Right_Wing_Extremists.mp4", 74.83),
     ("Battlefield 6 2026.01.27 - 23.14.20.09.DVR.mp4", 2.83),
     ("Battlefield 6 2026.01.30 - 21.20.13.04.DVR.mp4", 109.17),
