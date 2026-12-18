@@ -112,7 +112,8 @@ def main():
         from_clips(root, [str(Path(c).resolve()) if not set("*?[") & set(c) else c for c in a.clips],
                    recipe, a.since, a.player)
 
-    print(f"\nSandbox: {root}\nReview page: http://127.0.0.1:{a.port}/   (Ctrl+C to stop)\n")
+    print(f"\nSandbox: {root}\nReview page: http://127.0.0.1:{a.port}/short/{SHORT}/"
+          f"   (home page: http://127.0.0.1:{a.port}/; Ctrl+C to stop)\n")
     args = [sys.executable, str(REPO / "run.py"), "review", SHORT, "--port", str(a.port)]
     try:
         subprocess.run(args + (["--no-browser"] if a.no_browser else []), env={**os.environ, "BF6_ROOT": str(root)})

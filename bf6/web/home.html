@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>bf6-shorts</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
+          --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: var(--panel);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .chip { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
+  .spacer { flex: 1; }
+  #ustat { font-size: 12px; color: var(--muted); }
+  #ustat.bad { color: var(--bad); }
+  main { max-width: 1180px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .panel h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .04em;
+              display: flex; align-items: center; gap: 10px; }
+  .panel h2 .right { margin-left: auto; text-transform: none; letter-spacing: 0; }
+  .b { display: inline-flex; align-items: center; gap: 6px; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+       border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .b:hover { border-color: #46505e; }
+  .b.accept { background: #1f4d34; border-color: #2c6b48; }
+  .b.primary { background: #1d3b6e; border-color: #2d5598; }
+  .b.small { padding: 3px 9px; font-size: 12px; }
+  .b:disabled { opacity: .4; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .muted { color: var(--muted); }
+  .sub { color: var(--muted); font-size: 12px; }
+  .bad { color: var(--bad); } .warn { color: var(--warn); } .ok { color: var(--ok); }
+  .notice { border-left: 3px solid var(--warn); background: #2a2416; padding: 10px 14px; border-radius: 6px; }
+  .notice code { background: #0006; padding: 0 4px; border-radius: 3px; }
+  .suggest { display: flex; align-items: center; gap: 14px; border-left: 3px solid var(--accent); background: #17233a; padding: 12px 14px; border-radius: 6px; }
+  .suggest .t { font-weight: 600; }
+  .suggest .b { margin-left: auto; }
+  .bar { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; margin: 10px 0 6px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .bar.busy i { width: 30%; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+  #astate { font-size: 15px; font-weight: 600; }
+  #asub { min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .abuttons { margin-top: 10px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  #log { background: #0b0c0f; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 8px 0 0; max-height: 320px;
+         overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #c9cdd3; }
+  #log .t { color: #5d6470; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .short { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+  .short .thumb { position: relative; aspect-ratio: 16/9; background: #000; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .short .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .short .thumb.play { cursor: pointer; }
+  .short .thumb .tag { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.72); padding: 2px 8px; border-radius: 4px; font-size: 11px;
+                       font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--text); }
+  .short .thumb .tag.built { background: #1f4d34; } .short .thumb .tag.stale { background: #5a4613; }
+  .short .thumb .pl { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .15s; }
+  .short .thumb.play:hover .pl { opacity: 1; }
+  .pl span { background: rgba(0,0,0,.6); border-radius: 50%; width: 44px; height: 44px; display: grid; place-items: center; font-size: 18px; color: #fff; }
+  .short .meta { padding: 10px 12px 4px; flex: 1; }
+  .short .n { font-weight: 600; word-break: break-word; }
+  .short .actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 12px; }
+  .short .bar { margin: 6px 0 2px; }
+  .empty { color: var(--muted); padding: 24px; text-align: center; }
+  .form { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 14px;
+          display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 12px; align-items: center; }
+  .form[hidden] { display: none; }
+  .form label { color: var(--muted); font-size: 13px; }
+  select, input[type=text], input[type=date] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+          padding: 6px 8px; font: inherit; }
+  select { min-width: 220px; }
+  input[type=text] { min-width: 260px; }
+  .form .hint { color: var(--muted); font-size: 12px; margin-left: 8px; }
+  .form .go { grid-column: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 20; }
+  .modal.on { display: grid; }
+  .modal video { max-width: 90vw; max-height: 85vh; border-radius: 8px; background: #000; }
+  .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
+  .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; max-width: 460px; }
+  .dialog h3 { margin: 0 0 8px; font-size: 17px; }
+  .dialog p { color: var(--muted); margin: 0 0 14px; }
+  .dialog .row { justify-content: flex-end; }
+  #offline { display: none; }
+  #offline.on { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>bf6-shorts</h1>
+  <span class="chip" id="version"></span>
+  <span class="spacer"></span>
+  <span id="ustat"></span>
+  <a class="b small" id="unotes" target="_blank" rel="noopener" hidden>What's new</a>
+  <button class="b primary" id="ubtn" onclick="update()" hidden></button>
+</header>
+<main>
+  <div class="notice" id="offline">The tool isn't answering. Is its window still open?</div>
+  <div class="notice" id="config" hidden></div>
+  <div class="suggest" id="suggest" hidden>
+    <div><div class="t" id="sg-t"></div><div class="sub" id="sg-s"></div></div>
+    <a class="b accept" href="/kills/" id="sg-go">Name them</a>
+  </div>
+
+  <section class="panel" id="analysis">
+    <h2>Analysis</h2>
+    <div id="astate">Loading…</div>
+    <div class="bar" id="abar" hidden><i></i></div>
+    <div class="sub" id="asub"></div>
+    <div class="row abuttons">
+      <button class="b accept" id="a-new" onclick="analyse('new')" title="Find kills in clips that are new since the last analysis">Analyse new clips</button>
+      <button class="b" id="a-weapons" onclick="analyse('weapons')" title="Match every kill's icon against your saved icons again">Re-identify weapons</button>
+      <button class="b" id="a-redetect" onclick="analyse('redetect')" title="Find the kills in every clip again (as long as the first analysis)">Re-detect all kills</button>
+    </div>
+    <details id="logbox"><summary>Log</summary><pre id="log"></pre></details>
+  </section>
+
+  <section class="panel" id="shorts">
+    <h2>Shorts <span class="right"><button class="b accept small" id="newbtn" onclick="toggleNew()">New short</button></span></h2>
+    <div class="form" id="newform" hidden>
+      <label for="nrecipe">Recipe</label>
+      <div><select id="nrecipe" onchange="formChanged()"></select><span class="hint" id="nrecipe-about"></span></div>
+      <label for="nrange">Recorded</label>
+      <div>
+        <select id="nrange" onchange="formChanged()">
+          <option value="all">Any time</option>
+          <option value="1d">Last 24 hours</option>
+          <option value="3d">Last 3 days</option>
+          <option value="7d">Last 7 days</option>
+          <option value="30d">Last 30 days</option>
+          <option value="custom">Between dates…</option>
+        </select>
+        <span id="ncustom" hidden><input type="date" id="nfrom" onchange="formChanged()"> to <input type="date" id="nto" onchange="formChanged()"></span>
+      </div>
+      <label for="nstyle">Style</label>
+      <div><select id="nstyle" onchange="formChanged()"></select><span class="hint" id="nstyle-about"></span></div>
+      <label for="nname">Name</label>
+      <div><input type="text" id="nname" oninput="nameTouched = true; formChanged(true)" spellcheck="false"></div>
+      <div class="go">
+        <button class="b accept" id="ncreate" onclick="createShort()">Create and review</button>
+        <button class="b" onclick="toggleNew(false)">Cancel</button>
+        <span class="sub" id="nmatch"></span>
+        <span class="bad" id="nerr"></span>
+      </div>
+    </div>
+    <div class="grid" id="grid"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="panel" id="kills">
+    <h2>Kills</h2>
+    <div id="ksum" class="muted"></div>
+    <div class="row" style="margin-top:10px">
+      <a class="b" href="/kills/" id="kcheck">Check kills</a>
+      <span class="sub">or every kill of one weapon:</span>
+      <input type="text" id="kweapon" list="wlist" placeholder="Weapon" style="min-width:160px">
+      <button class="b" onclick="byWeapon()">Open</button>
+    </div>
+    <datalist id="wlist"></datalist>
+  </section>
+</main>
+
+<div class="modal" id="vmodal" onclick="closeVideo(event)"><span class="x">&times;</span><video id="mvideo" controls></video></div>
+<div class="modal" id="dlg">
+  <div class="dialog">
+    <h3 id="dlg-t"></h3>
+    <p id="dlg-p"></p>
+    <div class="row">
+      <button class="b" id="dlg-later" onclick="laterNaming()">Later</button>
+      <a class="b accept" id="dlg-go" href="/kills/">Name them now</a>
+    </div>
+  </div>
+</div>
+
+<script>
+let H = null, L = null, logSeq = 0, seen = {}, pollT = null, restarting = null, nameTouched = false, matchT = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const plural = (n, w, ws) => `${n.toLocaleString()} ${n === 1 ? w : (ws || w + 's')}`;
+const when = t => { const d = new Date(t); return d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const running = j => j && j.state === 'running';
+async function postJSON(url, body) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+  let res = {};
+  try { res = await r.json(); } catch (e) {}
+  return {ok: r.ok, res};
+}
+
+// ------------------------------------------------------------ polling
+async function poll() {
+  clearTimeout(pollT);
+  try {
+    H = await (await fetch('/api/home?log=' + logSeq)).json();
+  } catch (e) {
+    $('offline').classList.add('on');
+    $('offline').textContent = restarting ? 'Restarting with the new version…' : "The tool isn't answering. Is its window still open?";
+    pollT = setTimeout(poll, 1500);
+    return;
+  }
+  $('offline').classList.remove('on');
+  if (restarting && H.version !== restarting) { location.reload(); return; }
+  addLog(H.log); logSeq = H.log_seq;
+  const done = finished();
+  render();
+  if (done.analyse || done.build || !L) loadLibrary();
+  if (done.analyse || seen.first === undefined) { seen.first = true; suggestNaming(); }
+  if (done.update && H.jobs.update.state === 'done') restarting = H.version;
+  const busy = Object.values(H.jobs).some(running) || restarting;
+  pollT = setTimeout(poll, busy ? 800 : 4000);
+}
+function finished() {
+  // Which lanes had a job running at the last poll that has stopped since.
+  const out = {};
+  for (const [lane, j] of Object.entries(H.jobs)) {
+    const before = seen[lane];
+    if (j && before && (before.id !== j.id || before.state === 'running') && !running(j)) out[lane] = true;
+    if (j) seen[lane] = {id: j.id, state: j.state};
+  }
+  return out;
+}
+function addLog(lines) {
+  if (!lines.length) return;
+  const pre = $('log'), atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 30;
+  pre.insertAdjacentHTML('beforeend', lines.map(l => `<span class="t">${l.t}</span> ${esc(l.text)}\n`).join(''));
+  while (pre.childNodes.length > 1600) pre.removeChild(pre.firstChild);
+  if (atEnd) pre.scrollTop = pre.scrollHeight;
+}
+
+// ------------------------------------------------------------ header, notices
+function render() {
+  $('version').textContent = H.version === 'dev' ? 'from source' : H.version;
+  $('version').title = H.update.note || '';
+  const u = H.update, uj = H.jobs.update, btn = $('ubtn'), st = $('ustat');
+  btn.hidden = !u.available || running(uj) || !!restarting;
+  btn.textContent = `Update to ${u.available}`;
+  $('unotes').hidden = btn.hidden || !u.page;
+  if (u.page) $('unotes').href = u.page;
+  st.className = '';
+  if (restarting) st.textContent = 'Restarting with the new version…';
+  else if (running(uj)) st.textContent = `${uj.title}: ${(uj.last || '').trim()}`;
+  else if (uj && uj.state === 'failed') { st.className = 'bad'; st.textContent = 'Update failed: ' + uj.error; }
+  else st.textContent = '';
+
+  const cfg = $('config');
+  cfg.hidden = !H.config.problem;
+  cfg.innerHTML = H.config.problem ? `<b>Before the first analysis:</b> ${esc(H.config.problem)}` : '';
+
+  const c = H.counts, sg = $('suggest');
+  sg.hidden = !(c.unnamed || c.lowconf);
+  if (c.unnamed) {
+    $('sg-t').textContent = `${plural(c.unnamed, 'kill needs', 'kills need')} a weapon name`;
+    $('sg-s').textContent = (c.groups ? `${plural(c.groups, 'icon')} the tool hasn't seen before. ` : '') + 'Naming one icon names its look-alikes too.'
+      + (c.lowconf ? ` Then ${plural(c.lowconf, 'low-confidence kill')} to check.` : '');
+    $('sg-go').textContent = 'Name them';
+  } else if (c.lowconf) {
+    $('sg-t').textContent = `${plural(c.lowconf, 'kill has', 'kills have')} a low-confidence weapon name`;
+    $('sg-s').textContent = 'A quick look keeps the shorts and their labels right.';
+    $('sg-go').textContent = 'Check them';
+  }
+  $('ksum').textContent = c.unnamed || c.lowconf
+    ? [c.unnamed ? `${plural(c.unnamed, 'kill')} without a weapon name` : '', c.lowconf ? `${plural(c.lowconf, 'low-confidence kill')}` : ''].filter(Boolean).join(' · ')
+    : `Every kill has a weapon name. ${plural(c.kills, 'kill')} in all.`;
+  renderAnalysis();
+  renderBuilds();
+}
+
+// ------------------------------------------------------------ analysis
+function renderAnalysis() {
+  const j = H.jobs.analyse, c = H.counts, busy = running(j), bar = $('abar');
+  const summary = `${plural(c.clips, 'clip')} · ${plural(c.kills, 'kill')} · ${plural(c.moments, 'moment')}`;
+  if (busy) {
+    $('astate').textContent = `${j.title}: ${j.phase || 'starting…'}`;
+    $('asub').textContent = [j.left, (j.last || '').trim()].filter(Boolean).join(' · ');
+    $('asub').title = (j.lines || []).join('\n');
+  } else if (j && j.state === 'failed') {
+    $('astate').innerHTML = `<span class="bad">Analysis stopped:</span> ${esc(j.error)}`;
+    $('asub').textContent = summary + ' · the log below says more';
+  } else {
+    $('astate').textContent = c.clips ? 'Up to date' : 'No clips analysed yet';
+    const last = H.last_analysis ? ` · last analysed ${when(H.last_analysis.finished)}` : '';
+    const extra = c.no_preview ? ` · ${plural(c.no_preview, 'moment')} without a preview (Analyse new clips makes them)` : '';
+    $('asub').textContent = summary + last + (c.missing ? ` · ${plural(c.missing, 'clip')} no longer found` : '') + extra;
+    $('asub').title = '';
+  }
+  bar.hidden = !busy;
+  bar.classList.toggle('busy', busy && j.progress == null);
+  bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(1) + '%' : '';
+  for (const id of ['a-new', 'a-weapons', 'a-redetect']) $(id).disabled = busy || !!H.config.problem || running(H.jobs.update);
+}
+async function analyse(mode) {
+  const n = H.counts.clips;
+  if (mode === 'redetect' && !confirm(`Find the kills in all ${plural(n, 'clip')} again? This takes about as long as the first analysis.\n\n`
+      + 'Weapon names you corrected are kept. A moment whose first kill moves gets a new id, so cut lists may show it as missing.')) return;
+  if (mode === 'weapons' && !confirm("Match every kill's weapon icon against your saved icons again? Weapon names you corrected are kept.")) return;
+  const {ok, res} = await postJSON('/api/analyse', {mode});
+  if (!ok) { alert(res.error || 'Could not start'); return; }
+  $('logbox').open = $('logbox').open || mode !== 'new';
+  poll();
+}
+
+// ------------------------------------------------------------ naming kills
+function suggestNaming() {
+  // Once analysis is done, offer the kill page when kills it couldn't name are waiting
+  // (again only when there are more than when you last said "Later").
+  const c = H.counts;
+  if (!c.unnamed || running(H.jobs.analyse)) return;
+  if (c.unnamed <= +(localStorage.getItem('bf6.namingLater') || 0)) return;
+  $('dlg-t').textContent = `${plural(c.unnamed, 'kill needs', 'kills need')} a weapon name`;
+  $('dlg-p').textContent = (c.groups ? `The analysis found ${plural(c.groups, 'weapon icon')} it hasn't seen before. ` : "Some kills' weapon icons don't match your saved icons. ")
+    + 'Name them now? Naming one icon names its look-alikes, and every icon you name is recognised next time.';
+  $('dlg').classList.add('on');
+}
+function laterNaming() { localStorage.setItem('bf6.namingLater', H.counts.unnamed); $('dlg').classList.remove('on'); }
+function byWeapon() { const w = $('kweapon').value.trim(); if (w) location.href = '/kills/?weapon=' + encodeURIComponent(w); }
+
+// ------------------------------------------------------------ shorts
+async function loadLibrary() {
+  L = await (await fetch('/api/library')).json();
+  $('wlist').innerHTML = L.weapons.map(w => `<option value="${esc(w)}">`).join('');
+  fillForm();
+  renderShorts();
+}
+function recipeSummary(r) {
+  const f = [];
+  if ((r.kills_min || 1) > 1) f.push(r.kills_min + '+ kills');
+  if (r.weapons && r.weapons !== 'any') f.push([].concat(r.weapons).join(', '));
+  const rec = r.recorded || {};
+  if (rec.from || rec.since) f.push('from ' + String(rec.from || rec.since).replace('T', ' '));
+  if (rec.to) f.push('to ' + String(rec.to).replace('T', ' '));
+  f.push('style ' + (r.style || 'clean'));
+  return f.join(' · ');
+}
+const shortUrl = n => '/short/' + encodeURIComponent(n) + '/';
+function renderShorts() {
+  const g = $('grid');
+  if (!L.shorts.length) { g.innerHTML = '<div class="empty">No shorts yet. Press <b>New short</b> to pick moments from a recipe.</div>'; return; }
+  g.innerHTML = L.shorts.map(s => {
+    const b = s.built, tag = b ? (b.stale ? '<span class="tag stale">changed</span>' : '<span class="tag built">built</span>') : '';
+    const media = s.thumb ? `<img src="${s.thumb}" alt="" loading="lazy">` : '<span>No cuts yet</span>';
+    return `
+    <div class="short" data-name="${esc(s.name)}">
+      <div class="thumb ${s.video ? 'play' : ''}" ${s.video ? 'onclick="playShort(this)" title="Play the built video"' : ''}>
+        ${media}${tag}${s.video ? '<div class="pl"><span>&#9654;</span></div>' : ''}
+      </div>
+      <div class="meta">
+        <div class="n">${esc(s.name)}</div>
+        <div class="sub">${esc(recipeSummary(s.recipe))}</div>
+        <div class="sub">${plural(s.cuts, 'cut')}${s.cuts ? ` · ${s.length.toFixed(0)} s` : ''} · ${plural(s.candidates, 'candidate')} to look at${s.missing ? ` · <span class="warn">${s.missing} missing</span>` : ''}</div>
+        <div class="sub st"></div>
+        <div class="bar" hidden><i></i></div>
+      </div>
+      <div class="actions">
+        <a class="b small accept" href="${shortUrl(s.name)}">Review</a>
+        <button class="b small" data-act="build" onclick="buildShort(this)" ${s.cuts ? '' : 'disabled title="Accept moments on the review page first"'}>${b ? 'Build again' : 'Build'}</button>
+        ${s.video ? '<button class="b small" onclick="playShort(this)">Play</button>' : ''}
+        <button class="b small" onclick="openFolder(this)" title="Show the short's folder">Folder</button>
+      </div>
+    </div>`;
+  }).join('');
+  renderBuilds();
+}
+function renderBuilds() {
+  if (!L) return;
+  const j = H && H.jobs.build;
+  document.querySelectorAll('.short').forEach(el => {
+    const s = L.shorts.find(x => x.name === el.dataset.name); if (!s) return;
+    const st = el.querySelector('.st'), bar = el.querySelector('.bar'), btn = el.querySelector('[data-act=build]');
+    const mine = j && j.short === s.name, busy = mine && running(j);
+    bar.hidden = !busy;
+    bar.classList.toggle('busy', busy && j.progress == null);
+    bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
+    btn.disabled = !s.cuts || running(j);
+    st.className = 'sub st';
+    if (busy) st.textContent = 'Building… ' + (j.left || '');
+    else if (mine && j.state === 'failed') { st.className = 'sub st bad'; st.textContent = 'Build failed: ' + j.error; }
+    else if (s.built && s.built.stale) { st.className = 'sub st warn'; st.textContent = `Changed since the last build (${when(s.built.built)})`; }
+    else if (s.built) st.textContent = `Built ${when(s.built.built)} · ${(s.built.size / 1048576).toFixed(1)} MB`;
+    else st.textContent = 'Not built yet';
+  });
+}
+const shortOf = el => L.shorts.find(s => s.name === el.closest('.short').dataset.name);
+async function buildShort(el) {
+  const {ok, res} = await postJSON(shortUrl(shortOf(el).name) + 'api/build');
+  if (!ok) { alert(res.error || 'Could not start the build'); return; }
+  poll();
+}
+async function openFolder(el) { await postJSON('/api/open', {short: shortOf(el).name}); }
+function playShort(el) { const v = $('mvideo'); v.src = shortOf(el).video; $('vmodal').classList.add('on'); v.play().catch(() => {}); }
+function closeVideo(e) { if (e.target.id === 'mvideo') return; $('mvideo').pause(); $('vmodal').classList.remove('on'); }
+
+// ------------------------------------------------------------ new short
+function toggleNew(on) {
+  const f = $('newform');
+  f.hidden = on === undefined ? !f.hidden : !on;
+  if (!f.hidden) { nameTouched = false; formChanged(); $('nrecipe').focus(); }
+}
+function fillForm() {
+  const rs = $('nrecipe'), ss = $('nstyle'), r0 = rs.value, s0 = ss.value;
+  rs.innerHTML = L.recipes.map(r => `<option value="${esc(r.name)}">${esc(r.name)}</option>`).join('');
+  if (L.recipes.some(r => r.name === r0)) rs.value = r0;
+  ss.innerHTML = '<option value="">the recipe\'s style</option>' + L.styles.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+  if (L.styles.some(s => s.name === s0)) ss.value = s0;
+  if (!$('newform').hidden) formChanged();
+}
+function suggestName() {
+  const base = `${$('nrecipe').value}-${today()}`, names = new Set(L.shorts.map(s => s.name));
+  let n = base, i = 2;
+  while (names.has(n)) n = `${base}-${i++}`;
+  return n;
+}
+function formChanged(fromName) {
+  const r = L.recipes.find(x => x.name === $('nrecipe').value) || {};
+  $('nrecipe-about').textContent = r.about || '';
+  $('nstyle').options[0].textContent = `the recipe's style (${r.style || 'clean'})`;
+  const s = L.styles.find(x => x.name === $('nstyle').value);
+  $('nstyle-about').textContent = s ? s.about : '';
+  $('ncustom').hidden = $('nrange').value !== 'custom';
+  if (!nameTouched) $('nname').value = suggestName();
+  $('nerr').textContent = '';
+  if (fromName) return;
+  clearTimeout(matchT);
+  matchT = setTimeout(countMatches, 150);
+}
+function formData() {
+  const to = $('nto').value;
+  return {recipe: $('nrecipe').value, range: $('nrange').value, from: $('nfrom').value, to: to ? to + 'T23:59:59' : '',
+          style: $('nstyle').value, name: $('nname').value.trim()};
+}
+async function countMatches() {
+  const d = formData();
+  const q = new URLSearchParams({recipe: d.recipe, range: d.range, from: d.from, to: d.to, style: d.style});
+  const r = await fetch('/api/match?' + q);
+  const res = await r.json();
+  $('nmatch').className = r.ok && res.moments ? 'sub' : 'sub warn';
+  $('nmatch').textContent = r.ok ? (res.moments ? `${plural(res.moments, 'moment matches', 'moments match')}` : 'No moments match (yet)') : (res.error || '');
+}
+async function createShort() {
+  const {ok, res} = await postJSON('/api/new', formData());
+  if (!ok) { $('nerr').textContent = res.error || 'Could not create it'; return; }
+  location.href = res.url;
+}
+
+// ------------------------------------------------------------ update
+async function update() {
+  const tag = H.update.available;
+  if (!confirm(`Install bf6-shorts ${tag} now? Your clips, kills, shorts and settings are kept.\n\nThe tool restarts, and this page reloads when it's back.`)) return;
+  const {ok, res} = await postJSON('/api/update');
+  if (!ok) { $('ustat').className = 'bad'; $('ustat').textContent = res.error || 'Could not update'; return; }
+  poll();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { $('mvideo').pause(); $('vmodal').classList.remove('on'); }
+});
+poll();
+</script>
+</body>
+</html>

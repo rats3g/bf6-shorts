@@ -1,5 +1,6 @@
 """BF6 highlight tool.
 
+  python run.py home [--port 8765] [--no-analyse]   (the Windows release opens it on double-click)
   python run.py [--stage N] [--redo <clip|all>] [--source <folder-or-glob> ...]
   python run.py find-name [--rebuild]
   python run.py name [--list | <group> "<weapon>"]
@@ -8,7 +9,7 @@
   python run.py new <short> --from <recipe> [--since 18h | --from-date D --to-date D] [--style NAME]
   python run.py review <short> [--port 8765]
   python run.py build <short>
-  python run.py review-kills [--weapon NAME | --clip PART]
+  python run.py review-kills [--weapon NAME | --clip PART] [--port 8765]
   bf6-shorts update [--check | --force]     (Windows release; also: bf6-shorts --version)
 """
 from __future__ import annotations
@@ -43,6 +44,22 @@ def cmd_analyse(argv, ask: bool = False):
         if yes:
             from bf6.kill_review import serve
             serve()
+    elif not a.no_input and sys.stdin.isatty():
+        log(f"Home page (analysis, shorts, building): {CMD} home")
+
+
+def cmd_home(argv):
+    ap = argparse.ArgumentParser(prog=f"{CMD} home",
+                                 description="Open the home page: analyses new clips, then lets you name kills, "
+                                             "start, review and build shorts, and update.")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--no-browser", action="store_true", help="don't open the page in the browser")
+    ap.add_argument("--no-analyse", action="store_true", help="don't analyse new clips on start")
+    a = ap.parse_args(argv)
+    from bf6.home import serve
+    code = serve(a.port, open_browser=not a.no_browser, analyse=not a.no_analyse)
+    if code:
+        sys.exit(code)
 
 
 def cmd_find_name(argv):
@@ -145,7 +162,7 @@ def cmd_review_kills(argv):
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--weapon", help="check every kill labelled with this weapon instead")
     g.add_argument("--clip", help="check every kill in clips whose name contains this (or a clip id)")
-    ap.add_argument("--port", type=int, default=8766)
+    ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args(argv)
     from bf6.kill_review import serve
@@ -171,24 +188,28 @@ def cmd_update(argv):
     command(check_only=a.check, force=a.force)
 
 
-COMMANDS = {"find-name": cmd_find_name, "name": cmd_name, "rename": cmd_rename, "fix": cmd_fix,
+COMMANDS = {"home": cmd_home, "find-name": cmd_find_name, "name": cmd_name, "rename": cmd_rename, "fix": cmd_fix,
             "review-kills": cmd_review_kills, "new": cmd_new, "review": cmd_review, "build": cmd_build,
             "update": cmd_update}
 
 
 def main(ask: bool = False):
-    """ask: started by double-click, so a newer release may be offered with a prompt."""
+    """ask: started by double-click. With no arguments that opens the home page (which offers
+    a newer release itself); with arguments a newer release is offered with a prompt."""
     args = sys.argv[1:]
     if args in (["--version"], ["version"]):
         from bf6.update import current
         print(f"bf6-shorts {current()}")
         return
+    home = ask and not args
     if FROZEN and args[:1] != ["update"] and not {"-h", "--help"} & set(args):
         from bf6.update import startup
-        code = startup(args, ask)
+        code = startup(args, ask and not home)
         if code is not None:   # updated, and the new version has run
             sys.exit(code)
-    if args and args[0] in COMMANDS:
+    if home:
+        cmd_home([])
+    elif args and args[0] in COMMANDS:
         COMMANDS[args[0]](args[1:])
     else:
         cmd_analyse(args, ask=ask)

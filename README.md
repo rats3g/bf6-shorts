@@ -10,16 +10,23 @@ moments (double, triple, …) and builds YouTube Shorts from the ones you pick.
 1. Download `bf6-shorts-<version>-win64.zip` from
    [Releases](https://github.com/rats3g/bf6-shorts/releases) and unzip it anywhere you can
    write to (not `Program Files`). ffmpeg and Tesseract are included.
-2. Run `bf6-shorts.exe` once. It creates `config.yaml` next to it. Open that in Notepad and set
-   `clip_sources` (your clip folders) and `player_name` (your name as the kill feed shows it).
-3. Open a terminal in the folder (in Explorer: right-click > *Open in Terminal*) and run the
-   commands below with `.\bf6-shorts.exe` in place of `python run.py`, e.g.:
-   ```powershell
-   .\bf6-shorts.exe                                        # analyse your clips
-   .\bf6-shorts.exe new friday --from triples-plus --since 18h
-   .\bf6-shorts.exe review friday
-   .\bf6-shorts.exe build friday
-   ```
+2. Double-click `bf6-shorts.exe`. It opens the [home page](#home-page) in your browser and
+   creates `config.yaml` next to it. Open that in Notepad and set `clip_sources` (your clip
+   folders) and `player_name` (your name as the kill feed shows it), then press
+   *Analyse new clips* on the page.
+3. Everything else is on the home page: naming kills, starting a short, picking its moments,
+   building it. Keep the console window open while you use the page; it shows the same
+   progress.
+
+Every command below also works from a terminal in the folder (in Explorer: right-click >
+*Open in Terminal*), with `.\bf6-shorts.exe` in place of `python run.py`, e.g.:
+
+```powershell
+.\bf6-shorts.exe                                        # analyse your clips
+.\bf6-shorts.exe new friday --from triples-plus --since 18h
+.\bf6-shorts.exe review friday
+.\bf6-shorts.exe build friday
+```
 
 Your data (`config.yaml`, `kills.csv`, `work/`, `shorts/`, icons you name) is kept in the same
 folder.
@@ -27,8 +34,9 @@ folder.
 #### Updating
 
 When a new release is out, the tool says so when it starts (it asks GitHub at most once a day).
-If you started it by double-clicking, it asks *Update now?*: press Enter and it updates, then
-carries on with the new version. From a terminal, run:
+The home page shows an *Update* button: it installs the release, restarts the tool and reloads
+the page. A command started by double-clicking asks *Update now?* in its window instead: press
+Enter and it updates, then carries on with the new version. From a terminal, run:
 
 ```powershell
 .\bf6-shorts.exe update           # download and install the newest release
@@ -64,19 +72,48 @@ Windows may say "Windows protected your PC" because the exe isn't code-signed: c
    - `clip_sources`: your clip folders, e.g. `C:/Users/<you>/Videos/NVIDIA/Battlefield 6`
      (default: a `clips/` folder here).
    - `player_name`: your name exactly as the kill feed shows it. Analysis stops until it is set.
-4. Analyse your clips: `.venv\Scripts\python run.py`. The first run builds an image of your
-   name from your clips (check `work/names/<name>_<height>_check.png`, see
+4. Open the home page: `.venv\Scripts\python run.py home`. It analyses your clips first. The
+   first run builds an image of your name from your clips (check
+   `work/names/<name>_<height>_check.png`, see
    [Your name in the kill feed](#your-name-in-the-kill-feed)). Kills whose weapon icon
-   matches nothing in `icons/` are left unnamed; name them on the kill check page
-   (see [Naming weapons](#naming-weapons)).
-5. Make a short:
+   matches nothing in `icons/` are left unnamed; the page offers to name them on the kill
+   check page (see [Naming weapons](#naming-weapons)).
+5. Make a short on the page, or from the terminal:
    ```powershell
+   .venv\Scripts\python run.py                # analyse only
    .venv\Scripts\python run.py new friday --from triples-plus --since 18h
    .venv\Scripts\python run.py review friday
    .venv\Scripts\python run.py build friday
    ```
 
 The sections below cover each step in detail.
+
+## Home page
+
+```powershell
+python run.py home          # the Windows release opens it when you double-click bf6-shorts.exe
+```
+
+A local page at `http://127.0.0.1:8765/` (the next free port if that one is taken; starting
+it again while it runs just opens the page). It analyses new clips as soon as it starts and
+shows how far it is: the stage, a progress bar and the time left, with the log underneath.
+The console window prints the same lines, so you can also follow it there.
+
+- **Analysis**: *Analyse new clips* (also makes previews that are missing),
+  *Re-identify weapons* (stage 3 for every clip, then moments and previews) and
+  *Re-detect all kills* (as long as the first analysis). Weapon names you corrected are kept.
+- **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
+  the page offers the kill check page. *Later* waits until there are more. The Kills panel
+  opens it any time, or lists every kill of one weapon.
+- **Shorts**: each short with its recipe, cut list length and build state. *New short* picks
+  a recipe, a time range and a style, shows how many moments match, and opens the new
+  short's review page. Review, build, play the video or open its folder from its card.
+- **Update**: a button in the corner when a newer release is out (Windows release).
+
+Analysis and a build can run at the same time; the kill check page can be used while
+analysis runs. `--no-analyse` skips the analysis on start, `--port` picks another port,
+`--no-browser` doesn't open the browser. `review` and `review-kills` open the same server at
+their page.
 
 ## Setup
 
@@ -122,7 +159,7 @@ Set `true` or `false` only if the automatic check gets it wrong for you.
 
 ## Adding clips
 
-Drop new clips into a source folder and run:
+Drop new clips into a source folder and start the [home page](#home-page), or run:
 
 ```powershell
 python run.py
@@ -148,15 +185,15 @@ The run ends with a count of new, skipped and redone clips.
 - `python run.py --stage N` runs one stage.
 - `python run.py --redo <clip|all> [--stage 2|3]` reprocesses deliberately. Weapon
   names you corrected are kept.
-- `python run.py --no-input` never prompts. (Started by double-click, the Windows release
-  offers to open the kill check page when kills need a weapon name.)
+- `python run.py --no-input` never prompts.
 
 ### Naming weapons
 
 Battlefield 6 shows only an icon by the ammo counter, so weapons are recognised from the
 kill-feed icon. Icons that match nothing in `icons/` are grouped by look and left unnamed.
-The run ends with how many kills need a name. Name them on the kill check page,
-`python run.py review-kills` (see [Checking and fixing kills](#checking-and-fixing-kills)):
+The run ends with how many kills need a name. Name them on the kill check page (the home
+page offers it, or `python run.py review-kills`; see
+[Checking and fixing kills](#checking-and-fixing-kills)):
 it lists them first, look-alike icons together, and when you confirm one, its icon is saved
 and the other kills that match it are named too. That is usually one decision per weapon.
 
@@ -221,8 +258,8 @@ closest saved icons. You can also play the moment.
 Every decision is saved as a manual correction and moments are rebuilt. A confirmed icon is
 added to `icons/` when it would help later matching, and unnamed kills on the list that then
 match it are named straight away (an open green dot; they stay on the list to look at, and
-changing the confirmed kill's weapon unnames them again). Run `python run.py` afterwards to
-refresh previews.
+changing the confirmed kill's weapon unnames them again). *Analyse new clips* on the home page
+(or `python run.py`) afterwards refreshes previews.
 
 From the command line, `python run.py fix <clip> <time> --weapon NAME | --not-a-kill` does
 the same. Editing the `weapon` column in `kills.csv` by hand works too: the row becomes
@@ -238,7 +275,8 @@ python run.py new december --from all --from-date 2026-12-01 --to-date 2026-12-3
 python run.py new month --from marauders --since 30d --style shorts-plain   # use another style
 ```
 
-This creates `shorts/<name>/` containing:
+The home page's *New short* does the same with a form. This creates `shorts/<name>/`
+containing:
 
 - `recipe.yaml`: its own copy of the recipe.
 - `cutlist.csv`: `order, moment_id, in, out, transition, audio`.
@@ -251,7 +289,8 @@ This creates `shorts/<name>/` containing:
 python run.py review friday
 ```
 
-This opens a local page. Every change is saved straight to the short folder.
+This opens the short's page (the home page's *Review* does too). Every change is saved
+straight to the short folder.
 
 - **Candidates**: moments that match the recipe and are neither accepted nor skipped.
   Hover a card to preview it, click it to watch with sound, then press Accept or Skip.
@@ -265,6 +304,11 @@ This opens a local page. Every change is saved straight to the short folder.
     `config.yaml`, and Play cut plays the chosen mix.
 
 Red marks on the timeline are kills. The grey bar shows the default padding.
+
+**Build** (top right) renders the cut list with a progress bar (see [Building](#building)).
+When it's done, the **Video** tab plays the short, with a button to open its folder. After a
+later change to the cut list the page says the video is out of date; *Build again* renders it
+again, reusing the cuts that didn't change.
 
 ### Audio tracks
 
@@ -338,7 +382,7 @@ Settings:
 python run.py build friday
 ```
 
-Renders `shorts/friday/friday.mp4`:
+Renders `shorts/friday/friday.mp4` (the review page's *Build* button does the same):
 
 1. Each cut is rendered once to `work/cuts/` with its overlays and its audio tracks (see
    [Audio tracks](#audio-tracks)). Unchanged cuts are reused.
@@ -409,7 +453,7 @@ in `work/names/`; only the "▸" marker images in `assets/` ship with the projec
 - Tests never touch your data: they set `BF6_ROOT` (the folder the tool keeps its data in) to
   an empty temporary folder and make what they need with [dev/synthetic.py](dev/synthetic.py),
   a small library of test-pattern clips with named audio tracks.
-- `browser` tests drive the review page in Microsoft Edge with Playwright, `media` tests make
+- `browser` tests drive the pages in Microsoft Edge with Playwright, `media` tests make
   and measure video with ffmpeg (e.g. the shorts' loudness and true peaks).
 - [Tests](.github/workflows/tests.yml) run on every push and pull request.
 
@@ -432,7 +476,7 @@ push too.
 
 ### Trying the review page
 
-To try the review page by hand without touching your shorts:
+To try the review page (and the home page around it) by hand without touching your shorts:
 
 ```powershell
 .venv\Scripts\python dev\demo_review.py              # synthetic clips (works anywhere)

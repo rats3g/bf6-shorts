@@ -20,7 +20,7 @@ from . import audio as A
 from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
-from .util import CMD, ROOT, WORK, find_tool, load_config, log, run
+from .util import CMD, ROOT, WORK, Progress, find_tool, load_config, log, run
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -351,7 +351,8 @@ def finish_audio(src: Path, dst: Path, style: dict):
 
 
 # ---------------------------------------------------------------- main
-def build_short(name: str):
+def build_short(name: str) -> Path:
+    """Renders the short; returns the finished file."""
     short = R.load_short(name)
     recipe, cut = short["recipe"], short["cutlist"]
     if not cut:
@@ -401,10 +402,14 @@ def build_short(name: str):
         log(f"  warning: about {est:.0f} s long; YouTube Shorts must be {SHORTS_MAX} s or less "
             f"(it would be posted as a regular video)")
     log(f"Building {name}: {len(segs)} cuts, style {recipe.get('style', 'clean')}")
+    # Steps: each cut, intro and outro, then joining and the audio (each about as long as a cut).
+    prog = Progress(len(segs) + sum(1 for k in ("intro", "outro") if style.get(k)) + 2)
     files = []
     for i, seg in enumerate(segs, 1):
         f = render_segment(seg, style)
-        log(f"  cut {i}/{len(segs)}: {seg['id']} {seg['in']:.1f}-{seg['out']:.1f}s -> {f.name}")
+        left = prog.step()
+        log(f"  cut {i}/{len(segs)}: {seg['id']} {seg['in']:.1f}-{seg['out']:.1f}s -> {f.name}"
+            + (f", {left}" if left else ""))
         files.append(f)
 
     st = style.get("transition") or {}
@@ -419,6 +424,7 @@ def build_short(name: str):
         d = probe_duration(pp)
         f = render_segment({"src": str(pp), "src_id": f"{key}:{pp}:{pp.stat().st_mtime}", "in": 0.0, "out": d,
                             "label": "", "kills": 0, "weapons": "", "kill_times": []}, style, overlays=False)
+        prog.step()
         if at_start:
             files.insert(0, f)
             trans.insert(0, dtr)
@@ -432,9 +438,11 @@ def build_short(name: str):
     tmpdir.mkdir(parents=True, exist_ok=True)
     joined = tmpdir / "joined.mp4"
     join_all(files, trans, joined, style, tmpdir)
+    prog.step()
     final_tmp = d / f"{name}.part.mp4"
     log("  mixing audio" + (" with music" if (style.get("audio") or {}).get("music") else "") + " and normalising loudness")
     finish_audio(joined, final_tmp, style)
+    prog.step()
     final = d / f"{name}.mp4"
     os.replace(final_tmp, final)
     shutil.rmtree(tmpdir, ignore_errors=True)
@@ -442,3 +450,4 @@ def build_short(name: str):
     log(f"Wrote {final} ({total:.1f} s)")
     if vertical and total > SHORTS_MAX:
         log(f"  warning: {total:.0f} s is over the {SHORTS_MAX} s YouTube Shorts limit")
+    return final

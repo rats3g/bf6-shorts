@@ -18,7 +18,7 @@ from rapidfuzz import fuzz, process
 
 from . import kills as K
 from .detect import light_mask
-from .util import ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_json, imread, log, read_json
+from .util import ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_json, imread, locked, log, read_json
 
 STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
 MATCH_OK = 0.93          # similarity to accept a saved icon (other rifles reach ~0.92)
@@ -180,7 +180,8 @@ def save_template(name: str, img: np.ndarray) -> Path:
 
 
 # ---------------------------------------------------------------- stage 3
-def run_weapons(clips: dict, todo: list[str]) -> dict:
+@locked
+def run_weapons(clips: dict, todo: list[str], hint: str | None = None) -> dict:
     """Label kills of clips in `todo`. Returns counts. Clips whose kills all have a weapon
     are marked done; kills in unnamed groups wait for review-kills (or `run.py name`)."""
     log(f"Stage 3: weapon identification ({len(todo)} clip{'s' if len(todo) != 1 else ''})")
@@ -215,7 +216,8 @@ def run_weapons(clips: dict, todo: list[str]) -> dict:
             log("  only tiny groups: labelled with best guesses for the low-confidence review")
         else:
             log(f"  {len(pending)} kill(s) in {len(groups)} group(s) of look-alike icons need a weapon name:")
-            log(f"  name them with {CMD} review-kills (naming one names the look-alikes)")
+            where = f"at {hint}" if hint else f"with {CMD} review-kills"
+            log(f"  name them {where} (naming one names the look-alikes)")
     mark_weapon_stage(clips, todo)
     return {"matched": matched, "pending": len(pending)}
 

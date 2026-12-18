@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -51,12 +52,37 @@ DEFAULTS = {
 }
 
 
+# Held while reading, changing and writing kills.csv, moments.csv or clips.json, so the home
+# page's analysis and the kill review (separate threads of one process) don't lose each
+# other's changes.
+DATA_LOCK = threading.RLock()
+# Called with every logged line, and with (done, total, time left) by Progress: the home page
+# shows them (bf6/home.py). The console gets every line either way.
+LOG_SINKS: list = []
+PROGRESS_SINKS: list = []
+
+
+def locked(fn):
+    """Runs fn holding DATA_LOCK."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        with DATA_LOCK:
+            return fn(*a, **kw)
+    return wrapper
+
+
 def log(*a):
     try:
         print(*a, flush=True)
     except UnicodeEncodeError:   # a console code page without the character (e.g. a player name)
         enc = getattr(sys.stdout, "encoding", None) or "ascii"
         print(*(str(x).encode(enc, "replace").decode(enc) for x in a), flush=True)
+    if LOG_SINKS:
+        line = " ".join(str(x) for x in a)
+        for sink in list(LOG_SINKS):
+            sink(line)
 
 
 # ---------------------------------------------------------------- config
@@ -213,9 +239,11 @@ class Progress:
         self.done += float(weight)
         left = self.total - self.done
         elapsed = self.clock() - self.t0
-        if left <= 0 or self.done <= 0 or elapsed < 1:
-            return ""
-        return "about " + fmt_duration(elapsed / self.done * left) + " left"
+        text = "" if left <= 0 or self.done <= 0 or elapsed < 1 else \
+            "about " + fmt_duration(elapsed / self.done * left) + " left"
+        for sink in list(PROGRESS_SINKS):
+            sink(self.done, self.total, text)
+        return text
 
 
 def fmt_duration(s: float) -> str:

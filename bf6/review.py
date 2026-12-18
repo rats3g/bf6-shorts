@@ -1,24 +1,20 @@
-"""`run.py review <short>`: a local web page to pick and trim a short's moments.
+"""`run.py review <short>`: a local web page to pick and trim a short's moments, and build it.
 
-Standard library only. Every change is written straight to the short folder.
+The page (web/review.html) is served by the home page's server (bf6/home.py) at
+/short/<name>/. Every change is written straight to the short folder.
 """
 from __future__ import annotations
 
 import hashlib
 import json
-import mimetypes
-import re
 import threading
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
 
 from . import audio as A
 from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
-from .util import ROOT, WORK, find_tool, load_config, log, run
+from .util import WORK, find_tool, load_config, run
 
 WEB = Path(__file__).parent / "web"
 XFADE_TYPES = ["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "wipeup", "wipedown",
@@ -98,115 +94,33 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
     return out
 
 
-class Handler(BaseHTTPRequestHandler):
-    short = ""
-
-    def log_message(self, fmt, *args):
-        pass
-
-    def _json(self, obj, code=200):
-        body = json.dumps(obj).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_GET(self):
-        path = unquote(urlparse(self.path).path)
-        try:
-            if path in ("/", "/index.html"):
-                return self._file(WEB / "review.html")
-            if path == "/api/state":
-                return self._json(state(self.short))
-            if path == "/api/mix":
-                q = parse_qs(urlparse(self.path).query)
-                picked = [int(n) for n in (q.get("tracks", [""])[0] or "1").split(",") if n.strip().isdigit()]
-                try:
-                    f = mix_audio(q.get("id", [""])[0], picked)
-                except KeyError:
-                    return self._json({"error": "unknown moment"}, 404)
-                return self._json({"url": "/media/" + f.relative_to(ROOT).as_posix()})
-            if path.startswith("/media/work/"):
-                rel = path[len("/media/"):]
-                f = (ROOT / rel).resolve()
-                if not str(f).startswith(str((ROOT / "work").resolve())):
-                    return self.send_error(403)
-                return self._file(f)
-            self.send_error(404)
-        except (ConnectionError, BrokenPipeError):
-            pass
-
-    def do_POST(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        data = json.loads(self.rfile.read(n) or b"{}")
-        path = urlparse(self.path).path
-        with _lock:
-            short = R.load_short(self.short)
-            if path == "/api/accept":
-                m = next((m for m in load_moments() if m["id"] == data["id"]), None)
-                if not m:
-                    return self._json({"error": "unknown moment"}, 404)
-                a, b = R.default_in_out(short["recipe"], m)
-                items = [dict(r) for r in short["cutlist"]] + [{"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": ""}]
-                R.save_cutlist(self.short, items)
-            elif path == "/api/skip":
-                if data["id"] not in short["skipped"]:
-                    R.save_skipped(self.short, short["skipped"] + [data["id"]])
-            elif path == "/api/unskip_all":
-                R.save_skipped(self.short, [])
-            elif path == "/api/cutlist":
-                R.save_cutlist(self.short, data["items"])
-            else:
-                return self._json({"error": "not found"}, 404)
-        return self._json({"ok": True})
-
-    def _file(self, f: Path):
-        if not f.is_file():
-            return self.send_error(404)
-        size = f.stat().st_size
-        ctype = mimetypes.guess_type(str(f))[0] or "application/octet-stream"
-        rng = self.headers.get("Range")
-        start, end = 0, size - 1
-        if rng:
-            m = re.match(r"bytes=(\d*)-(\d*)", rng)
-            if m:
-                if m.group(1):
-                    start = int(m.group(1))
-                    end = int(m.group(2)) if m.group(2) else size - 1
-                else:
-                    start = size - int(m.group(2))
-            end = min(end, size - 1)
-            self.send_response(206)
-            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+def post(name: str, action: str, data: dict) -> dict:
+    """The review page's changes to short `name`: accept, skip, unskip_all or cutlist."""
+    with _lock:
+        short = R.load_short(name)
+        if action == "accept":
+            m = next((m for m in load_moments() if m["id"] == data.get("id")), None)
+            if not m:
+                return {"error": "unknown moment"}
+            a, b = R.default_in_out(short["recipe"], m)
+            items = [dict(r) for r in short["cutlist"]] + [{"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": ""}]
+            R.save_cutlist(name, items)
+        elif action == "skip":
+            if data["id"] not in short["skipped"]:
+                R.save_skipped(name, short["skipped"] + [data["id"]])
+        elif action == "unskip_all":
+            R.save_skipped(name, [])
+        elif action == "cutlist":
+            R.save_cutlist(name, data["items"])
         else:
-            self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Content-Length", str(end - start + 1))
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
-        with open(f, "rb") as fh:
-            fh.seek(start)
-            left = end - start + 1
-            while left > 0:
-                chunk = fh.read(min(1 << 16, left))
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-                left -= len(chunk)
+            return {"error": "not found"}
+    return {"ok": True}
 
 
 def serve(name: str, port: int = 8765, open_browser: bool = True):
+    """`review <short>`: the home page's server, opened at the short's review page."""
+    from urllib.parse import quote
+
+    from .home import serve as serve_home
     R.load_short(name)   # fail early if the short doesn't exist
-    Handler.short = name
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    url = f"http://127.0.0.1:{port}/"
-    log(f"Reviewing short {name!r} at {url}  (Ctrl+C to stop)")
-    if open_browser:
-        webbrowser.open(url)
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
+    serve_home(port, path=f"/short/{quote(name)}/", open_browser=open_browser, analyse=False)

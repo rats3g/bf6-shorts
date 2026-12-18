@@ -23,7 +23,7 @@ def kills_page(tmp_path):
     proc = subprocess.Popen([sys.executable, str(REPO / "run.py"), "review-kills", "--no-browser", "--port", str(port)],
                             env={**os.environ, "BF6_ROOT": str(tmp_path)},
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    url = f"http://127.0.0.1:{port}/"
+    url = f"http://127.0.0.1:{port}/kills/"
 
     def up():
         if proc.poll() is not None:

@@ -1,0 +1,657 @@
+"""The home page: what double-clicking bf6-shorts opens.
+
+One local server (standard library only) for every page:
+  /                home: analysis progress, the shorts, starting a short, updating
+  /short/<name>/   reviewing a short's moments and building it (web/review.html, bf6/review.py)
+  /kills/          naming and checking kills (web/kills.html, bf6/kill_review.py)
+
+Analysis starts when the home page does. It and builds run in background threads, one of each
+at a time; everything they log still goes to the console, for whoever doesn't open the page,
+and the page shows it too. kill_review's decisions and the analysis take turns on the data
+files (util.DATA_LOCK).
+"""
+from __future__ import annotations
+
+import itertools
+import json
+import mimetypes
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.request
+import webbrowser
+from collections import deque
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, quote, unquote, urlparse
+
+# Imported up front, not when first used: after an update has swapped the program files, this
+# process can't import anything (see bf6/update.py) before it hands over to the new version.
+from . import build as B
+from . import kill_review as KR
+from . import kills as K
+from . import pipeline as P
+from . import review as RV
+from . import shorts as R
+from . import update as U
+from .moments import NOT_KILLS, load as load_moments
+from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS_CSV, LOG_SINKS, MOMENTS_CSV,
+                   PROGRESS_SINKS, ROOT, SHORTS, WORK, atomic_write_json, atomic_write_text, load_config, log,
+                   read_csv, read_json)
+
+WEB = RV.WEB
+PORT = 8765
+APP_ID = "bf6-shorts"
+LANES = ("analyse", "build", "update")
+STATE_JSON = WORK / "home.json"      # when analysis last finished
+STAGE_RE = re.compile(r"Stage (\d): ([^(]+?)\s*(?:\(|$)")
+MODES = {"new": "Analysing new clips", "redetect": "Re-detecting every kill", "weapons": "Re-identifying weapons"}
+RANGE_RE = re.compile(r"\d+[hdw]")
+
+
+class Refused(Exception):
+    """A request that can't be done now (shown on the page as it is)."""
+
+
+# ---------------------------------------------------------------- log and jobs
+class LogBook:
+    """The last lines logged, numbered, for the page's log view."""
+
+    def __init__(self, size: int = 400):
+        self.lines: deque = deque(maxlen=size)
+        self.seq = 0
+        self.lock = threading.Lock()
+
+    def add(self, text: str):
+        with self.lock:
+            for line in str(text).splitlines() or [""]:
+                self.seq += 1
+                self.lines.append((self.seq, time.strftime("%H:%M:%S"), line))
+
+    def since(self, seq: int) -> list[dict]:
+        with self.lock:
+            return [{"n": n, "t": t, "text": x} for n, t, x in self.lines if n > seq]
+
+
+class Job:
+    _ids = itertools.count(1)
+
+    def __init__(self, lane: str, title: str, short: str | None = None):
+        self.id, self.lane, self.title, self.short = next(Job._ids), lane, title, short
+        self.state, self.error, self.result = "running", "", None
+        self.phase, self.done, self.total, self.left = "", 0.0, 0.0, ""
+        self.lines: deque = deque(maxlen=80)
+        self.started, self.ended = time.time(), None
+
+    def on_log(self, line: str):
+        line = line.strip("\n")
+        if not line.strip():
+            return
+        self.lines.append(line)
+        m = STAGE_RE.match(line.strip())
+        if m:   # the pipeline's stage headings ("Stage 2: kill detection (3 clips to process)")
+            self.phase = f"Stage {m.group(1)} of 6: {m.group(2)}"
+            self.done, self.total, self.left = 0.0, 0.0, ""
+
+    def on_progress(self, done: float, total: float, left: str):
+        self.done, self.total, self.left = done, total, left
+
+    def view(self) -> dict:
+        return {"id": self.id, "lane": self.lane, "title": self.title, "short": self.short, "state": self.state,
+                "error": self.error, "result": self.result, "phase": self.phase,
+                "progress": round(self.done / self.total, 3) if self.total else None, "left": self.left,
+                "last": self.lines[-1] if self.lines else "", "lines": list(self.lines)[-12:],
+                "started": self.started, "ended": self.ended,
+                "seconds": round((self.ended or time.time()) - self.started, 1)}
+
+
+class Jobs:
+    """Background work, one job per lane at a time: analysis and a build may run together; an
+    update runs alone."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.current: dict[str, Job] = {}         # lane -> its latest job (running or finished)
+        self.builds: dict[str, Job] = {}          # short -> its latest build
+        self.by_thread: dict[int, Job] = {}
+        self.blocked = ""                         # set once an update is installed
+
+    def running(self, lane: str | None = None) -> bool:
+        return any(j.state == "running" for l, j in self.current.items() if lane in (None, l))
+
+    def start(self, lane: str, title: str, fn, short: str | None = None) -> Job:
+        with self.lock:
+            if self.blocked:
+                raise Refused(self.blocked)
+            cur = self.current.get(lane)
+            if cur and cur.state == "running":
+                raise Refused(f"{cur.title} is still running")
+            if lane == "update" and self.running():
+                raise Refused("Wait until analysis and builds have finished")
+            if lane != "update" and self.running("update"):
+                raise Refused("Updating; wait until it's done")
+            job = Job(lane, title, short)
+            self.current[lane] = job
+            if short:
+                self.builds[short] = job
+        threading.Thread(target=self._run, args=(job, fn), name=f"job-{job.id}", daemon=True).start()
+        return job
+
+    def _run(self, job: Job, fn):
+        self.by_thread[threading.get_ident()] = job
+        try:
+            job.result = fn(job)
+            job.state = "done"
+        except SystemExit as e:   # the tool's own "can't do that" (the reason is logged or in e.code)
+            job.state = "failed"
+            job.error = e.code if isinstance(e.code, str) else "Stopped: see the log"
+            if isinstance(e.code, str):
+                log(e.code)
+        except Exception as e:
+            job.state = "failed"
+            job.error = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+            log(traceback.format_exc().rstrip())
+        finally:
+            job.ended = time.time()
+            self.by_thread.pop(threading.get_ident(), None)
+
+    def mine(self) -> Job | None:
+        """The job the calling thread runs, if any."""
+        return self.by_thread.get(threading.get_ident())
+
+    def view(self, lane: str) -> dict | None:
+        j = self.current.get(lane)
+        return j.view() if j else None
+
+
+LOGBOOK = LogBook()
+JOBS = Jobs()
+
+
+def _on_log(line: str):
+    LOGBOOK.add(line)
+    job = JOBS.mine()
+    if job:
+        job.on_log(line)
+
+
+def _on_progress(done: float, total: float, left: str):
+    job = JOBS.mine()
+    if job:
+        job.on_progress(done, total, left)
+
+
+# ---------------------------------------------------------------- the server
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows SO_REUSEADDR lets a second program bind a port that is in use: a second copy
+    # must find the first instead.
+    allow_reuse_address = sys.platform != "win32"
+    restart = False
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server_address[1]}/"
+
+
+SERVER: Server | None = None
+
+
+def base_url() -> str:
+    return SERVER.url if SERVER else f"http://127.0.0.1:{PORT}/"
+
+
+def running_at(port: int) -> bool:
+    """Is this tool's page (for this data folder) already served on port?"""
+    if not port:
+        return False
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=2) as r:
+            got = json.load(r)
+    except Exception:
+        return False
+    return got.get("app") == APP_ID and got.get("root") == str(ROOT)
+
+
+def bind(port: int) -> Server | None:
+    """A server on port, or the next free one after it; None when this tool already runs there."""
+    if running_at(port):
+        return None
+    for p in [port] if port == 0 else range(port, port + 20):
+        try:
+            return Server(("127.0.0.1", p), Handler)
+        except OSError:
+            continue
+    raise SystemExit(f"No free port from {port} to {port + 19}: close other programs using them, or use --port.")
+
+
+def serve(port: int = PORT, path: str = "/", open_browser: bool = True, analyse: bool = True) -> int:
+    """Serves the pages until Ctrl+C (or an update hands over to the new version). analyse:
+    analyse new clips right away. Returns the exit code."""
+    global SERVER
+    srv = bind(port)
+    if srv is None:
+        url = f"http://127.0.0.1:{port}/{path.lstrip('/')}"
+        log(f"bf6-shorts is already open at {url}" + (" (opened it in your browser)" if open_browser else ""))
+        if open_browser:
+            webbrowser.open(url)
+        return 0
+    SERVER = srv
+    LOG_SINKS.append(_on_log)
+    PROGRESS_SINKS.append(_on_progress)
+    url = srv.url + path.lstrip("/")
+    log(f"bf6-shorts is open at {url}" + ("  (opened in your browser)" if open_browser else ""))
+    log("Keep this window open while you use the page. Close it, or press Ctrl+C, to stop.\n")
+    threading.Thread(target=check_update, daemon=True).start()
+    if analyse:
+        try:
+            start_analysis("new")
+        except Refused as e:
+            log(f"Not analysing: {e}")
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        if JOBS.running():
+            log("\nStopped. Analysis carries on where it left off next time.")
+            os._exit(0)   # don't wait for the clip being decoded
+    finally:
+        srv.server_close()
+        for sinks, f in ((LOG_SINKS, _on_log), (PROGRESS_SINKS, _on_progress)):
+            if f in sinks:
+                sinks.remove(f)
+    if srv.restart:   # an update was installed: nothing may be imported from here on
+        return U.run_new(["home", "--no-browser", "--port", str(srv.server_address[1])])
+    return 0
+
+
+# ---------------------------------------------------------------- analysis
+def config_problem() -> str:
+    """Why analysis can't run yet ('' when it can). Makes config.yaml from the example first."""
+    if not CONFIG.exists() and CONFIG_EXAMPLE.exists():
+        atomic_write_text(CONFIG, CONFIG_EXAMPLE.read_text(encoding="utf-8"))
+        log(f"Created {CONFIG}")
+    try:
+        cfg = load_config()
+    except Exception as e:
+        return f"config.yaml can't be read: {e}"
+    if not str(cfg.get("player_name") or "").strip():
+        return (f"Set player_name (your name as the kill feed shows it) and clip_sources (your clip folders) "
+                f"in {CONFIG}, then press Analyse.")
+    return ""
+
+
+def start_analysis(mode: str = "new") -> Job:
+    if mode not in MODES:
+        raise Refused(f"unknown analysis {mode!r}")
+    problem = config_problem()
+    if problem:
+        raise Refused(problem)
+    return JOBS.start("analyse", MODES[mode], lambda job: analyse(mode))
+
+
+def analyse(mode: str) -> dict:
+    cfg = load_config()
+    hint = base_url() + "kills/"
+    if mode == "weapons":   # stage 3 for every clip, then moments, review list and previews
+        P.run_all(cfg, stage=3, redo="all", hint=hint)
+    P.run_all(cfg, redo="all" if mode == "redetect" else None, hint=hint)
+    unnamed = P.unnamed_kills()
+    atomic_write_json(STATE_JSON, {"finished": datetime.now().isoformat(timespec="seconds"), "mode": mode})
+    log(f"Done. Home page: {base_url()}\n")
+    return {"unnamed": unnamed}
+
+
+_counts: dict = {"key": None, "value": {}}
+
+
+def counts() -> dict:
+    """Numbers for the home page, recomputed only when a data file changed."""
+    try:
+        low = float(load_config().get("low_confidence", 0.7))
+    except Exception:
+        low = 0.7
+    files = (KILLS_CSV, MOMENTS_CSV, CLIPS_JSON, KR.W.GROUPS_JSON)
+    key = tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in files) + (low,)
+    if key == _counts["key"]:
+        return _counts["value"]
+    rows = read_csv(KILLS_CSV)   # written atomically: always a whole file
+    name = lambda r: (r.get("weapon") or "").strip()
+    unnamed = {K.key(r) for r in rows if not name(r) and not K.is_true(r.get("manual"))}
+    lowconf = sum(1 for r in rows if name(r) and not K.is_true(r.get("manual")) and name(r).lower() not in NOT_KILLS
+                  and float(r.get("confidence") or 0) < low)
+    groups = [g for g in (read_json(KR.W.GROUPS_JSON, []) or []) if unnamed & set(g.get("members", []))]
+    moments = load_moments()
+    clips = read_json(CLIPS_JSON, {}) or {}
+    value = {"clips": sum(1 for c in clips.values() if not c.get("missing")),
+             "missing": sum(1 for c in clips.values() if c.get("missing")),
+             "kills": sum(1 for r in rows if name(r).lower() not in NOT_KILLS), "moments": len(moments),
+             "unnamed": len(unnamed), "groups": len(groups), "lowconf": lowconf,
+             "no_preview": sum(1 for m in moments if not (m.get("preview") and (ROOT / m["preview"]).is_file()))}
+    _counts.update(key=key, value=value)
+    return value
+
+
+def used_weapons() -> list[str]:
+    seen: dict[str, int] = {}
+    for r in read_csv(KILLS_CSV):
+        w = (r.get("weapon") or "").strip()
+        if w and w.lower() not in NOT_KILLS and w != "unknown":
+            seen[w] = seen.get(w, 0) + 1
+    return sorted(seen, key=lambda w: (-seen[w], w.lower()))
+
+
+# ---------------------------------------------------------------- updates
+_latest: dict = {}
+
+
+def check_update():
+    """Asks GitHub for the newest release (at most once a day, see update.cached_latest)."""
+    if not FROZEN or U.parse(U.current()) is None or not U._checks_enabled():
+        return
+    info = U.cached_latest()
+    if info:
+        _latest.clear()
+        _latest.update(info)
+
+
+def update_status() -> dict:
+    cur = U.current()
+    if not FROZEN:
+        return {"current": cur, "available": None, "note": "Running from source: update with git pull."}
+    tag = _latest.get("tag")
+    avail = tag if tag and U.newer(tag, cur) else None
+    return {"current": cur, "available": avail, "page": _latest.get("page", "") if avail else "", "note": ""}
+
+
+def start_update() -> Job:
+    st = update_status()
+    if not st["available"]:
+        raise Refused(st["note"] or "You have the latest version.")
+    info = dict(_latest)
+
+    def run(job):
+        U.install(info)   # UpdateError: nothing changed, the job fails with its message
+        # Installed: this process may not import anything now. Hand over to the new version.
+        JOBS.blocked = "Restarting with the new version ..."
+        SERVER.restart = True
+        threading.Thread(target=SERVER.shutdown, daemon=True).start()
+        return {"installed": info["tag"]}
+
+    return JOBS.start("update", f"Updating to {info['tag']}", run)
+
+
+# ---------------------------------------------------------------- shorts
+def short_known(name: str) -> bool:
+    d = R.short_dir(name).resolve()
+    return d.parent == SHORTS.resolve() and (d / "recipe.yaml").is_file()
+
+
+def video_url(name: str) -> str | None:
+    b = R.built(name)
+    return f"/media/shorts/{quote(name)}/{quote(R.video(name).name)}?v={int(b['mtime'])}" if b else None
+
+
+def build_status(name: str) -> dict:
+    job = JOBS.builds.get(name)
+    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name)}
+
+
+def start_build(name: str) -> Job:
+    cur = JOBS.current.get("build")
+    if cur and cur.state == "running" and cur.short != name:
+        raise Refused(f"Building {cur.short}; wait until it's done")
+
+    def run(job):
+        f = B.build_short(name)
+        return {"file": str(f)}
+
+    return JOBS.start("build", f"Building {name}", run, short=name)
+
+
+def range_args(rng: str, frm: str = "", to: str = "") -> tuple:
+    """The new-short form's time range as (since, from_date, to_date)."""
+    rng = (rng or "all").strip()
+    if rng == "all":
+        return None, None, None
+    if rng == "custom":
+        return None, frm or None, to or None
+    if RANGE_RE.fullmatch(rng):
+        return rng, None, None
+    raise Refused(f"unknown time range {rng!r}")
+
+
+def match_count(q: dict) -> dict:
+    since, frm, to = range_args(q.get("range", "all"), q.get("from", ""), q.get("to", ""))
+    _, _, recipe = R.make_recipe(q.get("recipe", ""), since, frm, to, q.get("style") or None)
+    return {"moments": len(R.select(recipe)), "style": recipe.get("style", "clean")}
+
+
+def new_short(data: dict) -> dict:
+    name = R.check_name(data.get("name", ""))
+    if (R.short_dir(name) / "recipe.yaml").exists():
+        raise Refused(f"There is already a short called {name!r}")
+    since, frm, to = range_args(data.get("range", "all"), data.get("from", ""), data.get("to", ""))
+    n = R.new_short(name, data.get("recipe", ""), since, frm, to, data.get("style") or None, hint=False)
+    return {"ok": True, "name": name, "moments": n, "url": f"/short/{quote(name)}/"}
+
+
+def open_folder(folder: Path, select: Path | None = None):
+    """Shows a folder (with a file selected) in the file manager."""
+    if sys.platform == "win32":
+        if select and select.exists():
+            subprocess.Popen(["explorer", f"/select,{select}"])
+        else:
+            os.startfile(folder)   # noqa: S606 - a local folder of this tool
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
+
+
+def library() -> dict:
+    shorts = [{**s, "video": video_url(s["name"])} for s in R.list_shorts()]
+    return {"shorts": shorts, "recipes": R.recipes(), "styles": R.styles(), "weapons": used_weapons()}
+
+
+def status(since: int = 0) -> dict:
+    return {"app": APP_ID, "version": U.current(), "frozen": FROZEN, "cmd": CMD, "root": str(ROOT),
+            "url": base_url(), "update": update_status(), "config": {"problem": config_problem(), "path": str(CONFIG)},
+            "jobs": {lane: JOBS.view(lane) for lane in LANES}, "last_analysis": read_json(STATE_JSON, None),
+            "counts": counts(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
+
+
+# ---------------------------------------------------------------- HTTP
+_kill_states: dict[tuple, KR.State] = {}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def do_GET(self):
+        self._handle("GET")
+
+    def do_POST(self):
+        self._handle("POST")
+
+    def _handle(self, method: str):
+        try:
+            # Only this computer's browser: a web page elsewhere can't use the tool through it
+            # (a Host of another name is DNS rebinding; a cross-site POST can't be JSON without
+            # a CORS preflight, which this server never allows).
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+            if host not in ("127.0.0.1", "localhost"):
+                return self.send_error(403)
+            u = urlparse(self.path)
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            data = {}
+            if method == "POST":
+                if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
+                    return self._json({"error": "send JSON"}, 415)
+                n = int(self.headers.get("Content-Length") or 0)
+                data = json.loads(self.rfile.read(n) or b"{}")
+            try:
+                self._route(method, u, q, data)
+            except Refused as e:
+                self._json({"error": str(e)}, 409)
+            except SystemExit as e:
+                self._json({"error": e.code if isinstance(e.code, str) else "failed"}, 400)
+            except (ConnectionError, BrokenPipeError):
+                raise
+            except Exception as e:
+                log(traceback.format_exc().rstrip())
+                self._json({"error": str(e) or type(e).__name__}, 500)
+        except (ConnectionError, BrokenPipeError):
+            pass
+
+    def _route(self, method: str, u, q: dict, data: dict):
+        path = u.path
+        if method == "GET" and path.startswith("/media/"):
+            return self._media(unquote(path[len("/media/"):]))
+        m = re.fullmatch(r"/short/([^/]+)(/.*)?", path)
+        if m:
+            name = unquote(m.group(1))
+            if m.group(2) is None:
+                return self._redirect(path + "/")
+            if not short_known(name):
+                return self._json({"error": f"no short {name!r}"}, 404)
+            return self._short(method, name, m.group(2), q, data)
+        if path == "/kills":
+            return self._redirect("/kills/" + (f"?{u.query}" if u.query else ""))
+        if path.startswith("/kills/"):
+            return self._kills(method, path[len("/kills"):], q, data)
+        return self._home(method, path, q, data)
+
+    # -- home
+    def _home(self, method, path, q, data):
+        if method == "GET":
+            if path in ("/", "/index.html"):
+                return self._file(WEB / "home.html")
+            if path == "/api/ping":
+                return self._json({"app": APP_ID, "root": str(ROOT), "version": U.current()})
+            if path == "/api/home":
+                return self._json(status(int(q.get("log", 0) or 0)))
+            if path == "/api/library":
+                return self._json(library())
+            if path == "/api/match":
+                return self._json(match_count(q))
+        else:
+            if path == "/api/analyse":
+                return self._json(start_analysis(data.get("mode", "new")).view())
+            if path == "/api/new":
+                return self._json(new_short(data))
+            if path == "/api/update":
+                return self._json(start_update().view())
+            if path == "/api/open":
+                name = data.get("short", "")
+                if not short_known(name):
+                    return self._json({"error": f"no short {name!r}"}, 404)
+                open_folder(R.short_dir(name), R.video(name))
+                return self._json({"ok": True})
+        self._json({"error": "not found"}, 404)
+
+    # -- one short: review and build
+    def _short(self, method, name, rest, q, data):
+        if method == "GET":
+            if rest in ("/", "/index.html"):
+                return self._file(WEB / "review.html")
+            if rest == "/api/state":
+                return self._json({**RV.state(name), **build_status(name)})
+            if rest == "/api/build":
+                return self._json(build_status(name))
+            if rest == "/api/mix":
+                picked = [int(n) for n in (q.get("tracks") or "1").split(",") if n.strip().isdigit()]
+                try:
+                    f = RV.mix_audio(q.get("id", ""), picked)
+                except KeyError:
+                    return self._json({"error": "unknown moment"}, 404)
+                return self._json({"url": "/media/" + f.relative_to(ROOT).as_posix()})
+        else:
+            if rest == "/api/build":
+                start_build(name)
+                return self._json(build_status(name))
+            if rest == "/api/open":
+                open_folder(R.short_dir(name), R.video(name))
+                return self._json({"ok": True})
+            if rest.startswith("/api/"):
+                res = RV.post(name, rest[len("/api/"):], data)
+                return self._json(res, 404 if "error" in res else 200)
+        self._json({"error": "not found"}, 404)
+
+    # -- kill review
+    def _kills(self, method, rest, q, data):
+        key = (q.get("weapon") or None, q.get("clip") or None)
+        if method == "GET":
+            if rest in ("/", "/index.html"):
+                return self._file(WEB / "kills.html")
+            if rest == "/api/kills":   # the page (re)loaded: a fresh list
+                st = _kill_states[key] = KR.State(load_config(), *key)
+                return self._json(KR.payload(st))
+        elif rest == "/api/decide":
+            st = _kill_states.get(key) or _kill_states.setdefault(key, KR.State(load_config(), *key))
+            res = KR.decide_locked(st, data.get("key", ""), data.get("weapon"), bool(data.get("not_a_kill")))
+            return self._json(res, 400 if "error" in res else 200)
+        self._json({"error": "not found"}, 404)
+
+    # -- responses
+    def _media(self, rel: str):
+        """Files the pages show: work/ (previews, crops), icons/ and shorts/ (built videos)."""
+        f = (ROOT / rel).resolve()
+        for top in (WORK, ICONS, SHORTS):
+            if f.is_relative_to(top.resolve()):
+                return self._file(f)
+        self.send_error(403)
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _redirect(self, to: str):
+        self.send_response(302)
+        self.send_header("Location", to)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _file(self, f: Path):
+        if not f.is_file():
+            return self.send_error(404)
+        size = f.stat().st_size
+        ctype = mimetypes.guess_type(str(f))[0] or "application/octet-stream"
+        rng = self.headers.get("Range")
+        start, end = 0, size - 1
+        m = re.match(r"bytes=(\d*)-(\d*)", rng or "")
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start = int(m.group(1))
+                end = int(m.group(2)) if m.group(2) else size - 1
+            else:
+                start = max(0, size - int(m.group(2)))
+            end = min(end, size - 1)
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(max(0, end - start + 1)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        with open(f, "rb") as fh:
+            fh.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = fh.read(min(1 << 16, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)

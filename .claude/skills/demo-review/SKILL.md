@@ -26,8 +26,10 @@ there with `BF6_ROOT`, so nothing the user does in the demo changes their real d
 ## Run it
 
 Start it in the background (it serves until stopped) with `--no-browser` and a free port
-(default 8780), wait for the line `Reviewing short 'demo' at http://127.0.0.1:<port>/`, then
-give the user that link and what to try. To build what they picked in the demo:
+(default 8780), wait for the line `bf6-shorts is open at http://127.0.0.1:<port>/short/demo/`,
+then give the user that link and what to try. The page's Build button builds the short and
+plays it on its Video tab; its Home link leads to the home page (which doesn't analyse in the
+demo). To build from the terminal instead:
 
 ```powershell
 $env:BF6_ROOT = "build\demo\<mode>"; .venv\Scripts\python run.py build demo; Remove-Item Env:BF6_ROOT

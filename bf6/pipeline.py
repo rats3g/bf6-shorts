@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from . import kills as K
 from .detect import detect_clip, snapshot
 from .inventory import run_inventory, save_clips
-from .util import CMD, WORK, Progress, atomic_imwrite, log
+from .util import CMD, DATA_LOCK, WORK, Progress, atomic_imwrite, log
 
 
 def _rec_plus(rec: str, t: float) -> str:
@@ -90,14 +90,15 @@ def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2) -> 
             except Exception as e:  # keep going; the clip stays unfinished and is retried next run
                 log(f"  [{n}/{len(todo)}] {name}: FAILED ({e}){left}")
                 continue
-            old = [r for r in K.load() if r["clip"] == cid]
-            rows = keep_manual(old, res["rows"])
-            K.replace_clip_rows(cid, rows)            # kills first ...
-            st = clips[cid].setdefault("stages", {})
-            st.pop("weapons", None)
-            st["detect"] = {"done": datetime.now().isoformat(timespec="seconds"), "kills": len(rows),
-                            "preexisting_lines": res["preexisting"]}
-            save_clips(clips)                         # ... then mark the clip done
+            with DATA_LOCK:
+                old = [r for r in K.load() if r["clip"] == cid]
+                rows = keep_manual(old, res["rows"])
+                K.replace_clip_rows(cid, rows)            # kills first ...
+                st = clips[cid].setdefault("stages", {})
+                st.pop("weapons", None)
+                st["detect"] = {"done": datetime.now().isoformat(timespec="seconds"), "kills": len(rows),
+                                "preexisting_lines": res["preexisting"]}
+                save_clips(clips)                         # ... then mark the clip done
             results[cid] = res
             log(f"  [{n}/{len(todo)}] {name}: {len(rows)} kill(s) in {res['secs']}s{left}")
     return results
@@ -135,7 +136,9 @@ def unnamed_kills() -> int:
     return sum(1 for r in K.load() if not (r.get("weapon") or "").strip() and not K.is_true(r["manual"]))
 
 
-def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None = None, workers: int = 2):
+def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None = None, workers: int = 2,
+            hint: str | None = None):
+    """hint: where to name kills that need a weapon name (default: the review-kills command)."""
     from .weapons import run_weapons
 
     inv = run_inventory(cfg, sources)
@@ -143,11 +146,12 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
     p = plan(clips, active, redo, stage)
     if stage == 3 and redo:
         # Redoing weapon labels only: clear automatic labels (manual ones are kept).
-        rows = K.load()
-        for r in rows:
-            if r["clip"] in p["redo"] and not K.is_true(r["manual"]):
-                r.update(weapon="", method="", confidence=r.get("detect_conf", r["confidence"]))
-        K.save(rows)
+        with DATA_LOCK:
+            rows = K.load()
+            for r in rows:
+                if r["clip"] in p["redo"] and not K.is_true(r["manual"]):
+                    r.update(weapon="", method="", confidence=r.get("detect_conf", r["confidence"]))
+            K.save(rows)
     if stage in (None, 2) and p["detect"]:
         from .names import ensure
         if not ensure(cfg, clips, p["detect"]):
@@ -157,7 +161,7 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
     if stage in (None, 2, 3):
         todo = sorted(set(p["weapons"]) | set(p["detect"]))
         todo = [c for c in todo if clips[c].get("stages", {}).get("detect")]
-        run_weapons(clips, todo)
+        run_weapons(clips, todo, hint)
     if stage in (None, 4):
         from .moments import run_moments
         run_moments(cfg)
@@ -169,6 +173,6 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
         run_previews(cfg)
     unnamed = unnamed_kills()
     if unnamed:
-        log(f"\n{unnamed} kill(s) still need a weapon name: {CMD} review-kills")
+        log(f"\n{unnamed} kill(s) still need a weapon name: {hint or f'{CMD} review-kills'}")
     log(f"\nClips: {len(p['new'])} new, {len(p['skipped'])} skipped, {len(p['redo'])} redone"
         f" ({len(active)} in sources, {sum(1 for e in clips.values() if e.get('missing'))} missing)")

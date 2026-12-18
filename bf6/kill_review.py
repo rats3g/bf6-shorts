@@ -1,4 +1,5 @@
-"""`run.py review-kills`: a local page for checking kills one by one.
+"""`run.py review-kills`: a local page for checking kills one by one (web/kills.html, served
+by the home page's server at /kills/).
 
 By default it lists kills without a weapon name, look-alike icons together (the groups stage 3
 made), then the low-confidence ones (stage 5). With --weapon or --clip it lists every kill of
@@ -9,20 +10,12 @@ match a saved icon are named straight away (and unnamed again if that decision i
 """
 from __future__ import annotations
 
-import json
-import threading
-import webbrowser
-from http.server import ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlparse
-
 from . import kills as K
 from . import weapons as W
 from .inventory import load_clips
 from .moments import FIELDS as MOMENT_FIELDS, NOT_KILLS, build as build_moments
-from .review import WEB, Handler as BaseHandler
-from .util import CMD, ICONS, MOMENTS_CSV, ROOT, imread, load_config, log, read_json, write_csv
+from .util import MOMENTS_CSV, ROOT, imread, locked, read_json, write_csv
 
-_lock = threading.Lock()
 TEMPLATE_HELPS = (0.75, 0.93)   # add a confirmed icon if it resembles the weapon but isn't matched yet
 
 
@@ -185,59 +178,26 @@ def unname(keys: list[str]) -> list[str]:
     return out
 
 
-class KillHandler(BaseHandler):
-    st: State = None
-
-    def do_GET(self):
-        u = urlparse(self.path)
-        path = unquote(u.path)
-        try:
-            if path in ("/", "/index.html"):
-                return self._file(WEB / "kills.html")
-            if path == "/api/kills":
-                clips = load_clips()
-                from .moments import load as load_moments
-                moments = load_moments()
-                rows = {K.key(r): r for r in K.load()}
-                items = [kill_view(self.st, rows[k], clips, moments) for k in self.st.queue if k in rows]
-                return self._json({"title": self.st.title(), "kills": items, "weapons": weapon_names()})
-            if path.startswith("/media/icons/"):
-                f = (ICONS / path[len("/media/icons/"):]).resolve()
-                if not str(f).startswith(str(ICONS.resolve())):
-                    return self.send_error(403)
-                return self._file(f)
-            if path.startswith("/media/work/"):
-                f = (ROOT / path[len("/media/"):]).resolve()
-                if not str(f).startswith(str((ROOT / "work").resolve())):
-                    return self.send_error(403)
-                return self._file(f)
-            self.send_error(404)
-        except (ConnectionError, BrokenPipeError):
-            pass
-
-    def do_POST(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        data = json.loads(self.rfile.read(n) or b"{}")
-        if urlparse(self.path).path != "/api/decide":
-            return self._json({"error": "not found"}, 404)
-        with _lock:
-            res = decide(self.st, data.get("key", ""), data.get("weapon"), bool(data.get("not_a_kill")))
-        return self._json(res, 400 if "error" in res else 200)
+def payload(st: State) -> dict:
+    """What the page shows: the kills on the list, in order, and the weapon names to pick from."""
+    from .moments import load as load_moments
+    clips = load_clips()
+    moments = load_moments()
+    rows = {K.key(r): r for r in K.load()}
+    items = [kill_view(st, rows[k], clips, moments) for k in st.queue if k in rows]
+    return {"title": st.title(), "kills": items, "weapons": weapon_names()}
 
 
-def serve(port: int = 8766, weapon: str | None = None, clip: str | None = None, open_browser: bool = True):
-    st = State(load_config(), weapon, clip)
-    KillHandler.st = st
-    srv = ThreadingHTTPServer(("127.0.0.1", port), KillHandler)
-    url = f"http://127.0.0.1:{port}/"
-    log(f"{st.title()}: {len(st.queue)} to check at {url}  (Ctrl+C to stop)")
-    if not st.queue:
-        log("Nothing to check.")
-    if open_browser:
-        webbrowser.open(url)
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    if st.reviewed:
-        log(f"Saved {len(st.reviewed)} decision(s). Run `{CMD}` to refresh previews and the review list.")
+@locked
+def decide_locked(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
+    """decide(), holding the data lock (the home page may be analysing at the same time)."""
+    return decide(st, key, weapon, not_a_kill)
+
+
+def serve(port: int = 8765, weapon: str | None = None, clip: str | None = None, open_browser: bool = True):
+    """`review-kills`: the home page's server, opened at the kill review page."""
+    from urllib.parse import urlencode
+
+    from .home import serve as serve_home
+    q = urlencode({k: v for k, v in (("weapon", weapon), ("clip", clip)) if v})
+    serve_home(port, path="/kills/" + (f"?{q}" if q else ""), open_browser=open_browser, analyse=False)

@@ -59,10 +59,14 @@
   .kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 6px; }
   .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
   .toast { color: var(--ok); }
+  a.home { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
+  a.home:hover { color: var(--text); }
+  .empty a { color: var(--accent); }
 </style>
 </head>
 <body>
 <header>
+  <a class="home" href="/" title="Home page">&#8592; Home</a>
   <h1 id="title">Kill review</h1>
   <span id="progress"></span>
   <span id="status"></span>
@@ -80,7 +84,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const fmt = t => { const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
 
 async function load() {
-  D = await (await fetch('/api/kills')).json();
+  D = await (await fetch('api/kills' + location.search)).json();
   $('title').textContent = D.title;
   $('weapons').innerHTML = D.weapons.map(w => `<option value="${esc(w)}">`).join('');
   renderQueue(); show(0);
@@ -106,7 +110,7 @@ function renderQueue() {
     </div>`).join('') || '<div class="empty">Nothing to check.</div>';
 }
 function show(i) {
-  if (!D.kills.length) { $('main').innerHTML = '<div class="empty">Nothing to check. Everything above the confidence threshold.</div>'; return; }
+  if (!D.kills.length) { $('main').innerHTML = '<div class="empty">Nothing to check. Every kill has a weapon name above the confidence threshold.<br><br><a href="/">Back to the home page</a></div>'; return; }
   cur = Math.max(0, Math.min(i, D.kills.length - 1));
   const k = D.kills[cur];
   pick = k.decision && k.decision !== 'not a kill' ? k.decision : (k.candidates[0]?.weapon ?? k.weapon);
@@ -160,7 +164,7 @@ function play() {
 }
 async function decide(body) {
   const k = D.kills[cur];
-  const r = await fetch('/api/decide', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: k.key, ...body})});
+  const r = await fetch('api/decide' + location.search, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: k.key, ...body})});
   const res = await r.json();
   if (!r.ok) { $('status').textContent = res.error || 'Save failed'; return; }
   k.decision = res.weapon;

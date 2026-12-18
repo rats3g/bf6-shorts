@@ -173,6 +173,12 @@ def startup(argv: list[str], ask: bool) -> int | None:
         log(f"Update failed: {e}\nCarrying on with {current()}.\n")
         return None
     # The swap is done: nothing may be imported from here on (see the module docstring).
+    return run_new(argv)
+
+
+def run_new(argv: list[str]) -> int:
+    """Runs the version just installed with argv, in this console, and returns its exit code.
+    Called after the swap, so it imports nothing."""
     print("\nStarting the new version ...\n", flush=True)
     return subprocess.call([str(ROOT / EXE), *argv], env={**os.environ, SKIP_CLEANUP: "1"})
 
@@ -250,7 +256,7 @@ def _download(info: dict, dst: Path):
                 pct = int(got * 100 / total) if total else 0
                 if total and pct // 10 != shown:
                     shown = pct // 10
-                    print(f"  {pct:3d}%", flush=True)
+                    log(f"  {pct:3d}%")
     except OSError as e:
         raise UpdateError(f"download failed: {e}") from e
     if total and got != total:

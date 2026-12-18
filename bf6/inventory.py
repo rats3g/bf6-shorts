@@ -10,7 +10,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .util import CLIPS_JSON, ROOT, atomic_write_json, find_tool, log, read_json, run
+from .util import CLIPS_JSON, ROOT, atomic_write_json, find_tool, locked, log, read_json, run
 
 FINGERPRINT_BYTES = 4 * 1024 * 1024
 GLOB_CHARS = set("*?[")
@@ -129,6 +129,7 @@ def save_clips(clips: dict):
     atomic_write_json(CLIPS_JSON, dict(sorted(clips.items(), key=lambda kv: kv[1].get("recorded_at", ""))))
 
 
+@locked
 def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
     """Stage 1. Returns {"clips": dict, "active": [ids found this run], "new": [ids]}."""
     srcs = sources or cfg["clip_sources"]

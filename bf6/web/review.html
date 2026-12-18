@@ -10,6 +10,7 @@
     --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
   header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel);
            border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
@@ -82,17 +83,38 @@
   .audio .trk { display: inline-flex; gap: 4px; align-items: center; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; }
   .audio .trk.solo { border-color: var(--warn); }
   .audio .note { color: var(--muted); font-size: 12px; }
+  a.home { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
+  a.home:hover { color: var(--text); }
+  .build { display: flex; align-items: center; gap: 10px; }
+  #bstat { font-size: 12px; color: var(--muted); max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bstat.bad { color: var(--bad); } #bstat.warn { color: var(--warn); }
+  .bar { width: 120px; height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+  .bar[hidden] { display: none; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .bar.busy i { width: 30%; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+  .vidwrap { display: grid; grid-template-columns: minmax(0, auto) minmax(260px, 340px); gap: 18px; align-items: start; justify-content: start; }
+  .vidwrap video { max-width: 100%; max-height: calc(100vh - 110px); background: #000; border-radius: 8px; display: block; }
+  .vinfo { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .vinfo .sub { color: var(--muted); font-size: 12px; word-break: break-all; }
 </style>
 </head>
 <body>
 <header>
+  <a class="home" href="/" title="Home page">&#8592; Home</a>
   <h1 id="title">Short</h1>
   <div class="tabs">
     <button id="tab-c" class="on" onclick="show('c')">Candidates <span id="nc"></span></button>
     <button id="tab-l" onclick="show('l')">Cut list <span id="nl"></span></button>
+    <button id="tab-v" onclick="show('v')" hidden>Video</button>
   </div>
   <div class="filter" id="filter"></div>
   <div id="status"></div>
+  <div class="build">
+    <div class="bar" id="bbar" hidden><i></i></div>
+    <span id="bstat"></span>
+    <button class="b accept" id="buildbtn" onclick="build()" title="Render the cut list into a video">Build</button>
+  </div>
 </header>
 <main>
   <section id="view-c"><div class="grid" id="grid"></div></section>
@@ -100,6 +122,20 @@
     <div class="cutwrap">
       <ul class="cutlist" id="cutlist"></ul>
       <div class="editor" id="editor"><div class="empty">Select a cut to trim it.</div></div>
+    </div>
+  </section>
+  <section id="view-v" hidden>
+    <div class="vidwrap">
+      <video id="bv" controls preload="metadata"></video>
+      <div class="vinfo">
+        <div><b id="vname"></b></div>
+        <div class="sub" id="vmeta"></div>
+        <div class="warn" id="vstale"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="b" onclick="openFolder()">Open folder</button>
+          <button class="b" id="rebuild" onclick="build()">Build again</button>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -113,7 +149,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 const kcls = k => k >= 4 ? 'k4' : 'k' + k;
 
 async function load() {
-  S = await (await fetch('/api/state')).json();
+  S = await (await fetch('api/state')).json();
   $('title').textContent = 'Short: ' + S.short;
   const r = S.recipe, f = [];
   if (r.kills_min > 1) f.push(r.kills_min + '+ kills');
@@ -125,22 +161,25 @@ async function load() {
   $('filter').textContent = f.join(' · ') + (S.skipped ? ` · ${S.skipped} skipped` : '');
   $('nc').textContent = `(${S.candidates.length})`;
   $('nl').textContent = `(${S.cutlist.length})`;
-  if (!load.done) {   // #cut or #cut/N opens the cut list (and selects item N)
+  if (!load.done) {   // #cut or #cut/N opens the cut list (and selects item N); #video the built video
     load.done = true;
     const h = location.hash.match(/^#cut(?:\/(\d+))?/);
     if (h) { show('l'); if (h[1] !== undefined && S.cutlist[+h[1]]) sel = +h[1]; }
+    if (location.hash === '#video' && S.video) show('v');
+    if (S.job && S.job.state === 'running') pollBuild();
   }
-  renderGrid(); renderCut();
+  renderGrid(); renderCut(); renderBuild();
 }
 function status(t) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', 1500); }
 async function post(url, body) {
   const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   status(r.ok ? 'Saved' : 'Save failed');
+  if (r.ok && S.built) refreshBuild();   // "changed since the last build"
 }
 function show(t) {
   tab = t;
-  $('view-c').hidden = t !== 'c'; $('view-l').hidden = t !== 'l';
-  $('tab-c').classList.toggle('on', t === 'c'); $('tab-l').classList.toggle('on', t === 'l');
+  for (const v of ['c', 'l', 'v']) { $('view-' + v).hidden = t !== v; $('tab-' + v).classList.toggle('on', t === v); }
+  if (t !== 'v') $('bv').pause();
 }
 
 // ------------------------------------------------------------ candidates
@@ -180,12 +219,12 @@ function openModal(id) {
   v.onloadedmetadata = () => { v.currentTime = Math.max(0, m.default_in - m.preview_start); v.play(); };
 }
 function closeModal(e) { if (e.target.id === 'mvideo') return; $('mvideo').pause(); $('modal').classList.remove('on'); }
-async function accept(id) { await post('/api/accept', {id}); await load(); }
-async function skip(id) { await post('/api/skip', {id}); await load(); }
+async function accept(id) { await post('api/accept', {id}); await load(); }
+async function skip(id) { await post('api/skip', {id}); await load(); }
 
 // ------------------------------------------------------------ cut list
 function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || ''})); }
-async function saveCut() { await post('/api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; }
+async function saveCut() { await post('api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; renderBuild(); }
 
 function trOptions(cur) {
   const [type, dur] = (cur || '').split(':');
@@ -385,7 +424,7 @@ async function syncMix() {
   if (ea.dataset.tracks === c.moment_id + ':' + tracks) return;
   ea.dataset.tracks = c.moment_id + ':' + tracks;
   status('Mixing audio…');
-  const r = await (await fetch(`/api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}`)).json();
+  const r = await (await fetch(`api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}`)).json();
   if (ea.dataset.tracks !== c.moment_id + ':' + tracks) return;   // changed meanwhile
   ea.src = r.url; status('');
   ea.currentTime = vid.currentTime;
@@ -397,6 +436,54 @@ function followVideo() {
   if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
   if (Math.abs(ea.currentTime - vid.currentTime) > 0.2) ea.currentTime = vid.currentTime;
   if (ea.paused) ea.play().catch(() => {});
+}
+
+// ------------------------------------------------------------ build
+// The build runs on the server (one at a time); the page polls its progress and then plays
+// the video it wrote (shorts/<name>/<name>.mp4).
+const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
+function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; renderBuild(); }
+async function refreshBuild() { applyBuild(await (await fetch('api/build')).json()); }
+async function build() {
+  if (!S.cutlist.length) { status('Accept some moments first'); return; }
+  const r = await fetch('api/build', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+  const res = await r.json();
+  if (!r.ok) { $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not start the build'; return; }
+  applyBuild(res); pollBuild();
+}
+async function pollBuild() {
+  clearTimeout(pollBuild.t);
+  const was = S.job && S.job.state;
+  await refreshBuild();
+  if (S.job && S.job.state === 'running') pollBuild.t = setTimeout(pollBuild, 700);
+  else if (was === 'running' && S.job && S.job.state === 'done') show('v');
+}
+function renderBuild() {
+  const j = S.job, running = j && j.state === 'running', btn = $('buildbtn'), st = $('bstat'), bar = $('bbar');
+  btn.disabled = running || !S.cutlist.length;
+  btn.textContent = running ? 'Building…' : (S.built ? 'Build again' : 'Build');
+  $('rebuild').disabled = running;
+  bar.hidden = !running;
+  bar.classList.toggle('busy', running && j.progress == null);
+  bar.querySelector('i').style.width = running && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
+  st.className = '';
+  if (running) { st.textContent = j.left || (j.last || 'Starting…').trim(); st.title = j.last || ''; }
+  else if (j && j.state === 'failed') { st.className = 'bad'; st.textContent = 'Build failed: ' + j.error; st.title = (j.lines || []).join('\n'); }
+  else if (S.built && S.built.stale) { st.className = 'warn'; st.textContent = 'Changed since the last build'; st.title = ''; }
+  else if (S.built) { st.textContent = 'Built ' + when(S.built.built); st.title = S.built.file; }
+  else st.textContent = '';
+  $('tab-v').hidden = !S.video;
+  if (S.video) {
+    const v = $('bv');
+    if (v.dataset.src !== S.video) { v.dataset.src = S.video; v.src = S.video; }
+    $('vname').textContent = S.built.file.split(/[\\/]/).pop();
+    $('vmeta').textContent = `Built ${when(S.built.built)} · ${(S.built.size / 1048576).toFixed(1)} MB · ${S.built.file}`;
+    $('vstale').textContent = S.built.stale ? 'The cut list changed since this was built: build again to include the changes.' : '';
+  }
+}
+async function openFolder() {
+  const r = await fetch('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+  status(r.ok ? 'Opened the folder' : 'Could not open the folder');
 }
 
 document.addEventListener('keydown', e => {

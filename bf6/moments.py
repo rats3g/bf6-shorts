@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from . import kills as K
 from .inventory import load_clips
-from .util import MOMENTS_CSV, WORK, log, read_csv, write_csv
+from .util import MOMENTS_CSV, WORK, locked, log, read_csv, write_csv
 
 FIELDS = ["id", "clip", "recorded_at", "start", "end", "kills", "label", "weapons", "min_confidence",
           "thumbnail", "preview", "kill_times", "preview_start", "preview_end", "clip_name"]
@@ -68,6 +68,7 @@ def build(cfg: dict, rows: list[dict] | None = None, clips: dict | None = None) 
     return out
 
 
+@locked
 def run_moments(cfg: dict):
     log("Stage 4: moments")
     ms = build(cfg)

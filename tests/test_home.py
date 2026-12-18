@@ -1,0 +1,478 @@
+"""The home page's server (bf6/home.py) in this process: background jobs and their progress,
+the numbers it shows, starting and listing shorts, building, updating, and its routes."""
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import shutil
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+import run
+from bf6 import home as H
+from bf6 import kill_review as KR
+from bf6 import kills as K
+from bf6 import shorts as R
+from bf6 import update as U
+from bf6 import util
+from bf6 import weapons as W
+from bf6.moments import FIELDS as MOMENT_FIELDS
+from bf6.util import DATA_LOCK, Progress, ROOT, atomic_write_json, log, write_csv
+from conftest import REPO, wait_until
+
+DATA = ("shorts", "recipes", "styles", "work", "icons")
+FILES = ("kills.csv", "moments.csv", "clips.json", "config.yaml")
+
+
+def clean():
+    for p in DATA:
+        shutil.rmtree(ROOT / p, ignore_errors=True)
+    for p in FILES:
+        (ROOT / p).unlink(missing_ok=True)
+
+
+def moment(mid: str, clip: str, when: str, kills: int) -> dict:
+    times = [10.0 + 2 * i for i in range(kills)]
+    return {"id": mid, "clip": clip, "recorded_at": when, "start": "7.00", "end": f"{times[-1] + 2:.2f}",
+            "kills": kills, "label": {1: "single", 3: "triple", 5: "penta"}[kills], "weapons": "M4A1",
+            "min_confidence": "0.90", "thumbnail": f"work/previews/{mid}.jpg", "preview": f"work/previews/{mid}.mp4",
+            "kill_times": ";".join(f"{t:.2f}" for t in times), "preview_start": "0.00", "preview_end": "30.00",
+            "clip_name": f"{clip}.mp4"}
+
+
+@pytest.fixture
+def data():
+    """A small library in the tests' data folder: recipes and styles, three moments (a single,
+    a triple and a penta on different days), removed again afterwards."""
+    clean()
+    for d in ("recipes", "styles"):
+        shutil.copytree(REPO / d, ROOT / d)
+    (ROOT / "config.yaml").write_text("clip_sources: [clips/]\nplayer_name: Tester\n", encoding="utf-8")
+    atomic_write_json(ROOT / "clips.json", {c: {"name": f"{c}.mp4", "path": f"/x/{c}.mp4", "duration": 60}
+                                            for c in ("c1", "c2")})
+    write_csv(ROOT / "moments.csv", [moment("c1_1000", "c1", "2026-12-01T20:00:00", 1),
+                                     moment("c1_4000", "c1", "2026-12-10T20:00:00", 3),
+                                     moment("c2_1000", "c2", "2026-12-15T21:00:00", 5)], MOMENT_FIELDS)
+    (ROOT / "work" / "previews").mkdir(parents=True)
+    (ROOT / "work" / "previews" / "c1_1000.mp4").write_bytes(b"0123456789")
+    yield ROOT
+    clean()
+
+
+@pytest.fixture
+def jobs(monkeypatch):
+    """Fresh jobs, with the log and progress hooks the home page installs."""
+    j = H.Jobs()
+    monkeypatch.setattr(H, "JOBS", j)
+    monkeypatch.setattr(H, "LOGBOOK", H.LogBook())
+    monkeypatch.setattr(util, "LOG_SINKS", [H._on_log])
+    monkeypatch.setattr(util, "PROGRESS_SINKS", [H._on_progress])
+    yield j
+    for job in j.current.values():   # let nothing outlive the test
+        wait_until(lambda: job.state != "running", 10, f"job {job.title}")
+
+
+@pytest.fixture
+def server(data, jobs, monkeypatch):
+    """The home page's server on a free port, without analysing on start."""
+    srv = H.Server(("127.0.0.1", 0), H.Handler)
+    monkeypatch.setattr(H, "SERVER", srv)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield srv.url
+    srv.shutdown()
+    srv.server_close()
+
+
+def call(url: str, body=None) -> tuple[int, dict]:
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, json.load(e)
+
+
+def raw_get(url: str, path: str, headers=None) -> http.client.HTTPResponse:
+    """A GET with the path sent as it is (urllib would tidy '..' away)."""
+    host, port = url.split("//")[1].rstrip("/").split(":")
+    c = http.client.HTTPConnection(host, int(port), timeout=10)
+    c.request("GET", path, headers=headers or {})
+    return c.getresponse()
+
+
+# ---------------------------------------------------------------- jobs
+def test_a_job_follows_the_pipelines_stages_and_progress(jobs):
+    go = threading.Event()
+
+    def work(job):
+        log("Stage 2: kill detection (3 clips to process)")
+        p = Progress(4)
+        p.step()
+        p.step()
+        go.wait(10)
+        log("Stage 4: moments")
+        return {"unnamed": 2}
+
+    job = jobs.start("analyse", "Analysing new clips", work)
+    wait_until(lambda: job.done == 2, what="progress")
+    v = job.view()
+    assert (v["state"], v["phase"], v["progress"], v["last"]) == \
+        ("running", "Stage 2 of 6: kill detection", 0.5, "Stage 2: kill detection (3 clips to process)")
+    log("a request's line")                      # another thread: the log, not the job
+    go.set()
+    wait_until(lambda: job.state == "done", what="the job")
+    v = job.view()
+    assert (v["phase"], v["progress"], v["result"]) == ("Stage 4 of 6: moments", None, {"unnamed": 2})
+    assert "a request's line" not in v["lines"]
+    assert "a request's line" in [l["text"] for l in H.LOGBOOK.since(0)]
+
+
+@pytest.mark.parametrize("error, shown", [
+    (SystemExit("Set player_name in config.yaml"), "Set player_name in config.yaml"),
+    (SystemExit(1), "Stopped: see the log"),
+    (RuntimeError("command failed (1): ffmpeg ...\nlots of output"), "command failed (1): ffmpeg ..."),
+])
+def test_a_failed_job_says_why(jobs, error, shown):
+    def work(job):
+        raise error
+    job = jobs.start("build", "Building x", work, short="x")
+    wait_until(lambda: job.state != "running", what="the job")
+    assert (job.state, job.error) == ("failed", shown)
+
+
+def test_one_job_per_lane_and_an_update_runs_alone(jobs):
+    go = threading.Event()
+    wait = lambda job: go.wait(10)
+    jobs.start("analyse", "Analysing new clips", wait)
+    with pytest.raises(H.Refused, match="Analysing new clips is still running"):
+        jobs.start("analyse", "Re-detecting every kill", wait)
+    jobs.start("build", "Building a", wait, short="a")       # a build alongside analysis is fine
+    with pytest.raises(H.Refused, match="Wait until"):
+        jobs.start("update", "Updating", wait)
+    go.set()
+    wait_until(lambda: not jobs.running(), what="the jobs")
+    go.clear()
+    jobs.start("update", "Updating", wait)
+    with pytest.raises(H.Refused, match="Updating"):
+        jobs.start("analyse", "Analysing new clips", wait)
+    go.set()
+    wait_until(lambda: not jobs.running(), what="the update")
+    jobs.blocked = "Restarting"
+    with pytest.raises(H.Refused, match="Restarting"):
+        jobs.start("build", "Building a", wait, short="a")
+
+
+def test_log_and_progress_reach_the_sinks(monkeypatch):
+    lines, steps = [], []
+    monkeypatch.setattr(util, "LOG_SINKS", [lines.append])
+    monkeypatch.setattr(util, "PROGRESS_SINKS", [lambda *a: steps.append(a)])
+    log("3 kill(s)", "in", 2)
+    Progress(2).step()
+    assert lines == ["3 kill(s) in 2"] and steps == [(1.0, 2.0, "")]
+
+
+# ---------------------------------------------------------------- analysis
+def test_analysis_waits_for_player_name(data, jobs):
+    (ROOT / "config.yaml").write_text("clip_sources: [clips/]\n", encoding="utf-8")
+    with pytest.raises(H.Refused, match="Set player_name"):
+        H.start_analysis("new")
+    assert not jobs.current
+
+
+def test_analysis_modes(data, jobs, monkeypatch):
+    calls = []
+    monkeypatch.setattr(H.P, "run_all", lambda cfg, **kw: calls.append(kw))
+    monkeypatch.setattr(H.P, "unnamed_kills", lambda: 4)
+    for mode in ("new", "weapons", "redetect"):
+        job = H.start_analysis(mode)
+        wait_until(lambda: job.state != "running", what=mode)
+        assert job.result == {"unnamed": 4}
+    hint = H.base_url() + "kills/"
+    assert calls == [{"redo": None, "hint": hint},
+                     {"stage": 3, "redo": "all", "hint": hint}, {"redo": None, "hint": hint},
+                     {"redo": "all", "hint": hint}]
+    assert json.loads((ROOT / "work" / "home.json").read_text())["mode"] == "redetect"
+    with pytest.raises(H.Refused):
+        H.start_analysis("everything")
+
+
+def test_counts(data):
+    rows = [("1.00", "", "false", "0.90"), ("2.00", "", "false", "0.90"),   # unnamed, in one group
+            ("3.00", "M4A1", "false", "0.50"),                               # low confidence
+            ("4.00", "M4A1", "true", "1.00"), ("5.00", "not a kill", "true", "1.00"),
+            ("6.00", "", "true", "1.00")]                                      # cleared by hand: not asked again
+    write_csv(ROOT / "kills.csv", [{"clip": "c1", "timestamp": t, "weapon": w, "manual": m, "confidence": c}
+                                   for t, w, m, c in rows], K.FIELDS)
+    atomic_write_json(W.GROUPS_JSON, [{"id": "group_01", "members": ["c1@1.00", "c1@2.00"]},
+                                      {"id": "group_02", "members": ["c1@3.00"]}])   # named since
+    c = H.counts()
+    assert {k: c[k] for k in ("unnamed", "groups", "lowconf", "kills", "moments", "clips", "no_preview")} == \
+        {"unnamed": 2, "groups": 1, "lowconf": 1, "kills": 5, "moments": 3, "clips": 2, "no_preview": 2}
+
+
+def test_stage_3_points_at_the_home_page_when_it_runs_there(monkeypatch):
+    from test_kill_review import make_lib
+    clean()
+    make_lib(ROOT)
+    logged = []
+    monkeypatch.setattr(W, "log", lambda m="": logged.append(m))
+    try:
+        W.run_weapons({}, ["c1"], hint="http://127.0.0.1:8765/kills/")
+    finally:
+        clean()
+    assert any("name them at http://127.0.0.1:8765/kills/" in m for m in logged)
+
+
+def test_naming_a_kill_waits_while_analysis_writes(monkeypatch):
+    from test_kill_review import make_lib
+    clean()
+    make_lib(ROOT)
+    try:
+        st = KR.State(dict(util.DEFAULTS), None, None)
+        done = []
+        with DATA_LOCK:
+            t = threading.Thread(target=lambda: done.append(KR.decide_locked(st, "c1@10.00", "SCW-10", False)))
+            t.start()
+            time.sleep(0.3)
+            assert not done
+        t.join(10)
+        assert done and done[0]["ok"]
+    finally:
+        clean()
+
+
+# ---------------------------------------------------------------- shorts
+@pytest.mark.parametrize("rng, args", [("all", (None, None, None)), ("7d", ("7d", None, None)),
+                                       ("custom", (None, "2026-12-01", "2026-12-02T23:59:59"))])
+def test_range_args(rng, args):
+    assert H.range_args(rng, "2026-12-01", "2026-12-02T23:59:59") == args
+
+
+def test_range_args_refuses_anything_else():
+    with pytest.raises(H.Refused):
+        H.range_args("forever")
+
+
+@pytest.mark.parametrize("name, ok", [("marauders-2026-12-17", True), ("Friday night", True), ("v1.2", True),
+                                      ("../x", False), ("a/b", False), (".hidden", False), ("end.", False), ("", False)])
+def test_short_names(name, ok):
+    if ok:
+        assert R.check_name(name) == name
+    else:
+        with pytest.raises(SystemExit):
+            R.check_name(name)
+
+
+def test_new_short_from_the_page(server):
+    st, res = call(server + "api/match?recipe=all&range=custom&from=2026-12-05&to=2026-12-15T23:59:59")
+    assert (st, res) == (200, {"moments": 2, "style": "clean"})
+    st, res = call(server + "api/match?recipe=triples-plus&range=all&style=shorts")
+    assert res == {"moments": 2, "style": "shorts"}
+
+    body = {"name": "dec", "recipe": "all", "range": "custom", "from": "2026-12-05", "to": "2026-12-15T23:59:59",
+            "style": "shorts"}
+    st, res = call(server + "api/new", body)
+    assert (st, res) == (200, {"ok": True, "name": "dec", "moments": 2, "url": "/short/dec/"})
+    recipe = R.load_short("dec")["recipe"]
+    assert recipe["style"] == "shorts" and recipe["recorded"] == {"from": "2026-12-05T00:00:00",
+                                                                  "to": "2026-12-15T23:59:59"}
+    assert call(server + "api/new", body)[0] == 409                          # exists
+    st, res = call(server + "api/new", {**body, "name": "../up"})
+    assert st == 400 and "can't be a short's name" in res["error"]
+    st, res = call(server + "api/new", {**body, "name": "x", "recipe": "nope"})
+    assert st == 400 and "No recipe 'nope'" in res["error"]
+
+
+def test_library_lists_shorts_with_their_built_video(server):
+    R.new_short("older", "all", hint=False)
+    R.new_short("newer", "triples-plus", hint=False)
+    R.save_cutlist("newer", [{"moment_id": "c2_1000", "in": 7, "out": 20}, {"moment_id": "gone_1", "in": 0, "out": 1}])
+    R.video("newer").write_bytes(b"mp4")
+    st, lib = call(server + "api/library")
+    assert [r["name"] for r in lib["recipes"]] == ["all", "marauders", "triples-plus"]
+    assert lib["recipes"][0]["about"] == "Every moment, oldest first."
+    assert {s["name"] for s in lib["styles"]} >= {"clean", "shorts"}
+    newer = next(s for s in lib["shorts"] if s["name"] == "newer")
+    assert (newer["cuts"], newer["length"], newer["missing"], newer["candidates"]) == (2, 14.0, 1, 1)
+    assert newer["thumb"] == "/media/work/previews/c2_1000.jpg"
+    assert newer["video"].startswith("/media/shorts/newer/newer.mp4?v=") and not newer["built"]["stale"]
+    older = next(s for s in lib["shorts"] if s["name"] == "older")
+    assert (older["cuts"], older["candidates"], older["built"], older["video"]) == (0, 3, None, None)
+    with urllib.request.urlopen(server + newer["video"].lstrip("/")) as r:
+        assert r.read() == b"mp4"
+
+
+def test_a_build_is_stale_once_the_cut_list_changes(data):
+    R.new_short("s", "all", hint=False)
+    v = R.video("s")
+    v.write_bytes(b"mp4")
+    later = time.time() + 5
+    os.utime(v, (later, later))
+    assert R.built("s")["stale"] is False
+    os.utime(R.short_dir("s") / "cutlist.csv", (later + 5, later + 5))
+    assert R.built("s")["stale"] is True
+
+
+def test_build_from_the_review_page(server, monkeypatch):
+    R.new_short("a", "all", hint=False)
+    R.new_short("b", "all", hint=False)
+    go = threading.Event()
+
+    def fake_build(name):
+        log(f"Building {name}: 1 cuts, style clean")
+        p = Progress(3)
+        p.step()
+        go.wait(10)
+        R.video(name).write_bytes(b"mp4")
+        return R.video(name)
+
+    monkeypatch.setattr(H.B, "build_short", fake_build)
+    st, res = call(server + "short/a/api/build", {})
+    assert st == 200 and res["job"]["state"] == "running" and res["built"] is None
+    wait_until(lambda: call(server + "short/a/api/build")[1]["job"]["progress"], what="progress")
+    st, res = call(server + "short/b/api/build", {})
+    assert st == 409 and res["error"] == "Building a; wait until it's done"
+    go.set()
+    res = wait_until(lambda: (r := call(server + "short/a/api/build")[1])["job"]["state"] == "done" and r, what="build")
+    assert res["job"]["result"] == {"file": str(R.video("a"))} and res["video"].startswith("/media/shorts/a/a.mp4")
+    st, state = call(server + "short/a/api/state")
+    assert state["short"] == "a" and state["built"]["size"] == 3 and state["video"] == res["video"]
+
+
+def test_open_folder_shows_the_built_video(server, monkeypatch):
+    R.new_short("a", "all", hint=False)
+    opened = []
+    monkeypatch.setattr(H, "open_folder", lambda folder, select=None: opened.append((folder, select)))
+    assert call(server + "short/a/api/open", {}) == (200, {"ok": True})
+    assert call(server + "api/open", {"short": "a"}) == (200, {"ok": True})
+    assert call(server + "api/open", {"short": "../.."})[0] == 404
+    assert opened == [(R.short_dir("a"), R.video("a"))] * 2
+
+
+# ---------------------------------------------------------------- routes
+def test_routes(server):
+    R.new_short("demo", "all", hint=False)
+    assert raw_get(server, "/short/demo").getheader("Location") == "/short/demo/"
+    assert raw_get(server, "/kills?weapon=M4A1").getheader("Location") == "/kills/?weapon=M4A1"
+    for path, marker in (("/", b"<title>bf6-shorts</title>"), ("/short/demo/", b"<title>Short review</title>"),
+                         ("/kills/", b"<title>Kill review</title>")):
+        r = raw_get(server, path)
+        assert r.status == 200 and marker in r.read()
+    assert call(server + "short/nope/api/state")[0] == 404
+    assert call(server + "short/demo/api/frobnicate", {})[0] == 404
+    st, ping = call(server + "api/ping")
+    assert ping == {"app": "bf6-shorts", "root": str(ROOT), "version": "dev"}
+
+
+def test_media_only_from_work_icons_and_shorts(server):
+    assert raw_get(server, "/media/config.yaml").status == 403
+    assert raw_get(server, "/media/work/../config.yaml").status == 403
+    assert raw_get(server, "/media/work/previews/..%2F..%2Fconfig.yaml").status == 403
+    r = raw_get(server, "/media/work/previews/c1_1000.mp4", {"Range": "bytes=2-5"})
+    assert (r.status, r.getheader("Content-Range"), r.read()) == (206, "bytes 2-5/10", b"2345")
+    r = raw_get(server, "/media/work/previews/c1_1000.mp4", {"Range": "bytes=-3"})
+    assert (r.status, r.read()) == (206, b"789")
+
+
+def test_only_this_computers_pages_can_use_it(server):
+    host, port = server.split("//")[1].rstrip("/").split(":")
+    c = http.client.HTTPConnection(host, int(port), timeout=10)
+    c.request("GET", "/api/home", headers={"Host": f"evil.example:{port}"})   # DNS rebinding
+    assert c.getresponse().status == 403
+    c = http.client.HTTPConnection(host, int(port), timeout=10)
+    c.request("POST", "/api/analyse", body='{"mode": "redetect"}', headers={"Content-Type": "text/plain"})
+    r = c.getresponse()
+    assert r.status == 415 and json.load(r) == {"error": "send JSON"}
+    assert H.JOBS.current == {}
+    assert raw_get(server, "/api/ping", {"Host": f"localhost:{port}"}).status == 200
+
+
+def test_status(server):
+    st, s = call(server + "api/home")
+    assert st == 200 and s["app"] == "bf6-shorts" and s["url"] == server
+    assert s["config"]["problem"] == "" and s["jobs"] == {"analyse": None, "build": None, "update": None}
+    assert s["update"]["available"] is None and "git pull" in s["update"]["note"]
+    log("one more line")
+    st, s2 = call(server + f"api/home?log={s['log_seq']}")
+    assert [l["text"] for l in s2["log"]] == ["one more line"]
+
+
+def test_kill_review_through_the_home_server(server):
+    from test_kill_review import make_lib
+    make_lib(ROOT)
+    st, res = call(server + "kills/api/kills")
+    assert len(res["kills"]) == 6
+    st, res = call(server + "kills/api/decide", {"key": "c1@10.00", "weapon": "SCW-10"})
+    assert st == 200 and res["weapon"] == "SCW-10"
+    st, res = call(server + "kills/api/kills?weapon=M4A1")
+    assert res["title"] == "All M4A1 kills" and [k["key"] for k in res["kills"]] == ["c1@5.00"]
+
+
+# ---------------------------------------------------------------- start and update
+def test_a_second_start_opens_the_first(server, monkeypatch):
+    opened = []
+    monkeypatch.setattr(H.webbrowser, "open", opened.append)
+    port = int(server.rstrip("/").rsplit(":", 1)[1])
+    assert H.serve(port, path="/short/demo/", open_browser=True) == 0
+    assert opened == [server + "short/demo/"]
+
+
+def test_update_from_the_page_installs_and_hands_over(data, jobs, monkeypatch):
+    monkeypatch.setattr(H, "FROZEN", True)
+    monkeypatch.setattr(U, "current", lambda: "v0.5.0")
+    monkeypatch.setattr(H, "_latest", {"tag": "v0.6.0", "page": "https://example.invalid/notes"})
+    assert H.update_status() == {"current": "v0.5.0", "available": "v0.6.0", "page": "https://example.invalid/notes",
+                                 "note": ""}
+    installed, handed = [], []
+    monkeypatch.setattr(U, "install", lambda info: installed.append(info["tag"]))
+    monkeypatch.setattr(U, "run_new", lambda argv: handed.append(argv) or 0)
+    monkeypatch.setattr(H, "check_update", lambda: None)   # never GitHub, nor the install's work/
+    result = {}
+    t = threading.Thread(target=lambda: result.update(code=H.serve(0, open_browser=False, analyse=False)),
+                         daemon=True)
+    old = H.SERVER
+    t.start()
+    srv = wait_until(lambda: H.SERVER is not old and H.SERVER, what="the server")
+    try:
+        port = srv.server_address[1]
+        st, job = call(srv.url + "api/update", {})
+        assert st == 200 and job["title"] == "Updating to v0.6.0"
+        t.join(10)
+    finally:
+        if t.is_alive():
+            srv.shutdown()
+            t.join(10)
+        H.SERVER = old
+    assert installed == ["v0.6.0"] and result == {"code": 0}
+    assert handed == [["home", "--no-browser", "--port", str(port)]]
+    with pytest.raises(H.Refused, match="Restarting"):
+        jobs.start("analyse", "Analysing new clips", lambda job: None)
+
+
+def test_update_refused_from_source_or_when_up_to_date(monkeypatch):
+    with pytest.raises(H.Refused, match="git pull"):
+        H.start_update()
+    monkeypatch.setattr(H, "FROZEN", True)
+    monkeypatch.setattr(U, "current", lambda: "v0.6.0")
+    monkeypatch.setattr(H, "_latest", {"tag": "v0.6.0"})
+    with pytest.raises(H.Refused, match="latest version"):
+        H.start_update()
+
+
+def test_double_click_opens_the_home_page(monkeypatch):
+    called = []
+    monkeypatch.setattr(run, "cmd_home", lambda argv: called.append(("home", argv)))
+    monkeypatch.setattr(run, "cmd_analyse", lambda argv, ask=False: called.append(("analyse", argv)))
+    monkeypatch.setitem(run.COMMANDS, "build", lambda argv: called.append(("build", argv)))
+    for argv, ask in (([], True), ([], False), (["build", "x"], True), (["--stage", "4"], True)):
+        monkeypatch.setattr(sys, "argv", ["run.py", *argv])
+        run.main(ask=ask)
+    assert called == [("home", []), ("analyse", []), ("build", ["x"]), ("analyse", ["--stage", "4"])]

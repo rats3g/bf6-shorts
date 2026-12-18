@@ -1,0 +1,270 @@
+"""The home page in a real browser (Microsoft Edge via Playwright), served by `run.py home` on a
+copy of the synthetic library (two clips; a triple, a single and a quad; short 'demo'): it
+analyses on start, suggests naming kills it couldn't name, starts shorts from a recipe, and
+builds a short from its review page and plays it."""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+import urllib.request
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from conftest import REPO, free_port, wait_until
+
+pytestmark = pytest.mark.browser
+
+
+def start_home(root, *extra):
+    port = free_port()
+    proc = subprocess.Popen([sys.executable, str(REPO / "run.py"), "home", "--no-browser", "--port", str(port), *extra],
+                            env={**os.environ, "BF6_ROOT": str(root), "PYTHONIOENCODING": "utf-8"},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    url = f"http://127.0.0.1:{port}/"
+
+    def up():
+        if proc.poll() is not None:
+            raise AssertionError(f"home server exited: {proc.stderr.read().decode(errors='replace')}")
+        try:
+            return urllib.request.urlopen(url + "api/home", timeout=1).status == 200
+        except OSError:
+            return False
+
+    wait_until(up, 30, "the home server")
+    return proc, url
+
+
+def status(home) -> dict:
+    return json.load(urllib.request.urlopen(home.url + "api/home"))
+
+
+def wait_analysed(home):
+    wait_until(lambda: (j := status(home)["jobs"]["analyse"]) and j["state"] != "running", 60, "the analysis")
+
+
+@pytest.fixture
+def make_home(library, tmp_path):
+    """make_home(unnamed=0): a home server on a fresh copy of the synthetic library, with the
+    weapon names of the first `unnamed` kills cleared."""
+    procs = []
+
+    def make(unnamed: int = 0):
+        root = tmp_path / "lib"
+        shutil.copytree(library, root)
+        if unnamed:
+            with open(root / "kills.csv", newline="", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+            for r in rows[:unnamed]:
+                r.update(weapon="", method="")
+            with open(root / "kills.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
+                w.writeheader()
+                w.writerows(rows)
+        proc, url = start_home(root)
+        procs.append(proc)
+        return SimpleNamespace(url=url, root=root)
+
+    yield make
+    for p in procs:
+        p.terminate()
+        p.wait(10)
+
+
+def test_analysis_runs_on_start_and_its_log_is_on_the_page(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    expect(page.locator("#astate")).to_have_text("Up to date")
+    expect(page.locator("#asub")).to_contain_text("2 clips · 8 kills · 3 moments · last analysed")
+    expect(page.locator("#suggest")).to_be_hidden()
+    expect(page.locator("#ksum")).to_have_text("Every kill has a weapon name. 8 kills in all.")
+    page.get_by_text("Log").click()
+    expect(page.locator("#log")).to_contain_text("Stage 4: moments")
+    expect(page.locator("#log")).to_contain_text("3 moments: 1 single, 1 triple, 1 quad")
+    expect(page.locator("#ubtn")).to_be_hidden()           # running from source: no update button
+    expect(page.locator("#version")).to_have_text("from source")
+
+
+def test_a_running_analysis_shows_its_stage_and_time_left(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    running = {"id": 99, "lane": "analyse", "title": "Analysing new clips", "short": None, "state": "running",
+               "error": "", "result": None, "phase": "Stage 2 of 6: kill detection", "progress": 0.4,
+               "left": "about 3 min left", "last": "  [2/5] Replay.mp4: 4 kill(s) in 31.2s, about 3 min left",
+               "lines": [], "started": 0, "ended": None, "seconds": 60}
+
+    def fake(route):
+        s = json.loads(route.fetch().text())
+        s["jobs"]["analyse"] = running
+        route.fulfill(json=s)
+
+    page.route("**/api/home*", fake)
+    page.goto(home.url)
+    expect(page.locator("#astate")).to_have_text("Analysing new clips: Stage 2 of 6: kill detection")
+    expect(page.locator("#asub")).to_contain_text("about 3 min left · [2/5] Replay.mp4: 4 kill(s)")
+    expect(page.locator("#abar i")).to_have_attribute("style", "width: 40%;")
+    for b in ("#a-new", "#a-weapons", "#a-redetect"):
+        expect(page.locator(b)).to_be_disabled()
+
+    running.update(state="failed", error="Could not find 'Tester' in the kill feed")
+    expect(page.locator("#astate")).to_have_text("Analysis stopped: Could not find 'Tester' in the kill feed", timeout=10000)
+    expect(page.locator("#a-new")).to_be_enabled()
+
+
+def test_kills_without_a_weapon_name_suggest_the_kill_page(page: Page, make_home):
+    home = make_home(unnamed=2)
+    page.goto(home.url)
+    dialog = page.locator("#dlg")
+    expect(dialog).to_have_class("modal on", timeout=30000)        # once the analysis on start is done
+    expect(page.locator("#dlg-t")).to_have_text("2 kills need a weapon name")
+    page.get_by_role("button", name="Later").click()
+    expect(dialog).not_to_have_class("modal on")
+    expect(page.locator("#sg-t")).to_have_text("2 kills need a weapon name")
+
+    page.reload()                                                   # "Later" holds until there are more
+    expect(page.locator("#sg-t")).to_have_text("2 kills need a weapon name")
+    page.wait_for_timeout(500)
+    expect(dialog).not_to_have_class("modal on")
+
+    page.locator("#sg-go").click()
+    expect(page).to_have_url(home.url + "kills/")
+    expect(page.locator("#progress")).to_have_text("0 of 2 checked")
+    for n in (1, 2):
+        page.fill("#wpn", "M4A1")
+        page.keyboard.press("Enter")
+        expect(page.locator("#progress")).to_have_text(f"{n} of 2 checked")
+
+    page.get_by_role("link", name="Home").click()
+    expect(page).to_have_url(home.url)
+    expect(page.locator("#suggest")).to_be_hidden()
+    expect(page.locator("#ksum")).to_have_text("Every kill has a weapon name. 8 kills in all.")
+
+
+def test_every_kill_of_a_weapon(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url)
+    page.fill("#kweapon", "B36A4")
+    page.get_by_role("button", name="Open", exact=True).click()
+    expect(page).to_have_url(home.url + "kills/?weapon=B36A4")
+    expect(page.locator("#title")).to_have_text("All B36A4 kills")
+    expect(page.locator("#progress")).to_have_text("0 of 3 checked")
+
+
+def test_new_short_from_a_recipe(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(1)
+    page.get_by_role("button", name="New short").click()
+    page.select_option("#nrecipe", "triples-plus")
+    expect(page.locator("#nrecipe-about")).to_have_text("Moments with three or more kills, any weapon.")
+    expect(page.locator("#nmatch")).to_have_text("2 moments match")       # the triple and the quad
+    name = f"triples-plus-{date.today():%Y-%m-%d}"
+    expect(page.locator("#nname")).to_have_value(name)
+    page.select_option("#nrange", "1d")                                   # the clips are older than that
+    expect(page.locator("#nmatch")).to_have_text("No moments match (yet)")
+    page.select_option("#nrange", "custom")
+    page.fill("#nfrom", "2026-12-15")
+    page.fill("#nto", "2026-12-15")
+    expect(page.locator("#nmatch")).to_have_text("2 moments match")
+    expect(page.locator("#nstyle option").first).to_have_text("the recipe's style (montage)")
+    page.select_option("#nstyle", "shorts-plain")
+    page.get_by_role("button", name="Create and review").click()
+
+    expect(page).to_have_url(home.url + f"short/{name}/")
+    expect(page.locator("#title")).to_have_text(f"Short: {name}")
+    expect(page.locator("#nc")).to_have_text("(2)")
+    recipe = (home.root / "shorts" / name / "recipe.yaml").read_text(encoding="utf-8")
+    assert "style: shorts-plain" in recipe and "from: '2026-12-15T00:00:00'" in recipe and "to: '2026-12-15T23:59:59'" in recipe
+
+    page.get_by_role("link", name="Home").click()
+    expect(page.locator(".short")).to_have_count(2)
+    page.get_by_role("button", name="New short").click()
+    page.fill("#nname", "demo")
+    page.get_by_role("button", name="Create and review").click()
+    expect(page.locator("#nerr")).to_have_text("There is already a short called 'demo'")
+
+
+@pytest.mark.media
+def test_build_from_the_review_page_and_play_it(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url + "short/demo/")
+    expect(page.locator("#buildbtn")).to_be_disabled()                   # nothing accepted yet
+    single = page.locator(".card", has=page.locator(".badge", has_text="single"))
+    single.get_by_role("button", name="Accept").click()
+    expect(page.locator("#nl")).to_have_text("(1)")
+
+    page.locator("#buildbtn").click()
+    expect(page.locator("#tab-v")).to_have_class("on", timeout=120000)  # the finished video opens
+    page.wait_for_function("() => { const v = document.getElementById('bv'); return v.readyState >= 1; }", timeout=15000)
+    assert 4.5 < page.evaluate("document.getElementById('bv').duration") < 5.5
+    expect(page.locator("#vname")).to_have_text("demo.mp4")
+    expect(page.locator("#bstat")).to_contain_text("Built ")
+    expect(page.locator("#buildbtn")).to_have_text("Build again")
+    assert (home.root / "shorts" / "demo" / "demo.mp4").stat().st_size > 10000
+
+    # Trimming afterwards: the page says the video is out of date.
+    page.get_by_role("button", name="Cut list").click()
+    page.locator(".item").first.click()
+    page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()
+    expect(page.locator("#bstat")).to_have_text("Changed since the last build")
+
+    page.get_by_role("link", name="Home").click()
+    card = page.locator(".short", has_text="demo")
+    expect(card.locator(".tag")).to_have_text("changed")
+    expect(card.locator(".st")).to_contain_text("Changed since the last build")
+    card.get_by_role("button", name="Play").click()
+    page.wait_for_function("() => document.getElementById('mvideo').currentTime > 0.2", timeout=15000)
+
+
+def test_redetecting_asks_first(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    first = status(home)["jobs"]["analyse"]["id"]
+    page.goto(home.url)
+    expect(page.locator("#a-redetect")).to_be_enabled()
+    page.once("dialog", lambda d: d.dismiss())
+    page.locator("#a-redetect").click()
+    page.wait_for_timeout(500)
+    assert status(home)["jobs"]["analyse"]["id"] == first
+
+    messages = []
+    page.once("dialog", lambda d: messages.append(d.message) or d.accept())
+    page.locator("#a-weapons").click()
+    wait_until(lambda: status(home)["jobs"]["analyse"]["id"] != first, what="the new analysis")
+    assert "Weapon names you corrected are kept" in messages[0]
+    expect(page.locator("#astate")).to_have_text("Up to date", timeout=30000)
+    assert status(home)["jobs"]["analyse"]["title"] == "Re-identifying weapons"
+
+
+def test_the_update_button(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    posted = []
+
+    def fake_home(route):
+        s = json.loads(route.fetch().text())
+        s["version"] = "v0.5.0"
+        s["update"] = {"current": "v0.5.0", "available": "v0.6.0", "page": "https://example.invalid/notes", "note": ""}
+        if posted:
+            s["jobs"]["update"] = {"id": 7, "lane": "update", "title": "Updating to v0.6.0", "state": "running",
+                                   "last": "Downloading v0.6.0 (245 MB) ...", "lines": [], "progress": None}
+        route.fulfill(json=s)
+
+    page.route("**/api/home*", fake_home)
+    page.route("**/api/update", lambda route: posted.append(route.request.method) or route.fulfill(json={"state": "running"}))
+    page.goto(home.url)
+    expect(page.locator("#ubtn")).to_have_text("Update to v0.6.0")
+    expect(page.locator("#unotes")).to_have_attribute("href", "https://example.invalid/notes")
+    page.once("dialog", lambda d: d.accept())
+    page.locator("#ubtn").click()
+    expect(page.locator("#ustat")).to_have_text("Updating to v0.6.0: Downloading v0.6.0 (245 MB) ...")
+    expect(page.locator("#ubtn")).to_be_hidden()
+    expect(page.locator("#a-new")).to_be_disabled()
+    assert posted == ["POST"]
