@@ -129,6 +129,27 @@ def test_tab_and_selected_cut_survive_a_reload(page: Page, review):
     expect(page.locator("#view-l")).to_be_visible()
     expect(page.locator("#cutlist .item").nth(2)).to_have_class(re.compile(r"\bsel\b"))
 
+def test_transition_length_only_for_a_transition_with_a_length(page: Page, review):
+    accept_all(review)
+    page.goto(review.url + "#cut")
+    item = page.locator(".item").nth(1)
+    kind, length = item.locator("select"), item.locator("input[type=number]")
+    expect(length).to_be_disabled()                   # default (cut): a length typed there was thrown away
+    expect(length).to_have_attribute("title", re.compile("Pick a transition"))
+    kind.select_option("cut")
+    expect(length).to_be_disabled()
+    kind.select_option("fade")
+    expect(length).to_be_enabled()
+    length.fill("0.8")
+    length.press("Tab")
+    wait_until(lambda: cutlist(review)[1]["transition"] == "fade:0.80", what="the transition's length")
+    page.reload()
+    expect(page.locator(".item").nth(1).locator("input[type=number]")).to_have_value("0.80")
+    page.locator(".item").nth(1).locator("select").select_option("")
+    wait_until(lambda: cutlist(review)[1]["transition"] == "", what="the default transition")
+    expect(page.locator(".item").nth(1).locator("input[type=number]")).to_be_disabled()
+    expect(page.locator(".item").nth(1).locator("input[type=number]")).to_have_value("")
+
 def test_audio_tracks_pick_save_and_reset(page: Page, review):
     accept_all(review)
     open_cut(page, review, 0)                         # the triple, from the 4-track clip

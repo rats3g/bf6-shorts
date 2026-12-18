@@ -293,7 +293,7 @@ function trOptions(cur) {
   const [type, dur] = (cur || '').split(':');
   const opts = ['<option value="">default (' + esc(S.default_transition) + ')</option>', `<option value="cut" ${type === 'cut' ? 'selected' : ''}>cut</option>`]
     .concat(S.xfade_types.map(t => `<option value="${t}" ${t === type ? 'selected' : ''}>${t}</option>`));
-  return {html: opts.join(''), dur: dur || ''};
+  return {html: opts.join(''), dur: dur || '', timed: !!type && type !== 'cut'};   // timed: a length to set
 }
 function renderCut() {
   const ul = $('cutlist');
@@ -313,7 +313,8 @@ function renderCut() {
           <button class="b small" onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up">&#9650;</button>
           <button class="b small" onclick="move(${i},1)" ${i === S.cutlist.length - 1 ? 'disabled' : ''} title="Move down">&#9660;</button>
           <select onchange="setTr(${i}, this.value, this.nextElementSibling.value)" title="Transition into this cut">${t.html}</select>
-          <input type="number" step="0.1" min="0" placeholder="s" value="${t.dur}" title="Transition duration (s)"
+          <input type="number" step="0.1" min="0" placeholder="s" value="${t.dur}" ${t.timed ? '' : 'disabled'}
+                 title="${t.timed ? 'Transition duration (s)' : 'Pick a transition to set its length'}"
                  onchange="setTr(${i}, this.previousElementSibling.value, this.value)">
           <button class="b small" onclick="removeCut(${i})" title="Remove from cut list">Remove</button>
         </div>
@@ -338,7 +339,7 @@ function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist
 async function removeCut(i) { S.cutlist.splice(i, 1); if (sel === i) sel = null; else if (sel > i) sel--; renderCut(); await saveCut(); load(); }
 function setTr(i, type, dur) {
   S.cutlist[i].transition = !type ? '' : (type === 'cut' ? 'cut' : (dur ? `${type}:${(+dur).toFixed(2)}` : type));
-  saveCut();
+  saveCut(); renderCut();
 }
 function select(i) { sel = i; renderCut(); }
 
