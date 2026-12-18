@@ -271,7 +271,7 @@ function renderCut() {
   renderEditor();
 }
 function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist[j], S.cutlist[i]]; if (sel === i) sel = j; else if (sel === j) sel = i; saveCut(); renderCut(); }
-function removeCut(i) { S.cutlist.splice(i, 1); if (sel === i) sel = null; else if (sel > i) sel--; saveCut(); renderCut(); load(); }
+async function removeCut(i) { S.cutlist.splice(i, 1); if (sel === i) sel = null; else if (sel > i) sel--; renderCut(); await saveCut(); load(); }
 function setTr(i, type, dur) {
   S.cutlist[i].transition = !type ? '' : (type === 'cut' ? 'cut' : (dur ? `${type}:${(+dur).toFixed(2)}` : type));
   saveCut();
