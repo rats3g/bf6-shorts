@@ -64,10 +64,21 @@ def test_accept_streak_adds_each_moment_in_order(library):
     assert [c["id"] for c in st["candidates"]] == ["c1_009000"]
 
 
-def test_accept_streak_takes_only_what_the_recipe_picks(library):
+def test_accept_streak_takes_all_its_moments_also_those_the_recipe_leaves_out(library):
     n = short("triples", "kills_min: 3\n")
     RV.post(n, "accept_streak", {"streak_id": STREAK})
-    assert [c[0] for c in cuts(n)] == ["c1_001000"]
+    assert [c[0] for c in cuts(n)] == ["c1_001000", "c1_004000"]   # the single too
+
+
+def test_accept_streak_leaves_out_moments_skipped_or_already_accepted(library):
+    n = short("partly")
+    RV.post(n, "accept", {"id": "c1_004000"})
+    RV.post(n, "accept_streak", {"streak_id": STREAK})
+    assert [c[0] for c in cuts(n)] == ["c1_004000", "c1_001000"]
+    m = short("skipped")
+    RV.post(m, "skip", {"id": "c1_004000"})
+    RV.post(m, "accept_streak", {"streak_id": STREAK})
+    assert [c[0] for c in cuts(m)] == ["c1_001000"]
 
 
 def test_padded_moments_that_overlap_are_joined_without_repeating(library):

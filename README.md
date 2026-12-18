@@ -315,8 +315,9 @@ straight to the short folder.
   **Sort** changes their order (oldest or newest first, most or fewest kills, least
   confident first, weapon, longest streaks). It starts at the recipe's `order`; a different
   choice is remembered for that short in this browser and doesn't change the recipe.
-  A moment that is part of a longer kill streak also has **Accept streak**: it adds the
-  streak's moments that are still candidates, each as its own cut, in order. Its menu (▾)
+  A moment that is part of a longer kill streak also has **Accept streak**: it adds all the
+  streak's moments, each as its own cut, in order, also those the recipe leaves out (fewer
+  kills than `kills_min`, say), but not those already accepted or skipped. Its menu (▾)
   can instead add the whole streak as **one cut**, from the first kill to the last with the
   quiet parts in between (taking the place of any of its moments already accepted); its
   preview is made right then, which takes a few seconds.

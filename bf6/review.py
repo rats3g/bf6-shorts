@@ -142,10 +142,11 @@ def post(name: str, action: str, data: dict) -> dict:
                 except Exception as e:  # the cut builds without it
                     log(f"  preview of {whole['id']} failed: {e}")
             else:
-                # Its moments this short's recipe picks that are still candidates, in order.
+                # All its moments, in order, also those the recipe leaves out (fewer kills than
+                # kills_min, say): the streak is what was asked for, as with one cut. Not those
+                # already in the cut list or skipped for this short.
                 taken = R.taken_ids(items, by_id) | set(short["skipped"])
-                for m in sorted((m for m in R.select(recipe, plain)
-                                 if m["id"] in whole["moments"] and m["id"] not in taken),
+                for m in sorted((m for m in plain if m["id"] in whole["moments"] and m["id"] not in taken),
                                 key=lambda m: float(m["start"])):
                     items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
             R.save_cutlist(name, items)
