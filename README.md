@@ -315,6 +315,12 @@ straight to the short folder.
 
 - **Candidates**: moments that match the recipe and are neither accepted nor skipped.
   Hover a card to preview it, click it to watch with sound, then press Accept or Skip.
+  After Accept, Skip or Accept streak a note with **Undo** shows for a few seconds (`U` or
+  `Ctrl+Z` undo the last one too, until the next change). **Restore N skipped** in the
+  header brings every skipped moment back.
+  With the keyboard: the arrow keys (or `J`/`K`) move a ring over the cards, `A` accepts,
+  `S` skips (the ring stays put, on the next card), `Space` or `Enter` plays the preview
+  (`A` or `S` there take that moment and close it) and `Esc` closes it.
   **Sort** changes their order (oldest or newest first, most or fewest kills, least
   confident first, weapon, longest streaks). It starts at the recipe's `order`; a different
   choice is remembered for that short in this browser and doesn't change the recipe.
@@ -328,7 +334,9 @@ straight to the short folder.
   gap between the moments) starts where that one ends instead, joined with a plain cut, so
   nothing is shown twice. With the default padding (3 s + 2 s) moments never overlap: they
   are more than `moment_gap` (8 s) apart.
-- **Cut list**: drag items to reorder, or use ▲/▼. Click an item to trim it:
+- **Cut list**: drag items to reorder, or use ▲/▼. Its top shows the number of cuts and the
+  short's length (each transition overlaps two cuts), in yellow when it's over 3:00, the
+  YouTube Shorts limit. Click an item to trim it:
   - Set In (`I`) and Set Out (`O`) at the playhead.
   - ±0.5 s nudges, and Reset back to the default padding.
   - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.

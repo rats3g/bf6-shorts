@@ -310,6 +310,30 @@ def test_a_new_style_from_new_short(page: Page, make_home):
     expect(page.locator("#estat")).to_have_text("Style 'shorts-mine' is used by short mine: pick another style there first")
 
 
+def test_recipes_and_styles_open_without_a_hash(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url)
+    page.get_by_role("link", name="Edit recipes and styles").click()     # href="/presets/": no #hash
+    expect(page).to_have_title("Recipes and styles")
+    expect(page.locator("#etitle")).to_have_text("Recipe: all")           # the first recipe
+    expect(page).to_have_url(home.url + "presets/#recipe=all")
+    expect(page.locator("#loading")).to_be_hidden()
+    expect(page.locator("aside a.on")).to_contain_text("all")
+
+    page.goto("about:blank")
+    page.goto(home.url + "presets/")                                       # opened directly
+    expect(page.locator("#etitle")).to_have_text("Recipe: all")
+    expect(page).to_have_url(home.url + "presets/#recipe=all")
+
+    page.locator("aside a", has_text="marauders").click()                 # deleting one opens the first again
+    expect(page.locator("#etitle")).to_have_text("Recipe: marauders")
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name="Delete").click()
+    expect(page.locator("#etitle")).to_have_text("Recipe: all")
+    expect(page).to_have_url(home.url + "presets/#recipe=all")
+    expect(page.locator("aside a", has_text="marauders")).to_have_count(0)
+
+
 @pytest.mark.media
 def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     home = make_home()
@@ -351,6 +375,8 @@ def test_delete_a_short(page: Page, make_home):
     home = make_home()
     post(home, "api/new", {"name": "old test", "recipe": "all"})
     review = page.context.new_page()            # its review page, open in another tab
+    errors = []
+    review.on("pageerror", lambda e: errors.append(str(e)))
     review.goto(home.url + "short/old%20test/")
     expect(review.locator("#nc")).to_have_text("(3)")
 
@@ -379,6 +405,15 @@ def test_delete_a_short(page: Page, make_home):
     review.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
     expect(review.locator("#gone")).to_be_visible()
     expect(review.locator("#gone")).to_contain_text("This short was deleted.")
+    expect(review.locator("#toast")).to_be_hidden()         # no undo for a short that is gone
+    for key in ("j", "a", "s", "u", "Control+z", "Space"):   # the keyboard does nothing now
+        review.keyboard.press(key)
+    review.evaluate("location.hash = '#cut/0'")              # nor does a tab in the URL
+    review.wait_for_timeout(300)
+    expect(review.locator("#gone")).to_be_visible()
+    expect(review.locator("#view-l")).to_be_hidden()
+    expect(review.locator("#view-c")).to_be_hidden()
+    assert errors == []
     review.reload()
     expect(review.locator("#gone")).to_contain_text("This short was deleted.")
     review.locator("#gone").get_by_role("link", name="Back to Home").click()
