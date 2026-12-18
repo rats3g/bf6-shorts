@@ -49,6 +49,35 @@ DOUBTFUL = {
     ("Battlefield 6 2026.12.06 - 21.38.48.18.DVR.mp4", 117.50),
     ("Battlefield 6 2026.12.13 - 22.16.07.101.DVR.mp4", 4.50),
     ("Battlefield 6 2026.11.11 - 23.01.53.05.DVR.mp4", 104.83),
+    # Weapon in doubt, or the crop is no use as an example (found as bad icons on 2026-12-18).
+    ("Battlefield 6 2026.11.10 - 16.05.08.04.DVR.mp4", 118.50),  # B36A4, but the M4A1 icon
+    ("Battlefield 6 2026.11.27 - 22.32.24.100.DVR.mp4", 18.17),  # PW7A2, but a rifle icon
+    ("Battlefield 6 2026.11.27 - 22.32.56.101.DVR.mp4", 29.50),  # PW7A2, but a rifle icon
+    ("Battlefield 6 2026.01.11 - 23.55.17.03.DVR.mp4", 37.17),   # M250, but not an M250 icon
+    ("KORD_Iberian_A_Overwatch.mp4", 57.17),                     # a teammate's line
+    ("Battlefield 6 2026.12.08 - 22.13.44.36.DVR.mp4", 61.50),   # blurred
+    ("Battlefield 6 2026.10.17 - 22.58.50.05.DVR.mp4", 105.17),  # blurred, crop starts early
+    ("Battlefield 6 2026.08.11 - 15.38.22.07.DVR.mp4", 58.17),   # blurred
+    ("Battlefield 6 2026.01.12 - 00.00.31.04.DVR.mp4", 26.50),   # another line overlaps
+    ("Battlefield 6 2026.01.12 - 00.10.27.05.DVR.mp4", 32.83),   # another line overlaps
+    ("2026-01-18_4_rats3g.mov", 77.50),                          # faint
+    ("KORD_9_Streak.mp4", 62.17),                                # faint
+    ("Battlefield 6 2026.12.13 - 22.16.07.101.DVR.mp4", 0.50),   # Mk 24, but like MK 1 Mod 0
+    ("Battlefield 6 2026.12.13 - 22.16.07.101.DVR.mp4", 4.83),   # Mk 24, but like MK 1 Mod 0
+    ("Battlefield 6 2026.01.31 - 01.14.53.11.DVR.mp4", 106.50),  # M123K, but like B36A4
+    ("Battlefield 6 2026.01.31 - 01.14.53.11.DVR.mp4", 75.50),   # M123K, but like B36A4
+    ("AK4D_Marauder_5_In_A_Box.mp4", 14.17),                     # a name hides the icon
+    # A gun with a triangular skeleton stock, labelled MK 1 Mod 0 here and Interdictor at
+    # 23.03.42.07 116.50/117.50; it is neither (the owner, 2026-12-18). Name not known yet.
+    ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 7.17),
+    ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 8.83),
+    ("Battlefield 6 2026.10.18 - 22.04.30.13.DVR.mp4", 59.83),
+    # NVO-228E by hand, but none shows the icon of the kills in NVO_Marauder_7.mp4 (which look
+    # like the SVK-8.6's): B36A4-like, AK-like, another gun (the owner, 2026-12-18).
+    ("B36_Right_Wing_Extremists.mp4", 74.83),
+    ("Battlefield 6 2026.01.27 - 23.14.20.09.DVR.mp4", 2.83),
+    ("Battlefield 6 2026.01.30 - 21.20.13.04.DVR.mp4", 109.17),
+    ("Battlefield 6 2026.12.08 - 22.03.07.35.DVR.mp4", 116.83),
 }
 
 
