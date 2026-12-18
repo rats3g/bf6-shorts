@@ -10,7 +10,8 @@ folder "extras"), serves v0.0.2 like GitHub on localhost, and checks:
      the next start deletes what the update left behind;
   2. a double-clicked start (own console) answering "y": updates, then runs the new version;
   3. a swap that fails half-way (a file in tools/ held open): everything is put back;
-  4. another copy running: the update is refused.
+  4. another copy running: the update is refused;
+  5. the home page's Update button: installs, then the new version takes over the page's port.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -98,6 +100,36 @@ def version(app: Path, env) -> str:
 
 def leftovers(app: Path) -> list[str]:
     return sorted(p.name for p in app.iterdir() if ".old-" in p.name)
+
+
+def free_port() -> int:
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def get_json(url: str, body: dict | None = None) -> dict | None:
+    """GET (or POST body) url as JSON; None while nothing answers there."""
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        return json.load(e)
+    except OSError:
+        return None
+
+
+def wait_for(check_fn, timeout: float, what: str):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        got = check_fn()
+        if got:
+            return got
+        time.sleep(0.5)
+    raise SystemExit(f"FAILED: timed out waiting for {what}")
 
 
 def check(ok: bool, what: str, detail: str = ""):
@@ -180,6 +212,36 @@ def main(dist: Path):
             other.wait()
         check(p.returncode == 1 and "still running" in p.stderr, "update refused", p.stdout + p.stderr)
         check(version(app, env) == f"bf6-shorts {OLD}", "nothing changed")
+
+        print("5. the home page's Update button")
+        app = make_install(dist, work / "e" / "bf6-shorts")
+        hport = free_port()
+        url = f"http://127.0.0.1:{hport}/"
+        log = work / "home.txt"
+        with open(log, "w") as fout:
+            home = subprocess.Popen([str(app / EXE), "home", "--no-browser", "--port", str(hport)], cwd=app, env=env,
+                                    stdout=fout, stderr=subprocess.STDOUT)
+        try:
+            st = wait_for(lambda: (s := get_json(url + "api/home")) and s["update"]["available"]
+                          and not any(j and j["state"] == "running" for j in s["jobs"].values()) and s, 120,
+                          "the home page to offer the update")
+            check(st["version"] == OLD and st["update"]["available"] == NEW, f"page offers {NEW}", json.dumps(st)[:2000])
+            job = get_json(url + "api/update", {})
+            check(job and job.get("state") == "running", "update starts", str(job))
+            wait_for(lambda: (p := get_json(url + "api/ping")) and p.get("version") == NEW, 300,
+                     "the new version to answer on the same port")
+            check(home.poll() is None, "first copy waits for the new version (same console)")
+            check(version(app, env) == f"bf6-shorts {NEW}", "new version installed")
+            check("tester" in (app / "config.yaml").read_text() and (app / "shorts" / "mine" / "cutlist.csv").exists(),
+                  "config and shorts kept")
+            st = get_json(url + "api/home")
+            check(st["version"] == NEW and not st["update"]["available"], "new page has no update to offer", str(st)[:2000])
+        finally:
+            # The first copy and the new version it started.
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(home.pid)], capture_output=True)
+            home.wait(30)
+        text = log.read_text(encoding="utf-8", errors="replace")
+        check("Starting the new version" in text, "console says it restarted", text)
         print("All update checks passed.")
     finally:
         httpd.shutdown()
