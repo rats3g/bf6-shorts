@@ -16,7 +16,8 @@ description: Check bf6-shorts kill detection against the regression clips (24 fe
   Why each clip is in the set: `tests/eval/clips.csv`. They are the GitHub pre-release
   `eval-data-v1`; `tests/eval/data.json` has the URL and SHA-256.
 - Expected kills: `tests/eval/expected.csv` (kind kill / not-a-kill, true weapon, the weapon
-  detection gave, whether a person checked it). Exit code 0: no differences.
+  detection gave, whether a person checked it). Expected deaths and spawns (black screens;
+  they split kill streaks): `tests/eval/lives.csv`. Exit code 0: no differences in either.
 
 ## When it reports differences
 
