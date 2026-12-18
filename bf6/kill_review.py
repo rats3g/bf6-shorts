@@ -16,7 +16,6 @@ from .inventory import load_clips
 from .moments import FIELDS as MOMENT_FIELDS, NOT_KILLS, build as build_moments
 from .util import MOMENTS_CSV, ROOT, imread, locked, read_json, write_csv
 
-TEMPLATE_HELPS = (0.75, 0.93)   # add a confirmed icon if it resembles the weapon but isn't matched yet
 
 
 class State:
@@ -147,7 +146,9 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
             best_other = max((W.similarity(f, tf) for n, tf, _, _ in st.templates if n != weapon), default=0.0)
             # Saved icons would name it as another weapon: keep it, or that mistake repeats.
             misnamed = best_other >= W.MATCH_OK and best_other >= best_own
-            if not own or TEMPLATE_HELPS[0] <= best_own < TEMPLATE_HELPS[1] or misnamed:
+            # Its weapon's icons don't match it yet (however unlike them it looks: one bad icon
+            # must not stop every later decision from teaching icons/), or it would be misnamed.
+            if best_own < W.MATCH_OK or misnamed:
                 st.added_icon[key] = W.save_template(weapon, img)
                 st.templates = W.load_templates()
                 added = True

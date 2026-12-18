@@ -123,6 +123,15 @@ def test_correcting_a_wrong_match_saves_the_icon_even_unlike_the_weapons_icons(l
     assert W.best_template(icon("rifle", seed=10), W.load_templates())[0] == "M4A1"
 
 
+def test_a_confirmed_icon_unlike_its_weapons_only_icon_is_saved(lib):
+    # The weapon's only icon is a bad crop that looks nothing like it: the clear kill you
+    # confirm is still saved, and names its look-alikes.
+    W.save_template("M4A1", icon("pistol", seed=98))
+    st = KR.State(dict(DEFAULTS), None, None)
+    res = KR.decide(st, lib(10), "M4A1", False)
+    assert res["icon_added"] and {lib(20), lib(40)} <= {a["key"] for a in res["also_named"]}
+
+
 def test_icons_named_unknown_are_not_used_for_matching(lib):
     W.save_template("unknown", icon("rifle", seed=99))
     W.save_template("unknown", icon("pistol", seed=99))
