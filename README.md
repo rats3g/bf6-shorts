@@ -352,6 +352,15 @@ When it's done, the **Video** tab plays the short, with a button to open its fol
 later change to the cut list the page says the video is out of date; *Build again* renders it
 again, reusing the cuts that didn't change.
 
+**Upload help**, on the Video tab beside the short, suggests what to type into YouTube: a
+title (the biggest moment, or the multi-kills and weapons, within YouTube's 100 characters), a
+description (a line per cut, total kills, when it was recorded, `#Shorts` and the weapons as
+hashtags) and tags (within 500 characters), each with a *Copy* button and a counter that turns
+red past YouTube's limit. They follow the cuts of the built video. Edit them before copying if
+you like; edits aren't saved (*Suggest again* fills in the suggestions again). Below them is a
+thumbnail frame, the biggest moment's last kill in the built video, with *Save thumbnail*, and
+*Open YouTube Studio* to upload. The tool doesn't upload for you.
+
 **Style**, beside *Build*, changes the style the short builds with (another resolution, or a
 style of your own), at any time after the short was made. It's written to the short's
 `recipe.yaml`; the page then says the video is out of date until you build again.
@@ -486,6 +495,7 @@ build says so.
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
 | `work/` | Crops, snapshots, previews, cut cache; safe to delete (crops/snapshots come back with `--redo`) |
+| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, the built `<name>.mp4` and its `timeline.json` (where each cut starts in it) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
 

@@ -263,6 +263,59 @@ def test_style_menu_changes_the_shorts_style(page: Page, review):
     expect(page.locator("#bstyle")).to_have_value("vertical-4k")
 
 
+def test_upload_help_on_the_video_tab(page: Page, review):
+    import re
+    import shutil
+    cut = accept_all(review)
+    # The Video tab plays whatever demo.mp4 is there: a preview stands in for a build.
+    shutil.copy(review.root / "work" / "previews" / f"{cut[0]['moment_id']}.mp4", review.short / "demo.mp4")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.goto(review.url + "#video")
+    expect(page.locator("#tab-v")).to_have_class("on")
+    title = page.locator("#up-title")
+    suggested = "8 kills with the M4A1, B36A4 and more: quad, triple, single | Battlefield 6"
+    expect(title).to_have_value(suggested)
+    expect(page.locator("#up-title-n")).to_have_text(f"{len(suggested)} / 100")
+    expect(page.locator("#up-desc")).to_have_value(re.compile(r"^8 kills with the M4A1, B36A4, M67 and SCW-10\.\n\n"
+                                                              r"1\. Triple kill \(M4A1, M67\)\n2\. Kill \(SCW-10\)\n"
+                                                              r"3\. Quad kill \(B36A4, M4A1\)\n\nRecorded .*\n\n"
+                                                              r"#Battlefield6 #BF6 #Shorts #M4A1 #B36A4 #M67 #SCW10$"))
+    tags = api(review, "api/upload")["tags_text"]
+    expect(page.locator("#up-tags")).to_have_value(tags)
+
+    # Copy: the field as it is now, edits included.
+    title.fill(suggested + " (edited)")
+    page.locator("#up-title-copy").click()
+    expect(page.locator("#up-title-copy")).to_have_text("Copied")
+    assert page.evaluate("navigator.clipboard.readText()") == suggested + " (edited)"
+    page.locator("#up-tags-copy").click()
+    assert page.evaluate("navigator.clipboard.readText()") == tags
+
+    # Over YouTube's limit: the counter says so.
+    title.fill("x" * 101)
+    expect(page.locator("#up-title-n")).to_have_text("101 / 100")
+    expect(page.locator("#up-title-n")).to_have_class(re.compile(r"\bover\b"))
+    page.get_by_role("button", name="Suggest again").click()
+    expect(title).to_have_value(suggested)
+
+    # Without the Clipboard API (some browsers on http): selected and copied the old way.
+    page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', {value: undefined});
+        document.addEventListener('copy', () => window.copied = document.getSelection().toString()
+            || (document.activeElement.value || '').slice(document.activeElement.selectionStart, document.activeElement.selectionEnd)); }""")
+    page.locator("#up-desc-copy").click()
+    expect(page.locator("#up-desc-copy")).to_have_text("Copied")
+    assert page.evaluate("window.copied").startswith("8 kills with the M4A1")
+
+    # The thumbnail frame (from the clip: no timeline without a real build), to save; YouTube Studio.
+    expect(page.locator("#upthumb")).to_have_js_property("naturalWidth", 404)
+    save = page.get_by_role("link", name="Save thumbnail")
+    expect(save).to_have_attribute("download", "demo-thumbnail.jpg")
+    expect(save).to_have_attribute("href", re.compile(r"^api/thumbnail\.jpg\?v="))
+    studio = page.get_by_role("link", name="Open YouTube Studio")
+    expect(studio).to_have_attribute("href", "https://studio.youtube.com")
+    expect(studio).to_have_attribute("target", "_blank")
+
+
 def test_skipped_moments_can_be_restored(page: Page, review):
     page.goto(review.url)
     page.locator(".card").first.get_by_role("button", name="Skip").click()

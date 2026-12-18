@@ -21,7 +21,7 @@ from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
-from .util import CMD, ROOT, WORK, Progress, find_tool, load_config, log, run
+from .util import CMD, ROOT, WORK, Progress, atomic_write_json, find_tool, load_config, log, run
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -269,6 +269,31 @@ def join_all(files: list[Path], trans: list[tuple[str, float]], dst: Path, style
         shutil.copyfile(files[0], dst)
 
 
+def timeline(durs: list[float], trans: list[tuple[str, float]]) -> list[float]:
+    """Where each joined file starts in the result (seconds), as join_batch overlaps them: a
+    transition starts the next file before the one before ends."""
+    starts, acc = [0.0], float(durs[0]) if durs else 0.0
+    for i, (typ, d) in enumerate(trans, start=1):
+        if typ == "cut" or d <= 0:
+            starts.append(acc)
+            acc += durs[i]
+        else:
+            d = min(d, acc - 0.05, durs[i] - 0.05)
+            starts.append(acc - d)
+            acc += durs[i] - d
+    return [round(t, 3) for t in starts]
+
+
+def write_timeline(name: str, cuts: list[dict], starts: list[float]):
+    """shorts/<name>/timeline.json: which moment plays when in the built video (upload help's
+    thumbnail frame and suggestions), tied to that video by its size and time."""
+    st = R.video(name).stat()
+    atomic_write_json(R.short_dir(name) / "timeline.json", {
+        "video": {"size": st.st_size, "mtime": st.st_mtime},
+        "cuts": [{"moment_id": c["moment_id"], "in": float(c["in"]), "out": float(c["out"]), "start": t}
+                 for c, t in zip(cuts, starts)]})
+
+
 # ---------------------------------------------------------------- step 3: audio
 def finish_audio(src: Path, dst: Path, style: dict):
     """Mix music under the game audio (if any) and normalise loudness.
@@ -415,6 +440,8 @@ def build_short(name: str) -> Path:
 
     st = style.get("transition") or {}
     dtr = (st.get("type") or "cut", 0.0 if (st.get("type") or "cut") == "cut" else float(st.get("duration") or 0.5))
+    durs = [sg["out"] - sg["in"] for sg in segs]
+    first = 0          # files before the first cut (an intro)
     for key, at_start in (("intro", True), ("outro", False)):
         p = style.get(key)
         if not p:
@@ -429,9 +456,12 @@ def build_short(name: str) -> Path:
         if at_start:
             files.insert(0, f)
             trans.insert(0, dtr)
+            durs.insert(0, d)
+            first = 1
         else:
             files.append(f)
             trans.append(dtr)
+            durs.append(d)
 
     d = R.short_dir(name)
     tmpdir = WORK / "build" / name
@@ -446,6 +476,8 @@ def build_short(name: str) -> Path:
     prog.step()
     final = d / f"{name}.mp4"
     os.replace(final_tmp, final)
+    write_timeline(name, [{"moment_id": sg["id"], "in": sg["in"], "out": sg["out"]} for sg in segs],
+                   timeline(durs, trans)[first:first + len(segs)])
     shutil.rmtree(tmpdir, ignore_errors=True)
     total = probe_duration(final)
     log(f"Wrote {final} ({total:.1f} s)")

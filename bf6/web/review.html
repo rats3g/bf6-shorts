@@ -125,10 +125,26 @@
   .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
   .bar.busy i { width: 30%; animation: slide 1.2s ease-in-out infinite; }
   @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
-  .vidwrap { display: grid; grid-template-columns: minmax(0, auto) minmax(260px, 340px); gap: 18px; align-items: start; justify-content: start; }
+  .vidwrap { display: grid; grid-template-columns: minmax(0, auto) minmax(300px, 540px); gap: 18px; align-items: start; justify-content: start; }
   .vidwrap video { max-width: 100%; max-height: calc(100vh - 110px); background: #000; border-radius: 8px; display: block; }
   .vinfo { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
   .vinfo .sub { color: var(--muted); font-size: 12px; word-break: break-all; }
+  .vside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .upload .row { display: flex; align-items: center; gap: 8px; }
+  .upload .row > :first-child { flex: 1; }
+  .upload label { color: var(--muted); font-size: 12px; }
+  .upload .sub { color: var(--muted); font-size: 12px; }
+  .upload .n { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .upload .n.over { color: var(--bad); font-weight: 600; }
+  .upload textarea { width: 100%; margin-top: 4px; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+                     border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 13px; resize: vertical; }
+  .upload .thumb { display: flex; gap: 12px; align-items: flex-start; }
+  .upload .thumb img { width: 90px; aspect-ratio: 9/16; object-fit: cover; border-radius: 6px; background: #000; }
+  .upload .thumb > div { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .upload a.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+                padding: 6px 12px; text-decoration: none; font-size: 13px; white-space: nowrap; }
+  .upload a.b:hover { border-color: #46505e; }
+  .upload button.b.copied { border-color: var(--ok); color: var(--ok); }
 </style>
 </head>
 <body>
@@ -167,6 +183,7 @@
   <section id="view-v" hidden>
     <div class="vidwrap">
       <video id="bv" controls preload="metadata"></video>
+      <div class="vside">
       <div class="vinfo">
         <div><b id="vname"></b></div>
         <div class="sub" id="vmeta"></div>
@@ -175,6 +192,24 @@
           <button class="b" onclick="openFolder()">Open folder</button>
           <button class="b" id="rebuild" onclick="build()">Build again</button>
         </div>
+      </div>
+      <div class="vinfo upload" id="upload">
+        <div class="row"><div><b>Upload help</b> <span class="sub" id="upfrom"></span></div>
+          <button class="b small" onclick="loadUpload()" title="Fill in the suggestions again, in place of your edits">Suggest again</button></div>
+        <div><div class="row"><label for="up-title">Title</label><span class="n" id="up-title-n"></span>
+          <button class="b small" id="up-title-copy" onclick="copyField('title')">Copy</button></div>
+          <textarea id="up-title" rows="2" oninput="countUpload()"></textarea></div>
+        <div><div class="row"><label for="up-desc">Description</label><span class="n" id="up-desc-n"></span>
+          <button class="b small" id="up-desc-copy" onclick="copyField('desc')">Copy</button></div>
+          <textarea id="up-desc" rows="8" oninput="countUpload()"></textarea></div>
+        <div><div class="row"><label for="up-tags">Tags</label><span class="n" id="up-tags-n"></span>
+          <button class="b small" id="up-tags-copy" onclick="copyField('tags')">Copy</button></div>
+          <textarea id="up-tags" rows="3" oninput="countUpload()"></textarea></div>
+        <div class="thumb"><img id="upthumb" alt="Thumbnail frame" hidden>
+          <div><span class="sub" id="upthumbsub"></span><a class="b" id="upsave" hidden>Save thumbnail</a></div></div>
+        <div class="row"><span class="sub">Edits here aren't saved: copy them into YouTube Studio.</span>
+          <a class="b" href="https://studio.youtube.com" target="_blank" rel="noopener">Open YouTube Studio</a></div>
+      </div>
       </div>
     </div>
   </section>
@@ -683,11 +718,47 @@ function renderBuild() {
   $('tab-v').hidden = !S.video;
   if (S.video) {
     const v = $('bv');
-    if (v.dataset.src !== S.video) { v.dataset.src = S.video; v.src = S.video; }
+    if (v.dataset.src !== S.video) { v.dataset.src = S.video; v.src = S.video; loadUpload(); }
     $('vname').textContent = S.built.file.split(/[\\/]/).pop();
     $('vmeta').textContent = `Built ${when(S.built.built)} · ${(S.built.size / 1048576).toFixed(1)} MB · ${S.built.file}`;
     $('vstale').textContent = S.built.stale ? 'The cut list changed since this was built: build again to include the changes.' : '';
   }
+}
+// Upload help: a title, description, tags and thumbnail frame suggested for YouTube (api/upload).
+// Edits stay on the page; a new build or Suggest again fills in the suggestions again.
+let UP = null;
+const UP_FROM = {video: 'built video', clip: 'recording', preview: 'preview'};
+async function loadUpload() {
+  UP = await (await fetch('api/upload')).json();
+  for (const [k, v] of [['title', UP.title], ['desc', UP.description], ['tags', UP.tags_text]]) $('up-' + k).value = v;
+  countUpload();
+  $('upfrom').textContent = `from the ${UP.from_video ? 'built video' : 'cut list'}` + (UP.missing ? ` (${UP.missing} missing left out)` : '');
+  $('upthumb').hidden = $('upsave').hidden = !UP.thumbnail;
+  $('upthumbsub').textContent = UP.thumbnail ? `Thumbnail frame: the biggest moment's last kill, from the ${UP_FROM[UP.thumbnail_from]}.` : 'No frame for a thumbnail: the clips are missing.';
+  if (UP.thumbnail) { $('upthumb').src = UP.thumbnail; $('upsave').href = UP.thumbnail; $('upsave').download = UP.thumbnail_name; }
+}
+// Tags as YouTube counts them: commas between, quotes around a tag with a space.
+const tagsLength = s => { const t = s.split(',').map(x => x.trim()).filter(Boolean); return t.reduce((n, x) => n + x.length + (x.includes(' ') ? 2 : 0), 0) + Math.max(0, t.length - 1); };
+function countUpload() {
+  const L = UP.limits;
+  for (const [k, max, len] of [['title', L.title, v => v.length], ['desc', L.description, v => v.length], ['tags', L.tags, tagsLength]]) {
+    const n = len($('up-' + k).value), el = $('up-' + k + '-n');
+    el.textContent = `${n} / ${max}`;
+    el.classList.toggle('over', n > max);
+    el.title = n > max ? 'Over YouTube\'s limit' : '';
+  }
+}
+async function copyField(k) {
+  const ta = $('up-' + k), btn = $('up-' + k + '-copy');
+  let ok = false;
+  try { await navigator.clipboard.writeText(ta.value); ok = true; }
+  catch (e) {   // no Clipboard API (not a secure context, or refused): copy the selection
+    ta.focus(); ta.select();
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+  }
+  btn.textContent = ok ? 'Copied' : 'Press Ctrl+C';
+  btn.classList.toggle('copied', ok);
+  clearTimeout(btn.t); btn.t = setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
 }
 // The style (size, orientation, text) the next build uses: written to the short's recipe.
 function renderStyle() {

@@ -41,6 +41,7 @@ from . import presets as PR
 from . import review as RV
 from . import shorts as R
 from . import update as U
+from . import upload as UP
 from .moments import NOT_KILLS, load as load_moments
 from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS_CSV, LOG_SINKS, MOMENTS_CSV,
                    PROGRESS_SINKS, ROOT, SHORTS, WORK, atomic_write_json, atomic_write_text, load_config, log,
@@ -615,6 +616,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({**RV.state(name, q.get("order")), **build_status(name)})
             if rest == "/api/build":
                 return self._json(build_status(name))
+            if rest == "/api/upload":
+                return self._json(UP.for_short(name))
+            if rest == "/api/thumbnail.jpg":
+                got = UP.thumbnail(name)
+                return self._file(got[0]) if got else self._json({"error": "No frame to take a thumbnail from"}, 404)
             if rest == "/api/mix":
                 picked = [int(n) for n in (q.get("tracks") or "1").split(",") if n.strip().isdigit()]
                 try:
