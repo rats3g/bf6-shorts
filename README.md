@@ -66,8 +66,9 @@ Windows may say "Windows protected your PC" because the exe isn't code-signed: c
    - `player_name`: your name exactly as the kill feed shows it. Analysis stops until it is set.
 4. Analyse your clips: `.venv\Scripts\python run.py`. The first run builds an image of your
    name from your clips (check `work/names/<name>_<height>_check.png`, see
-   [Your name in the kill feed](#your-name-in-the-kill-feed)) and asks you to name any weapon
-   icons that don't match `icons/` (see [Naming weapons](#naming-weapons)).
+   [Your name in the kill feed](#your-name-in-the-kill-feed)). Kills whose weapon icon
+   matches nothing in `icons/` are left unnamed; name them on the kill check page
+   (see [Naming weapons](#naming-weapons)).
 5. Make a short:
    ```powershell
    .venv\Scripts\python run.py new friday --from triples-plus --since 18h
@@ -136,8 +137,8 @@ This runs the analysis stages and only does slow work for clips it hasn't finish
    line that starts with "▸ " plus your `player_name` (you as the killer). Squad-wipe
    notices are ignored.
 3. **Weapons**: each kill's weapon icon is matched against `icons/` (weapons written as text
-   were already read in stage 2). Icons that don't match
-   are grouped, and you name each group once (see below).
+   were already read in stage 2). Icons that don't match are grouped by look and left
+   unnamed for the kill check page (see below).
 4. **Moments**: `moments.csv`, rebuilt from `kills.csv` every run.
 5. **Low-confidence review**: kills below 0.7 confidence are listed in `work/lowconf/`.
 6. **Previews**: a thumbnail and a 360p preview per moment, in `work/`.
@@ -147,13 +148,19 @@ The run ends with a count of new, skipped and redone clips.
 - `python run.py --stage N` runs one stage.
 - `python run.py --redo <clip|all> [--stage 2|3]` reprocesses deliberately. Weapon
   names you corrected are kept.
-- `python run.py --no-input` never prompts.
+- `python run.py --no-input` never prompts. (Started by double-click, the Windows release
+  offers to open the kill check page when kills need a weapon name.)
 
 ### Naming weapons
 
 Battlefield 6 shows only an icon by the ammo counter, so weapons are recognised from the
-kill-feed icon. Icons that match nothing in `icons/` are grouped, and you name each group
-once. Several groups can be named in one command, and group ids don't change while you name:
+kill-feed icon. Icons that match nothing in `icons/` are grouped by look and left unnamed.
+The run ends with how many kills need a name. Name them on the kill check page,
+`python run.py review-kills` (see [Checking and fixing kills](#checking-and-fixing-kills)):
+it lists them first, look-alike icons together, and when you confirm one, its icon is saved
+and the other kills that match it are named too. That is usually one decision per weapon.
+
+From the command line instead (several groups at once; group ids don't change while you name):
 
 ```powershell
 python run.py name --list                             # sample images: work/groups/overview.png
@@ -162,7 +169,7 @@ python run.py rename "SCW" "SCW-10"                   # rename a weapon in kills
 ```
 
 - Naming saves up to 12 varied example icons per weapon, so later kills match on their own.
-- Groups of one or two kills get a best guess with low confidence instead of a question.
+- When only groups of one or two kills are left, they get a best guess with low confidence.
   They show up in the low-confidence review.
 - `assets/weapons.txt` lists Battlefield 6 weapon names, checked against EA's roster and
   update notes. Its `alias = name` lines map short names to them; your clip prefixes
@@ -212,7 +219,9 @@ closest saved icons. You can also play the moment.
 | `P` | play |
 
 Every decision is saved as a manual correction and moments are rebuilt. A confirmed icon is
-added to `icons/` when it would help later matching. Run `python run.py` afterwards to
+added to `icons/` when it would help later matching, and unnamed kills on the list that then
+match it are named straight away (an open green dot; they stay on the list to look at, and
+changing the confirmed kill's weapon unnames them again). Run `python run.py` afterwards to
 refresh previews.
 
 From the command line, `python run.py fix <clip> <time> --weapon NAME | --not-a-kill` does

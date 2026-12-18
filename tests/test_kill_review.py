@@ -1,0 +1,145 @@
+"""Naming kills on the review-kills page: look-alikes named from a confirmed icon, list order,
+and stage 3 leaving unnamed kills to that page instead of asking in the terminal."""
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from bf6 import kills as K
+from bf6 import kill_review as KR
+from bf6 import weapons as W
+from bf6.util import DEFAULTS, ROOT, atomic_imwrite, atomic_write_json
+
+CLIP = "c1"
+
+
+def icon(shape: str, shift: int = 0, seed: int = 0) -> np.ndarray:
+    """A kill-feed crop: a white weapon-like shape on a dark, slightly noisy background."""
+    rng = np.random.default_rng(seed)
+    img = rng.integers(20, 40, (30, 150, 3), dtype=np.uint8)
+    x = 20 + shift
+    if shape == "rifle":
+        cv2.rectangle(img, (x, 12), (x + 90, 17), (235, 235, 235), -1)
+        cv2.rectangle(img, (x + 30, 17), (x + 38, 27), (235, 235, 235), -1)
+    else:   # "pistol"
+        cv2.rectangle(img, (x, 8), (x + 40, 15), (235, 235, 235), -1)
+        cv2.rectangle(img, (x + 4, 15), (x + 13, 28), (235, 235, 235), -1)
+    return img
+
+
+def key(t: float) -> str:
+    return f"{CLIP}@{t:.2f}"
+
+
+def make_lib(root: Path):
+    """In `root`: kills.csv with five unnamed icon kills (crops, lines and snapshots on disk) in
+    two stage-3 groups (three rifles, two pistols), plus one low-confidence M4A1 kill."""
+    import csv
+
+    kills = [(10.0, "rifle", 0), (20.0, "rifle", 1), (30.0, "pistol", 0), (40.0, "rifle", 2), (50.0, "pistol", 1)]
+    rows = []
+    for t, shape, s in kills:
+        img = icon(shape, shift=s, seed=int(t))
+        for kind, ext in (("crops", "png"), ("lines", "png"), ("snaps", "jpg")):
+            atomic_imwrite(root / "work" / kind / CLIP / f"{t:08.2f}.{ext}", img)
+        rows.append({"clip": CLIP, "timestamp": f"{t:.2f}", "recorded_at": "2026-12-01T20:00:00", "weapon": "",
+                     "method": "", "confidence": "0.90", "manual": "false", "victim": "x", "detect_conf": "0.90",
+                     "weapon_text": ""})
+    rows.append(dict(rows[0], timestamp="5.00", weapon="M4A1", method="icon-match", confidence="0.50"))
+    with open(root / "kills.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, K.FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    atomic_write_json(root / "work" / "groups" / "groups.json", [
+        {"id": "group_01", "size": 3, "members": [key(10), key(20), key(40)], "rep": key(10), "proposal": "", "why": ""},
+        {"id": "group_02", "size": 2, "members": [key(30), key(50)], "rep": key(30), "proposal": "", "why": ""}])
+
+
+@pytest.fixture
+def lib():
+    """make_lib in the tests' data folder, removed again afterwards."""
+    def clean():
+        for p in ("work", "icons"):
+            shutil.rmtree(ROOT / p, ignore_errors=True)
+        for p in ("kills.csv", "moments.csv", "clips.json"):
+            (ROOT / p).unlink(missing_ok=True)
+    clean()
+    make_lib(ROOT)
+    yield key
+    clean()
+
+
+def weapons() -> dict[str, tuple[str, str]]:
+    return {K.key(r): (r["weapon"], r["method"]) for r in K.load()}
+
+
+def test_match_saved_icons_names_look_alikes_and_tidies_groups(lib):
+    W.save_template("SCW-10", icon("rifle", seed=99))
+    got = dict(W.match_saved_icons())
+    assert got == {lib(10): "SCW-10", lib(20): "SCW-10", lib(40): "SCW-10"}
+    assert weapons()[lib(30)] == ("", "")
+    groups = W.read_json(W.GROUPS_JSON, [])
+    assert [(g["id"], g["members"]) for g in groups] == [("group_02", [lib(30), lib(50)])]
+
+
+def test_queue_lists_unnamed_kills_by_group_then_low_confidence(lib):
+    st = KR.State(dict(DEFAULTS), None, None)
+    assert st.queue == [lib(10), lib(20), lib(40), lib(30), lib(50), lib(5)]
+    assert st.group[lib(30)] == "group_02" and lib(5) not in st.group
+
+
+def test_confirming_one_kill_names_its_look_alikes_and_changing_it_unnames_them(lib):
+    st = KR.State(dict(DEFAULTS), None, None)
+    res = KR.decide(st, lib(10), "SCW-10", False)
+    assert res["icon_added"] and sorted(a["key"] for a in res["also_named"]) == [lib(20), lib(40)]
+    w = weapons()
+    assert w[lib(10)] == ("SCW-10", "manual")
+    assert w[lib(20)] == ("SCW-10", "icon-match") and w[lib(40)] == ("SCW-10", "icon-match")
+    assert w[lib(30)] == ("", "")
+    assert lib(20) in st.auto_named()
+
+    # A look-alike corrected by hand stays as decided when the first kill changes.
+    KR.decide(st, lib(40), "M4A1", False)
+    res = KR.decide(st, lib(10), "Mk 24", False)
+    assert lib(20) in res["reverted"] and lib(40) not in res["reverted"]
+    w = weapons()
+    assert w[lib(40)] == ("M4A1", "manual")
+    # The new icon names the same look-alike again, now as Mk 24; the old SCW-10 icon is gone.
+    assert [a["key"] for a in res["also_named"]] == [lib(20)] and w[lib(20)] == ("Mk 24", "icon-match")
+    assert sorted(p.stem for p in (ROOT / "icons").glob("*.png")) == ["M4A1", "Mk 24"]   # M4A1: from kill 40
+
+
+def test_not_a_kill_names_nothing_else(lib):
+    st = KR.State(dict(DEFAULTS), None, None)
+    res = KR.decide(st, lib(10), None, True)
+    assert res["also_named"] == [] and not res["icon_added"]
+    assert weapons()[lib(20)] == ("", "")
+
+
+def test_stage_3_never_asks_in_the_terminal(lib, monkeypatch):
+    def no_input(*a):
+        raise AssertionError("stage 3 asked for input")
+    monkeypatch.setattr("builtins.input", no_input)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    logged = []
+    monkeypatch.setattr(W, "log", lambda m="": logged.append(m))
+    W.run_weapons({}, [CLIP])
+    assert any("review-kills" in m for m in logged)
+    assert weapons()[lib(10)] == ("", "")
+
+
+@pytest.mark.parametrize("ask,answer,opened", [(True, "", True), (True, "n", False), (False, "", False)])
+def test_double_click_run_offers_the_page_when_kills_need_a_name(lib, monkeypatch, ask, answer, opened):
+    import run
+    import bf6.pipeline
+    monkeypatch.setattr(bf6.pipeline, "run_all", lambda *a, **k: None)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    asked, served = [], []
+    monkeypatch.setattr("builtins.input", lambda q="": asked.append(q) or answer)
+    monkeypatch.setattr(KR, "serve", lambda *a, **k: served.append(1))
+    run.cmd_analyse([], ask=ask)
+    assert bool(asked) == ask and bool(served) == opened

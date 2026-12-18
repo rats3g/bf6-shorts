@@ -10,7 +10,6 @@ directly; the rest are grouped by similarity and each group is named once by you
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import cv2
@@ -181,9 +180,9 @@ def save_template(name: str, img: np.ndarray) -> Path:
 
 
 # ---------------------------------------------------------------- stage 3
-def run_weapons(clips: dict, todo: list[str], interactive: bool) -> dict:
+def run_weapons(clips: dict, todo: list[str]) -> dict:
     """Label kills of clips in `todo`. Returns counts. Clips whose kills all have a weapon
-    are marked done; kills in unnamed groups wait for `run.py name`."""
+    are marked done; kills in unnamed groups wait for review-kills (or `run.py name`)."""
     log(f"Stage 3: weapon identification ({len(todo)} clip{'s' if len(todo) != 1 else ''})")
     rows = K.load()
     templates = load_templates()
@@ -214,12 +213,9 @@ def run_weapons(clips: dict, todo: list[str], interactive: bool) -> dict:
         groups = build_groups(pending)
         if label_leftovers():
             log("  only tiny groups: labelled with best guesses for the low-confidence review")
-        elif interactive and sys.stdin.isatty():
-            ask_names(groups)
-            rows = K.load()
         else:
-            log(f"  {len(groups)} unnamed icon group(s): see {GROUPS_JSON.parent}")
-            log(f"  name them with: {CMD} name <group> \"<weapon>\"  ({CMD} name --list)")
+            log(f"  {len(pending)} kill(s) in {len(groups)} group(s) of look-alike icons need a weapon name:")
+            log(f"  name them with {CMD} review-kills (naming one names the look-alikes)")
     mark_weapon_stage(clips, todo)
     return {"matched": matched, "pending": len(pending)}
 
@@ -479,38 +475,49 @@ def enrich_templates(max_per_weapon: int = TEMPLATES_PER_WEAPON) -> int:
     return added
 
 
+def match_saved_icons(keys=None, templates=None) -> list[tuple[str, str]]:
+    """Label still-unnamed kills (`keys`, or every kill in an icon group) that now match a
+    saved icon, and drop named kills from their groups (group ids stay, no regrouping).
+    Returns (key, weapon) for each kill it named."""
+    templates = load_templates() if templates is None else templates
+    rows = K.load()
+    by_key = {K.key(r): r for r in rows}
+    groups = read_json(GROUPS_JSON, []) or []
+    if keys is None:
+        keys = [k for g in groups for k in g["members"]]
+    matched: dict[str, str] = {}
+    for k in keys:
+        r = by_key.get(k)
+        if not r or r.get("weapon") or K.is_true(r["manual"]) or k in matched:
+            continue
+        img = imread(K.crop_path(r["clip"], r["timestamp"]))
+        name, sim, margin = best_template_margin(img, templates) if img is not None else (None, 0, 0)
+        if name and sim >= MATCH_OK:
+            _set_weapon(r, name, "icon-match", sim)
+            if margin < MARGIN_MIN:
+                r["confidence"] = f"{min(float(r['confidence']), GUESS_CONF):.2f}"
+            matched[k] = name
+    if matched:
+        K.save(rows)
+    if groups:
+        for g in groups:
+            keep = [k for k in g["members"] if k in by_key and not by_key[k].get("weapon")
+                    and not K.is_true(by_key[k]["manual"])]
+            g["members"], g["size"] = keep, len(keep)
+            if keep and g["rep"] not in keep:
+                g["rep"] = keep[0]
+        atomic_write_json(GROUPS_JSON, [g for g in groups if g["members"]])
+    return list(matched.items())
+
+
 def rematch_pending():
     """After naming: label pending kills that now match a saved icon, and drop them from
     their groups. Group ids stay as they are (no regrouping) so you can keep naming."""
     from .inventory import load_clips
 
-    templates = load_templates()
-    rows = K.load()
-    by_key = {K.key(r): r for r in rows}
+    matched = len(match_saved_icons())
     groups = read_json(GROUPS_JSON, []) or []
-    matched = 0
-    for g in groups:
-        keep = []
-        for k in g["members"]:
-            r = by_key.get(k)
-            if not r or r.get("weapon") or K.is_true(r["manual"]):
-                continue
-            img = imread(K.crop_path(r["clip"], r["timestamp"]))
-            name, sim, margin = best_template_margin(img, templates) if img is not None else (None, 0, 0)
-            if name and sim >= MATCH_OK:
-                _set_weapon(r, name, "icon-match", sim)
-                if margin < MARGIN_MIN:
-                    r["confidence"] = f"{min(float(r['confidence']), GUESS_CONF):.2f}"
-                matched += 1
-            else:
-                keep.append(k)
-        g["members"], g["size"] = keep, len(keep)
-        if keep and g["rep"] not in keep:
-            g["rep"] = keep[0]
-    groups = [g for g in groups if g["members"]]
-    K.save(rows)
-    atomic_write_json(GROUPS_JSON, groups)
-    mark_weapon_stage(load_clips(), sorted({r["clip"] for r in rows}))
+    mark_weapon_stage(load_clips(), sorted({r["clip"] for r in K.load()}))
     log(f"{matched} more kill(s) matched the saved icons; {sum(g['size'] for g in groups)} kill(s) "
         f"in {len(groups)} group(s) still unnamed")
     n = label_leftovers()
@@ -520,12 +527,3 @@ def rematch_pending():
         mark_weapon_stage(load_clips(), sorted({r["clip"] for r in K.load()}))
 
 
-def ask_names(groups: list[dict]):
-    for g in groups:
-        hint = f" [proposed: {g['proposal']} — {g['why']}]" if g.get("proposal") else ""
-        print(f"\n{g['id']}: {g['size']} kill(s). Sample: {g['image']}{hint}")
-        ans = input("  Weapon name (Enter to accept proposal, 'skip' for unknown, blank to leave): ").strip()
-        if not ans and g.get("proposal"):
-            ans = g["proposal"]
-        if ans:
-            apply_group_name(g["id"], ans)

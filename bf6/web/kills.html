@@ -21,6 +21,9 @@
   .q.sel { background: var(--panel2); box-shadow: inset 3px 0 var(--accent); }
   .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: var(--warn); }
   .dot.done { background: var(--ok); } .dot.nak { background: var(--bad); }
+  .dot.auto { background: transparent; border: 2px solid var(--ok); }
+  .gh { padding: 6px 10px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em;
+        background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; }
   .q img { width: 100%; display: block; border-radius: 3px; background: #000; }
   .q .t { font-size: 12px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   main { overflow-y: auto; padding: 16px 20px; }
@@ -83,14 +86,23 @@ async function load() {
   renderQueue(); show(0);
 }
 function done(k) { return k.decision != null; }
+// Kills named from an icon you confirmed: settled unless you look and change them.
+function settled(k) { return done(k) || k.auto; }
+function heading(k, prev) {
+  if (!D.kills.some(x => x.group)) return '';
+  const h = k.group ? 'Look-alike icons, ' + k.group.replace('group_', 'group ') : (k.weapon ? 'Low confidence' : 'No weapon name');
+  const p = prev ? (prev.group ? 'Look-alike icons, ' + prev.group.replace('group_', 'group ') : (prev.weapon ? 'Low confidence' : 'No weapon name')) : null;
+  return h === p ? '' : `<div class="gh">${esc(h)}</div>`;
+}
 function renderQueue() {
-  const n = D.kills.filter(done).length;
-  $('progress').textContent = `${n} of ${D.kills.length} checked`;
-  $('queue').innerHTML = D.kills.map((k, i) => `
+  const n = D.kills.filter(done).length, a = D.kills.filter(k => !done(k) && k.auto).length;
+  $('progress').textContent = `${n} of ${D.kills.length} checked` + (a ? `, ${a} named from your icons` : '');
+  $('queue').innerHTML = D.kills.map((k, i) => heading(k, D.kills[i - 1]) + `
     <div class="q ${i === cur ? 'sel' : ''}" onclick="show(${i})" id="q${i}">
-      <div class="dot ${done(k) ? (k.decision === 'not a kill' ? 'nak' : 'done') : ''}"></div>
+      <div class="dot ${done(k) ? (k.decision === 'not a kill' ? 'nak' : 'done') : (k.auto ? 'auto' : '')}"
+           ${k.auto && !done(k) ? 'title="Named from an icon you confirmed"' : ''}></div>
       <div><img src="${k.line}" loading="lazy" alt="">
-        <div class="t">${esc(k.decision ?? k.weapon ?? '?')} · ${esc(k.clip_name)} @ ${fmt(k.timestamp)}</div></div>
+        <div class="t">${esc(k.decision ?? (k.weapon || '?'))} · ${esc(k.clip_name)} @ ${fmt(k.timestamp)}</div></div>
     </div>`).join('') || '<div class="empty">Nothing to check.</div>';
 }
 function show(i) {
@@ -113,6 +125,7 @@ function show(i) {
           <div class="c">Current label</div>
           <div class="w">${esc(k.decision ?? (k.weapon || 'none'))}</div>
           <div class="c ${k.confidence < 0.7 ? 'low' : ''}">confidence ${k.confidence.toFixed(2)} · detection ${k.detect_conf.toFixed(2)} · ${esc(k.method || '')}${k.manual ? ' · manual' : ''}</div>
+          ${k.auto && !done(k) ? '<div class="c">Named from an icon you confirmed on this page.</div>' : ''}
         </div>
         <h3>${k.weapon_text ? "This kill's weapon text" : "This kill's icon"}</h3>
         <div class="icon-me">${k.crop ? `<img src="${k.crop}" alt="">` : '<div class="note">No icon crop.</div>'}</div>
@@ -151,9 +164,15 @@ async function decide(body) {
   const res = await r.json();
   if (!r.ok) { $('status').textContent = res.error || 'Save failed'; return; }
   k.decision = res.weapon;
-  $('status').textContent = `Saved: ${res.weapon}` + (res.icon_added ? ' (icon added to icons/)' : '');
+  const byKey = Object.fromEntries(D.kills.map(x => [x.key, x]));
+  for (const key of res.reverted || []) { const x = byKey[key]; if (x && !done(x)) { x.auto = false; x.weapon = ''; } }
+  for (const a of res.also_named || []) { const x = byKey[a.key]; if (x && !done(x)) { x.auto = true; x.weapon = a.weapon; x.method = 'icon-match'; } }
+  const also = (res.also_named || []).length;
+  $('status').textContent = `Saved: ${res.weapon}` + (res.icon_added ? ' (icon added to icons/)' : '')
+    + (also ? `; named ${also} look-alike kill${also === 1 ? '' : 's'} too` : '');
   renderQueue();
-  const next = D.kills.findIndex((x, j) => j > cur && !done(x));
+  let next = D.kills.findIndex((x, j) => j > cur && !settled(x));
+  if (next < 0) next = D.kills.findIndex(x => !settled(x));
   show(next >= 0 ? next : Math.min(cur + 1, D.kills.length - 1));
 }
 function confirmKill() { const w = ($('wpn').value || '').trim(); if (!w) { $('msg').textContent = 'Type or pick a weapon first.'; return; } decide({weapon: w}); }

@@ -20,20 +20,29 @@ import traceback   # imported up front: after an update has swapped the program,
 from bf6.util import CMD, FROZEN, load_config, log
 
 
-def cmd_analyse(argv):
+def cmd_analyse(argv, ask: bool = False):
     ap = argparse.ArgumentParser(prog=CMD, description="Run analysis stages 1-6.")
     ap.add_argument("--stage", type=int, choices=range(1, 7), help="run only this stage")
     ap.add_argument("--redo", help="clip (id, file name or part of it) or 'all' to reprocess")
     ap.add_argument("--source", action="append", help="folder or glob replacing config.yaml's sources (repeatable)")
     ap.add_argument("--workers", type=int, default=2, help="clips decoded in parallel (default 2)")
-    ap.add_argument("--no-input", action="store_true", help="never prompt; leave unnamed icon groups for later")
+    ap.add_argument("--no-input", action="store_true", help="never prompt")
     a = ap.parse_args(argv)
-    from bf6.pipeline import run_all
+    from bf6.pipeline import run_all, unnamed_kills
     if a.stage == 1:
         from bf6.inventory import run_inventory
         run_inventory(load_config(), a.source)
         return
-    run_all(load_config(), a.source, a.stage, a.redo, interactive=not a.no_input, workers=a.workers)
+    run_all(load_config(), a.source, a.stage, a.redo, workers=a.workers)
+    if ask and not a.no_input and unnamed_kills() and sys.stdin.isatty():
+        # Started by double-click: offer the page instead of leaving the user to find the command.
+        try:
+            yes = input("Open the kill check page to name them now? [Y/n] ").strip().lower() in ("", "y", "yes")
+        except EOFError:
+            yes = False
+        if yes:
+            from bf6.kill_review import serve
+            serve()
 
 
 def cmd_find_name(argv):
@@ -182,7 +191,7 @@ def main(ask: bool = False):
     if args and args[0] in COMMANDS:
         COMMANDS[args[0]](args[1:])
     else:
-        cmd_analyse(args)
+        cmd_analyse(args, ask=ask)
 
 
 def own_console() -> bool:

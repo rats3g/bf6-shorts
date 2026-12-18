@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from . import kills as K
 from .detect import detect_clip, snapshot
 from .inventory import run_inventory, save_clips
-from .util import WORK, Progress, atomic_imwrite, log
+from .util import CMD, WORK, Progress, atomic_imwrite, log
 
 
 def _rec_plus(rec: str, t: float) -> str:
@@ -130,8 +130,12 @@ def plan(clips: dict, active: list[str], redo: str | None, stage: int | None) ->
     return {"detect": det, "weapons": wep, "redo": sorted(redo_ids), "skipped": skipped, "new": new}
 
 
-def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None = None,
-            interactive: bool = True, workers: int = 2):
+def unnamed_kills() -> int:
+    """Kills with no weapon name yet (named ones include "unknown" and "not a kill")."""
+    return sum(1 for r in K.load() if not (r.get("weapon") or "").strip() and not K.is_true(r["manual"]))
+
+
+def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None = None, workers: int = 2):
     from .weapons import run_weapons
 
     inv = run_inventory(cfg, sources)
@@ -153,7 +157,7 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
     if stage in (None, 2, 3):
         todo = sorted(set(p["weapons"]) | set(p["detect"]))
         todo = [c for c in todo if clips[c].get("stages", {}).get("detect")]
-        run_weapons(clips, todo, interactive)
+        run_weapons(clips, todo)
     if stage in (None, 4):
         from .moments import run_moments
         run_moments(cfg)
@@ -163,5 +167,8 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
     if stage in (None, 6):
         from .previews import run_previews
         run_previews(cfg)
+    unnamed = unnamed_kills()
+    if unnamed:
+        log(f"\n{unnamed} kill(s) still need a weapon name: {CMD} review-kills")
     log(f"\nClips: {len(p['new'])} new, {len(p['skipped'])} skipped, {len(p['redo'])} redone"
         f" ({len(active)} in sources, {sum(1 for e in clips.values() if e.get('missing'))} missing)")
