@@ -54,3 +54,36 @@ def test_dedupe_keeps_lines_on_screen_at_the_same_time():
 def test_dedupe_keeps_different_victims():
     ks = D._dedupe([kill(76.17, "taylorisdope", 82.0), kill(79.17, "Waspinator", 89.0)])
     assert len(ks) == 2
+
+
+def test_find_hits_keeps_lines_ending_in_my_name_apart_as_deaths():
+    import cv2
+    import numpy as np
+    crop = np.zeros((80, 576, 3), np.uint8)
+    for y, x in ((20, 120), (60, 460)):     # killer (left), then victim at the line's end
+        cv2.putText(crop, "> rats3g", (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    tpl = D.tophat(crop[2:26, 118:216], 9)
+    victims = []
+    hits = D.find_hits(crop, tpl, 1920, 1344, 9, victims)
+    assert [(x, round(sc, 2)) for _, x, sc in hits] == [(118, 1.0)]
+    assert [(x, round(sc, 2)) for _, x, sc in victims] == [(458, 1.0)]
+    assert D.find_hits(crop, tpl, 1920, 1344, 9) == hits
+
+
+def test_spawns_are_runs_of_black_samples():
+    assert D.spawn_times([1.33, 1.67, 24.67, 25.0, 25.33, 80.0], 3) == [1.33, 24.67, 80.0]
+
+
+def test_respawn_is_the_first_spawn_before_the_next_death():
+    deaths = [{"timestamp": 8.83}, {"timestamp": 22.5}, {"timestamp": 29.5}]
+    D.add_respawns(deaths, [1.33, 24.67])     # 1.33: spawning after a death before the clip
+    # Revived after 8.83 (no spawn before the next death); clip ended after 29.5.
+    assert [d["respawn"] for d in deaths] == [None, 24.67, None]
+
+
+def test_a_death_line_seen_twice_is_one_death():
+    def d(t, until):
+        return {"timestamp": t, "_until": until}
+    one = D._dedupe_deaths([d(22.5, 24.0), d(24.67, 31.0)])                 # hidden for a moment
+    two = D._dedupe_deaths([d(22.5, 32.0), d(29.5, 39.0)])                  # both on screen at 30 s
+    assert ([x["timestamp"] for x in one], [x["timestamp"] for x in two]) == ([22.5], [22.5, 29.5])

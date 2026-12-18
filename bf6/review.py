@@ -42,6 +42,7 @@ def state(name: str) -> dict:
         a, b = R.default_in_out(recipe, m, clips)
         return {"id": m["id"], "clip_name": m.get("clip_name", ""), "recorded_at": m["recorded_at"],
                 "kills": int(m["kills"]), "label": m["label"], "weapons": m["weapons"],
+                "streak": int(m["streak"]) if m.get("streak") else None,
                 "min_confidence": float(m["min_confidence"] or 0),
                 "kill_times": [float(t) for t in m["kill_times"].split(";")],
                 "preview_start": float(m["preview_start"]), "preview_end": float(m["preview_end"]),

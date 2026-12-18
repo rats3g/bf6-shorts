@@ -196,7 +196,7 @@ function renderGrid() {
       <div class="meta">
         <div class="w">${esc(m.weapons)}</div>
         <div class="sub">${esc(m.recorded_at.replace('T', ' '))} · ${esc(m.clip_name)}</div>
-        <div class="sub ${m.min_confidence < 0.7 ? 'low' : ''}">${m.kills} kill${m.kills > 1 ? 's' : ''} · confidence ${m.min_confidence.toFixed(2)}</div>
+        <div class="sub ${m.min_confidence < 0.7 ? 'low' : ''}">${m.kills} kill${m.kills > 1 ? 's' : ''}${m.streak > m.kills ? ` · streak of ${m.streak}` : ''} · confidence ${m.min_confidence.toFixed(2)}</div>
       </div>
       <div class="actions">
         <button class="b accept" onclick="accept('${m.id}')">Accept</button>

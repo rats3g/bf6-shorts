@@ -1,7 +1,8 @@
 # bf6-shorts
 
 Finds your kills in Battlefield 6 clips, names the weapon for each one, groups them into
-moments (double, triple, …) and builds YouTube Shorts from the ones you pick.
+moments (double, triple, …) and kill streaks (kills in one life), and builds YouTube Shorts
+from the ones you pick.
 
 ## Quick start
 
@@ -172,11 +173,18 @@ This runs the analysis stages and only does slow work for clips it hasn't finish
    marked `missing`, and their data is kept.
 2. **Kill detection**: samples the kill feed 3 times a second and records each new feed
    line that starts with "▸ " plus your `player_name` (you as the killer). Squad-wipe
-   notices are ignored.
+   notices are ignored. Lines that end in your name are your deaths (`deaths.csv`). Spawning
+   fades the screen to black for about half a second; each of those starts a new life (the
+   times are in `clips.json`). Being revived doesn't, so the life goes on. Clips analysed
+   before deaths and spawns were detected are searched for them once (their kills stay as
+   they are).
 3. **Weapons**: each kill's weapon icon is matched against `icons/` (weapons written as text
    were already read in stage 2). Icons that don't match are grouped by look and left
    unnamed for the kill check page (see below).
-4. **Moments**: `moments.csv`, rebuilt from `kills.csv` every run.
+4. **Moments**: `moments.csv`, rebuilt from `kills.csv` and `deaths.csv` every run. A
+   moment is a multi-kill: kills at most `moment_gap` seconds apart (double, triple, …).
+   Its `streak` is the kill streak it belongs to: all your kills in that life, within the
+   clip (a life that began before the clip started counts from the clip's start).
 5. **Low-confidence review**: kills below 0.7 confidence are listed in `work/lowconf/`.
 6. **Previews**: a thumbnail and a 360p preview per moment, in `work/`.
 
@@ -329,22 +337,29 @@ the default).
 
 ## Recipes
 
-Included: `all` (every moment), `triples-plus` (3+ kills) and `marauders` (5+ kills, Shorts
-style). For example, `python run.py new week --from marauders --since 7d`.
-
-
+Included: `all` (every moment), `triples-plus` (3+ kills), `marauders` (5+ kills, Shorts
+style) and `streaks` (every moment of a life with 5+ kills, Shorts style). For example,
+`python run.py new week --from marauders --since 7d`.
 
 `recipes/*.yaml` are reusable selection templates:
 
 ```yaml
 recorded: {since: 18h}          # or {from: 2026-12-01T18:00, to: 2026-12-02}
-kills_min: 3
+kills_min: 3                    # kills in the moment (the multi-kill)
+streak_min: 0                   # kills in the same life (the kill streak); 0 = any
 weapons: any                    # or [P90, M250]
 confidence_min: 0
-order: kills_desc               # or chronological
+order: kills_desc               # or chronological, or streak_desc
 padding: {before: 3, after: 2}
 style: montage
 ```
+
+`kills_min` and `streak_min` work together: `kills_min: 3` with `streak_min: 8` picks the
+triples (or more) from lives with 8 or more kills. `streak_min` alone picks every moment of
+those lives, singles included, so a long streak can be cut together without the quiet parts.
+`order: streak_desc` puts the longest streaks first and keeps each streak's moments together,
+in order. Moments of clips not yet searched for spawns have no streak and don't match a
+`streak_min`.
 
 ## Styles
 
@@ -408,7 +423,8 @@ build says so.
 |---|---|
 | `clips.json` | Each clip by fingerprint: path, source, duration, resolution, fps, `recorded_at`, finished stages |
 | `kills.csv` | One row per kill: `clip, timestamp, recorded_at, weapon, method, confidence, manual, victim, detect_conf, weapon_text` |
-| `moments.csv` | Rebuilt every run; never holds review decisions |
+| `deaths.csv` | One row per death: `clip, timestamp, recorded_at, respawn, detect_conf`; `respawn` is when you spawned after it, empty when you were revived (or the clip ended first) |
+| `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
 | `work/` | Crops, snapshots, previews, cut cache; safe to delete (crops/snapshots come back with `--redo`) |
 

@@ -46,6 +46,9 @@ def test_candidates_accept_and_skip(page: Page, review):
     cards = page.locator(".card")
     expect(cards.first.locator(".badge")).to_have_text("triple")
     expect(cards.first.locator("img")).to_have_js_property("naturalWidth", 480)   # the thumbnail loads
+    # Clip A's triple and single are one life (a streak of 4); clip B's quad is a life by itself.
+    expect(cards.first.locator(".sub").last).to_contain_text("3 kills · streak of 4 ·")
+    expect(cards.last.locator(".sub").last).not_to_contain_text("streak")
 
     cards.first.get_by_role("button", name="Accept").click()
     expect(page.locator("#nl")).to_have_text("(1)")

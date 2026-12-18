@@ -1,9 +1,10 @@
 # Marauders: moments with 5 or more kills (BF6's Marauder), biggest streaks first.
 recorded: {}            # set per short: run.py new <name> --from marauders --since 7d
 kills_min: 5
+streak_min: 0           # kills in the same life (kill streak); 0 = any
 weapons: any            # or a list, e.g. [USG-90, M250]
 confidence_min: 0
-order: kills_desc       # chronological | kills_desc
+order: kills_desc       # chronological | kills_desc | streak_desc
 padding:
   before: 3             # seconds before the first kill
   after: 2              # seconds after the last kill

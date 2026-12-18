@@ -326,6 +326,7 @@ async function loadLibrary() {
 function recipeSummary(r) {
   const f = [];
   if ((r.kills_min || 1) > 1) f.push(r.kills_min + '+ kills');
+  if ((r.streak_min || 0) > 1) f.push('streaks of ' + r.streak_min + '+');
   if (r.weapons && r.weapons !== 'any') f.push([].concat(r.weapons).join(', '));
   const rec = r.recorded || {};
   if (rec.from || rec.since) f.push('from ' + String(rec.from || rec.since).replace('T', ' '));

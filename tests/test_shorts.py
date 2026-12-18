@@ -50,3 +50,28 @@ def test_old_cutlist_without_audio_column_still_loads():
               ["order", "moment_id", "in", "out", "transition"])
     (r,) = R.load_short("old-cutlist")["cutlist"]
     assert r.get("audio") is None      # read as "use the config default"
+
+
+@pytest.mark.parametrize("recipe, streak, ok", [
+    ({"streak_min": 5}, "7", True),
+    ({"streak_min": 8}, "7", False),
+    ({"streak_min": 5}, "", False),            # clip not searched for deaths: unknown
+    ({"streak_min": 0}, "", True),
+    ({"kills_min": 3, "streak_min": 7}, "7", True),
+    ({"kills_min": 4, "streak_min": 7}, "7", False),
+])
+def test_matches_streak_min(recipe, streak, ok):
+    assert R.matches(recipe, {**M, "streak": streak}) is ok
+
+
+def test_streak_desc_puts_longest_streaks_first_with_their_moments_together():
+    def m(mid, streak, sid, rec, start):
+        return {**M, "id": mid, "clip": mid[0], "streak": streak, "streak_id": sid, "recorded_at": rec, "start": start}
+    ms = [m("a1", "3", "a_s1", "2026-12-15T20:00:00", "5"),
+          m("b1", "6", "b_s1", "2026-12-15T21:00:00", "5"),
+          m("a2", "3", "a_s1", "2026-12-15T20:00:30", "35"),
+          m("c1", "6", "c_s1", "2026-12-14T21:00:00", "5"),
+          m("b2", "6", "b_s1", "2026-12-15T21:00:20", "25"),
+          m("c2", "6", "c_s1", "2026-12-14T21:00:50", "55")]
+    got = [x["id"] for x in R.select({"order": "streak_desc"}, ms)]
+    assert got == ["c1", "c2", "b1", "b2", "a1", "a2"]

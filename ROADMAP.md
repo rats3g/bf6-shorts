@@ -19,6 +19,13 @@ Pick one per work session; update this file when something is done or decided.
 3. ~~**Build from the review page.**~~ Done 2026-12-17: Build button with progress; the
    Video tab plays the short and opens its folder; says when the cut list changed since.
 
+## Done outside the list
+
+- **Deaths and kill streaks** (2026-12-18): deaths from the kill feed (`deaths.csv`), spawns
+  from the black screen of spawning (`clips.json`), a `streak` per moment (kills in one life;
+  a revive continues it), `streak_min` and `order: streak_desc` in recipes, a `streaks`
+  recipe. Lives are only known within a clip.
+
 ## Later
 
 4. **Analyse new clips automatically, without disturbing games.** Clips come from a replay
@@ -61,7 +68,8 @@ Pick one per work session; update this file when something is done or decided.
    - the code, the small part: the installed-app OAuth flow, storing the refresh token
      next to the user's data, `videos.insert` with the short's title, description and tags.
 7. **Stats page.** Kills by weapon, multi-kill rates, best sessions over time, from
-   `kills.csv` and `moments.csv`.
+   `kills.csv` and `moments.csv`; kills per death and longest streaks from `deaths.csv` and
+   the moments' `streak`.
 8. **Disk use.** Show what `work/` takes (previews, crops, mixes) and clean up what belongs
    to deleted clips or old shorts.
 9. **Fewer kills to name by hand.** Weapon icons over fire or explosions are tinted orange and

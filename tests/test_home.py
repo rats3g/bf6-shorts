@@ -297,7 +297,7 @@ def test_library_lists_shorts_with_their_built_video(server):
     R.save_cutlist("newer", [{"moment_id": "c2_1000", "in": 7, "out": 20}, {"moment_id": "gone_1", "in": 0, "out": 1}])
     R.video("newer").write_bytes(b"mp4")
     st, lib = call(server + "api/library")
-    assert [r["name"] for r in lib["recipes"]] == ["all", "marauders", "triples-plus"]
+    assert [r["name"] for r in lib["recipes"]] == ["all", "marauders", "streaks", "triples-plus"]
     assert lib["recipes"][0]["about"] == "Every moment, oldest first."
     assert {s["name"] for s in lib["styles"]} >= {"clean", "shorts"}
     newer = next(s for s in lib["shorts"] if s["name"] == "newer")

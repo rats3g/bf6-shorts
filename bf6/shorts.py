@@ -57,7 +57,7 @@ def recipes() -> list[dict]:
         except Exception:   # a recipe you are editing may not parse; leave it out
             continue
         out.append({"name": p.stem, "about": about(p), "style": r.get("style", "clean"),
-                    "kills_min": int(r.get("kills_min") or 1)})
+                    "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0)})
     return out
 
 
@@ -143,6 +143,9 @@ def matches(recipe: dict, m: dict) -> bool:
             return False
     if int(m["kills"]) < int(recipe.get("kills_min") or 1):
         return False
+    # Kills in the same life as the moment. Unknown (a clip not searched for deaths) fails.
+    if int(recipe.get("streak_min") or 0) > 1 and int(m.get("streak") or 0) < int(recipe["streak_min"]):
+        return False
     if float(m["min_confidence"] or 0) < float(recipe.get("confidence_min") or 0):
         return False
     ws = recipe.get("weapons", "any")
@@ -159,6 +162,14 @@ def select(recipe: dict, moments: list[dict] | None = None) -> list[dict]:
     out = [m for m in moments if matches(recipe, m) and not clips.get(m["clip"], {}).get("missing")]
     if recipe.get("order") == "kills_desc":
         out.sort(key=lambda m: (-int(m["kills"]), m["recorded_at"]))
+    elif recipe.get("order") == "streak_desc":
+        # Longest streaks first, each streak's moments together and in order.
+        began: dict[str, str] = {}
+        for m in out:
+            k = m.get("streak_id") or m["id"]
+            began[k] = min(began.get(k, m["recorded_at"]), m["recorded_at"])
+        out.sort(key=lambda m: (-int(m.get("streak") or 0), began[m.get("streak_id") or m["id"]],
+                                m.get("streak_id") or m["id"], float(m["start"])))
     else:
         out.sort(key=lambda m: (m["recorded_at"], float(m["start"])))
     return out

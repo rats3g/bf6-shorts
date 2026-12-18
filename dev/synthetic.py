@@ -87,8 +87,9 @@ def sandbox(root: Path, short: str = SHORT, recipe: str = "all") -> Path:
             rows.append({"clip": cid, "timestamp": f"{t:.2f}", "recorded_at": clips[cid]["recorded_at"],
                          "weapon": weapon, "method": "template", "confidence": "0.90", "manual": "false",
                          "victim": "", "detect_conf": "0.90", "weapon_text": ""})
-        # Mark the clip analysed, so a full run doesn't try to detect kills in a test pattern.
-        clips[cid]["stages"] = {"detect": {"done": "synthetic", "kills": len(kills)},
+        # Mark the clip analysed, so a full run doesn't try to detect kills (or deaths: none,
+        # so each clip is one life) in a test pattern.
+        clips[cid]["stages"] = {"detect": {"done": "synthetic", "kills": len(kills), "deaths": 0, "spawns": []},
                                 "weapons": {"done": "synthetic"}}
     with open(root / "kills.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
