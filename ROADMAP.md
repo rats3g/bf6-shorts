@@ -88,9 +88,9 @@ Pick one per work session; update this file when something is done or decided.
    every icon: crops showing my name or little icon are never icons (`icon_quality`), and
    mislabeled crops are left out of the examples. 118 icons of 31 weapons, all checked by the
    owner on 2026-12-18 (`work/icons-review.png`); the library then:
-   538 kills named, 367 to name on the kill check page. Open: a triangle-stock gun (saved
-   as MK 1 Mod 0 and Interdictor) has no name yet; NVO-228E has no icon (the NVO_ clip was an
-   SVK-8.6 one, renamed SVK_Marauder_7.mp4).
+   538 kills named, 367 to name on the kill check page, all named by the owner the same day.
+   The skeleton-stock rifle once saved as MK 1 Mod 0 is the Mk 24 (MK 1 Mod 0 has a solid
+   stock); the NVO_ clip was an SVK-8.6 one, renamed SVK_Marauder_7.mp4.
 
 ## Decided against
 

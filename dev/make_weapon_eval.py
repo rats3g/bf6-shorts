@@ -40,7 +40,7 @@ DOUBTFUL = {
     ("Battlefield 6 2026.11.27 - 22.40.56.102.DVR.mp4", 78.83), ("Battlefield 6 2026.11.27 - 22.40.56.102.DVR.mp4", 87.17),
     ("Battlefield 6 2026.11.27 - 22.40.56.102.DVR.mp4", 115.17),
     ("Battlefield 6 2026.08.23 - 22.59.42.11.DVR.mp4", 52.83),     # B36A4, but the M4A1 icon
-    # Interdictor or MK 1 Mod 0; PW7A2 or M250; PW7A2 or SGX; SGX or M123K,
+    # Interdictor or Mk 24; PW7A2 or M250; PW7A2 or SGX; SGX or M123K,
     # MK 1 Mod 0 or NSW-4.
     ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 116.50), ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 117.50),
     ("Battlefield 6 2026.01.17 - 14.14.13.08.DVR.mp4", 111.50),
@@ -64,11 +64,6 @@ DOUBTFUL = {
     ("Battlefield 6 2026.01.31 - 01.14.53.11.DVR.mp4", 106.50),  # M123K, but like B36A4
     ("Battlefield 6 2026.01.31 - 01.14.53.11.DVR.mp4", 75.50),   # M123K, but like B36A4
     ("AK4D_Marauder_5_In_A_Box.mp4", 14.17),                     # a name hides the icon
-    # A gun with a triangular skeleton stock, labelled MK 1 Mod 0 here and Interdictor at
-    # 23.03.42.07 116.50/117.50; it is neither (the owner, 2026-12-18). Name not known yet.
-    ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 7.17),
-    ("Battlefield 6 2026.10.17 - 23.03.42.07.DVR.mp4", 8.83),
-    ("Battlefield 6 2026.10.18 - 22.04.30.13.DVR.mp4", 59.83),
 }
 
 
