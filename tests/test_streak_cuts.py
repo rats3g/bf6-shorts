@@ -1,4 +1,5 @@
-"""Accepting a whole kill streak on the review page: each of its moments, or one cut."""
+"""The review page's actions: accepting a whole kill streak (each of its moments, or one cut),
+skipping and undoing a skip."""
 import json
 import shutil
 
@@ -111,3 +112,14 @@ def test_cards_offer_the_whole_streak_only_when_there_is_more_to_it(library):
     st = RV.state(short("cards"))
     assert {c["id"]: c["whole_streak"] for c in st["candidates"]} == {
         "c1_001000": True, "c1_004000": True, "c1_009000": False}
+
+
+def test_unskip_brings_back_one_skipped_moment(library):
+    n = short("unskip")
+    RV.post(n, "skip", {"id": "c1_001000"})
+    RV.post(n, "skip", {"id": "c1_004000"})
+    assert RV.post(n, "unskip", {"id": "c1_001000"}) == {"ok": True}
+    assert R.load_short(n)["skipped"] == ["c1_004000"]
+    assert [c["id"] for c in RV.state(n)["candidates"]] == ["c1_001000", "c1_009000"]
+    RV.post(n, "unskip", {"id": "c1_001000"})        # not skipped (any more): nothing changes
+    assert R.load_short(n)["skipped"] == ["c1_004000"]

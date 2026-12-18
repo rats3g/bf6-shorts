@@ -92,6 +92,9 @@
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 20; }
   .modal.on { display: grid; }
   .modal video { max-width: 90vw; max-height: 80vh; border-radius: 8px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 15; display: flex; gap: 12px;
+           align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+           padding: 8px 10px 8px 14px; box-shadow: 0 6px 24px #000a; }
   .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
   .warn { color: var(--warn); font-size: 12px; }
   .audio { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -165,6 +168,7 @@
     </div>
   </section>
 </main>
+<div class="toast" id="toast" hidden><span id="toastt"></span><button class="b small" onclick="undoLast()">Undo<span class="kbd">U</span></button></div>
 <div class="modal" id="modal" onclick="closeModal(event)"><span class="x">&times;</span><video id="mvideo" controls></video></div>
 
 <script>
@@ -203,6 +207,7 @@ async function load() {
 function status(t) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', 1500); }
 async function post(url, body) {
   const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  offerUndo(null);   // any other change ends the undo
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
 }
@@ -269,12 +274,47 @@ function openModal(id) {
   v.onloadedmetadata = () => { v.currentTime = Math.max(0, m.default_in - m.preview_start); v.play(); };
 }
 function closeModal(e) { if (e.target.id === 'mvideo') return; $('mvideo').pause(); $('modal').classList.remove('on'); }
-async function accept(id) { await post('api/accept', {id}); await load(); }
-async function skip(id) { await post('api/skip', {id}); await load(); }
+const about = m => m ? m.label + (m.weapons ? ' · ' + m.weapons : '') : 'moment';
+async function accept(id) {
+  const m = byId(id), before = itemsForSave();
+  await post('api/accept', {id}); await load();
+  offerUndo('Accepted ' + about(m), () => post('api/cutlist', {items: before}));
+}
+async function skip(id) {
+  const m = byId(id);
+  await post('api/skip', {id}); await load();
+  offerUndo('Skipped ' + about(m), () => post('api/unskip', {id}));
+}
 async function acceptStreak(streak_id, as_one) {
+  const m = S.candidates.find(c => c.streak_id === streak_id), before = itemsForSave();
   status(as_one ? 'Making the streak\'s preview ...' : 'Saving ...');
   await post('api/accept_streak', {streak_id, as_one}); await load();
+  offerUndo(`Accepted ${m ? m.streak + '-kill ' : ''}streak` + (as_one ? ' as one cut' : ''),
+            () => post('api/cutlist', {items: before}));
 }
+// The last accept or skip can be undone (the toast's Undo, U or Ctrl+Z) until the next change.
+let undo = null;
+function offerUndo(text, run) {
+  undo = run ? {text, run} : null;
+  clearTimeout(offerUndo.t);
+  $('toast').hidden = !run;
+  if (!run) return;
+  $('toastt').textContent = text;
+  offerUndo.t = setTimeout(() => $('toast').hidden = true, 6000);
+}
+async function undoLast() {
+  if (!undo) return;
+  const u = undo;
+  offerUndo(null);
+  await u.run(); await load();
+  status('Undone: ' + u.text);
+}
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.altKey || e.metaKey || !undo) return;
+  if ((e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'z') || (!e.ctrlKey && e.key.toLowerCase() === 'u')) {
+    e.preventDefault(); undoLast();
+  }
+});
 async function unskipAll() {
   if (!confirm(`Show the ${S.skipped} skipped moment${S.skipped > 1 ? 's' : ''} as candidates again?`)) return;
   await post('api/unskip_all', {}); await load();

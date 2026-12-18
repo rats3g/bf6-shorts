@@ -212,3 +212,35 @@ def test_skipped_moments_can_be_restored(page: Page, review):
     expect(restore).to_have_count(0)
     assert (review.short / "skipped.txt").read_text().split() == []
 
+
+def test_undo_the_last_accept_or_skip(page: Page, review):
+    page.goto(review.url)
+    toast = page.locator("#toast")
+    page.locator(".card").first.get_by_role("button", name="Skip").click()
+    expect(toast).to_be_visible()
+    expect(toast).to_contain_text("Skipped triple")
+    toast.get_by_role("button", name="Undo").click()
+    expect(page.locator("#nc")).to_have_text("(3)")
+    expect(page.locator(".card .badge").first).to_have_text("triple")
+    assert (review.short / "skipped.txt").read_text().split() == []
+
+    page.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
+    expect(toast).to_contain_text("Accepted triple")
+    expect(page.locator("#nl")).to_have_text("(1)")
+    page.keyboard.press("u")
+    expect(page.locator("#nl")).to_have_text("(0)")
+    expect(page.locator("#nc")).to_have_text("(3)")
+    assert cutlist(review) == []
+
+    triple = page.locator(".card").first                                  # a whole streak as one cut
+    triple.get_by_role("button", name="More ways to accept the streak").click()
+    triple.locator(".menu").get_by_role("button", name="As one cut").click()
+    expect(page.locator("#nl")).to_have_text("(1)")
+    expect(toast).to_contain_text("Accepted 4-kill streak")
+    page.keyboard.press("Control+z")
+    expect(page.locator("#nl")).to_have_text("(0)")
+    expect(page.locator("#nc")).to_have_text("(3)")
+    assert cutlist(review) == []
+    page.keyboard.press("u")                                              # nothing more to undo
+    expect(page.locator("#nc")).to_have_text("(3)")
+
