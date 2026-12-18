@@ -178,6 +178,55 @@ def test_cut_list_shows_the_shorts_total_length(page: Page, review):
     expect(total).to_have_text(re.compile(r"^2 cuts · 3:10\.0 · over the 3:00 Shorts limit"))
     expect(total).to_have_class(re.compile("warn"))
 
+
+def drag(page: Page, handle, dx: float):
+    """Drags a timeline handle dx pixels sideways with the mouse, in a few steps."""
+    b = handle.bounding_box()
+    x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for i in range(1, 6):
+        page.mouse.move(x + dx * i / 5, y)
+    page.mouse.up()
+
+
+def test_drag_the_in_and_out_points_on_the_timeline(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 0)
+    c = page.evaluate("() => S.cutlist[0]")
+    ps, pe = c["preview_start"], c["preview_end"]
+    px = page.locator("#tl").bounding_box()["width"] / (pe - ps)            # pixels per second
+    hin, hout = page.locator("#tl .hin"), page.locator("#tl .hout")
+    expect(hin).to_have_css("cursor", "ew-resize")
+    expect(hout).to_have_css("cursor", "ew-resize")
+    page.evaluate("""() => { window.saves = 0; const f = window.fetch;
+      window.fetch = (u, o) => { if (String(u).endsWith('api/cutlist')) window.saves++; return f(u, o); }; }""")
+
+    target = max(ps, c["in"] - 1)                                          # 1 s earlier
+    drag(page, hin, (target - c["in"]) * px)
+    wait_until(lambda: abs(float(cutlist(review)[0]["in"]) - target) < 0.15, what="the dragged In point")
+    assert page.evaluate("window.saves") == 1                              # saved once, on release
+    new_in = float(cutlist(review)[0]["in"])
+    expect(page.locator("#tin")).to_have_text(page.evaluate(f"fmt({new_in})"))
+    expect(page.locator(".item").nth(0).locator(".sub").first).to_contain_text(page.evaluate(f"fmt({new_in})"))
+    assert abs(page.evaluate("() => document.getElementById('ev').currentTime") - (new_in - ps)) < 0.15   # shows that frame
+
+    drag(page, hout, 2000)                                                 # far past the end: the preview's end
+    wait_until(lambda: cutlist(review)[0]["out"] == f"{pe:.2f}", what="the Out point at the preview's end")
+    drag(page, hin, 2000)                                                  # past the Out point: 0.5 s before it
+    wait_until(lambda: cutlist(review)[0]["in"] == f"{pe - 0.5:.2f}", what="the In point 0.5 s before the Out")
+    assert page.evaluate("() => [S.cutlist[0].in, S.cutlist[0].out]") == [round(pe - 0.5, 2), round(pe, 2)]
+
+    page.get_by_role("button", name="Reset").click()
+    page.locator("#tl .kill").first.click()                                # a kill marker: 1 s before the kill
+    page.wait_for_function(f"() => Math.abs(document.getElementById('ev').currentTime - {c['kill_times'][0] - 1 - ps}) < 0.1")
+    box = page.locator("#tl").bounding_box()                               # elsewhere: seeks there
+    page.mouse.click(box["x"] + box["width"] * 0.9, box["y"] + 4)
+    page.wait_for_function(f"() => Math.abs(document.getElementById('ev').currentTime - {0.9 * (pe - ps)}) < 0.2")
+    assert cutlist(review)[0]["in"] == f"{c['in']:.2f}"                    # clicks don't move In or Out
+
+
+
 def test_audio_tracks_pick_save_and_reset(page: Page, review):
     accept_all(review)
     open_cut(page, review, 0)                         # the triple, from the 4-track clip

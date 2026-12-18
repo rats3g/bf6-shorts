@@ -86,6 +86,12 @@
   .timeline .range { position: absolute; top: 0; bottom: 0; background: rgba(79,140,255,.28); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
   .timeline .def { position: absolute; top: 26px; height: 6px; background: rgba(255,255,255,.15); }
   .timeline .kill { position: absolute; top: 4px; width: 2px; height: 18px; background: var(--bad); }
+  .timeline .kill::before { content: ''; position: absolute; inset: -4px -5px; }   /* easier to hit */
+  .timeline .hdl { position: absolute; top: -4px; bottom: -4px; width: 10px; margin-left: -5px; z-index: 2; cursor: ew-resize;
+                   touch-action: none; background: var(--accent); border-radius: 3px; opacity: .85;
+                   background-image: linear-gradient(90deg, transparent 3px, #fff8 3px, #fff8 4px, transparent 4px, transparent 6px, #fff8 6px, #fff8 7px, transparent 7px); }
+  .timeline .hdl:hover, .timeline .hdl.on { opacity: 1; box-shadow: 0 0 0 2px #fff6; }
+  .timeline.dragging { cursor: ew-resize; }
   .timeline .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
   .controls .grp { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid var(--line); }
@@ -492,11 +498,48 @@ function renderEditor() {
     if (cc && multi(cc)) followVideo();
   });
   $('tl').addEventListener('click', e => {
-    const r = e.currentTarget.getBoundingClientRect();
+    if (e.target.classList.contains('hdl') || dragged) return;   // the end of a handle's drag
     const cc = S.cutlist[sel];
-    vid.currentTime = (e.clientX - r.left) / r.width * (cc.preview_end - cc.preview_start);
+    vid.currentTime = (e.target.classList.contains('kill') ? Math.max(cc.preview_start, +e.target.dataset.t - 1) : tlTime(e))
+                      - cc.preview_start;   // a kill marker: 1 s before the kill
   });
+  $('tl').addEventListener('pointerdown', dragHandle);
   drawTimeline();
+}
+// The In and Out handles on the timeline drag with mouse, pen or touch: the video follows the
+// handle so you see the frame, and the cut is saved once, on release (clamped like Set In/Out).
+let dragged = false;
+function tlTime(e) {
+  const c = S.cutlist[sel], r = $('tl').getBoundingClientRect();
+  return c.preview_start + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (c.preview_end - c.preview_start);
+}
+function dragHandle(e) {
+  const h = e.target, which = h.classList.contains('hin') ? 'in' : h.classList.contains('hout') ? 'out' : null;
+  if (!which || e.button > 0) return;
+  e.preventDefault();
+  const c = S.cutlist[sel], tl = $('tl');
+  h.setPointerCapture(e.pointerId); h.classList.add('on'); tl.classList.add('dragging');
+  vid.pause(); delete vid.dataset.loop;
+  const move = ev => {
+    const t = tlTime(ev);
+    if (which === 'in') c.in = Math.max(c.preview_start, Math.min(t, c.out - 0.5));
+    else c.out = Math.min(c.preview_end, Math.max(t, c.in + 0.5));
+    placeRange(c);
+    vid.currentTime = c[which] - c.preview_start;
+  };
+  const up = () => {
+    h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+    tl.classList.remove('dragging'); dragged = true; setTimeout(() => dragged = false);   // its click is no seek
+    clampSave(c);
+    vid.currentTime = c[which] - c.preview_start;
+  };
+  h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+}
+function placeRange(c) {   // the range, its handles and the times, without redrawing the timeline
+  const tl = $('tl'), l = pct(c, c.in), w = `calc(${pct(c, c.out)} - ${l})`;
+  Object.assign(tl.querySelector('.range').style, {left: l, width: w});
+  tl.querySelector('.hin').style.left = l; tl.querySelector('.hout').style.left = pct(c, c.out);
+  $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = (c.out - c.in).toFixed(1) + ' s';
 }
 const abs = () => S.cutlist[sel].preview_start + (vid ? vid.currentTime : 0);
 function pct(c, t) { return ((t - c.preview_start) / (c.preview_end - c.preview_start) * 100).toFixed(3) + '%'; }
@@ -504,8 +547,10 @@ function drawTimeline() {
   const c = S.cutlist[sel], tl = $('tl'); if (!tl) return;
   tl.innerHTML = `<div class="def" style="left:${pct(c, c.default_in)};width:calc(${pct(c, c.default_out)} - ${pct(c, c.default_in)})" title="default padding"></div>
     <div class="range" style="left:${pct(c, c.in)};width:calc(${pct(c, c.out)} - ${pct(c, c.in)})"></div>
-    ${c.kill_times.map(k => `<div class="kill" style="left:${pct(c, k)}" title="kill at ${fmt(k)}"></div>`).join('')}
-    <div class="head" id="head"></div>`;
+    ${c.kill_times.map(k => `<div class="kill" style="left:${pct(c, k)}" data-t="${k}" title="kill at ${fmt(k)}: click to play from 1 s before"></div>`).join('')}
+    <div class="head" id="head"></div>
+    <div class="hdl hin" style="left:${pct(c, c.in)}" title="Drag to move the In point"></div>
+    <div class="hdl hout" style="left:${pct(c, c.out)}" title="Drag to move the Out point"></div>`;
   $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = (c.out - c.in).toFixed(1) + ' s';
   const lead = c.kill_times[0] - c.in;
   $('ewarn').textContent = lead < 0.5 ? 'In point is at or after the first kill.' : (c.out <= c.kill_times[c.kill_times.length - 1] ? 'Out point cuts off the last kill.' : '');
