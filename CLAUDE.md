@@ -72,6 +72,10 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
   hand corrections minus a DOUBTFUL list, and kills in clips named after their weapon.
   dev/rebuild_icons.py starts icons/ over from them (icons/ ships to every user).
   Look-alike rifles (M4A1, NSW-4, B36A4, M433) score 0.90-0.95 against each other.
+- Windows 8.3 short names: `USG-90~11.png` can get the alias `USG-90~2.PNG`, and writing
+  `USG-90~2.png` then overwrites it. Release files are copied and zipped short names first
+  (packaging/make_zip.py, build.ps1); the installed updater merges alphabetically, which is
+  safe while `<weapon>~2..~4` already exist there (tests/test_make_zip.py).
 - Victim names are OCR'd roughly ("+5" is a real player's name): never decide much on them.
 - Windows console code pages can't print every character: use `util.log`, not print.
 - Shorts audio: -14 LUFS, true peak <= -1 dBTP measured on the encoded AAC (bf6/build.py

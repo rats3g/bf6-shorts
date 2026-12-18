@@ -29,6 +29,8 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from make_zip import make_zip   # packaging/, the folder of this script
+
 EXE = "bf6-shorts.exe"
 OLD, NEW = "v0.0.1", "v0.0.2"
 
@@ -63,7 +65,8 @@ def make_new_release(dist: Path, work: Path, srv: Path, port: int) -> Path:
     (rel / "extras" / "new-tool.txt").write_text("added")
     files = {k: sha_file(rel / k) for k in list(m["files"]) + ["recipes/new-one.yaml"] if (rel / k).exists()}
     write_manifest(rel, {**m, "version": NEW, "program": m["program"] + ["extras"], "files": files})
-    z = Path(shutil.make_archive(str(srv / f"bf6-shorts-{NEW}-win64"), "zip", rel.parent, "bf6-shorts"))
+    z = srv / f"bf6-shorts-{NEW}-win64.zip"
+    make_zip(z, rel.parent, "bf6-shorts")                  # as build.ps1 zips a release
     (srv / "latest.json").write_text(json.dumps({
         "tag_name": NEW, "html_url": f"http://127.0.0.1:{port}/notes",
         "assets": [{"name": z.name, "size": z.stat().st_size, "digest": "sha256:" + sha_file(z),

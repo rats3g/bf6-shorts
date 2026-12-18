@@ -119,7 +119,10 @@ Step "Project files"
 # Only committed files: icons/ also holds weapons you named locally and haven't committed.
 $files = & git -C $Root -c core.quotepath=off ls-files -- icons assets recipes styles `
     config.example.yaml README.md LICENSE
-foreach ($f in $files) {
+# Names that are valid 8.3 names (USG-90~2.png) first, or Windows may give USG-90~11.png the
+# alias USG-90~2.PNG and the copy of USG-90~2.png would write over it (see make_zip.py).
+$shortFirst = { $n = Split-Path $_ -Leaf; -not ($n -match '~' -and $n -match '^[^.]{1,8}(\.[^.]{0,3})?$') }
+foreach ($f in ($files | Sort-Object $shortFirst, { $_.ToLower() })) {
     $dest = Join-Path $App $f
     New-Item -ItemType Directory -Force (Split-Path $dest -Parent) | Out-Null
     Copy-Item (Join-Path $Root $f) $dest
@@ -201,7 +204,8 @@ foreach ($d in "work", "config.yaml") {   # nothing the checks created may end u
 Step "Zip"
 $zipBase = Join-Path $Build "bf6-shorts-$Version-win64"
 if (Test-Path "$zipBase.zip") { Remove-Item "$zipBase.zip" }
-& $py -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2], 'bf6-shorts')" $zipBase $Dist
+& $py (Join-Path $PSScriptRoot "make_zip.py") "$zipBase.zip" $Dist "bf6-shorts"   # short names first: see make_zip.py
+if ($LASTEXITCODE) { throw "zip failed" }
 $mb = [math]::Round((Get-Item "$zipBase.zip").Length / 1MB)
 $appMb = [math]::Round((Get-ChildItem $App -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
 Write-Host "Done: $zipBase.zip ($mb MB; $appMb MB unzipped)" -ForegroundColor Green
