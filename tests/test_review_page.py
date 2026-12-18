@@ -261,3 +261,92 @@ def test_style_menu_changes_the_shorts_style(page: Page, review):
                5, "the recipe's style")
     page.reload()
     expect(page.locator("#bstyle")).to_have_value("vertical-4k")
+
+
+def test_skipped_moments_can_be_restored(page: Page, review):
+    page.goto(review.url)
+    page.locator(".card").first.get_by_role("button", name="Skip").click()
+    expect(page.locator("#nc")).to_have_text("(2)")
+    restore = page.get_by_role("button", name="Restore 1 skipped")
+    expect(restore).to_be_visible()
+    page.once("dialog", lambda d: d.dismiss())                            # asks first
+    restore.click()
+    expect(page.locator("#nc")).to_have_text("(2)")
+    page.once("dialog", lambda d: d.accept())
+    restore.click()
+    expect(page.locator("#nc")).to_have_text("(3)")
+    expect(restore).to_have_count(0)
+    assert (review.short / "skipped.txt").read_text().split() == []
+
+
+def test_undo_the_last_accept_or_skip(page: Page, review):
+    page.goto(review.url)
+    toast = page.locator("#toast")
+    page.locator(".card").first.get_by_role("button", name="Skip").click()
+    expect(toast).to_be_visible()
+    expect(toast).to_contain_text("Skipped triple")
+    toast.get_by_role("button", name="Undo").click()
+    expect(page.locator("#nc")).to_have_text("(3)")
+    expect(page.locator(".card .badge").first).to_have_text("triple")
+    assert (review.short / "skipped.txt").read_text().split() == []
+
+    page.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
+    expect(toast).to_contain_text("Accepted triple")
+    expect(page.locator("#nl")).to_have_text("(1)")
+    page.keyboard.press("u")
+    expect(page.locator("#nl")).to_have_text("(0)")
+    expect(page.locator("#nc")).to_have_text("(3)")
+    assert cutlist(review) == []
+
+    triple = page.locator(".card").first                                  # a whole streak as one cut
+    triple.get_by_role("button", name="More ways to accept the streak").click()
+    triple.locator(".menu").get_by_role("button", name="As one cut").click()
+    expect(page.locator("#nl")).to_have_text("(1)")
+    expect(toast).to_contain_text("Accepted 4-kill streak")
+    page.keyboard.press("Control+z")
+    expect(page.locator("#nl")).to_have_text("(0)")
+    expect(page.locator("#nc")).to_have_text("(3)")
+    assert cutlist(review) == []
+    page.keyboard.press("u")                                              # nothing more to undo
+    expect(page.locator("#nc")).to_have_text("(3)")
+
+
+def test_review_candidates_with_the_keyboard(page: Page, review):
+    page.goto(review.url)
+    cards, focused = page.locator(".card"), page.locator(".card.kf")
+    expect(cards).to_have_count(3)
+    page.keyboard.press("a")                                              # no card focused yet: nothing
+    expect(page.locator("#nl")).to_have_text("(0)")
+
+    page.keyboard.press("ArrowRight")
+    expect(focused).to_have_count(1)
+    expect(focused.locator(".badge")).to_have_text("triple")
+    page.set_viewport_size({"width": 700, "height": 720})                # two cards a row
+    page.keyboard.press("ArrowDown")
+    expect(focused.locator(".badge")).to_have_text("quad")
+    page.keyboard.press("ArrowUp")
+    expect(focused.locator(".badge")).to_have_text("triple")
+    page.keyboard.press("j")
+    expect(focused.locator(".badge")).to_have_text("single")
+    single = focused.get_attribute("id")[2:]
+    page.keyboard.press("a")
+    expect(page.locator("#nl")).to_have_text("(1)")
+    assert [r["moment_id"] for r in cutlist(review)] == [single]
+    expect(focused.locator(".badge")).to_have_text("quad")              # the next card, same place
+
+    page.keyboard.press("ArrowLeft")
+    expect(focused.locator(".badge")).to_have_text("triple")
+    page.keyboard.press("Enter")                                          # its preview, in the modal
+    expect(page.locator("#modal")).to_have_class("modal on")
+    page.wait_for_function("() => document.getElementById('mvideo').currentTime > 0.2", timeout=15000)
+    page.keyboard.press("Escape")
+    expect(page.locator("#modal")).not_to_have_class("modal on")
+
+    page.focus("#sort")                                                   # not while choosing in a menu
+    page.keyboard.press("s")
+    expect(page.locator("#nc")).to_have_text("(2)")
+    page.locator("#sort").blur()
+    page.keyboard.press("s")
+    expect(page.locator("#nc")).to_have_text("(1)")
+    expect(focused.locator(".badge")).to_have_text("quad")
+    expect(page.locator("#view-c .toolbar .kbd").first).to_be_visible()  # the keys are shown
