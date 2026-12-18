@@ -57,3 +57,56 @@ def test_confirming_an_icon_names_its_look_alikes(page: Page, kills_page):
     page.locator(".q").nth(1).click()
     expect(page.locator(".current .w")).to_have_text("SCW-10")
     expect(page.locator(".current")).to_contain_text("Named from an icon you confirmed")
+
+
+def saved_weapon(root, t: float) -> tuple[str, str]:
+    """(weapon, manual) of the kill at `t` seconds in kills.csv under `root`."""
+    import csv
+    with open(root / "kills.csv", newline="", encoding="utf-8") as f:
+        row = next(r for r in csv.DictReader(f) if float(r["timestamp"]) == t)
+    return row["weapon"], row["manual"]
+
+
+def test_enter_on_a_focused_button_presses_that_button(page: Page, kills_page, tmp_path):
+    """A keyboard user who tabs to "Not a kill" and presses Enter marks it not a kill; Enter
+    used to confirm the weapon in the text box whatever had focus."""
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    page.fill("#wpn", "SCW-10")
+    page.get_by_role("button", name="Not a kill").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#status")).to_have_text("Saved: not a kill")
+    assert saved_weapon(tmp_path, 10.0) == ("not a kill", "true")
+
+    # Enter on a focused Next button moves on and saves nothing.
+    page.locator(".q").nth(1).click()
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:20.0")
+    page.get_by_role("button", name="Next").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:40.0")
+    assert saved_weapon(tmp_path, 20.0) == ("", "false")
+
+    # Letter shortcuts still work while a button has focus.
+    page.keyboard.press("n")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:30.0")
+    assert saved_weapon(tmp_path, 40.0) == ("not a kill", "true")
+
+
+def test_enter_in_the_weapon_box_or_on_the_page_confirms_the_weapon(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    page.fill("#wpn", "SCW-10")
+    page.press("#wpn", "Enter")
+    expect(page.locator("#status")).to_contain_text("Saved: SCW-10")
+    assert saved_weapon(tmp_path, 10.0) == ("SCW-10", "true")
+
+    # Nothing focused: Enter still confirms the weapon shown.
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:30.0")
+    # Typing an N (the "Not a kill" shortcut) in the box types it.
+    page.fill("#wpn", "")
+    page.locator("#wpn").press_sequentially("NSW-4")
+    expect(page.locator("#wpn")).to_have_value("NSW-4")
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("Enter")
+    expect(page.locator("#status")).to_contain_text("Saved: NSW-4")
+    assert saved_weapon(tmp_path, 30.0) == ("NSW-4", "true")
