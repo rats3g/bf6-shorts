@@ -3,7 +3,7 @@ recorded: {}            # {from: 2026-12-01T18:00, to: 2026-12-02} or {since: 18
 kills_min: 3
 weapons: any            # or a list, e.g. [P90, M250]
 confidence_min: 0
-order: kills_desc       # chronological | kills_desc
+order: kills_desc       # chronological | newest | kills_desc | kills_asc | confidence | weapon
 padding:
   before: 3             # seconds before the first kill
   after: 2              # seconds after the last kill

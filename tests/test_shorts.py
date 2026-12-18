@@ -43,6 +43,36 @@ def test_default_in_out_pads_and_clamps_to_the_clip():
     assert R.default_in_out({"padding": {"before": 20, "after": 2}}, M, {"c1": {"duration": 16}}) == (0.0, 16.0)
 
 
+def moment(id, recorded_at, start, kills, conf, weapons):
+    return {**M, "id": id, "recorded_at": recorded_at, "start": start, "kills": kills, "min_confidence": conf,
+            "weapons": weapons}
+
+
+SORTABLE = [moment("early", "2026-12-15T21:00:00", "40.00", "2", "0.95", "SCW-10"),
+            moment("first", "2026-12-15T21:00:00", "7.00", "3", "0.60", "M4A1; M67"),
+            moment("late", "2026-12-15T22:00:00", "5.00", "4", "0.80", "B36A4")]
+
+
+@pytest.mark.parametrize("order, ids", [
+    ("chronological", ["first", "early", "late"]),
+    ("newest", ["late", "early", "first"]),
+    ("kills_desc", ["late", "first", "early"]),
+    ("kills_asc", ["early", "first", "late"]),
+    ("confidence", ["first", "late", "early"]),
+    ("weapon", ["late", "first", "early"]),
+])
+def test_select_sorts_by_every_order(order, ids):
+    assert list(R.ORDERS) == ["chronological", "newest", "kills_desc", "kills_asc", "confidence", "weapon"]
+    assert [m["id"] for m in R.select({}, SORTABLE, order)] == ids
+    assert [m["id"] for m in R.select({"order": order}, SORTABLE)] == ids   # the same, as a recipe's default
+
+
+def test_select_falls_back_to_the_recipe_then_chronological():
+    assert [m["id"] for m in R.select({"order": "kills_desc"}, SORTABLE, "nonsense")] == ["late", "first", "early"]
+    assert [m["id"] for m in R.select({"order": "nonsense"}, SORTABLE)] == ["first", "early", "late"]
+    assert R.order_of({}) == "chronological"
+
+
 def make_short(name):
     d = R.short_dir(name)
     d.mkdir(parents=True)

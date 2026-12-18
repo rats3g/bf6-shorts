@@ -180,14 +180,35 @@ def matches(recipe: dict, m: dict) -> bool:
     return True
 
 
-def select(recipe: dict, moments: list[dict] | None = None) -> list[dict]:
+def _when(m: dict) -> tuple:
+    return m["recorded_at"], float(m["start"])
+
+
+# A recipe's `order`, and the review page's Sort menu: key -> (label, sort key, reversed).
+# Ties go oldest first.
+ORDERS = {
+    "chronological": ("Oldest first", _when, False),
+    "newest": ("Newest first", _when, True),
+    "kills_desc": ("Most kills", lambda m: (-int(m["kills"]), *_when(m)), False),
+    "kills_asc": ("Fewest kills", lambda m: (int(m["kills"]), *_when(m)), False),
+    "confidence": ("Least confident first", lambda m: (float(m["min_confidence"] or 0), *_when(m)), False),
+    "weapon": ("Weapon A-Z", lambda m: (m["weapons"].lower(), *_when(m)), False),
+}
+
+
+def order_of(recipe: dict) -> str:
+    """The recipe's order, or chronological when it names none (or one this version doesn't know)."""
+    o = str(recipe.get("order") or "")
+    return o if o in ORDERS else "chronological"
+
+
+def select(recipe: dict, moments: list[dict] | None = None, order: str | None = None) -> list[dict]:
+    """The moments that match the recipe, in `order` (default: the recipe's)."""
     moments = load_moments() if moments is None else moments
     clips = load_clips()
     out = [m for m in moments if matches(recipe, m) and not clips.get(m["clip"], {}).get("missing")]
-    if recipe.get("order") == "kills_desc":
-        out.sort(key=lambda m: (-int(m["kills"]), m["recorded_at"]))
-    else:
-        out.sort(key=lambda m: (m["recorded_at"], float(m["start"])))
+    _, key, rev = ORDERS[order if order in ORDERS else order_of(recipe)]
+    out.sort(key=key, reverse=rev)
     return out
 
 

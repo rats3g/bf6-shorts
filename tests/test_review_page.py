@@ -58,6 +58,28 @@ def test_candidates_accept_and_skip(page: Page, review):
     assert (review.short / "skipped.txt").read_text().split() == [skipped]
 
 
+def test_sort_candidates_and_remember_the_choice(page: Page, review):
+    badges = page.locator(".card .badge")
+    recipe = (review.short / "recipe.yaml").read_text()
+    page.goto(review.url)
+    expect(page.locator("#sort")).to_have_value("chronological")          # the recipe's (all.yaml)
+    expect(page.locator("#sort option:checked")).to_have_text("Oldest first (recipe)")
+    expect(badges).to_have_text(["triple", "single", "quad"])
+
+    page.select_option("#sort", "kills_desc")
+    expect(badges).to_have_text(["quad", "triple", "single"])
+    page.reload()                                                          # kept in this browser
+    expect(page.locator("#sort")).to_have_value("kills_desc")
+    expect(badges).to_have_text(["quad", "triple", "single"])
+
+    badges.first.locator("xpath=../..").get_by_role("button", name="Skip").click()   # the order survives a change
+    expect(badges).to_have_text(["triple", "single"])
+
+    page.select_option("#sort", "newest")
+    expect(badges).to_have_text(["single", "triple"])
+    assert (review.short / "recipe.yaml").read_text() == recipe           # a view choice: the recipe is untouched
+
+
 def test_preview_plays_in_the_modal(page: Page, review):
     page.goto(review.url)
     page.locator(".card .media").first.click()

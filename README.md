@@ -296,6 +296,9 @@ straight to the short folder.
 
 - **Candidates**: moments that match the recipe and are neither accepted nor skipped.
   Hover a card to preview it, click it to watch with sound, then press Accept or Skip.
+  **Sort** changes their order (oldest or newest first, most or fewest kills, least
+  confident first, weapon). It starts at the recipe's `order`; a different choice is
+  remembered for that short in this browser and doesn't change the recipe.
 - **Cut list**: drag items to reorder, or use ▲/▼. Click an item to trim it:
   - Set In (`I`) and Set Out (`O`) at the playhead.
   - ±0.5 s nudges, and Reset back to the default padding.
@@ -343,7 +346,7 @@ recorded: {since: 18h}          # or {from: 2026-12-01T18:00, to: 2026-12-02}
 kills_min: 3
 weapons: any                    # or [P90, M250]
 confidence_min: 0
-order: kills_desc               # or chronological
+order: kills_desc               # chronological | newest | kills_desc | kills_asc | confidence | weapon
 padding: {before: 3, after: 2}
 style: montage
 ```

@@ -3,7 +3,7 @@ recorded: {}            # set per short: run.py new <name> --from marauders --si
 kills_min: 5
 weapons: any            # or a list, e.g. [USG-90, M250]
 confidence_min: 0
-order: kills_desc       # chronological | kills_desc
+order: kills_desc       # chronological | newest | kills_desc | kills_asc | confidence | weapon
 padding:
   before: 3             # seconds before the first kill
   after: 2              # seconds after the last kill

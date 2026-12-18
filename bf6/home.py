@@ -573,7 +573,7 @@ class Handler(BaseHTTPRequestHandler):
             if rest in ("/", "/index.html"):
                 return self._file(WEB / "review.html")
             if rest == "/api/state":
-                return self._json({**RV.state(name), **build_status(name)})
+                return self._json({**RV.state(name, q.get("order")), **build_status(name)})
             if rest == "/api/build":
                 return self._json(build_status(name))
             if rest == "/api/mix":

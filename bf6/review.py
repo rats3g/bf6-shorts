@@ -26,7 +26,9 @@ _mix_lock = threading.Lock()
 MIXES = WORK / "mix"
 
 
-def state(name: str) -> dict:
+def state(name: str, order: str | None = None) -> dict:
+    """What the review page shows. Candidates come in `order` (a key of shorts.ORDERS; default:
+    the recipe's)."""
     short = R.load_short(name)
     recipe = short["recipe"]
     moments = {m["id"]: m for m in load_moments()}
@@ -51,7 +53,8 @@ def state(name: str) -> dict:
     default_audio = A.text(load_config().get("audio_tracks"))
     in_cut = {r["moment_id"] for r in short["cutlist"]}
     skipped = set(short["skipped"])
-    cands = [view(m) for m in R.select(recipe, list(moments.values()))
+    order = order if order in R.ORDERS else R.order_of(recipe)
+    cands = [view(m) for m in R.select(recipe, list(moments.values()), order)
              if m["id"] not in in_cut and m["id"] not in skipped]
     cut = []
     for r in short["cutlist"]:
@@ -67,6 +70,8 @@ def state(name: str) -> dict:
         cut.append(item)
     default_tr = "cut" if (tr.get("type") or "cut") == "cut" else f"{tr.get('type')}:{tr.get('duration', 0.5)}"
     return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
+            "order": order, "recipe_order": R.order_of(recipe),
+            "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
             "skipped": len(skipped), "default_transition": default_tr, "xfade_types": XFADE_TYPES,
             "default_audio": default_audio}
 

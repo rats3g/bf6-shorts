@@ -44,6 +44,9 @@
   button.b.small { padding: 3px 8px; font-size: 12px; }
   button.b:disabled { opacity: .4; cursor: default; }
   .empty { color: var(--muted); padding: 40px; text-align: center; }
+  .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
+  .toolbar select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
+                    padding: 4px 6px; font: inherit; }
 
   .cutwrap { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; gap: 18px; align-items: start; }
   .cutlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -117,7 +120,10 @@
   </div>
 </header>
 <main>
-  <section id="view-c"><div class="grid" id="grid"></div></section>
+  <section id="view-c">
+    <div class="toolbar"><label for="sort">Sort</label><select id="sort" onchange="setSort(this.value)"></select></div>
+    <div class="grid" id="grid"></div>
+  </section>
   <section id="view-l" hidden>
     <div class="cutwrap">
       <ul class="cutlist" id="cutlist"></ul>
@@ -148,8 +154,11 @@ const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60); return m + 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const kcls = k => k >= 4 ? 'k4' : 'k' + k;
 
+// The Sort menu's choice, per short, in this browser. None: the recipe's order.
+const SORT_KEY = 'bf6-sort:' + location.pathname;
 async function load() {
-  S = await (await fetch('api/state')).json();
+  const order = localStorage.getItem(SORT_KEY);
+  S = await (await fetch('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
   $('title').textContent = 'Short: ' + S.short;
   const r = S.recipe, f = [];
   if (r.kills_min > 1) f.push(r.kills_min + '+ kills');
@@ -168,7 +177,7 @@ async function load() {
     if (location.hash === '#video' && S.video) show('v');
     if (S.job && S.job.state === 'running') pollBuild();
   }
-  renderGrid(); renderCut(); renderBuild();
+  renderSort(); renderGrid(); renderCut(); renderBuild();
 }
 function status(t) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', 1500); }
 async function post(url, body) {
@@ -183,6 +192,16 @@ function show(t) {
 }
 
 // ------------------------------------------------------------ candidates
+function renderSort() {
+  $('sort').innerHTML = S.orders.map(o =>
+    `<option value="${o.key}">${esc(o.label)}${o.key === S.recipe_order ? ' (recipe)' : ''}</option>`).join('');
+  $('sort').value = S.order;
+}
+function setSort(key) {
+  if (key === S.recipe_order) localStorage.removeItem(SORT_KEY);   // back to following the recipe
+  else localStorage.setItem(SORT_KEY, key);
+  load();
+}
 function renderGrid() {
   const g = $('grid');
   if (!S.candidates.length) { g.innerHTML = '<div class="empty">No candidates left. Everything matching this short is accepted or skipped.</div>'; return; }
