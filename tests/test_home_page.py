@@ -310,6 +310,30 @@ def test_a_new_style_from_new_short(page: Page, make_home):
     expect(page.locator("#estat")).to_have_text("Style 'shorts-mine' is used by short mine: pick another style there first")
 
 
+def test_recipes_and_styles_open_without_a_hash(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url)
+    page.get_by_role("link", name="Edit recipes and styles").click()     # href="/presets/": no #hash
+    expect(page).to_have_title("Recipes and styles")
+    expect(page.locator("#etitle")).to_have_text("Recipe: all")           # the first recipe
+    expect(page).to_have_url(home.url + "presets/#recipe=all")
+    expect(page.locator("#loading")).to_be_hidden()
+    expect(page.locator("aside a.on")).to_contain_text("all")
+
+    page.goto("about:blank")
+    page.goto(home.url + "presets/")                                       # opened directly
+    expect(page.locator("#etitle")).to_have_text("Recipe: all")
+    expect(page).to_have_url(home.url + "presets/#recipe=all")
+
+    page.locator("aside a", has_text="marauders").click()                 # deleting one opens the first again
+    expect(page.locator("#etitle")).to_have_text("Recipe: marauders")
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name="Delete").click()
+    expect(page.locator("#etitle")).to_have_text("Recipe: all")
+    expect(page).to_have_url(home.url + "presets/#recipe=all")
+    expect(page.locator("aside a", has_text="marauders")).to_have_count(0)
+
+
 @pytest.mark.media
 def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     home = make_home()

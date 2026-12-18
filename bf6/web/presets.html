@@ -330,7 +330,7 @@ function renderList() {
 }
 function go(h) { location.hash = h + (fromNew() ? '&back=new' : ''); }
 function dirty() { return !!cur && state() !== snap; }
-let lastHash = '';
+let lastHash = null;   // never a hash: the first route() runs even when the page has none
 async function route() {
   if (location.hash === lastHash) return;
   if (dirty() && !confirm('Leave without saving your changes?')) { history.replaceState(null, '', lastHash || location.pathname); return; }
