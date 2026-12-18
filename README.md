@@ -325,7 +325,9 @@ straight to the short folder.
   gap between the moments) starts where that one ends instead, joined with a plain cut, so
   nothing is shown twice. With the default padding (3 s + 2 s) moments never overlap: they
   are more than `moment_gap` (8 s) apart.
-- **Cut list**: drag items to reorder, or use ▲/▼. Click an item to trim it:
+- **Cut list**: drag items to reorder, or use ▲/▼. Its top shows the number of cuts and the
+  short's length (each transition overlaps two cuts), in yellow when it's over 3:00, the
+  YouTube Shorts limit. Click an item to trim it:
   - Set In (`I`) and Set Out (`O`) at the playhead.
   - ±0.5 s nudges, and Reset back to the default padding.
   - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.

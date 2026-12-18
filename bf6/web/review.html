@@ -74,6 +74,8 @@
           border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; font: inherit; font-size: 12px; }
   .item input[type=number] { width: 56px; }
   .tabnum { font-variant-numeric: tabular-nums; }
+  .cuttotal { color: var(--muted); font-size: 13px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+  .cuttotal.warn { color: var(--warn); }
   .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; position: sticky; top: 70px; }
   .editor video { width: 100%; background: #000; border-radius: 6px; display: block; max-height: 60vh; }
   .timeline { position: relative; height: 34px; margin: 12px 0 4px; background: var(--panel2); border-radius: 5px; cursor: pointer; }
@@ -144,7 +146,7 @@
   </section>
   <section id="view-l" hidden>
     <div class="cutwrap">
-      <ul class="cutlist" id="cutlist"></ul>
+      <div><div class="cuttotal" id="cuttotal"></div><ul class="cutlist" id="cutlist"></ul></div>
       <div class="editor" id="editor"><div class="empty">Select a cut to trim it.</div></div>
     </div>
   </section>
@@ -295,9 +297,31 @@ function trOptions(cur) {
     .concat(S.xfade_types.map(t => `<option value="${t}" ${t === type ? 'selected' : ''}>${t}</option>`));
   return {html: opts.join(''), dur: dur || '', timed: !!type && type !== 'cut'};   // timed: a length to set
 }
+// The short's length as the build makes it: the cuts minus each xfade's overlap (clamped like
+// build.join_batch; intro and outro not included). Missing moments are skipped by the build.
+function trOf(spec) {
+  if (!spec) spec = S.default_transition;
+  if (spec === 'cut') return ['cut', 0];
+  const [t, d] = spec.split(':');
+  return [t, d ? +d : S.transition_duration];
+}
+function renderTotal() {
+  const cuts = S.cutlist.filter(c => !c.missing), el = $('cuttotal');
+  let t = 0;
+  cuts.forEach((c, i) => {
+    const len = c.out - c.in, [typ, d] = trOf(c.transition);
+    t += i === 0 || typ === 'cut' || d <= 0 ? len : len - Math.min(d, t - 0.05, len - 0.05);
+  });
+  const over = t > 180;   // build.SHORTS_MAX
+  el.hidden = !cuts.length;
+  el.classList.toggle('warn', over);
+  el.textContent = `${cuts.length} cut${cuts.length === 1 ? '' : 's'} · ${t < 60 ? t.toFixed(1) + ' s' : fmt(t)}` +
+                   (over ? ' · over the 3:00 Shorts limit' : '');
+  el.title = over ? 'YouTube Shorts can be at most 3:00 long: longer ones are posted as regular videos' : 'Length of the short (without intro and outro)';
+}
 function renderCut() {
   const ul = $('cutlist');
-  writeHash();
+  writeHash(); renderTotal();
   if (!S.cutlist.length) { ul.innerHTML = '<div class="empty">Nothing accepted yet. Accept moments in Candidates.</div>'; renderEditor(); return; }
   ul.innerHTML = S.cutlist.map((c, i) => {
     const t = trOptions(c.transition);
@@ -401,7 +425,7 @@ function clampSave(c) {
   c.in = Math.max(c.preview_start, Math.min(c.in, c.out - 0.5));
   c.out = Math.min(c.preview_end, Math.max(c.out, c.in + 0.5));
   c.in = +c.in.toFixed(2); c.out = +c.out.toFixed(2);
-  drawTimeline(); saveCut();
+  drawTimeline(); saveCut(); renderTotal();
   const li = document.querySelector(`.item[data-i="${sel}"] .sub`);
   if (li) li.textContent = `${fmt(c.in)} → ${fmt(c.out)} (${(c.out - c.in).toFixed(1)} s)`;
 }

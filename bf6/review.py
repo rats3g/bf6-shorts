@@ -78,6 +78,7 @@ def state(name: str, order: str | None = None) -> dict:
             "order": order, "recipe_order": R.order_of(recipe),
             "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
             "skipped": len(skipped), "default_transition": default_tr, "xfade_types": XFADE_TYPES,
+            "transition_duration": float(tr.get("duration") or 0.5),   # of an xfade picked without one
             "default_audio": default_audio, "style": R.style_of(recipe), "styles": R.styles()}
 
 
