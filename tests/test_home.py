@@ -381,6 +381,17 @@ def test_a_build_is_stale_once_the_cut_list_changes(data):
     assert R.built("s")["stale"] is True
 
 
+def test_upload_help_routes(server):
+    R.new_short("a", "all", hint=False)
+    R.save_cutlist("a", [{"moment_id": "c2_1000", "in": 7, "out": 20}])
+    st, res = call(server + "short/a/api/upload")
+    assert st == 200 and res["title"] == "PENTA kill with the M4A1 and P90 | Battlefield 6"
+    assert "#Shorts" in res["description"] and res["tags"][:2] == ["Battlefield 6", "BF6"]
+    assert res["thumbnail"] is None                       # no clip or preview to take a frame from
+    r = raw_get(server, "/short/a/api/thumbnail.jpg")
+    assert r.status == 404 and json.load(r)["error"]
+
+
 def test_build_from_the_review_page(server, monkeypatch):
     R.new_short("a", "all", hint=False)
     R.new_short("b", "all", hint=False)

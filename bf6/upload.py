@@ -1,0 +1,339 @@
+"""Upload help: a title, description and tags to paste into YouTube Studio, and a thumbnail
+frame, suggested from a short's cuts (their multi-kill labels, kills, weapons and dates).
+
+Victim names are rough OCR and never used. The suggestions follow the built video's cuts when
+the build left a timeline (shorts/<name>/timeline.json), else the cut list. The frame is the
+biggest moment's last kill, a moment later: from the built video (its overlays and framing,
+what viewers see) when the timeline says where that is, else from the recording, cropped to
+9:16 (sharper than the 360p preview, which is the last resort).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from . import shorts as R
+from .inventory import load_clips
+from .moments import LABELS, NOT_KILLS, with_streaks
+from .util import ROOT, WORK, find_tool, log, parse_dt, read_json, run
+
+TITLE_MAX = 100          # YouTube's limits
+DESCRIPTION_MAX = 5000
+TAGS_MAX = 500           # counted as YouTube does: commas, and quotes around a tag with a space
+HASHTAGS = ["#Battlefield6", "#BF6", "#Shorts"]   # the first three show above the title
+WEAPON_HASHTAGS = 5      # YouTube ignores every hashtag of a video with more than 15
+GAME, GAME_SHORT = "Battlefield 6", "BF6"
+BASE_TAGS = [GAME, GAME_SHORT, "Battlefield", "Battlefield 6 Shorts", "Battlefield 6 gameplay"]
+END_TAGS = ["FPS", "gaming"]
+NO_WEAPON = {"", "?", "unknown"} | NOT_KILLS
+AFTER_KILL = 0.3         # the frame: this long after the kill (the kill feed and counter show it)
+THUMBS = WORK / "upload"
+NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+
+# ---------------------------------------------------------------- the cuts
+def _weapons(m: dict) -> list[str]:
+    out = []
+    for w in str(m.get("weapons") or "").split(";"):
+        w = re.sub(r"[<>]", "", w).replace(",", " ").strip()     # YouTube refuses < >; a comma splits a tag
+        if w.lower() not in NO_WEAPON and w not in out:
+            out.append(w)
+    return out
+
+
+def _cuts(rows: list[dict], by_id: dict) -> tuple[list[dict], int]:
+    """The rows' moments that still exist (label, kills, kills in the trimmed cut, weapons,
+    when), and how many are missing."""
+    out, missing = [], 0
+    for r in rows:
+        m = by_id.get(r.get("moment_id"))
+        if not m:
+            missing += 1
+            continue
+        times = [float(t) for t in str(m["kill_times"]).split(";") if t.strip()]
+        a = float(r["in"]) if str(r.get("in", "")).strip() else -1e9
+        b = float(r["out"]) if str(r.get("out", "")).strip() else 1e9
+        shown = [t for t in times if a - 0.01 <= t <= b + 0.01]
+        try:
+            when = parse_dt(m["recorded_at"]) if m.get("recorded_at") else None
+        except ValueError:
+            when = None
+        out.append({"row": r, "moment": m, "kills": int(m["kills"]), "streak": "moments" in m,
+                    "times": times, "shown": shown, "weapons": _weapons(m), "when": when})
+    return out, missing
+
+
+def _ranked_weapons(cuts: list[dict]) -> list[str]:
+    """Every weapon, most kills first (a cut's kills shared by its weapons; ties: first seen)."""
+    score: dict[str, float] = {}
+    for c in cuts:
+        for w in c["weapons"]:
+            score[w] = score.get(w, 0) + len(c["shown"]) / len(c["weapons"])
+    order = list(score)
+    return sorted(order, key=lambda w: (-score[w], order.index(w)))
+
+
+def _word(c: dict) -> str:
+    """The cut's label in a list: double ... hexa, single, 7-kill, 12-kill streak."""
+    if c["streak"]:
+        return f"{c['kills']}-kill streak"
+    return LABELS.get(c["kills"], f"{c['kills']}-kill")
+
+
+def _headline(c: dict) -> str:
+    """One cut as a title: PENTA kill, 8 kills in 7 seconds, 12-kill streak."""
+    n = c["kills"]
+    if c["streak"]:
+        return f"{n}-kill streak"
+    if n == 1:
+        return "Kill"
+    if n in LABELS:
+        return f"{LABELS[n].upper()} kill"
+    secs = max(1, round(c["times"][-1] - c["times"][0]))
+    return f"{n} kills in {secs} second{'s' if secs != 1 else ''}"
+
+
+def _line(c: dict) -> str:
+    """One cut in the description's list: Penta kill, Kill, 8 kills, 12-kill streak."""
+    n = c["kills"]
+    if c["streak"]:
+        return f"{n}-kill streak"
+    if n == 1:
+        return "Kill"
+    return f"{LABELS[n].capitalize()} kill" if n in LABELS else f"{n} kills"
+
+
+def _groups(cuts: list[dict]) -> list[str]:
+    """The labels, most kills first, repeats counted: penta, two quads, triple."""
+    seen: dict[str, list] = {}
+    for c in sorted(cuts, key=lambda c: (-c["kills"], c["streak"])):
+        seen.setdefault(_word(c), []).append(c)
+    out = []
+    for w, cs in seen.items():
+        n = len(cs)
+        out.append(w if n == 1 else f"{NUMBERS[n] if n < len(NUMBERS) else n} {w}s")
+    return out
+
+
+def _with(ws: list[str], k: int) -> str:
+    """'with the A', 'with the A and B', 'with the A, B and C', 'with the A, B and more'."""
+    named = ws[:k]
+    if not named:
+        return ""
+    if len(ws) > k:
+        return "with the " + ", ".join(named) + " and more"
+    if len(named) == 1:
+        return f"with the {named[0]}"
+    return "with the " + ", ".join(named[:-1]) + " and " + named[-1]
+
+
+def _weapon_counts(ws: list[str], most: int) -> list[int]:
+    """How many weapons to name, most first: all (up to `most`; more: one less and 'and more'),
+    then one, then none."""
+    full = len(ws) if len(ws) <= most else most - 1
+    return list(dict.fromkeys([full, min(1, len(ws)), 0]))
+
+
+# ---------------------------------------------------------------- the text
+def _title(cuts: list[dict], weapons: list[str], total: int) -> str:
+    if not cuts:
+        return GAME
+    one = len(cuts) == 1
+    head = _headline(cuts[0]) if one else (
+        f"{len(cuts)} multi-kills" if all(c["kills"] > 1 for c in cuts) else f"{total} kills")
+    groups = [] if one else _groups(cuts)
+    for game in (GAME, GAME_SHORT):
+        for k in _weapon_counts(weapons, 3):
+            for g in range(len(groups), -1, -1):
+                t = " ".join(x for x in (head, _with(weapons, k)) if x)
+                if g:
+                    t += ": " + ", ".join(groups[:g]) + (" and more" if g < len(groups) else "")
+                t += f" | {game}"
+                if len(t) <= TITLE_MAX:
+                    return t
+    return head[:TITLE_MAX]
+
+
+def _dates(cuts: list[dict]) -> str:
+    ds = sorted(c["when"].date() for c in cuts if c["when"])
+    if not ds:
+        return ""
+    a, b = ds[0], ds[-1]
+    day = lambda d, year=True: f"{d.day} {MONTHS[d.month - 1]}" + (f" {d.year}" if year else "")  # noqa: E731
+    if a == b:
+        return day(a)
+    if (a.year, a.month) == (b.year, b.month):
+        return f"{a.day}-{day(b)}"
+    if a.year == b.year:
+        return f"{day(a, False)} to {day(b)}"
+    return f"{day(a)} to {day(b)}"
+
+
+def hashtag(name: str) -> str:
+    """A weapon as a hashtag: letters, digits and _ only ('' when nothing is left, or digits)."""
+    h = re.sub(r"[^0-9A-Za-z_]", "", name)
+    return f"#{h}" if h and not h.isdigit() else ""
+
+
+def _hashtags(weapons: list[str]) -> str:
+    tags = list(HASHTAGS)
+    for w in weapons:
+        h = hashtag(w)
+        if h and h.lower() not in {t.lower() for t in tags} and len(tags) < len(HASHTAGS) + WEAPON_HASHTAGS:
+            tags.append(h)
+    return " ".join(tags)
+
+
+def _description(cuts: list[dict], weapons: list[str], total: int) -> str:
+    tail = _hashtags(weapons)
+    if not cuts:
+        return tail
+    phrase = _with(weapons, _weapon_counts(weapons, 6)[0])
+    if len(cuts) == 1:
+        summary = " ".join(x for x in (_headline(cuts[0]), phrase) if x) + "."
+    elif all(c["kills"] > 1 for c in cuts):
+        summary = " ".join(x for x in (f"{len(cuts)} multi-kills", phrase) if x) + f", {total} kills in all."
+    else:
+        summary = " ".join(x for x in (f"{total} kills", phrase) if x) + "."
+    lines = [] if len(cuts) == 1 else [
+        f"{i}. {_line(c)}" + (f" ({', '.join(c['weapons'])})" if c["weapons"] else "") for i, c in enumerate(cuts, 1)]
+    dates = _dates(cuts)
+
+    def text(lines, more=0):
+        parts = [summary]
+        if lines:
+            parts.append("\n".join(lines + ([f"... and {more} more"] if more else [])))
+        if dates:
+            parts.append(f"Recorded {dates}.")
+        parts.append(tail)
+        return "\n\n".join(parts)
+
+    shown = len(lines)
+    while len(text(lines[:shown], len(lines) - shown)) > DESCRIPTION_MAX and shown:
+        shown -= 1
+    return text(lines[:shown], len(lines) - shown)[:DESCRIPTION_MAX]
+
+
+def tags_length(tags: list[str]) -> int:
+    """Tag characters as YouTube counts them against its 500."""
+    return sum(len(t) + (2 if " " in t else 0) for t in tags) + max(0, len(tags) - 1)
+
+
+def _tags(cuts: list[dict], weapons: list[str]) -> list[str]:
+    want = list(BASE_TAGS)
+    for c in sorted(cuts, key=lambda c: -c["kills"]):
+        if c["streak"]:
+            want.append("kill streak")
+        elif c["kills"] in LABELS and c["kills"] > 1:
+            want.append(f"{LABELS[c['kills']]} kill")
+        elif c["kills"] > 1:
+            want.append("multi kill")
+    if any(c["kills"] > 1 for c in cuts):
+        want.append("multi kill")
+    want += weapons + [f"{GAME} {w}" for w in weapons[:2]] + END_TAGS
+    out, seen = [], set()
+    for t in want:
+        if t.lower() in seen or tags_length(out + [t]) > TAGS_MAX:
+            continue
+        seen.add(t.lower())
+        out.append(t)
+    return out
+
+
+def suggest(rows: list[dict], by_id: dict) -> dict:
+    """Title, description and tags for a short of these cuts (cut list rows: moment_id, in,
+    out) of these moments (moments.with_streaks)."""
+    cuts, missing = _cuts(rows, by_id)
+    weapons = _ranked_weapons(cuts)
+    total = sum(len(c["shown"]) for c in cuts)
+    tags = _tags(cuts, weapons)
+    return {"title": _title(cuts, weapons, total), "description": _description(cuts, weapons, total),
+            "tags": tags, "tags_text": ", ".join(tags), "kills": total, "cuts": len(cuts), "missing": missing}
+
+
+# ---------------------------------------------------------------- the short
+def built_timeline(name: str) -> dict | None:
+    """The built video's timeline (build.write_timeline), if it belongs to the video there now."""
+    v = R.video(name)
+    tl = read_json(R.short_dir(name) / "timeline.json") if v.is_file() else None
+    if not tl:
+        return None
+    st = v.stat()
+    return tl if (tl.get("video") or {}) == {"size": st.st_size, "mtime": st.st_mtime} else None
+
+
+def _rows(name: str) -> tuple[list[dict], bool]:
+    tl = built_timeline(name)
+    return (tl["cuts"], True) if tl else (R.load_short(name)["cutlist"], False)
+
+
+def thumbnail_source(name: str) -> dict | None:
+    """Where the thumbnail frame comes from: {"from": video|clip|preview, "path", "t"}, or None."""
+    rows, from_video = _rows(name)
+    cuts, _ = _cuts(rows, with_streaks())
+    if not cuts:
+        return None
+    c = max(cuts, key=lambda c: (c["kills"], -cuts.index(c)))
+    a, b = float(c["row"]["in"]), float(c["row"]["out"])
+    kill = (c["shown"] or [min(max(c["times"][-1], a), b)])[-1]
+    t = max(a, min(kill + AFTER_KILL, b - 0.05))
+    if from_video:
+        return {"from": "video", "path": R.video(name), "t": float(c["row"]["start"]) + t - a}
+    m = c["moment"]
+    clip = Path(load_clips().get(m["clip"], {}).get("path") or "")
+    if str(clip) not in ("", ".") and clip.is_file():
+        return {"from": "clip", "path": clip, "t": t}
+    prev = ROOT / m.get("preview", "")
+    if m.get("preview") and prev.is_file():
+        return {"from": "preview", "path": prev, "t": max(0.0, t - float(m["preview_start"]))}
+    return None
+
+
+def thumbnail_time(name: str) -> tuple[str, float] | None:
+    src = thumbnail_source(name)
+    return (src["from"], src["t"]) if src else None
+
+
+def _key(src: dict) -> str:
+    p = Path(src["path"])
+    return json.dumps([src["from"], str(p), p.stat().st_mtime, round(src["t"], 2)])
+
+
+def thumbnail(name: str) -> tuple[Path, str] | None:
+    """work/upload/<name>.jpg, made when its source changed: (file, where it came from)."""
+    src = thumbnail_source(name)
+    if not src:
+        return None
+    out = THUMBS / f"{name}.jpg"
+    meta = out.with_suffix(".json")
+    key = _key(src)
+    if out.is_file() and meta.is_file() and meta.read_text(encoding="utf-8") == key:
+        return out, src["from"]
+    THUMBS.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.stem + ".part.jpg")
+    try:
+        # Cropped to 9:16 in the middle when wider (a recording); a vertical short stays whole.
+        run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{src['t']:.3f}", "-i", src["path"],
+             "-frames:v", "1", "-vf", r"crop=w=min(iw\,trunc(ih*9/16/2)*2):h=ih", "-q:v", "2", tmp])
+    except RuntimeError as e:
+        log(f"  thumbnail of {name} failed: {e}")
+        return None
+    if not tmp.is_file() or not tmp.stat().st_size:
+        return None
+    tmp.replace(out)
+    meta.write_text(key, encoding="utf-8")
+    return out, src["from"]
+
+
+def for_short(name: str) -> dict:
+    """The review page's upload help: suggestions, and the thumbnail's address and source."""
+    rows, from_video = _rows(name)
+    out = suggest(rows, with_streaks())
+    src = thumbnail_source(name)
+    v = hashlib.sha1(_key(src).encode()).hexdigest()[:10] if src else ""
+    return {**out, "from_video": from_video, "thumbnail": f"api/thumbnail.jpg?v={v}" if src else None,
+            "thumbnail_from": src["from"] if src else None, "thumbnail_name": f"{name}-thumbnail.jpg",
+            "limits": {"title": TITLE_MAX, "description": DESCRIPTION_MAX, "tags": TAGS_MAX}}

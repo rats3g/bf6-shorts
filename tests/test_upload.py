@@ -1,0 +1,232 @@
+"""Upload help (bf6/upload.py): the title, description and tags suggested for a short, and its
+thumbnail frame."""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+
+import pytest
+
+from bf6 import build as B
+from bf6 import shorts as R
+from bf6 import upload as U
+from bf6.moments import FIELDS as MOMENT_FIELDS
+from bf6.moments import with_streaks
+from bf6.util import ROOT, atomic_write_json, find_tool, write_csv
+from conftest import REPO
+
+LABELS = {1: "single", 2: "double", 3: "triple", 4: "quad", 5: "penta", 6: "hexa"}
+
+
+def moment(mid: str, kills: int, weapons: str = "M250", when: str = "2026-12-15T21:00:00", gap: float = 1.0,
+           clip: str = "c1") -> dict:
+    times = [10.0 + gap * i for i in range(kills)]
+    return {"id": mid, "clip": clip, "recorded_at": when, "start": "7.00", "end": f"{times[-1] + 2:.2f}",
+            "kills": str(kills), "label": LABELS.get(kills, f"{kills}-kill"), "weapons": weapons,
+            "min_confidence": "0.90", "thumbnail": f"work/thumbs/{mid}.jpg", "preview": f"work/previews/{mid}.mp4",
+            "kill_times": ";".join(f"{t:.2f}" for t in times), "preview_start": "0.00", "preview_end": "30.00",
+            "clip_name": f"{clip}.mp4", "streak": "", "streak_id": ""}
+
+
+def rows(*mids: str) -> list[dict]:
+    return [{"order": i + 1, "moment_id": m, "in": "0.00", "out": "60.00"} for i, m in enumerate(mids)]
+
+
+def by_id(*ms: dict) -> dict:
+    return {m["id"]: m for m in ms}
+
+
+def test_one_cut():
+    s = U.suggest(rows("a"), by_id(moment("a", 5)))
+    assert s["title"] == "PENTA kill with the M250 | Battlefield 6"
+    assert s["description"] == ("PENTA kill with the M250.\n\n"
+                                "Recorded 15 Dec 2026.\n\n"
+                                "#Battlefield6 #BF6 #Shorts #M250")
+    assert s["tags"][:2] == ["Battlefield 6", "BF6"]
+    assert "penta kill" in s["tags"] and "M250" in s["tags"]
+    assert s["tags_text"] == ", ".join(s["tags"])
+    assert (s["kills"], s["cuts"], s["missing"]) == (5, 1, 0)
+
+
+@pytest.mark.parametrize("kills, weapons, title", [
+    (1, "M250", "Kill with the M250 | Battlefield 6"),
+    (3, "M4A1; M67", "TRIPLE kill with the M4A1 and M67 | Battlefield 6"),
+    (2, "unknown", "DOUBLE kill | Battlefield 6"),                       # an unnamed weapon is left out
+    (8, "PW7A2", "8 kills in 7 seconds with the PW7A2 | Battlefield 6"),
+])
+def test_one_cut_titles(kills, weapons, title):
+    assert U.suggest(rows("a"), by_id(moment("a", kills, weapons)))["title"] == title
+
+
+def test_a_whole_streak_as_one_cut():
+    ms = [moment("c1_1000", 3), moment("c1_4000", 2, "M250; Grenade")]
+    for m in ms:
+        m["streak"], m["streak_id"] = "5", "c1_1000"
+    s = U.suggest(rows("streak_c1_1000"), with_streaks(ms))
+    assert s["title"] == "5-kill streak with the M250 and Grenade | Battlefield 6"
+    assert "kill streak" in s["tags"]
+
+
+def test_several_cuts():
+    ms = by_id(moment("a", 5, when="2026-12-01T20:00:00"), moment("b", 4, when="2026-12-03T21:00:00"),
+               moment("c", 3, when="2026-12-02T19:00:00"))
+    s = U.suggest(rows("c", "a", "b"), ms)
+    assert s["title"] == "3 multi-kills with the M250: penta, quad, triple | Battlefield 6"
+    assert s["description"] == ("3 multi-kills with the M250, 12 kills in all.\n\n"
+                                "1. Triple kill (M250)\n"
+                                "2. Penta kill (M250)\n"
+                                "3. Quad kill (M250)\n\n"
+                                "Recorded 1-3 Dec 2026.\n\n"
+                                "#Battlefield6 #BF6 #Shorts #M250")
+    for t in ("penta kill", "quad kill", "triple kill", "multi kill"):
+        assert t in s["tags"]
+
+
+def test_repeated_labels_and_singles():
+    ms = by_id(moment("a", 4), moment("b", 4), moment("c", 1), moment("d", 1), moment("e", 2))
+    s = U.suggest(rows("a", "b", "c", "d", "e"), ms)
+    assert s["title"] == "12 kills with the M250: two quads, double, two singles | Battlefield 6"
+
+
+def test_mixed_weapons_most_kills_first_and_hashtags():
+    ms = by_id(moment("a", 2, "SVK-8.6", when="2025-12-28T19:00:00"),
+               moment("b", 4, "Mk 24; NSW-4", when="2026-01-03T20:00:00"),
+               moment("c", 3, "MK 1 Mod 0; unknown; Mk 24", when="2025-12-30T20:00:00"))
+    s = U.suggest(rows("a", "b", "c"), ms)
+    # Kills per weapon, a cut's kills shared by its weapons: Mk 24 2 + 1.5, SVK-8.6 2, NSW-4 2,
+    # MK 1 Mod 0 1.5 (ties: first seen first). Four weapons: two are named.
+    assert s["title"] == "3 multi-kills with the Mk 24, SVK-8.6 and more: quad, triple, double | Battlefield 6"
+    assert "2. Quad kill (Mk 24, NSW-4)" in s["description"]
+    assert "3. Triple kill (MK 1 Mod 0, Mk 24)" in s["description"]          # "unknown" is no weapon
+    assert "Recorded 28 Dec 2025 to 3 Jan 2026." in s["description"]
+    assert s["description"].endswith("#Battlefield6 #BF6 #Shorts #Mk24 #SVK86 #NSW4 #MK1Mod0")
+    assert "unknown" not in s["tags"] and "unknown" not in s["description"]
+    assert {"Mk 24", "NSW-4", "MK 1 Mod 0", "SVK-8.6"} <= set(s["tags"])
+
+
+def test_trimmed_kills_are_not_counted():
+    ms = by_id(moment("a", 3), moment("b", 2))
+    cut = rows("a", "b")
+    cut[0]["out"] = "11.50"     # kills at 10, 11 and 12: the third is cut off
+    assert U.suggest(cut, ms)["kills"] == 4
+    assert "4 kills in all" in U.suggest(cut, ms)["description"]
+
+
+def test_long_lists_stay_under_youtubes_limits():
+    weapons = [f"Very Long Weapon Name Number {i}" for i in range(40)]
+    ms = {}
+    for i in range(30):
+        m = moment(f"m{i}", 2 + i % 9, "; ".join(weapons[i:i + 6]), when=f"2026-12-{1 + i % 28:02d}T20:00:00")
+        ms[m["id"]] = m
+    s = U.suggest(rows(*ms), ms)
+    assert len(s["title"]) <= U.TITLE_MAX
+    assert not s["title"].rstrip().endswith(("|", ",", ":", "and"))
+    assert s["title"].endswith("| Battlefield 6") or s["title"].endswith("| BF6")
+    assert len(s["description"]) <= U.DESCRIPTION_MAX
+    hashtags = [w for w in s["description"].split() if w.startswith("#")]
+    assert len(hashtags) <= 15 and "#Shorts" in hashtags
+    assert U.tags_length(s["tags"]) <= U.TAGS_MAX
+    assert s["tags"][:2] == ["Battlefield 6", "BF6"]
+    assert all(t in weapons for t in s["tags"] if t.startswith("Very"))   # none cut short
+
+
+def test_tags_length_counts_like_youtube():
+    # Commas between tags, and quotes around a tag with a space.
+    assert U.tags_length(["BF6", "Battlefield 6"]) == 3 + 1 + 15
+    assert U.tags_length([]) == 0
+
+
+def test_hashtag():
+    assert [U.hashtag(w) for w in ("M250", "Mk 24", "NSW-4", "SVK-8.6", "<b>", "40", "")] == \
+        ["#M250", "#Mk24", "#NSW4", "#SVK86", "#b", "", ""]
+
+
+def test_a_missing_moment_is_left_out():
+    s = U.suggest(rows("gone_1", "a"), by_id(moment("a", 4)))
+    assert s["title"] == "QUAD kill with the M250 | Battlefield 6"
+    assert (s["cuts"], s["missing"]) == (1, 1)
+
+
+def test_nothing_left():
+    s = U.suggest(rows("gone_1"), {})
+    assert s["title"] == "Battlefield 6"
+    assert s["description"] == "#Battlefield6 #BF6 #Shorts"
+    assert s["tags"][:2] == ["Battlefield 6", "BF6"] and s["missing"] == 1
+
+
+def test_build_timeline_starts():
+    # Cuts of 5, 4 and 6 s: hard cut, then a 0.5 s fade (it overlaps); an intro of 2 s fading in.
+    assert B.timeline([5, 4, 6], [("cut", 0), ("fade", 0.5)]) == [0, 5, 8.5]
+    assert B.timeline([2, 5, 4], [("fade", 0.5), ("cut", 0)]) == [0, 1.5, 6.5]
+    assert B.timeline([3], []) == [0]
+    # A fade longer than a cut is shortened as the join does (to the cut's length less 0.05 s).
+    assert B.timeline([5, 1], [("fade", 2)]) == [0, pytest.approx(4.05)]
+
+
+# ---------------------------------------------------------------- the short and its thumbnail
+def ffmpeg(*args):
+    subprocess.run([find_tool("ffmpeg"), "-v", "error", "-y", *args], check=True)
+
+
+def size(jpg) -> tuple[int, int]:
+    import cv2
+    h, w = cv2.imread(str(jpg)).shape[:2]
+    return w, h
+
+
+@pytest.fixture
+def short():
+    """Short 's' in the tests' data folder: a triple then a quad of clip c1 (20 s)."""
+    for p in ("shorts", "recipes", "styles", "work", "clips"):
+        shutil.rmtree(ROOT / p, ignore_errors=True)
+    for d in ("recipes", "styles"):
+        shutil.copytree(REPO / d, ROOT / d)
+    (ROOT / "clips").mkdir()
+    clip = ROOT / "clips" / "c1.mp4"
+    clip.write_bytes(b"")       # made by the tests that look at it (media)
+    (ROOT / "config.yaml").write_text("clip_sources: [clips/]\nplayer_name: Tester\n", encoding="utf-8")
+    atomic_write_json(ROOT / "clips.json", {"c1": {"name": "c1.mp4", "path": str(clip), "duration": 20}})
+    write_csv(ROOT / "moments.csv", [moment("c1_1000", 4, "M4A1"), {**moment("c1_1500", 3, "SCW-10"),
+                                     "kill_times": "15.00;15.50;16.00"}], MOMENT_FIELDS)
+    R.new_short("s", "all", hint=False)
+    R.save_cutlist("s", [{"moment_id": "c1_1500", "in": 13, "out": 18}, {"moment_id": "c1_1000", "in": 8, "out": 15}])
+    yield R.short_dir("s")
+    for p in ("shorts", "recipes", "styles", "work", "clips"):
+        shutil.rmtree(ROOT / p, ignore_errors=True)
+    for f in ("config.yaml", "clips.json", "moments.csv"):
+        (ROOT / f).unlink(missing_ok=True)
+
+
+def test_for_short_suggests_from_the_cut_list(short):
+    s = U.for_short("s")
+    assert s["title"] == "2 multi-kills with the M4A1 and SCW-10: quad, triple | Battlefield 6"
+    assert s["thumbnail"].startswith("api/thumbnail.jpg?v=") and s["thumbnail_name"] == "s-thumbnail.jpg"
+    assert s["thumbnail_from"] == "clip" and s["from_video"] is False
+
+
+@pytest.mark.media
+def test_thumbnail_from_the_clip_then_from_the_built_video(short):
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=20", "-c:v", "libx264",
+           "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(ROOT / "clips" / "c1.mp4"))
+    # Not built yet: the quad's last kill (13 s) + a little, in the clip, cropped to 9:16.
+    f, src = U.thumbnail("s")
+    assert src == "clip" and size(f) == (404, 720)
+
+    # Built: from the video, at the quad's last kill on its timeline (the triple is first).
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30:duration=12", "-c:v", "libx264",
+           "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(R.video("s")))
+    B.write_timeline("s", [{"moment_id": "c1_1500", "in": 13, "out": 18}, {"moment_id": "c1_1000", "in": 8, "out": 15}],
+                     [0, 5])
+    tl = json.loads((short / "timeline.json").read_text())
+    assert [c["start"] for c in tl["cuts"]] == [0, 5]
+    assert U.thumbnail_time("s") == ("video", pytest.approx(5 + 13 - 8 + U.AFTER_KILL))
+    f, src = U.thumbnail("s")
+    assert src == "video" and size(f) == (1080, 1920)
+    s = U.for_short("s")
+    assert s["thumbnail_from"] == "video" and s["from_video"] is True
+
+    # A video built again without a timeline (an older version): back to the clip.
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30:duration=11", "-c:v", "libx264",
+           "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(R.video("s")))
+    assert U.thumbnail("s")[1] == "clip"
