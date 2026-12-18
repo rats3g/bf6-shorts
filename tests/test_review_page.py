@@ -265,6 +265,17 @@ def test_volume_and_mute_follow_the_video_controls(page: Page, review):
     page.wait_for_function("() => !document.getElementById('ea').muted")
 
 
+def test_multi_track_preview_plays_with_its_mix(page: Page, review):
+    """The video of a multi-track clip, silenced through Web Audio, kept still while its mix played."""
+    accept_all(review)
+    open_cut(page, review, 0)                         # the triple, from the 4-track clip
+    page.wait_for_function("() => document.getElementById('ea').src !== ''")
+    page.get_by_role("button", name="Play cut").click()
+    page.wait_for_function("() => document.getElementById('ev').currentTime > S.cutlist[0].in - S.cutlist[0].preview_start + 1",
+                           timeout=10000)
+    assert page.evaluate("() => document.getElementById('ev').dataset.silenced") == "1"   # still not heard twice
+
+
 def test_single_track_clip_has_no_audio_choices(page: Page, review):
     accept_all(review)
     open_cut(page, review, 2)                         # the quad, from the one-track clip

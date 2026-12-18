@@ -578,12 +578,14 @@ function playCut() { solo = null; renderAudio(); const c = S.cutlist[sel]; vid.c
 // follows it, taking its volume and mute from the video's controls.
 let solo = null, actx = null;
 function silenceVideo(v) {
-  // Once routed through Web Audio, an element only sounds through the graph; with nothing
-  // connected it stays silent while its volume and mute controls keep working.
+  // Once routed through Web Audio, an element only sounds through the graph: through a
+  // gain of 0 it stays silent while its volume and mute controls keep working. (Left
+  // unconnected, nothing pulls its sound and Edge holds the picture still.)
   if (v.dataset.silenced) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    actx.createMediaElementSource(v);
+    const g = actx.createGain(); g.gain.value = 0; g.connect(actx.destination);
+    actx.createMediaElementSource(v).connect(g);
     v.dataset.silenced = '1';
   } catch (e) { v.dataset.silenced = 'muted'; v.muted = true; }   // fallback: plain mute
   v.addEventListener('volumechange', () => mirrorVolume(v));
