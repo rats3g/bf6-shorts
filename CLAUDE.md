@@ -26,6 +26,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 ## Commands
 
 ```powershell
+.venv\Scripts\python run.py home                  # home page: analyses on start; serves every page
 .venv\Scripts\python run.py                       # analyse (stages 1-6, resumable)
 .venv\Scripts\python -m pytest                    # all tests (~1 min)
 .venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
@@ -53,6 +54,11 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
   its own updater. Change it carefully and keep packaging/test_update_exe.py passing. After
   it swaps the program files, the old process must not import anything (PyInstaller reads
   modules from the exe): import what you need up front.
+- One server (bf6/home.py) serves the home page, `/short/<name>/` (review.html) and `/kills/`
+  (kills.html); `review` and `review-kills` start it at their page. Page JS uses relative
+  `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
+  kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
+  front: after its Update button swaps the program it must not import (see the updater).
 - Moment ids are `<clip>_<first kill in centiseconds>`: re-detection that moves a first
   kill changes the id, and cut lists that use it show "missing moment".
 - detect.py runs two trackers side by side (steady and swaying HUD) and picks per clip.

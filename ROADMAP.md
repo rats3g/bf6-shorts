@@ -3,19 +3,21 @@
 Ideas for future work, agreed with the owner on 2026-12-17 (after v0.4.1). Most useful first.
 Pick one per work session; update this file when something is done or decided.
 
-## Next: use it without a terminal (do 1-3 together)
+## Next: use it without a terminal
 
-1. **Home page.** Double-clicking `bf6-shorts.exe` opens a local page: analysis progress,
-   the shorts, and buttons for analysing, starting a short from a recipe, reviewing,
-   building and naming kills (`review-kills`). Today that takes five or more typed commands.
-   The pages exist (`bf6/review.py`, `bf6/kill_review.py`); this links them and runs the
-   commands. The double-click console window could then just say "open http://...".
+1. ~~**Home page.**~~ Done 2026-12-17 (`run.py home`, `bf6/home.py`; double-clicking the exe
+   opens it): analysis on start with stage, progress and log; offers the kill page when
+   kills need a name; re-identify weapons, re-detect all; new short from a recipe, time range
+   and style; build, play, open folder; Update button. One server for all pages
+   (`/short/<name>/`, `/kills/`). Not done: stopping a running analysis from the page
+   (close the window; it resumes next time).
 2. **First-run setup.** Choose clip folders with a folder picker instead of editing
    `config.yaml` in Notepad, and find the player's name automatically: `bf6/names.py`
    already finds the "▸" marker and reads the name after it, so it can list the most common
-   names in the clips for the player to confirm.
-3. **Build from the review page.** A Build button with progress; the finished short plays on
-   the page, with a button to open its folder.
+   names in the clips for the player to confirm. The home page shows a notice until
+   `player_name` is set; this would replace it.
+3. ~~**Build from the review page.**~~ Done 2026-12-17: Build button with progress; the
+   Video tab plays the short and opens its folder; says when the cut list changed since.
 
 ## Later
 
@@ -33,8 +35,8 @@ Pick one per work session; update this file when something is done or decided.
    (today recipes only make candidates you accept one by one); (b) a `max_length` in recipes,
    adding moments by rank, with padding, until the next one won't fit; (c) `recorded:
    {session: latest}`, a session being clips with no gap of a few hours between recordings
-   (`--since 1d` cuts late sessions and merges two in a day). The one click itself comes
-   with the home page (1).
+   (`--since 1d` cuts late sessions and merges two in a day). The one click would be a button
+   on the home page (1).
 6. **Upload help.** A suggested title, description and tags from the short (kill counts,
    weapons, date) and a thumbnail frame, to copy into YouTube.
    Uploading straight to YouTube without a browser is possible with the YouTube Data API
