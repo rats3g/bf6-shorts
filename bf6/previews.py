@@ -1,4 +1,5 @@
-"""Stage 6: a thumbnail and a low-res preview clip per moment.
+"""Stage 6: a thumbnail and a low-res preview clip per moment, and per whole streak taken
+into a cut list as one cut (moments.with_streaks).
 
 Previews cover preview_margin seconds beyond the default moment on each side (capped at
 the clip's edges) so trims in the review page can extend past the default padding.
@@ -12,7 +13,8 @@ from . import audio as A
 from .detect import snapshot
 from .inventory import load_clips
 from .moments import load as load_moments
-from .util import ROOT, Progress, find_tool, log, run
+from .moments import with_streaks
+from .util import ROOT, SHORTS, Progress, find_tool, log, read_csv, run
 
 PREVIEW_HEIGHT = 360
 
@@ -38,31 +40,62 @@ def make_preview(src: str, a: float, b: float, out, hwaccel: str = "auto", track
     raise last
 
 
+def job(m: dict, info: dict, want_audio) -> tuple | None:
+    """What a moment still needs (thumbnail, preview), or None."""
+    if info.get("missing") or not info.get("path"):
+        return None
+    thumb, prev = ROOT / m["thumbnail"], ROOT / m["preview"]
+    meta = prev.with_suffix(".json")
+    rng = {"a": float(m["preview_start"]), "b": float(m["preview_end"]), "src": m["clip"]}
+    if want_audio:
+        # Previews play the default audio_tracks mix (only checked when it's set; a
+        # recording with one track always uses it).
+        picked = A.resolve(info["path"], want_audio)[0]
+        if picked and picked != [1]:
+            rng["audio"] = picked
+    need_prev = not prev.exists() or not meta.exists() or json.loads(meta.read_text()) != rng
+    need_thumb = not thumb.exists()
+    if need_prev or need_thumb:
+        return (m, info["path"], thumb, prev, meta, rng, need_prev, need_thumb)
+    return None
+
+
+def work(j: tuple, hwaccel: str = "auto") -> str:
+    m, src, thumb, prev, meta, rng, need_prev, need_thumb = j
+    if need_thumb:
+        first = float(m["kill_times"].split(";")[0])
+        snapshot(src, first + 0.4, thumb, width=480)
+    if need_prev:
+        make_preview(src, rng["a"], rng["b"], prev, hwaccel, rng.get("audio"))
+        meta.write_text(json.dumps(rng))
+    return m["id"]
+
+
+def ensure(m: dict, cfg: dict, clips: dict | None = None):
+    """Makes one moment's thumbnail and preview now if they are missing or out of date."""
+    clips = load_clips() if clips is None else clips
+    j = job(m, clips.get(m["clip"], {}), cfg.get("audio_tracks"))
+    if j:
+        work(j, cfg.get("hwaccel", "auto"))
+
+
+def in_cut_lists() -> set[str]:
+    """Moment ids that some short's cut list uses."""
+    return {r["moment_id"] for f in SHORTS.glob("*/cutlist.csv") for r in read_csv(f)} if SHORTS.exists() else set()
+
+
 def run_previews(cfg: dict, workers: int = 3):
     moments = load_moments()
     clips = load_clips()
     want_audio = cfg.get("audio_tracks")
-    jobs = []
-    for m in moments:
-        info = clips.get(m["clip"], {})
-        if info.get("missing") or not info.get("path"):
-            continue
-        thumb, prev = ROOT / m["thumbnail"], ROOT / m["preview"]
-        meta = prev.with_suffix(".json")
-        rng = {"a": float(m["preview_start"]), "b": float(m["preview_end"]), "src": m["clip"]}
-        if want_audio:
-            # Previews play the default audio_tracks mix (only checked when it's set; a
-            # recording with one track always uses it).
-            picked = A.resolve(info["path"], want_audio)[0]
-            if picked and picked != [1]:
-                rng["audio"] = picked
-        need_prev = not prev.exists() or not meta.exists() or json.loads(meta.read_text()) != rng
-        need_thumb = not thumb.exists()
-        if need_prev or need_thumb:
-            jobs.append((m, info["path"], thumb, prev, meta, rng, need_prev, need_thumb))
-    log(f"Stage 6: previews ({len(jobs)} of {len(moments)} moments need media)")
+    # Whole streaks only get media while a cut list uses them.
+    every = with_streaks(moments)
+    used = in_cut_lists()
+    todo = moments + [m for mid, m in every.items() if "moments" in m and mid in used]
+    jobs = [j for j in (job(m, clips.get(m["clip"], {}), want_audio) for m in todo) if j]
+    log(f"Stage 6: previews ({len(jobs)} of {len(todo)} moments need media)")
     # Moments merge or split when kills or moment_gap change; drop media nobody refers to.
-    keep = {m["id"] for m in moments}
+    keep = set(every)
     stale = 0
     for folder, pattern in (("work/previews", "*.*"), ("work/thumbs", "*.jpg")):
         for f in (ROOT / folder).glob(pattern):
@@ -73,20 +106,10 @@ def run_previews(cfg: dict, workers: int = 3):
     if stale:
         log(f"  removed {stale} file(s) of moments that no longer exist")
 
-    def work(job):
-        m, src, thumb, prev, meta, rng, need_prev, need_thumb = job
-        if need_thumb:
-            first = float(m["kill_times"].split(";")[0])
-            snapshot(src, first + 0.4, thumb, width=480)
-        if need_prev:
-            make_preview(src, rng["a"], rng["b"], prev, cfg.get("hwaccel", "auto"), rng.get("audio"))
-            meta.write_text(json.dumps(rng))
-        return m["id"]
-
     done = failed = 0
     prog = Progress(len(jobs))
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        futs = [ex.submit(work, j) for j in jobs]
+        futs = [ex.submit(work, j, cfg.get("hwaccel", "auto")) for j in jobs]
         for f in futs:
             try:
                 f.result()

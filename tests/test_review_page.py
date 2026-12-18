@@ -50,7 +50,7 @@ def test_candidates_accept_and_skip(page: Page, review):
     expect(cards.first.locator(".sub").last).to_contain_text("3 kills · streak of 4 ·")
     expect(cards.last.locator(".sub").last).not_to_contain_text("streak")
 
-    cards.first.get_by_role("button", name="Accept").click()
+    cards.first.get_by_role("button", name="Accept", exact=True).click()
     expect(page.locator("#nl")).to_have_text("(1)")
     expect(page.locator("#nc")).to_have_text("(2)")
     assert [r["audio"] for r in cutlist(review)] == [""]
@@ -133,3 +133,30 @@ def test_single_track_clip_has_no_audio_choices(page: Page, review):
     open_cut(page, review, 2)                         # the quad, from the one-track clip
     expect(page.locator("#aud")).to_be_hidden()
     expect(page.locator(".item").nth(2)).not_to_contain_text("Audio:")
+
+
+def test_accept_streak_each_moment_or_as_one_cut(page: Page, review):
+    page.goto(review.url)
+    triple = page.locator(".card").first          # clip A: the triple and the single are one life
+    expect(page.locator(".card").last.locator(".split")).to_have_count(0)   # the quad is a life by itself
+    triple.get_by_role("button", name="More ways to accept the streak").click()
+    expect(triple.locator(".menu")).to_be_visible()
+    triple.locator(".menu").get_by_role("button", name="As one cut").click()
+    expect(page.locator("#nl")).to_have_text("(1)")
+    expect(page.locator("#nc")).to_have_text("(1)")                       # only the quad is left
+    (cut,) = cutlist(review)
+    assert (cut["moment_id"], cut["in"], cut["out"]) == (api(review, "api/state")["cutlist"][0]["moment_id"], "7.00", "42.00")
+    assert cut["moment_id"].startswith("streak_")
+    page.goto(review.url + "#cut/0")
+    page.reload()                                                          # a new hash alone doesn't reload
+    page.wait_for_function("() => { const v = document.getElementById('ev'); return v && v.readyState >= 1; }",
+                           timeout=15000)                                  # its preview was made on accepting
+    expect(page.locator("#cutlist .item").first).to_contain_text("4-kill streak")
+    expect(page.locator(".timeline .kill")).to_have_count(4)
+
+    page.locator("#cutlist .item").first.get_by_role("button", name="Remove").click()
+    expect(page.locator("#nc")).to_have_text("(3)")
+    page.locator("#tab-c").click()
+    page.locator(".card").first.get_by_role("button", name="Accept streak").click()
+    expect(page.locator("#nl")).to_have_text("(2)")
+    assert [r["in"] for r in cutlist(review)] == ["7.00", "37.00"]

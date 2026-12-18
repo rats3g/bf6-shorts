@@ -197,7 +197,7 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     page.goto(home.url + "short/demo/")
     expect(page.locator("#buildbtn")).to_be_disabled()                   # nothing accepted yet
     single = page.locator(".card", has=page.locator(".badge", has_text="single"))
-    single.get_by_role("button", name="Accept").click()
+    single.get_by_role("button", name="Accept", exact=True).click()
     expect(page.locator("#nl")).to_have_text("(1)")
 
     page.locator("#buildbtn").click()

@@ -302,6 +302,15 @@ straight to the short folder.
 
 - **Candidates**: moments that match the recipe and are neither accepted nor skipped.
   Hover a card to preview it, click it to watch with sound, then press Accept or Skip.
+  A moment that is part of a longer kill streak also has **Accept streak**: it adds the
+  streak's moments that are still candidates, each as its own cut, in order. Its menu (▾)
+  can instead add the whole streak as **one cut**, from the first kill to the last with the
+  quiet parts in between (taking the place of any of its moments already accepted); its
+  preview is made right then, which takes a few seconds.
+  A cut that would start inside the cut before it (same clip, with padding longer than the
+  gap between the moments) starts where that one ends instead, joined with a plain cut, so
+  nothing is shown twice. With the default padding (3 s + 2 s) moments never overlap: they
+  are more than `moment_gap` (8 s) apart.
 - **Cut list**: drag items to reorder, or use ▲/▼. Click an item to trim it:
   - Set In (`I`) and Set Out (`O`) at the playhead.
   - ±0.5 s nudges, and Reset back to the default padding.

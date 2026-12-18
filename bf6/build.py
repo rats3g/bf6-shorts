@@ -20,6 +20,7 @@ from . import audio as A
 from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
+from .moments import with_streaks
 from .util import CMD, ROOT, WORK, Progress, find_tool, load_config, log, run
 
 CUTS = WORK / "cuts"
@@ -358,7 +359,7 @@ def build_short(name: str) -> Path:
     if not cut:
         raise SystemExit(f"Cut list of {name!r} is empty. Accept moments with: {CMD} review {name}")
     style = R.find_style(recipe.get("style", "clean"))
-    moments = {m["id"]: m for m in load_moments()}
+    moments = with_streaks(load_moments())   # a whole streak can be one cut
     clips = load_clips()
     short_mode = ((style.get("overlays") or {}).get("kill_counter") or {}).get("mode", "cut") in ("short", "reel")
     default_audio = load_config().get("audio_tracks")

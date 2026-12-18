@@ -9,6 +9,7 @@ import yaml
 
 from .inventory import load_clips
 from .moments import load as load_moments
+from .moments import with_streaks
 from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
                    write_csv)
 
@@ -188,6 +189,31 @@ def default_in_out(recipe: dict, m: dict, clips: dict | None = None) -> tuple[fl
     return round(a, 2), round(b, 2)
 
 
+def taken_ids(cutlist: list[dict], by_id: dict) -> set[str]:
+    """Moment ids a cut list holds, counting the moments of a whole streak taken as one cut."""
+    out = set()
+    for r in cutlist:
+        out.add(r["moment_id"])
+        out.update((by_id.get(r["moment_id"]) or {}).get("moments", []))
+    return out
+
+
+def join_overlap(prev: dict | None, item: dict, by_id: dict) -> dict:
+    """A new cut that starts inside the cut before it (same clip, later on) starts where that
+    one ends instead, without a transition, so no second is shown twice and the two play as
+    one. Moments are more than moment_gap apart, so this only happens with padding beyond it
+    (recipe padding, or a cut trimmed longer)."""
+    if not prev:
+        return item
+    pm, m = by_id.get(prev["moment_id"]), by_id.get(item["moment_id"])
+    if not pm or not m or pm["clip"] != m["clip"]:
+        return item
+    a, b, pa, pb = float(item["in"]), float(item["out"]), float(prev["in"]), float(prev["out"])
+    if pa < a <= pb < b:
+        item = {**item, "in": pb, "transition": "cut"}
+    return item
+
+
 # ---------------------------------------------------------------- short files
 def load_short(name: str) -> dict:
     d = short_dir(name)
@@ -233,7 +259,7 @@ def built(name: str) -> dict | None:
 def list_shorts(moments: list[dict] | None = None) -> list[dict]:
     """Every short folder, newest first: name, recipe, cut list size, candidates left, built video."""
     moments = load_moments() if moments is None else moments
-    by_id = {m["id"]: m for m in moments}
+    by_id = with_streaks(moments)
     out = []
     if not SHORTS.exists():
         return out

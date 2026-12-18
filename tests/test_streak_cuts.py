@@ -1,0 +1,102 @@
+"""Accepting a whole kill streak on the review page: each of its moments, or one cut."""
+import json
+import shutil
+
+import pytest
+
+from bf6 import moments as MO
+from bf6 import review as RV
+from bf6 import shorts as R
+from bf6.util import CLIPS_JSON, MOMENTS_CSV, write_csv
+
+CFG = {"moment_gap": 8, "pad_before": 3, "pad_after": 2, "preview_margin": 10}
+# One clip, two lives: a triple (10-15 s) and a single (40 s) in the first; a single (90 s)
+# after spawning at 60 s.
+CLIPS = {"c1": {"name": "a.mp4", "duration": 120, "recorded_at": "2026-12-15T21:00:00",
+                "stages": {"detect": {"done": "x", "spawns": [60.0]}}}}
+KILLS = [(10, "M4A1"), (12.5, "M4A1"), (15, "M67"), (40, "SCW-10"), (90, "M4A1")]
+STREAK = "c1_001000"
+
+
+@pytest.fixture
+def library():
+    rows = [{"clip": "c1", "timestamp": f"{t:.2f}", "weapon": w, "confidence": "0.90",
+             "recorded_at": "2026-12-15T21:00:00"} for t, w in KILLS]
+    write_csv(MOMENTS_CSV, MO.build(CFG, rows, CLIPS), MO.FIELDS)
+    CLIPS_JSON.write_text(json.dumps(CLIPS), encoding="utf-8")
+    yield
+    MOMENTS_CSV.unlink()
+    CLIPS_JSON.unlink()
+
+
+def short(name, recipe="kills_min: 1\n"):
+    d = R.short_dir(name)
+    d.mkdir(parents=True)
+    (d / "recipe.yaml").write_text(recipe, encoding="utf-8")
+    return name
+
+
+@pytest.fixture(autouse=True)
+def no_shorts():
+    yield
+    shutil.rmtree(R.SHORTS, ignore_errors=True)
+
+
+def cuts(name):
+    return [(r["moment_id"], r["in"], r["out"], r["transition"]) for r in R.load_short(name)["cutlist"]]
+
+
+def test_a_streak_of_several_moments_is_also_one_moment(library):
+    by_id = MO.with_streaks()
+    whole = by_id["streak_" + STREAK]
+    assert (whole["label"], whole["kills"], whole["kill_times"], whole["weapons"], whole["moments"]) == (
+        "4-kill streak", "4", "10.00;12.50;15.00;40.00", "M4A1; M67; SCW-10", ["c1_001000", "c1_004000"])
+    assert (whole["start"], whole["end"], whole["preview_start"], whole["preview_end"]) == (
+        "7.00", "42.00", "0.00", "52.00")
+    assert "streak_c1_009000" not in by_id          # a life of one moment is just that moment
+
+
+def test_accept_streak_adds_each_moment_in_order(library):
+    n = short("each")
+    RV.post(n, "accept_streak", {"streak_id": STREAK})
+    assert cuts(n) == [("c1_001000", "7.00", "17.00", ""), ("c1_004000", "37.00", "42.00", "")]
+    st = RV.state(n)
+    assert [c["id"] for c in st["candidates"]] == ["c1_009000"]
+
+
+def test_accept_streak_takes_only_what_the_recipe_picks(library):
+    n = short("triples", "kills_min: 3\n")
+    RV.post(n, "accept_streak", {"streak_id": STREAK})
+    assert [c[0] for c in cuts(n)] == ["c1_001000"]
+
+
+def test_padded_moments_that_overlap_are_joined_without_repeating(library):
+    # 12 s before and 15 s after: the triple runs to 30 s, the single would start at 28 s.
+    n = short("padded", "kills_min: 1\npadding: {before: 12, after: 15}\n")
+    RV.post(n, "accept_streak", {"streak_id": STREAK})
+    assert cuts(n) == [("c1_001000", "0.00", "30.00", ""), ("c1_004000", "30.00", "55.00", "cut")]
+
+
+def test_accepting_one_moment_also_joins_an_overlap(library):
+    n = short("one-by-one", "kills_min: 1\npadding: {before: 12, after: 15}\n")
+    RV.post(n, "accept", {"id": "c1_001000"})
+    RV.post(n, "accept", {"id": "c1_004000"})
+    assert cuts(n)[1] == ("c1_004000", "30.00", "55.00", "cut")
+
+
+def test_accept_streak_as_one_cut_replaces_its_moments(library):
+    n = short("whole")
+    RV.post(n, "accept", {"id": "c1_009000"})
+    RV.post(n, "accept", {"id": "c1_004000"})
+    RV.post(n, "accept_streak", {"streak_id": STREAK, "as_one": True})
+    assert cuts(n) == [("c1_009000", "87.00", "92.00", ""), ("streak_c1_001000", "7.00", "42.00", "")]
+    st = RV.state(n)
+    assert st["candidates"] == []                   # the triple is in the streak's cut
+    whole = st["cutlist"][1]
+    assert (whole["label"], whole["kills"], whole["kill_times"]) == ("4-kill streak", 4, [10.0, 12.5, 15.0, 40.0])
+
+
+def test_cards_offer_the_whole_streak_only_when_there_is_more_to_it(library):
+    st = RV.state(short("cards"))
+    assert {c["id"]: c["whole_streak"] for c in st["candidates"]} == {
+        "c1_001000": True, "c1_004000": True, "c1_009000": False}

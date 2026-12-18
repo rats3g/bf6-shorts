@@ -13,8 +13,10 @@ from pathlib import Path
 from . import audio as A
 from . import shorts as R
 from .inventory import load_clips
+from . import previews as P
 from .moments import load as load_moments
-from .util import WORK, find_tool, load_config, run
+from .moments import streak_cut_id, with_streaks
+from .util import WORK, find_tool, load_config, log, run
 
 WEB = Path(__file__).parent / "web"
 XFADE_TYPES = ["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "wipeup", "wipedown",
@@ -29,7 +31,8 @@ MIXES = WORK / "mix"
 def state(name: str) -> dict:
     short = R.load_short(name)
     recipe = short["recipe"]
-    moments = {m["id"]: m for m in load_moments()}
+    plain = load_moments()
+    moments = with_streaks(plain)      # and whole streaks, for cuts that hold one
     clips = load_clips()
     style = {}
     try:
@@ -42,7 +45,9 @@ def state(name: str) -> dict:
         a, b = R.default_in_out(recipe, m, clips)
         return {"id": m["id"], "clip_name": m.get("clip_name", ""), "recorded_at": m["recorded_at"],
                 "kills": int(m["kills"]), "label": m["label"], "weapons": m["weapons"],
-                "streak": int(m["streak"]) if m.get("streak") else None,
+                "streak": int(m["streak"]) if m.get("streak") else None, "streak_id": m.get("streak_id") or "",
+                # Part of a longer streak that can be accepted whole (its moments, or one cut).
+                "whole_streak": "moments" not in m and streak_cut_id(m.get("streak_id") or "") in moments,
                 "min_confidence": float(m["min_confidence"] or 0),
                 "kill_times": [float(t) for t in m["kill_times"].split(";")],
                 "preview_start": float(m["preview_start"]), "preview_end": float(m["preview_end"]),
@@ -50,10 +55,9 @@ def state(name: str) -> dict:
                 "thumb": f"/media/{m['thumbnail']}", "preview": f"/media/{m['preview']}"}
 
     default_audio = A.text(load_config().get("audio_tracks"))
-    in_cut = {r["moment_id"] for r in short["cutlist"]}
+    in_cut = R.taken_ids(short["cutlist"], moments)
     skipped = set(short["skipped"])
-    cands = [view(m) for m in R.select(recipe, list(moments.values()))
-             if m["id"] not in in_cut and m["id"] not in skipped]
+    cands = [view(m) for m in R.select(recipe, plain) if m["id"] not in in_cut and m["id"] not in skipped]
     cut = []
     for r in short["cutlist"]:
         m = moments.get(r["moment_id"])
@@ -75,7 +79,7 @@ def state(name: str) -> dict:
 def mix_audio(moment_id: str, picked: list[int]) -> Path:
     """work/mix/<...>.m4a: the picked tracks of a moment's clip, mixed, over its preview range
     (so it plays in step with the preview video). Made once, then reused."""
-    m = next((m for m in load_moments() if m["id"] == moment_id), None)
+    m = with_streaks().get(moment_id)
     if not m:
         raise KeyError(moment_id)
     path = load_clips().get(m["clip"], {}).get("path", "")
@@ -96,15 +100,49 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
 
 
 def post(name: str, action: str, data: dict) -> dict:
-    """The review page's changes to short `name`: accept, skip, unskip_all or cutlist."""
+    """The review page's changes to short `name`: accept, accept_streak, skip, unskip_all or
+    cutlist."""
     with _lock:
         short = R.load_short(name)
+        recipe = short["recipe"]
+        items = [dict(r) for r in short["cutlist"]]
+
+        def cut(m):
+            a, b = R.default_in_out(recipe, m)
+            return {"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": ""}
+
         if action == "accept":
-            m = next((m for m in load_moments() if m["id"] == data.get("id")), None)
+            by_id = with_streaks()
+            m = by_id.get(data.get("id"))
             if not m:
                 return {"error": "unknown moment"}
-            a, b = R.default_in_out(short["recipe"], m)
-            items = [dict(r) for r in short["cutlist"]] + [{"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": ""}]
+            items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
+            R.save_cutlist(name, items)
+        elif action == "accept_streak":
+            plain = load_moments()
+            by_id = with_streaks(plain)
+            whole = by_id.get(streak_cut_id(data.get("streak_id") or ""))
+            if not whole:
+                return {"error": "unknown streak"}
+            if data.get("as_one"):
+                # One cut from the streak's first kill to its last, in place of any of its
+                # moments already in the cut list.
+                members = set(whole["moments"])
+                at = next((i for i, r in enumerate(items) if r["moment_id"] in members), len(items))
+                items = [r for r in items if r["moment_id"] not in members]
+                if whole["id"] not in {r["moment_id"] for r in items}:
+                    items.insert(at, R.join_overlap(items[at - 1] if at else None, cut(whole), by_id))
+                try:
+                    P.ensure(whole, load_config())       # its preview, for the cut editor
+                except Exception as e:  # the cut builds without it
+                    log(f"  preview of {whole['id']} failed: {e}")
+            else:
+                # Its moments this short's recipe picks that are still candidates, in order.
+                taken = R.taken_ids(items, by_id) | set(short["skipped"])
+                for m in sorted((m for m in R.select(recipe, plain)
+                                 if m["id"] in whole["moments"] and m["id"] not in taken),
+                                key=lambda m: float(m["start"])):
+                    items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
             R.save_cutlist(name, items)
         elif action == "skip":
             if data["id"] not in short["skipped"]:

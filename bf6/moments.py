@@ -118,3 +118,45 @@ def run_moments(cfg: dict):
 
 def load() -> list[dict]:
     return read_csv(MOMENTS_CSV)
+
+
+STREAK = "streak_"   # id prefix of a whole streak taken as one moment
+
+
+def streak_cut_id(streak_id: str) -> str:
+    return STREAK + streak_id
+
+
+def with_streaks(moments: list[dict] | None = None) -> dict[str, dict]:
+    """Every moment by id, plus each kill streak of two or more moments as one moment of its
+    own (id streak_<streak_id>): first kill to last, quiet parts included. Not in
+    moments.csv (recipes never pick them); a cut list can hold one, accepted from the review
+    page. Its preview is made when needed (previews.ensure); "moments" lists its moments."""
+    moments = load() if moments is None else moments
+    out = {m["id"]: m for m in moments}
+    lives: dict[str, list[dict]] = {}
+    for m in moments:
+        if m.get("streak_id"):
+            lives.setdefault(m["streak_id"], []).append(m)
+    for sid, ms in lives.items():
+        if len(ms) < 2:
+            continue
+        ms = sorted(ms, key=lambda m: float(m["start"]))
+        first, last = ms[0], ms[-1]
+        weapons: list[str] = []
+        for m in ms:
+            for w in m["weapons"].split("; "):
+                if w and w not in weapons:
+                    weapons.append(w)
+        kills = sum(int(m["kills"]) for m in ms)
+        cid = streak_cut_id(sid)
+        out[cid] = {
+            "id": cid, "clip": first["clip"], "recorded_at": first["recorded_at"], "start": first["start"],
+            "end": last["end"], "kills": str(kills), "label": f"{kills}-kill streak", "weapons": "; ".join(weapons),
+            "min_confidence": f"{min(float(m['min_confidence'] or 0) for m in ms):.2f}", "thumbnail": first["thumbnail"],
+            "preview": f"work/previews/{cid}.mp4", "kill_times": ";".join(m["kill_times"] for m in ms),
+            "preview_start": first["preview_start"], "preview_end": last["preview_end"],
+            "clip_name": first.get("clip_name", ""), "streak": first["streak"], "streak_id": sid,
+            "moments": [m["id"] for m in ms],
+        }
+    return out
