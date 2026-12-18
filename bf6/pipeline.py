@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 
+from . import deaths as DT
 from . import kills as K
 from .detect import detect_clip, snapshot
 from .inventory import run_inventory, save_clips
@@ -19,11 +20,14 @@ def _rec_plus(rec: str, t: float) -> str:
         return rec or ""
 
 
-def detect_one(cid: str, entry: dict, cfg: dict) -> dict:
-    """Run kill detection for one clip and write its crops. Returns rows (not yet saved)."""
+def detect_one(cid: str, entry: dict, cfg: dict, kills_too: bool = True) -> dict:
+    """Run kill and death detection for one clip and write its crops. Returns rows (not yet
+    saved). kills_too=False only looks for deaths and spawns, leaving the clip's kills and
+    crops alone."""
     path = entry["path"]
-    for sub in ("crops", "lines", "snaps"):
-        shutil.rmtree(WORK / sub / cid, ignore_errors=True)
+    if kills_too:
+        for sub in ("crops", "lines", "snaps"):
+            shutil.rmtree(WORK / sub / cid, ignore_errors=True)
 
     def save_media(k):
         if k.get("icon") is not None and k["icon"].size:
@@ -32,7 +36,11 @@ def detect_one(cid: str, entry: dict, cfg: dict) -> dict:
         snapshot(path, k["timestamp"] + 0.5, K.snap_path(cid, k["timestamp"]))
 
     t0 = time.time()
-    res = detect_clip(path, entry, cfg, save_media)
+    res = detect_clip(path, entry, cfg, save_media, kills_too=kills_too)
+    deaths = [{"clip": cid, "timestamp": f"{d['timestamp']:.2f}",
+               "recorded_at": _rec_plus(entry.get("recorded_at"), d["timestamp"]),
+               "respawn": "" if d["respawn"] is None else f"{d['respawn']:.2f}",
+               "detect_conf": f"{d['detect_conf']:.2f}"} for d in res["deaths"]]
     rows = []
     for k in res["kills"]:
         wt = k.get("wtext")
@@ -45,7 +53,8 @@ def detect_one(cid: str, entry: dict, cfg: dict) -> dict:
             "manual": "false", "victim": k["victim"], "detect_conf": f"{k['detect_conf']:.2f}",
             "weapon_text": wt["text"] if wt else "",
         })
-    return {"rows": rows, "preexisting": res["preexisting"], "secs": round(time.time() - t0, 1)}
+    return {"rows": rows, "deaths": deaths, "spawns": res["spawns"], "preexisting": res["preexisting"],
+            "secs": round(time.time() - t0, 1)}
 
 
 def keep_manual(old: list[dict], new: list[dict]) -> list[dict]:
@@ -70,8 +79,16 @@ def keep_manual(old: list[dict], new: list[dict]) -> list[dict]:
     return new
 
 
-def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2) -> dict:
-    log(f"Stage 2: kill detection ({len(todo)} clip{'s' if len(todo) != 1 else ''} to process)")
+def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2, deaths_only: bool = False) -> dict:
+    """deaths_only: clips analysed before deaths and spawns were looked for; their kills stay
+    as they are."""
+    n_clips = f"{len(todo)} clip{'s' if len(todo) != 1 else ''}"
+    if deaths_only:
+        if not todo:
+            return {}
+        log(f"Stage 2: deaths and spawns ({n_clips} analysed before they were looked for; once)")
+    else:
+        log(f"Stage 2: kill detection ({n_clips} to process)")
     results = {}
     if not todo:
         return results
@@ -79,7 +96,7 @@ def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2) -> 
     length = {cid: float(clips[cid].get("duration") or 0) or 60.0 for cid in todo}
     prog = Progress(sum(length.values()))
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        futs = {ex.submit(detect_one, cid, clips[cid], cfg): cid for cid in todo}
+        futs = {ex.submit(detect_one, cid, clips[cid], cfg, not deaths_only): cid for cid in todo}
         for n, fut in enumerate(as_completed(futs), 1):
             cid = futs[fut]
             name = clips[cid]["name"]
@@ -91,16 +108,23 @@ def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2) -> 
                 log(f"  [{n}/{len(todo)}] {name}: FAILED ({e}){left}")
                 continue
             with DATA_LOCK:
-                old = [r for r in K.load() if r["clip"] == cid]
-                rows = keep_manual(old, res["rows"])
-                K.replace_clip_rows(cid, rows)            # kills first ...
                 st = clips[cid].setdefault("stages", {})
-                st.pop("weapons", None)
-                st["detect"] = {"done": datetime.now().isoformat(timespec="seconds"), "kills": len(rows),
-                                "preexisting_lines": res["preexisting"]}
+                DT.replace_clip_rows(cid, res["deaths"])   # kills and deaths first ...
+                if deaths_only:
+                    st["detect"].update(deaths=len(res["deaths"]), spawns=res["spawns"])
+                else:
+                    old = [r for r in K.load() if r["clip"] == cid]
+                    rows = keep_manual(old, res["rows"])
+                    K.replace_clip_rows(cid, rows)
+                    st.pop("weapons", None)
+                    st["detect"] = {"done": datetime.now().isoformat(timespec="seconds"), "kills": len(rows),
+                                    "preexisting_lines": res["preexisting"], "deaths": len(res["deaths"]),
+                                    "spawns": res["spawns"]}
                 save_clips(clips)                         # ... then mark the clip done
             results[cid] = res
-            log(f"  [{n}/{len(todo)}] {name}: {len(rows)} kill(s) in {res['secs']}s{left}")
+            found = f"{len(res['deaths'])} death(s)" if deaths_only else \
+                f"{len(rows)} kill(s), {len(res['deaths'])} death(s)"
+            log(f"  [{n}/{len(todo)}] {name}: {found} in {res['secs']}s{left}")
     return results
 
 
@@ -116,7 +140,7 @@ def plan(clips: dict, active: list[str], redo: str | None, stage: int | None) ->
                         or redo.lower() in clips[c]["name"].lower()}
             if not redo_ids:
                 raise SystemExit(f"--redo: no clip matches {redo!r}")
-    det, wep, skipped, new = [], [], [], []
+    det, wep, skipped, new, deaths = [], [], [], [], []
     for cid in active:
         st = clips[cid].get("stages", {})
         redo_det = cid in redo_ids and stage in (None, 2)
@@ -124,11 +148,14 @@ def plan(clips: dict, active: list[str], redo: str | None, stage: int | None) ->
         if redo_det or not st.get("detect"):
             det.append(cid)
             (new if cid not in redo_ids else []).append(cid)
+        elif "spawns" not in st["detect"] and st["detect"].get("kills"):
+            deaths.append(cid)      # analysed before deaths and spawns were (no kills: no streaks)
         if redo_det or redo_wep or not st.get("weapons"):
             wep.append(cid)
         if cid not in redo_ids and st.get("detect") and st.get("weapons"):
             skipped.append(cid)
-    return {"detect": det, "weapons": wep, "redo": sorted(redo_ids), "skipped": skipped, "new": new}
+    return {"detect": det, "deaths": deaths, "weapons": wep, "redo": sorted(redo_ids), "skipped": skipped,
+            "new": new}
 
 
 def unnamed_kills() -> int:
@@ -152,12 +179,13 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
                 if r["clip"] in p["redo"] and not K.is_true(r["manual"]):
                     r.update(weapon="", method="", confidence=r.get("detect_conf", r["confidence"]))
             K.save(rows)
-    if stage in (None, 2) and p["detect"]:
+    if stage in (None, 2) and (p["detect"] or p["deaths"]):
         from .names import ensure
-        if not ensure(cfg, clips, p["detect"]):
+        if not ensure(cfg, clips, p["detect"] + p["deaths"]):
             raise SystemExit(1)
     if stage in (None, 2):
         run_detection(clips, p["detect"], cfg, workers)
+        run_detection(clips, p["deaths"], cfg, workers, deaths_only=True)
     if stage in (None, 2, 3):
         todo = sorted(set(p["weapons"]) | set(p["detect"]))
         todo = [c for c in todo if clips[c].get("stages", {}).get("detect")]

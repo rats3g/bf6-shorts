@@ -22,8 +22,9 @@
   #status { font-size: 12px; color: var(--muted); min-width: 60px; text-align: right; }
   main { padding: 18px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .card .media { position: relative; aspect-ratio: 16/9; background: #000; cursor: pointer; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .card .media { position: relative; aspect-ratio: 16/9; background: #000; cursor: pointer; overflow: hidden;
+                 border-radius: 7px 7px 0 0; }
   .card .media img, .card .media video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.72); padding: 2px 8px; border-radius: 4px;
            font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -35,7 +36,8 @@
   .meta .w { font-weight: 600; }
   .meta .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
   .low { color: var(--warn); }
-  .actions { display: flex; gap: 8px; padding: 0 12px 12px; }
+  .actions { display: flex; gap: 6px; padding: 0 12px 12px; }
+  .actions button.b { padding: 6px 10px; white-space: nowrap; }
   button.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
              padding: 6px 12px; font: inherit; cursor: pointer; }
   button.b:hover { border-color: #46505e; }
@@ -43,6 +45,17 @@
   button.b.skip { color: var(--muted); }
   button.b.small { padding: 3px 8px; font-size: 12px; }
   button.b:disabled { opacity: .4; cursor: default; }
+  .split { position: relative; display: inline-flex; }
+  .split > button.b:first-child { border-radius: 6px 0 0 6px; }
+  .actions .split > button.b.caret { border-radius: 0 6px 6px 0; border-left-color: #163a27; padding: 6px 7px; }
+  .split .menu { display: none; position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 10; min-width: 100%;
+                 background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px;
+                 box-shadow: 0 6px 20px #0008; }
+  .split.open .menu { display: block; }
+  .split .menu button { display: block; width: 100%; text-align: left; white-space: nowrap; background: none; border: 0;
+                        color: var(--text); font: inherit; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+  .split .menu button:hover { background: var(--panel); }
+  .split .menu small { display: block; color: var(--muted); }
   .empty { color: var(--muted); padding: 40px; text-align: center; }
   .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
   .toolbar select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
@@ -162,6 +175,7 @@ async function load() {
   $('title').textContent = 'Short: ' + S.short;
   const r = S.recipe, f = [];
   if (r.kills_min > 1) f.push(r.kills_min + '+ kills');
+  if (r.streak_min > 1) f.push('streaks of ' + r.streak_min + '+');
   if (r.weapons && r.weapons !== 'any') f.push([].concat(r.weapons).join(', '));
   const rec = r.recorded || {};
   if (rec.from || rec.since) f.push('from ' + (rec.from || rec.since));
@@ -215,10 +229,20 @@ function renderGrid() {
       <div class="meta">
         <div class="w">${esc(m.weapons)}</div>
         <div class="sub">${esc(m.recorded_at.replace('T', ' '))} · ${esc(m.clip_name)}</div>
-        <div class="sub ${m.min_confidence < 0.7 ? 'low' : ''}">${m.kills} kill${m.kills > 1 ? 's' : ''} · confidence ${m.min_confidence.toFixed(2)}</div>
+        <div class="sub ${m.min_confidence < 0.7 ? 'low' : ''}">${m.kills} kill${m.kills > 1 ? 's' : ''}${m.streak > m.kills ? ` · streak of ${m.streak}` : ''} · confidence ${m.min_confidence.toFixed(2)}</div>
       </div>
       <div class="actions">
         <button class="b accept" onclick="accept('${m.id}')">Accept</button>
+        ${m.whole_streak ? `<div class="split" onclick="event.stopPropagation()">
+          <button class="b accept" onclick="acceptStreak('${m.streak_id}', false)"
+                  title="Accept this streak's moments, each as its own cut">Accept streak</button>
+          <button class="b accept caret" onclick="this.parentElement.classList.toggle('open')" title="More ways to accept the streak"
+                  aria-label="More ways to accept the streak">&#9662;</button>
+          <div class="menu">
+            <button onclick="acceptStreak('${m.streak_id}', false)">Each moment<small>One cut per moment, quiet parts left out</small></button>
+            <button onclick="acceptStreak('${m.streak_id}', true)">As one cut<small>First kill to last, quiet parts included</small></button>
+          </div>
+        </div>` : ''}
         <button class="b skip" onclick="skip('${m.id}')">Skip</button>
       </div>
     </div>`).join('');
@@ -240,6 +264,11 @@ function openModal(id) {
 function closeModal(e) { if (e.target.id === 'mvideo') return; $('mvideo').pause(); $('modal').classList.remove('on'); }
 async function accept(id) { await post('api/accept', {id}); await load(); }
 async function skip(id) { await post('api/skip', {id}); await load(); }
+async function acceptStreak(streak_id, as_one) {
+  status(as_one ? 'Making the streak\'s preview ...' : 'Saving ...');
+  await post('api/accept_streak', {streak_id, as_one}); await load();
+}
+document.addEventListener('click', () => document.querySelectorAll('.split.open').forEach(e => e.classList.remove('open')));
 
 // ------------------------------------------------------------ cut list
 function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || ''})); }
@@ -290,7 +319,7 @@ function renderCut() {
   renderEditor();
 }
 function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist[j], S.cutlist[i]]; if (sel === i) sel = j; else if (sel === j) sel = i; saveCut(); renderCut(); }
-function removeCut(i) { S.cutlist.splice(i, 1); if (sel === i) sel = null; else if (sel > i) sel--; saveCut(); renderCut(); load(); }
+async function removeCut(i) { S.cutlist.splice(i, 1); if (sel === i) sel = null; else if (sel > i) sel--; renderCut(); await saveCut(); load(); }
 function setTr(i, type, dur) {
   S.cutlist[i].transition = !type ? '' : (type === 'cut' ? 'cut' : (dur ? `${type}:${(+dur).toFixed(2)}` : type));
   saveCut();

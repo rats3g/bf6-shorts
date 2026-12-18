@@ -1,10 +1,11 @@
-"""Stage 2: find my kills in the kill feed.
+"""Stage 2: find my kills (and deaths) in the kill feed.
 
 The BF6 kill feed (top right) lists "killer [weapon icon] victim" lines. New lines are
 added at the bottom and older ones scroll up and fade. My own name is drawn in white
 with a small "▸" marker in front of it; everyone else's name is tinted by team. A line
 where I am the killer starts with "▸ rats3g"; when I am the victim "▸ rats3g" sits at the
-right-hand end of the line instead.
+right-hand end of the line instead: those lines are my deaths. Spawning fades the screen to
+black; after a death without that I was revived and the life goes on.
 
 We sample the feed a few times per second, template-match the white "▸ rats3g" mask,
 track each matched line as it scrolls, and record one kill per line. The "▸ <name>"
@@ -41,6 +42,10 @@ SQUAD_WIPE_RED_X = 30
 SQUAD_WIPE_MAX_PALE = 25   # a weapon icon has ~50+ pale columns; squad-wipe marks ~12
 NO_VICTIM_RED = 15        # min red columns (1080p px) for a line to have a victim name ("+5" has ~21)
 NOT_A_KILL_TEXT = re.compile(r"ping|cancel", re.I)   # "Pinged a location", "Canceled ping"
+# Spawning fades the screen to black for 0.5-0.75 s (seen in 24 clips: after every death
+# that wasn't revived, after the loadout menu before a match); being revived doesn't. The
+# feed corner is never this dark in play (it always has HUD text over it).
+DARK_MEAN = 3.0
 
 
 def white_mask(img: np.ndarray) -> np.ndarray:
@@ -178,22 +183,31 @@ def coarse_sim(a, b) -> float:
     return float((a * b).sum())
 
 
-def find_hits(crop: np.ndarray, tpl: np.ndarray, frame_w: int, x0: int, k: int = 9) -> list[tuple[int, int, float]]:
+def find_hits(crop: np.ndarray, tpl: np.ndarray, frame_w: int, x0: int, k: int = 9,
+              victims: list | None = None) -> list[tuple[int, int, float]]:
+    """My name's lines where I am the killer; lines where I am the victim go to `victims`."""
     r = cv2.matchTemplate(tophat(crop, k), tpl, cv2.TM_CCOEFF_NORMED)
     th, tw = tpl.shape
-    hits = []
+    hits, vic = [], []
+    near = lambda y, x, pts: any(abs(y - hy) < th * 0.8 and abs(x - hx) < tw * 0.6 for hy, hx, _ in pts)
     ys, xs = np.where(r >= MATCH_MIN)
     for y, x in sorted(zip(ys.tolist(), xs.tolist()), key=lambda p: -r[p[0], p[1]]):
-        if any(abs(y - hy) < th * 0.8 and abs(x - hx) < tw * 0.6 for hy, hx, _ in hits):
-            continue
         if (x0 + x + tw) / frame_w > VICTIM_END_X:
-            continue   # I'm the victim on this line
+            if not near(y, x, hits + vic):
+                vic.append((y, x, float(r[y, x])))   # I'm the victim on this line
+            continue
+        if near(y, x, hits):
+            continue
         hits.append((y, x, float(r[y, x])))
+    if victims is not None:
+        victims += sorted(vic)
     return sorted(hits)
 
 
-def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
-    """Return {"kills": [...], "preexisting": n}. Saves icon/line crops via out_dir_cb(ts)."""
+def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb, kills_too: bool = True) -> dict:
+    """Return {"kills": [...], "deaths": [...], "spawns": [s, ...], "preexisting": n}. Saves
+    icon/line crops via out_dir_cb(ts). kills_too=False only looks for deaths and spawns
+    (clips analysed before those were)."""
     w, h = info["width"], info["height"]
     fps = float(cfg.get("sample_fps", 3))
     tpl, s = load_template(h, cfg.get("player_name", ""))
@@ -209,14 +223,20 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
     # a clip has is only clear once it's been seen whole, so both trackers run side by side
     # (sharing the crops) and the clip's measured sway picks one at the end.
     steady, swaying = SteadyTracker(s), SwayingTracker(s)
+    # My deaths: lines that end in my name. Followed the same way, apart from my kills.
+    dsteady, dswaying = SteadyTracker(s), SwayingTracker(s)
     steps: list[int] = []      # sample-to-sample x movement of lines that stayed put
     prev = None
     first_t = t = None
+    dark: list[float] = []     # samples where the screen is black: spawning
     for t, crop in iter_feed(path, w, h, fps, cfg.get("hwaccel", "auto")):
         if first_t is None:
             first_t = t
+        if float(crop.mean()) < DARK_MEAN:
+            dark.append(t)
         found = []             # (y, x, score, fine_sig, coarse_sig, obs or None)
-        for (y, x, sc) in find_hits(crop, tpl, w, x0, kern):
+        victims: list = []
+        for (y, x, sc) in find_hits(crop, tpl, w, x0, kern, victims):
             by0, by1 = max(0, y - band_pad), min(ch, y + th + band_pad)
             fine = signature(crop[by0:by1, x + tw:min(line_end, x + tw + int(SIG_W * s))], s)
             coarse = coarse_signature(crop[by0:by1, x + tw:line_end])
@@ -239,11 +259,19 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
         prev = found
         steady.step(t, found)
         swaying.step(t, found)
+        died = [death_hit(crop, y, x, sc, t, s, th, tw) for y, x, sc in victims]
+        dsteady.step(t, died)
+        dswaying.step(t, died)
     if first_t is None:
-        return {"kills": [], "preexisting": 0}
+        return {"kills": [], "deaths": [], "spawns": [], "preexisting": 0}
     sway = cfg.get("hud_sway", "auto")
     sway = hud_sways(steps) if sway in (None, "auto") else bool(sway)
     done = (swaying if sway else steady).result()
+    deaths = _deaths((dswaying if sway else dsteady).result(), first_t, t, fps, s, sway, cfg)
+    spawns = spawn_times(dark, fps)
+    add_respawns(deaths, spawns)
+    if not kills_too:
+        return {"kills": [], "deaths": deaths, "spawns": spawns, "preexisting": 0}
 
     kills, pre = [], 0
     for tr in sorted(done, key=lambda tr: tr.first_t):
@@ -267,7 +295,83 @@ def detect_clip(path: str, info: dict, cfg: dict, out_dir_cb) -> dict:
             b["timestamp"] = round(a["timestamp"] + 0.01, 2)
     for k in kills:
         out_dir_cb(k)
-    return {"kills": kills, "preexisting": pre}
+    return {"kills": kills, "deaths": deaths, "spawns": spawns, "preexisting": pre}
+
+
+def death_hit(crop: np.ndarray, y: int, x: int, sc: float, t: float, s: float, th: int, tw: int) -> tuple:
+    """A tracker hit for a line ending in my name. Its look is the killer's red name and
+    weapon to the left of my name (nothing follows it)."""
+    pad = int(5 * s)
+    by0, by1 = max(0, y - pad), min(crop.shape[0], y + th + pad)
+    left = crop[by0:by1, max(0, x - int(SIG_W * s)):x]
+    name = crop[max(0, y - 2):y + th + 2, x:x + tw].copy()
+    return (y, x, sc, signature(left, s), coarse_signature(left), (sc, t, y, x, None, left.copy(), name))
+
+
+def _deaths(tracks: list, first_t: float, last_t: float, fps: float, s: float, sway: bool, cfg: dict) -> list[dict]:
+    out = []
+    for tr in sorted(tracks, key=lambda tr: tr.first_t):
+        if tr.first_t <= first_t + 1e-6:
+            continue          # already on screen when the clip starts: died before it
+        if sway and tr.hits < 2 and tr.last_t < last_t - 1e-6:
+            continue          # seen once (a half-drawn frame mid-animation)
+        d = _finish_death(tr, fps, s, cfg)
+        if d:
+            out.append(d)
+    out = _dedupe_deaths(out)
+    for d in out:
+        d.pop("_until", None)
+    return out
+
+
+def _finish_death(tr: Track, fps: float, s: float, cfg: dict) -> dict | None:
+    """A death, or None when the line isn't surely mine. A wrong death would cut a kill
+    streak in two, so a weak match needs my name read back by OCR."""
+    if not tr.obs:
+        return None
+    conf = float(np.clip((tr.best - 0.50) / 0.25, 0, 1))
+    if tr.hits >= 3:
+        conf = min(1.0, conf + 0.15)
+    if conf < 0.75:
+        txt = ocr_line(prep_text(white_mask(tr.obs[0][6])))
+        if fuzz.partial_ratio(cfg.get("player_name", "").lower(), txt.lower()) < 75:
+            return None
+        conf = max(conf, 0.8)
+    # A squadmate's green or a teammate's blue name can match the template: only my own
+    # name has the "▸" marker (see _finish_track).
+    if np.median([team_coloured(o[6]) for o in tr.obs]) > 0.5 and not has_marker(tr.obs, s):
+        return None
+    return {"timestamp": round(max(0.0, tr.first_t - 0.5 / fps), 2), "detect_conf": round(conf, 2),
+            "_until": tr.last_t}
+
+
+def spawn_times(dark: list[float], fps: float) -> list[float]:
+    """The start of each run of black samples: a spawn, where a new life begins."""
+    out: list[float] = []
+    for i, t in enumerate(dark):
+        if i == 0 or t - dark[i - 1] > 1.5 / fps:
+            out.append(round(t, 2))
+    return out
+
+
+def add_respawns(deaths: list[dict], spawns: list[float]):
+    """Sets each death's "respawn": the spawn after it (and before the next death), else
+    None: I was revived, or the clip ended first."""
+    for i, d in enumerate(deaths):
+        nxt = deaths[i + 1]["timestamp"] if i + 1 < len(deaths) else float("inf")
+        d["respawn"] = next((t for t in spawns if d["timestamp"] < t < nxt), None)
+
+
+def _dedupe_deaths(deaths: list[dict]) -> list[dict]:
+    """One line seen as two (it was hidden a moment, or a swaying HUD moved it past the
+    steady tracker's reach): drop a death that starts after an earlier one was last seen,
+    within one line's lifetime. Two lines on screen together are two deaths."""
+    out: list[dict] = []
+    for d in deaths:
+        if any(o["_until"] < d["timestamp"] + 0.25 and d["_until"] - o["timestamp"] <= LINE_LIFE for o in out):
+            continue
+        out.append(d)
+    return out
 
 
 

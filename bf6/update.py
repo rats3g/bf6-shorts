@@ -16,7 +16,7 @@ Updating:
      start. After the swap this process must not import anything
      (PyInstaller would read the new exe), so it only prints, starts the new exe or exits.
 
-Your data (config.yaml, kills.csv, moments.csv, clips.json, work/, shorts/) is never touched.
+Your data (config.yaml, kills.csv, deaths.csv, moments.csv, clips.json, work/, shorts/) is never touched.
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ STAGE = ROOT / "work" / "update"  # on the install's drive, so the swap can rena
 EXE = "bf6-shorts.exe"
 PROGRAM = [EXE, "_internal", "tools"]   # program items of releases whose manifest doesn't list them
 # Never program items, whatever a release's manifest says: they hold your data.
-PROTECTED = {"config.yaml", "kills.csv", "moments.csv", "clips.json", "work", "shorts", "icons", "recipes",
+PROTECTED = {"config.yaml", "kills.csv", "deaths.csv", "moments.csv", "clips.json", "work", "shorts", "icons", "recipes",
              "styles", "assets", "clips"}
 OLD = re.compile(r".+\.old-\d{14}")   # program items moved aside by an update
 MERGED = ("icons/", "recipes/", "styles/", "assets/")   # files you may add, edit, rename or delete

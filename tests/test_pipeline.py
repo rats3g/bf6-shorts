@@ -42,3 +42,13 @@ def test_plan_redo_all_detection():
 def test_plan_redo_weapons_only_by_name():
     p = plan(clips(), ["a", "b", "c"], "a.mp4", 3)
     assert (p["detect"], sorted(p["weapons"]), p["redo"]) == (["c"], ["a", "b", "c"], ["a"])
+
+
+def test_plan_searches_clips_analysed_before_deaths_and_spawns_were_once():
+    cs = {"old": {"name": "old.mp4", "path": "/old.mp4", "stages": {"detect": {"done": "x", "kills": 3}}},
+          "none": {"name": "none.mp4", "path": "/none.mp4", "stages": {"detect": {"done": "x", "kills": 0}}},
+          "new": {"name": "new.mp4", "path": "/new.mp4", "stages": {"detect": {"done": "x", "kills": 3, "deaths": 1, "spawns": [40.5]}}}}
+    p = plan(cs, list(cs), None, None)
+    assert (p["detect"], p["deaths"]) == ([], ["old"])
+    p = plan(cs, list(cs), "all", 2)       # redone in full: deaths come with the kills
+    assert (sorted(p["detect"]), p["deaths"]) == (["new", "none", "old"], [])
