@@ -78,7 +78,7 @@ def state(name: str, order: str | None = None) -> dict:
             "order": order, "recipe_order": R.order_of(recipe),
             "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
             "skipped": len(skipped), "default_transition": default_tr, "xfade_types": XFADE_TYPES,
-            "default_audio": default_audio}
+            "default_audio": default_audio, "style": R.style_of(recipe), "styles": R.styles()}
 
 
 def mix_audio(moment_id: str, picked: list[int]) -> Path:
@@ -105,8 +105,8 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
 
 
 def post(name: str, action: str, data: dict) -> dict:
-    """The review page's changes to short `name`: accept, accept_streak, skip, unskip_all or
-    cutlist."""
+    """The review page's changes to short `name`: accept, accept_streak, skip, unskip_all,
+    cutlist or style."""
     with _lock:
         short = R.load_short(name)
         recipe = short["recipe"]
@@ -157,6 +157,8 @@ def post(name: str, action: str, data: dict) -> dict:
             R.save_skipped(name, [])
         elif action == "cutlist":
             R.save_cutlist(name, data["items"])
+        elif action == "style":     # the next build uses it
+            return {"ok": True, "style": R.set_style(name, data.get("style") or "")}
         else:
             return {"error": "not found"}
     return {"ok": True}

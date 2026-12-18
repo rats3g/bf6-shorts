@@ -596,6 +596,10 @@ class Handler(BaseHTTPRequestHandler):
             if rest == "/api/build":
                 start_build(name)
                 return self._json(build_status(name))
+            if rest == "/api/style":
+                job = JOBS.builds.get(name)
+                if job and job.state == "running":   # it read the old style; the video would look current
+                    raise Refused("Wait until the build has finished")
             if rest == "/api/open":
                 open_folder(R.short_dir(name), R.video(name))
                 return self._json({"ok": True})

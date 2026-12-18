@@ -341,6 +341,10 @@ When it's done, the **Video** tab plays the short, with a button to open its fol
 later change to the cut list the page says the video is out of date; *Build again* renders it
 again, reusing the cuts that didn't change.
 
+**Style**, beside *Build*, changes the style the short builds with (another resolution, or a
+style of your own), at any time after the short was made. It's written to the short's
+`recipe.yaml`; the page then says the video is out of date until you build again.
+
 ### Audio tracks
 
 Recorders such as OBS can save several audio tracks per recording, one per source (for

@@ -34,6 +34,10 @@ Pick one per work session; update this file when something is done or decided.
   `vertical-4k` with nothing added on. The 16:9 and overlay styles were dropped; shorts that
   name a dropped style build with `vertical-1080p` (`shorts.RETIRED_STYLES`).
 
+- **Change a short's style** (2026-12-18): a Style menu beside *Build* on the review page
+  rewrites the short's `recipe.yaml` style line (comments kept); not while that short builds.
+  A short with a retired style shows the style it builds with.
+
 ## Later
 
 4. **Analyze new clips automatically, without disturbing games.** Clips come from a replay

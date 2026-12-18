@@ -54,6 +54,37 @@ def find_style(name: str) -> dict:
     return load_yaml(p)
 
 
+def style_of(recipe: dict) -> str:
+    """The style a recipe builds with: its own, or what took the place of a retired one."""
+    want = str(recipe.get("style") or DEFAULT_STYLE)
+    p = style_path(want)
+    return p.stem if p else want
+
+
+_STYLE_LINE = re.compile(r"(?m)^style:[ \t]*[^#\n]*?([ \t]*#[^\n]*)?[ \t]*$")
+
+
+def set_style(name: str, style: str) -> str:
+    """Makes short `name` build with another style: rewrites the style line of its recipe.yaml,
+    keeping the rest of the file and its comments. Returns the style's name."""
+    found = [s["name"] for s in styles() if s["name"].lower() == str(style).lower()]
+    if not found:
+        raise SystemExit(f"No style {style!r} in styles/")
+    style = found[0]
+    f = short_dir(name) / "recipe.yaml"
+    text = f.read_text(encoding="utf-8")
+    new, n = _STYLE_LINE.subn(lambda m: f"style: {style}" + (m.group(1) or ""), text, count=1)
+    if not n:
+        new = text + ("" if text.endswith("\n") or not text else "\n") + f"style: {style}\n"
+    if (yaml.safe_load(new) or {}).get("style") != style:    # a style written some other way
+        recipe = yaml.safe_load(text) or {}
+        recipe["style"] = style
+        new = yaml.safe_dump(recipe, sort_keys=False, allow_unicode=True)
+    if new != text:
+        atomic_write_text(f, new)
+    return style
+
+
 def about(path: Path) -> str:
     """The first comment line of a recipe or style file: what it is for."""
     for line in Path(path).read_text(encoding="utf-8").splitlines():

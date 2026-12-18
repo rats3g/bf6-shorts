@@ -407,6 +407,57 @@ def test_build_from_the_review_page(server, monkeypatch):
     assert state["short"] == "a" and state["built"]["size"] == 3 and state["video"] == res["video"]
 
 
+def test_change_a_shorts_style_from_the_review_page(server, monkeypatch):
+    R.new_short("a", "all", hint=False)
+    f = R.short_dir("a") / "recipe.yaml"
+    st, state = call(server + "short/a/api/state")
+    assert state["style"] == "vertical-1080p" and {s["name"] for s in state["styles"]} >= {"vertical-2k", "vertical-4k"}
+
+    st, res = call(server + "short/a/api/style", {"style": "nope"})
+    assert st == 400 and res["error"] == "No style 'nope' in styles/"
+    assert call(server + "short/a/api/style", {"style": "../recipes/all"})[0] == 400
+
+    # The style line changes; the rest of the file, comments too, stays as it was.
+    before = f.read_text(encoding="utf-8")
+    assert call(server + "short/a/api/style", {"style": "VERTICAL-4K"}) == (200, {"ok": True, "style": "vertical-4k"})
+    after = f.read_text(encoding="utf-8")
+    assert after == before.replace("style: vertical-1080p", "style: vertical-4k")
+    assert "# a style in styles/" in after and R.load_yaml(f)["style"] == "vertical-4k"
+    assert call(server + "short/a/api/state")[1]["style"] == "vertical-4k"
+
+    # A built short is out of date once its style changes.
+    R.video("a").write_bytes(b"mp4")
+    earlier = time.time() - 60
+    os.utime(f, (earlier, earlier))
+    assert R.built("a")["stale"] is False
+    call(server + "short/a/api/style", {"style": "vertical-2k"})
+    assert R.built("a")["stale"] is True
+
+    # A short made with a retired style shows the style it builds with.
+    f.write_text(after.replace("style: vertical-4k", "style: shorts-plain"), encoding="utf-8")
+    assert call(server + "short/a/api/state")[1]["style"] == "vertical-1080p"
+    # A recipe without a style line gets one.
+    f.write_text("kills_min: 1\n", encoding="utf-8")
+    call(server + "short/a/api/style", {"style": "vertical-2k"})
+    assert f.read_text(encoding="utf-8") == "kills_min: 1\nstyle: vertical-2k\n"
+
+    # Not while it builds: the build read the old style, and its video would look current.
+    go = threading.Event()
+
+    def fake_build(name):
+        go.wait(10)
+        R.video(name).write_bytes(b"mp4")
+        return R.video(name)
+
+    monkeypatch.setattr(H.B, "build_short", fake_build)
+    call(server + "short/a/api/build", {})
+    st, res = call(server + "short/a/api/style", {"style": "vertical-4k"})
+    assert st == 409 and res["error"] == "Wait until the build has finished"
+    go.set()
+    wait_until(lambda: call(server + "short/a/api/build")[1]["job"]["state"] == "done", what="build")
+    assert R.load_yaml(f)["style"] == "vertical-2k"
+
+
 def test_open_folder_shows_the_built_video(server, monkeypatch):
     R.new_short("a", "all", hint=False)
     opened = []

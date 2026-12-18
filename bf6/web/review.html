@@ -102,6 +102,9 @@
   a.home { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
   a.home:hover { color: var(--text); }
   .build { display: flex; align-items: center; gap: 10px; }
+  .build label { color: var(--muted); font-size: 13px; }
+  .build select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
+                  padding: 4px 6px; font: inherit; font-size: 13px; }
   #bstat { font-size: 12px; color: var(--muted); max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #bstat.bad { color: var(--bad); } #bstat.warn { color: var(--warn); }
   .bar { width: 120px; height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
@@ -129,6 +132,8 @@
   <div class="build">
     <div class="bar" id="bbar" hidden><i></i></div>
     <span id="bstat"></span>
+    <label for="bstyle">Style</label>
+    <select id="bstyle" onchange="setStyle(this.value)"></select>
     <button class="b accept" id="buildbtn" onclick="build()" title="Render the cut list into a video">Build</button>
   </div>
 </header>
@@ -180,7 +185,6 @@ async function load() {
   const rec = r.recorded || {};
   if (rec.from || rec.since) f.push('from ' + (rec.from || rec.since));
   if (rec.to) f.push('to ' + rec.to);
-  f.push('style ' + (r.style || 'vertical-1080p'));
   $('filter').textContent = f.join(' · ') + (S.skipped ? ` · ${S.skipped} skipped` : '');
   $('nc').textContent = `(${S.candidates.length})`;
   $('nl').textContent = `(${S.cutlist.length})`;
@@ -191,7 +195,7 @@ async function load() {
     if (location.hash === '#video' && S.video) show('v');
     if (S.job && S.job.state === 'running') pollBuild();
   }
-  renderSort(); renderGrid(); renderCut(); renderBuild();
+  renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
 }
 function status(t) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', 1500); }
 async function post(url, body) {
@@ -511,6 +515,7 @@ function renderBuild() {
   btn.disabled = running || !S.cutlist.length;
   btn.textContent = running ? 'Building…' : (S.built ? 'Build again' : 'Build');
   $('rebuild').disabled = running;
+  $('bstyle').disabled = running;
   bar.hidden = !running;
   bar.classList.toggle('busy', running && j.progress == null);
   bar.querySelector('i').style.width = running && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
@@ -528,6 +533,22 @@ function renderBuild() {
     $('vmeta').textContent = `Built ${when(S.built.built)} · ${(S.built.size / 1048576).toFixed(1)} MB · ${S.built.file}`;
     $('vstale').textContent = S.built.stale ? 'The cut list changed since this was built: build again to include the changes.' : '';
   }
+}
+// The style (size, orientation, text) the next build uses: written to the short's recipe.
+function renderStyle() {
+  const names = S.styles.map(s => s.name);
+  if (!names.includes(S.style)) names.unshift(S.style);   // one that is gone: it can't build
+  $('bstyle').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  $('bstyle').value = S.style;
+  const s = S.styles.find(x => x.name === S.style);
+  $('bstyle').title = (s ? s.about + '\n' : '') + 'How the short looks: used the next time you build it';
+}
+async function setStyle(name) {
+  const r = await fetch('api/style', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({style: name})});
+  const res = await r.json();
+  if (!r.ok) { $('bstyle').value = S.style; $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not change the style'; return; }
+  await load();   // the default transition comes from the style too
+  status('Style ' + res.style + (S.built ? ': build again to use it' : ''));
 }
 async function openFolder() {
   const r = await fetch('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});

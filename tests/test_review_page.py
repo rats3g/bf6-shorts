@@ -182,3 +182,16 @@ def test_accept_streak_each_moment_or_as_one_cut(page: Page, review):
     page.locator(".card").first.get_by_role("button", name="Accept streak").click()
     expect(page.locator("#nl")).to_have_text("(2)")
     assert [r["in"] for r in cutlist(review)] == ["7.00", "37.00"]
+
+
+def test_style_menu_changes_the_shorts_style(page: Page, review):
+    page.goto(review.url)
+    menu = page.locator("#bstyle")
+    expect(menu).to_have_value("vertical-1080p")
+    expect(menu.locator("option")).to_have_text(["vertical-1080p", "vertical-2k", "vertical-4k"])
+    menu.select_option("vertical-4k")
+    expect(page.locator("#status")).to_have_text("Style vertical-4k")
+    wait_until(lambda: "style: vertical-4k" in (review.short / "recipe.yaml").read_text(encoding="utf-8"),
+               5, "the recipe's style")
+    page.reload()
+    expect(page.locator("#bstyle")).to_have_value("vertical-4k")
