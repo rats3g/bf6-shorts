@@ -113,6 +113,23 @@ def test_confirming_one_kill_names_its_look_alikes_and_changing_it_unnames_them(
     assert sorted(p.stem for p in (ROOT / "icons").glob("*.png")) == ["M4A1", "Mk 24"]   # M4A1: from kill 40
 
 
+def test_correcting_a_wrong_match_saves_the_icon_even_unlike_the_weapons_icons(lib):
+    # Saved icons call this rifle SCW-10; its real weapon's only icon looks nothing like it.
+    W.save_template("SCW-10", icon("rifle", seed=99))
+    W.save_template("M4A1", icon("pistol", seed=98))
+    st = KR.State(dict(DEFAULTS), None, None)
+    res = KR.decide(st, lib(10), "M4A1", False)
+    assert res["icon_added"]
+    assert W.best_template(icon("rifle", seed=10), W.load_templates())[0] == "M4A1"
+
+
+def test_icons_named_unknown_are_not_used_for_matching(lib):
+    W.save_template("unknown", icon("rifle", seed=99))
+    W.save_template("unknown", icon("pistol", seed=99))
+    assert W.load_templates() == []
+    assert W.match_saved_icons() == []
+
+
 def test_not_a_kill_names_nothing_else(lib):
     st = KR.State(dict(DEFAULTS), None, None)
     res = KR.decide(st, lib(10), None, True)

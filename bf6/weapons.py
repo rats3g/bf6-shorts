@@ -135,8 +135,11 @@ def safe_file(name: str) -> str:
 
 # ---------------------------------------------------------------- templates
 def load_templates() -> list[tuple[str, np.ndarray, float, Path]]:
+    """Saved icons. Any named `unknown` are ignored: matching one names nothing."""
     out = []
     for p in sorted(ICONS.glob("*.png")):
+        if p.stem.split("~")[0].lower() == "unknown":
+            continue
         img = imread(p)
         f = feature(img)
         if f is not None:

@@ -143,7 +143,10 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
             f = W.feature(img)
             own = [W.similarity(f, tf) for n, tf, _, _ in st.templates if n == weapon]
             best_own = max(own) if own else 0.0
-            if not own or TEMPLATE_HELPS[0] <= best_own < TEMPLATE_HELPS[1]:
+            best_other = max((W.similarity(f, tf) for n, tf, _, _ in st.templates if n != weapon), default=0.0)
+            # Saved icons would name it as another weapon: keep it, or that mistake repeats.
+            misnamed = best_other >= W.MATCH_OK and best_other >= best_own
+            if not own or TEMPLATE_HELPS[0] <= best_own < TEMPLATE_HELPS[1] or misnamed:
                 st.added_icon[key] = W.save_template(weapon, img)
                 st.templates = W.load_templates()
                 added = True
