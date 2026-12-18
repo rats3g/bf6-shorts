@@ -24,7 +24,7 @@ from .detect import light_mask
 from .util import ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_json, imread, locked, log, read_json
 
 STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
-MATCH_OK = 0.93          # similarity to accept a saved icon
+MATCH_OK = 0.945         # similarity to accept a saved icon (PW7A2 and SGX reach 0.943)
 MARGIN_MIN = 0.03        # ... and its lead over the next weapon (look-alike rifles tie closer)
 GUESS_MIN = 0.80         # below MATCH_OK but above this: best guess, flagged for review
 GUESS_CONF = 0.6         # confidence cap for guesses (below the 0.7 review threshold)
