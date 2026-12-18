@@ -28,7 +28,13 @@ Pick one per work session; update this file when something is done or decided.
    - run at low process priority; offer CPU-only decoding (`hwaccel: none`, slower);
    - tell the player when done ("3 new triples since yesterday").
 5. **Automatic short.** One click picks the best moments that fit in a Short (for example the
-   latest session's biggest multi-kills), ready for review.
+   latest session's biggest multi-kills), ready for review. Mostly a recipe (`new --from
+   triples-plus --since 1d` already selects these); missing: (a) pre-filling the cut list
+   (today recipes only make candidates you accept one by one); (b) a `max_length` in recipes,
+   adding moments by rank, with padding, until the next one won't fit; (c) `recorded:
+   {session: latest}`, a session being clips with no gap of a few hours between recordings
+   (`--since 1d` cuts late sessions and merges two in a day). The one click itself comes
+   with the home page (1).
 6. **Upload help.** A suggested title, description and tags from the short (kill counts,
    weapons, date) and a thumbnail frame, to copy into YouTube.
    Uploading straight to YouTube without a browser is possible with the YouTube Data API
