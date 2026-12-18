@@ -4,6 +4,7 @@ __pycache__/
 # generated analysis data and media (rebuilt from your clips)
 clips.json
 kills.csv
+deaths.csv
 moments.csv
 work/
 shorts/
