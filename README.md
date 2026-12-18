@@ -333,7 +333,10 @@ straight to the short folder.
   are more than `moment_gap` (8 s) apart.
 - **Cut list**: drag items to reorder, or use ▲/▼. Its top shows the number of cuts and the
   short's length (each transition overlaps two cuts), in yellow when it's over 3:00, the
-  YouTube Shorts limit. Click an item to trim it:
+  YouTube Shorts limit. **Play all**, beside it, plays every cut from its In to its Out in
+  order, with each cut's audio pick, to watch the short before building it (transitions,
+  intro, outro and text only show in the build); Stop, Esc or clicking a cut ends it.
+  Click an item to trim it:
   - Drag the handles at either end of the blue range on the timeline to move In and Out; the
     video shows the frame under the handle while you drag. Or Set In (`I`) and Set Out (`O`)
     at the playhead.

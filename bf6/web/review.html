@@ -80,6 +80,10 @@
   .tabnum { font-variant-numeric: tabular-nums; }
   .cuttotal { color: var(--muted); font-size: 13px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
   .cuttotal.warn { color: var(--warn); }
+  .cuthead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .cuthead .cuttotal { margin: 0; }
+  .item.playing { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok) inset; }
+  .item.playing .n { color: var(--ok); }
   .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; position: sticky; top: 70px; }
   .editor video { width: 100%; background: #000; border-radius: 6px; display: block; max-height: 60vh; }
   .timeline { position: relative; height: 34px; margin: 12px 0 4px; background: var(--panel2); border-radius: 5px; cursor: pointer; }
@@ -161,7 +165,10 @@
   </section>
   <section id="view-l" hidden>
     <div class="cutwrap">
-      <div><div class="cuttotal" id="cuttotal"></div><ul class="cutlist" id="cutlist"></ul></div>
+      <div><div class="cuthead"><div class="cuttotal" id="cuttotal"></div>
+        <button class="b small" id="playall" onclick="playAll()" hidden
+                title="Plays the cuts back to back; transitions and overlays only show in the build">&#9654; Play all</button></div>
+        <ul class="cutlist" id="cutlist"></ul></div>
       <div class="editor" id="editor"><div class="empty">Select a cut to trim it.</div></div>
     </div>
   </section>
@@ -225,6 +232,7 @@ function show(t) {
   tab = t;
   for (const v of ['c', 'l', 'v']) { $('view-' + v).hidden = t !== v; $('tab-' + v).classList.toggle('on', t === v); }
   if (t !== 'v') $('bv').pause();
+  if (t !== 'l') stopAll();
   writeHash();
 }
 // The tab and the selected cut live in the URL, so a reload or Back keeps them: #cut, #cut/N
@@ -410,7 +418,7 @@ function renderTotal() {
     t += i === 0 || typ === 'cut' || d <= 0 ? len : len - Math.min(d, t - 0.05, len - 0.05);
   });
   const over = t > 180;   // build.SHORTS_MAX
-  el.hidden = !cuts.length;
+  el.hidden = $('playall').hidden = !cuts.length;
   el.classList.toggle('warn', over);
   el.textContent = `${cuts.length} cut${cuts.length === 1 ? '' : 's'} · ${t < 60 ? t.toFixed(1) + ' s' : fmt(t)}` +
                    (over ? ' · over the 3:00 Shorts limit' : '');
@@ -423,8 +431,8 @@ function renderCut() {
   ul.innerHTML = S.cutlist.map((c, i) => {
     const t = trOptions(c.transition);
     return `
-    <li class="item ${sel === i ? 'sel' : ''}" draggable="true" data-i="${i}" onclick="select(${i})">
-      <div class="n" title="Drag to reorder">${i + 1}</div>
+    <li class="item ${sel === i ? 'sel' : ''} ${c === playing ? 'playing' : ''}" draggable="true" data-i="${i}" onclick="select(${i})">
+      <div class="n" title="Drag to reorder">${c === playing ? '&#9654;' : i + 1}</div>
       ${c.missing ? '<div></div>' : `<img src="${c.thumb}" alt="">`}
       <div>
         <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons)}</b></div>
@@ -462,7 +470,7 @@ function setTr(i, type, dur) {
   S.cutlist[i].transition = !type ? '' : (type === 'cut' ? 'cut' : (dur ? `${type}:${(+dur).toFixed(2)}` : type));
   saveCut(); renderCut();
 }
-function select(i) { sel = i; renderCut(); }
+function select(i) { stopAll(); sel = i; renderCut(); }
 
 // ------------------------------------------------------------ trim editor
 let vid = null;
@@ -569,7 +577,37 @@ function setIn() { const c = S.cutlist[sel]; c.in = abs(); if (c.in >= c.out) c.
 function setOut() { const c = S.cutlist[sel]; c.out = abs(); if (c.out <= c.in) c.in = Math.max(c.preview_start, c.out - 2); clampSave(c); }
 function nudge(which, d) { const c = S.cutlist[sel]; c[which] += d; clampSave(c); vid.currentTime = c[which] - c.preview_start; }
 function resetCut() { const c = S.cutlist[sel]; c.in = c.default_in; c.out = c.default_out; clampSave(c); vid.currentTime = c.in - c.preview_start; }
-function playCut() { solo = null; renderAudio(); const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
+function playCut() { stopAll(); solo = null; renderAudio(); const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
+// Play all: each cut from its In to its Out, in order, in the editor's video (with each cut's
+// audio pick, as the editor plays it), selecting each as it plays. Missing moments are skipped;
+// transitions and overlays only show in the build. Stop, Esc or picking a cut ends it.
+let playing = null;   // the cut playing (its object: the list can change meanwhile)
+function playAll() { if (playing) stopAll(); else playFrom(0); }
+function playFrom(i) {
+  while (i < S.cutlist.length && S.cutlist[i].missing) i++;
+  if (i >= S.cutlist.length) { stopAll(); return; }
+  const c = playing = S.cutlist[i];
+  solo = null; sel = i; renderCut();
+  document.querySelector('.item.sel').scrollIntoView({block: 'nearest'});
+  $('playall').innerHTML = '&#9632; Stop';
+  delete vid.dataset.loop;
+  const v = vid, go = () => { if (playing !== c) return; v.currentTime = c.in - c.preview_start; v.play().catch(() => {}); watch(); };
+  if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, {once: true});
+  function watch() {   // every frame: on to the next cut at this one's Out
+    if (playing !== c || vid !== v) return;
+    const i = S.cutlist.indexOf(c);
+    if (i < 0) stopAll();   // the list was reloaded (a cut removed)
+    else if (!v.paused && abs() >= c.out) playFrom(i + 1);
+    else requestAnimationFrame(watch);
+  }
+}
+function stopAll() {
+  if (!playing) return;
+  playing = null;
+  if (vid) vid.pause();
+  $('playall').innerHTML = '&#9654; Play all';
+  renderCut();
+}
 
 // ------------------------------------------------------------ audio tracks
 // A clip can have several audio tracks (OBS: Full Mix, Battlefield, Discord, Mic, ...).
@@ -732,7 +770,7 @@ async function openFolder() {
 
 document.addEventListener('keydown', e => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-  if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); }
+  if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); stopAll(); }
   if (tab !== 'l' || sel === null || !vid) return;
   if (e.key === 'i' || e.key === 'I') setIn();
   else if (e.key === 'o' || e.key === 'O') setOut();

@@ -226,6 +226,41 @@ def test_drag_the_in_and_out_points_on_the_timeline(page: Page, review):
     assert cutlist(review)[0]["in"] == f"{c['in']:.2f}"                    # clicks don't move In or Out
 
 
+def test_play_all_plays_the_cuts_in_order_then_stops(page: Page, review):
+    cuts = accept_all(review)
+    items = [{"moment_id": c["moment_id"], "in": c["in"], "out": round(c["in"] + 1.5, 2), "transition": "",
+              "audio": "Mic" if i == 1 else ""} for i, c in enumerate(cuts)]
+    items.insert(1, {"moment_id": "gone_000100", "in": 1, "out": 3, "transition": "", "audio": ""})   # a missing moment
+    api(review, "api/cutlist", {"items": items})
+    page.goto(review.url + "#cut")
+    # Which cut plays, and the audio tracks the editor mixes for it, as they come.
+    page.evaluate("""() => { window.seen = []; window.mix = {};
+      setInterval(() => { const p = document.querySelector('.item.playing'), ea = document.getElementById('ea');
+        if (!p) return; const i = +p.dataset.i;
+        if (window.seen[window.seen.length - 1] !== i) window.seen.push(i);
+        if (ea && ea.dataset.tracks) window.mix[i] = ea.dataset.tracks; }, 40); }""")
+    btn = page.locator("#playall")
+    expect(btn).to_have_attribute("title", re.compile("transitions and overlays only show in the build"))
+    btn.click()
+    expect(btn).to_contain_text("Stop")
+    expect(page.locator(".item").nth(0)).to_have_class(re.compile(r"\bplaying\b"))
+    expect(page.locator(".item").nth(0)).to_have_class(re.compile(r"\bsel\b"))
+    page.wait_for_function("() => window.seen.length === 3 && !document.querySelector('.item.playing')", timeout=30000)
+    assert page.evaluate("window.seen") == [0, 2, 3]                     # in order, the missing moment skipped
+    mix = page.evaluate("window.mix")
+    assert mix["0"].endswith(":2") and mix["2"].endswith(":4")           # each cut's own audio pick
+    expect(btn).to_contain_text("Play all")
+    expect(page.locator(".item").nth(3)).to_have_class(re.compile(r"\bsel\b"))
+    end = page.evaluate("() => { const c = S.cutlist[3], v = document.getElementById('ev'); return [v.paused, c.preview_start + v.currentTime]; }")
+    assert end[0] and abs(end[1] - items[3]["out"]) < 0.3                # stopped at the last cut's Out
+    assert [r["out"] for r in cutlist(review)] == [f"{i['out']:.2f}" for i in items]   # nothing saved
+
+    btn.click()                                                            # Esc stops it
+    expect(page.locator(".item").nth(0)).to_have_class(re.compile(r"\bplaying\b"))
+    page.keyboard.press("Escape")
+    expect(btn).to_contain_text("Play all")
+    expect(page.locator(".item.playing")).to_have_count(0)
+    assert page.evaluate("() => document.getElementById('ev').paused")
 
 def test_audio_tracks_pick_save_and_reset(page: Page, review):
     accept_all(review)
