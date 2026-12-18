@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import urllib.request
 
 import pytest
@@ -111,6 +112,22 @@ def test_trim_reorder_and_transition_are_saved(page: Page, review):
     page.locator(".item").nth(2).get_by_role("button", name="Remove").click()
     wait_until(lambda: len(cutlist(review)) == 2, what="the removal")
 
+
+def test_tab_and_selected_cut_survive_a_reload(page: Page, review):
+    accept_all(review)
+    page.goto(review.url)
+    page.locator("#tab-l").click()
+    expect(page).to_have_url(review.url + "#cut")
+    page.locator("#cutlist .item").nth(1).click()
+    expect(page).to_have_url(review.url + "#cut/1")
+    page.reload()                                                          # F5 while trimming cut 2
+    expect(page.locator("#view-l")).to_be_visible()
+    expect(page.locator("#cutlist .item").nth(1)).to_have_class(re.compile(r"\bsel\b"))
+    page.locator("#tab-c").click()
+    expect(page).to_have_url(review.url)                                  # Candidates: no hash
+    page.evaluate("() => { location.hash = '#cut/2'; }")                   # a link or a typed hash, no reload
+    expect(page.locator("#view-l")).to_be_visible()
+    expect(page.locator("#cutlist .item").nth(2)).to_have_class(re.compile(r"\bsel\b"))
 
 def test_audio_tracks_pick_save_and_reset(page: Page, review):
     accept_all(review)
