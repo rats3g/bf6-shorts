@@ -417,6 +417,26 @@ def start_build(name: str) -> Job:
     return JOBS.start("build", f"Building {name}", run, short=name)
 
 
+def delete_short(name) -> dict:
+    """Moves a short's folder to the Recycle Bin (shorts.trash). Its clips, kills and moments
+    stay: a new short can pick the moments again. Only a short the home page lists, by its
+    exact folder name, and not while it builds."""
+    names = {s["name"] for s in R.list_shorts()}
+    if not isinstance(name, str) or name not in names or name in (".", "..") or re.search(r"[\\/:]", name):
+        raise LookupError(f"no short {name!r}")
+    folder = R.short_dir(name).resolve()
+    if folder.parent != SHORTS.resolve() or folder.name != name:
+        raise LookupError(f"no short {name!r}")
+    with JOBS.lock:    # a build can't start meanwhile
+        job = JOBS.builds.get(name)
+        if job and job.state == "running":
+            raise Refused(f"{name} is building; wait until it's done")
+        where = R.trash(folder)
+        JOBS.builds.pop(name, None)    # a new short of this name hasn't been built
+    log(f"Deleted short {name} (in {where})")
+    return {"ok": True, "name": name, "where": where}
+
+
 def range_args(rng: str, frm: str = "", to: str = "") -> tuple:
     """The new-short form's time range as (since, from_date, to_date)."""
     rng = (rng or "all").strip()
@@ -469,7 +489,8 @@ def open_folder(folder: Path, select: Path | None = None):
 
 def library() -> dict:
     shorts = [{**s, "video": video_url(s["name"])} for s in R.list_shorts()]
-    return {"shorts": shorts, "recipes": R.recipes(), "styles": R.styles(), "weapons": used_weapons()}
+    return {"shorts": shorts, "recipes": R.recipes(), "styles": R.styles(), "weapons": used_weapons(),
+            "deletes_to": R.deletes_to()}
 
 
 def status(since: int = 0) -> dict:
@@ -533,7 +554,9 @@ class Handler(BaseHTTPRequestHandler):
             if m.group(2) is None:
                 return self._redirect(path + "/")
             if not short_known(name):
-                return self._json({"error": f"no short {name!r}"}, 404)
+                if method == "GET" and m.group(2) in ("/", "/index.html") and not re.search(r"[\\/:]|^\.\.?$", name):
+                    return self._file(WEB / "review.html")   # deleted, perhaps: the page says so
+                return self._json({"error": f"no short {name!r}", "no_short": True}, 404)
             return self._short(method, name, m.group(2), q, data)
         if path == "/kills":
             return self._redirect("/kills/" + (f"?{u.query}" if u.query else ""))
@@ -568,6 +591,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(new_short(data))
             if path == "/api/update":
                 return self._json(start_update().view())
+            if path == "/api/delete-short":
+                try:
+                    return self._json(delete_short(data.get("short")))
+                except LookupError as e:
+                    return self._json({"error": str(e)}, 404)
             if path == "/api/open":
                 name = data.get("short", "")
                 if not short_known(name):

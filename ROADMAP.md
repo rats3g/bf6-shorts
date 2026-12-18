@@ -37,6 +37,11 @@ Pick one per work session; update this file when something is done or decided.
 - **Change a short's style** (2026-12-18): a Style menu beside *Build* on the review page
   rewrites the short's `recipe.yaml` style line (comments kept); not while that short builds.
   A short with a retired style shows the style it builds with.
+- **Delete a short** (2026-12-18): *Delete* on a home page card, after a dialog that says what
+  happens: the folder goes to the Recycle Bin (shell `SHFileOperationW`, no new packages;
+  elsewhere than Windows and with `BF6_RECYCLE=0`, the tests, to `shorts/.deleted/`); clips,
+  kills and moments stay. Not while that short builds. A review page still open for it says
+  it was deleted. A first step of item 8 (*Disk use*): the short's own folder, not `work/`.
 
 ## Later
 

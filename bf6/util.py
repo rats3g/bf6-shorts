@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import ctypes
 import glob
 import io
 import json
@@ -121,6 +122,27 @@ def atomic_write_text(path: Path, text: str):
 
 def atomic_write_json(path: Path, obj):
     atomic_write_text(path, json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
+
+
+class _SHFileOp(ctypes.Structure):     # SHFILEOPSTRUCTW
+    _fields_ = [("hwnd", ctypes.c_void_p), ("wFunc", ctypes.c_uint), ("pFrom", ctypes.c_void_p),
+                ("pTo", ctypes.c_wchar_p), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", ctypes.c_int),
+                ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", ctypes.c_wchar_p)]
+
+
+def recycle(path: Path):
+    """Moves a file or folder to the Windows Recycle Bin, without asking or showing progress
+    (the shell's SHFileOperationW; no extra packages). Raises OSError if it's still there."""
+    path = Path(path).resolve()
+    if not path.exists():
+        raise OSError(f"{path} doesn't exist")
+    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 0x4, 0x10, 0x40, 0x400
+    paths = ctypes.create_unicode_buffer(str(path) + "\0")    # a list of paths: each NUL-ended, then a NUL
+    op = _SHFileOp(wFunc=FO_DELETE, pFrom=ctypes.addressof(paths),
+                   fFlags=FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI)
+    err = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if err or op.fAnyOperationsAborted or path.exists():
+        raise OSError(f"Couldn't move {path.name} to the Recycle Bin (error {err:#x}); is a file in it open?")
 
 
 def read_json(path: Path, default=None):

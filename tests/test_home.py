@@ -468,6 +468,106 @@ def test_open_folder_shows_the_built_video(server, monkeypatch):
     assert opened == [(R.short_dir("a"), R.video("a"))] * 2
 
 
+def test_delete_a_short_from_the_page(server):
+    R.new_short("a", "all", hint=False)
+    R.new_short("b", "all", hint=False)
+    R.video("a").write_bytes(b"mp4")
+    moments = (ROOT / "moments.csv").read_bytes()
+    assert call(server + "api/library")[1]["deletes_to"] == "shorts/.deleted"   # the tests: BF6_RECYCLE=0
+
+    # The tests set BF6_RECYCLE=0: the folder moves to shorts/.deleted/ instead of the Recycle Bin.
+    st, res = call(server + "api/delete-short", {"short": "a"})
+    assert st == 200 and res["ok"] is True and res["name"] == "a" and res["where"].startswith("shorts/.deleted/a-")
+    assert not R.short_dir("a").exists()
+    first, gone = res["where"], ROOT / res["where"]
+    assert (gone / "recipe.yaml").is_file() and (gone / "a.mp4").read_bytes() == b"mp4"
+    assert [s["name"] for s in call(server + "api/library")[1]["shorts"]] == ["b"]   # .deleted is no short
+    assert (ROOT / "moments.csv").read_bytes() == moments                            # moments untouched
+    assert call(server + "short/a/api/state")[0] == 404
+
+    st, res = call(server + "api/delete-short", {"short": "a"})
+    assert st == 404 and res["error"] == "no short 'a'"
+    for bad in ("", "..", "../b", "b/../b", "b\\", "./b", "B" if sys.platform == "win32" else "b/", "b.", "b ",
+                ".deleted", str(R.short_dir("b")), str(R.short_dir("b").resolve()), None, ["b"], {"b": 1}, 3):
+        assert call(server + "api/delete-short", {"short": bad})[0] == 404, bad
+    assert R.short_dir("b").is_dir()
+
+    # A second short of the same name, deleted the same second, gets a folder of its own.
+    R.new_short("a", "all", hint=False)
+    st, again = call(server + "api/delete-short", {"short": "a"})
+    assert st == 200 and again["where"] != first
+    assert len(list((ROOT / "shorts" / ".deleted").glob("a-*"))) == 2
+
+
+def test_a_short_isnt_deleted_while_it_builds(server, monkeypatch):
+    R.new_short("a", "all", hint=False)
+    R.new_short("b", "all", hint=False)
+    go = threading.Event()
+
+    def fake_build(name):
+        go.wait(10)
+        R.video(name).write_bytes(b"mp4")
+        return R.video(name)
+
+    monkeypatch.setattr(H.B, "build_short", fake_build)
+    call(server + "short/a/api/build", {})
+    st, res = call(server + "api/delete-short", {"short": "a"})
+    assert st == 409 and res["error"] == "a is building; wait until it's done"
+    assert R.short_dir("a").is_dir()
+    assert call(server + "api/delete-short", {"short": "b"})[0] == 200    # another short can go
+    go.set()
+    wait_until(lambda: call(server + "short/a/api/build")[1]["job"]["state"] == "done", what="build")
+    assert call(server + "api/delete-short", {"short": "a"})[0] == 200
+    R.new_short("a", "all", hint=False)                                  # a new 'a' has no old build
+    assert call(server + "short/a/api/build")[1]["job"] is None
+
+
+def test_deleting_uses_the_recycle_bin_on_windows(data, monkeypatch):
+    R.new_short("a", "all", hint=False)
+    binned = []
+    monkeypatch.delenv("BF6_RECYCLE", raising=False)
+    monkeypatch.setattr(R.sys, "platform", "win32")
+    monkeypatch.setattr(R, "recycle", lambda p: (binned.append(p), shutil.rmtree(p)))
+    assert R.deletes_to() == "the Recycle Bin"
+    assert R.trash(R.short_dir("a")) == "the Recycle Bin"
+    assert binned == [R.short_dir("a")] and not R.short_dir("a").exists()
+    assert not (ROOT / "shorts" / ".deleted").exists()
+
+
+def test_a_failed_delete_keeps_the_short(server, monkeypatch):
+    R.new_short("a", "all", hint=False)
+
+    def fail(folder):
+        raise OSError("The Recycle Bin said no (error 0x78)")
+
+    monkeypatch.setattr(R, "trash", fail)
+    st, res = call(server + "api/delete-short", {"short": "a"})
+    assert st == 500 and "The Recycle Bin said no" in res["error"]
+    assert [s["name"] for s in call(server + "api/library")[1]["shorts"]] == ["a"]
+
+
+def test_a_deleted_shorts_review_page_says_so(server):
+    # The page loads (it says the short is gone); its requests answer 404 with no_short.
+    r = raw_get(server, "/short/gone/")
+    assert r.status == 200 and b"<title>Short review</title>" in r.read()
+    for path, body in (("short/gone/api/state", None), ("short/gone/api/build", None), ("short/gone/api/accept", {})):
+        st, res = call(server + path, body)
+        assert st == 404 and res == {"error": "no short 'gone'", "no_short": True}, path
+    assert raw_get(server, "/short/..%2Fconfig.yaml/").status == 404
+
+
+@pytest.mark.skipif(sys.platform != "win32" or not os.environ.get("CI"),
+                    reason="the real Recycle Bin: Windows on CI only (it would fill the owner's bin)")
+def test_recycle_moves_a_folder_to_the_recycle_bin(tmp_path):
+    d = tmp_path / "bf6-shorts recycle test"
+    (d / "sub").mkdir(parents=True)
+    (d / "sub" / "cutlist.csv").write_text("moment_id\n", encoding="utf-8")
+    util.recycle(d)
+    assert not d.exists() and tmp_path.exists()
+    with pytest.raises(OSError):
+        util.recycle(tmp_path / "not there")
+
+
 # ---------------------------------------------------------------- routes
 def test_routes(server):
     R.new_short("demo", "all", hint=False)
