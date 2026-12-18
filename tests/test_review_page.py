@@ -195,3 +195,20 @@ def test_style_menu_changes_the_shorts_style(page: Page, review):
                5, "the recipe's style")
     page.reload()
     expect(page.locator("#bstyle")).to_have_value("vertical-4k")
+
+
+def test_skipped_moments_can_be_restored(page: Page, review):
+    page.goto(review.url)
+    page.locator(".card").first.get_by_role("button", name="Skip").click()
+    expect(page.locator("#nc")).to_have_text("(2)")
+    restore = page.get_by_role("button", name="Restore 1 skipped")
+    expect(restore).to_be_visible()
+    page.once("dialog", lambda d: d.dismiss())                            # asks first
+    restore.click()
+    expect(page.locator("#nc")).to_have_text("(2)")
+    page.once("dialog", lambda d: d.accept())
+    restore.click()
+    expect(page.locator("#nc")).to_have_text("(3)")
+    expect(restore).to_have_count(0)
+    assert (review.short / "skipped.txt").read_text().split() == []
+

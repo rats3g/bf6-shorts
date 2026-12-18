@@ -19,6 +19,8 @@
                  border-bottom: 2px solid transparent; }
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
   .filter { color: var(--muted); font-size: 12px; margin-left: auto; }
+  button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
+  button.lnk:hover { text-decoration: underline; }
   #status { font-size: 12px; color: var(--muted); min-width: 60px; text-align: right; }
   main { padding: 18px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
@@ -185,7 +187,8 @@ async function load() {
   const rec = r.recorded || {};
   if (rec.from || rec.since) f.push('from ' + (rec.from || rec.since));
   if (rec.to) f.push('to ' + rec.to);
-  $('filter').textContent = f.join(' · ') + (S.skipped ? ` · ${S.skipped} skipped` : '');
+  $('filter').innerHTML = esc(f.join(' · ')) + (S.skipped ? (f.length ? ' · ' : '') +
+    `<button class="lnk" onclick="unskipAll()" title="Show the skipped moments as candidates again">Restore ${S.skipped} skipped</button>` : '');
   $('nc').textContent = `(${S.candidates.length})`;
   $('nl').textContent = `(${S.cutlist.length})`;
   if (!load.done) {   // #cut or #cut/N opens the cut list (and selects item N); #video the built video
@@ -271,6 +274,10 @@ async function skip(id) { await post('api/skip', {id}); await load(); }
 async function acceptStreak(streak_id, as_one) {
   status(as_one ? 'Making the streak\'s preview ...' : 'Saving ...');
   await post('api/accept_streak', {streak_id, as_one}); await load();
+}
+async function unskipAll() {
+  if (!confirm(`Show the ${S.skipped} skipped moment${S.skipped > 1 ? 's' : ''} as candidates again?`)) return;
+  await post('api/unskip_all', {}); await load();
 }
 document.addEventListener('click', () => document.querySelectorAll('.split.open').forEach(e => e.classList.remove('open')));
 
