@@ -56,8 +56,11 @@ Pick one per work session; update this file when something is done or decided.
    {session: latest}`, a session being clips with no gap of a few hours between recordings
    (`--since 1d` cuts late sessions and merges two in a day). The one click would be a button
    on the home page (1).
-6. **Upload help.** A suggested title, description and tags from the short (kill counts,
-   weapons, date) and a thumbnail frame, to copy into YouTube.
+6. **Upload help.** ~~A suggested title, description and tags from the short (kill counts,
+   weapons, date) and a thumbnail frame, to copy into YouTube.~~ First part done 2026-12-18
+   (`bf6/upload.py`; the Video tab's Upload help panel: Copy buttons, counters against
+   YouTube's limits, the frame from the built video via the build's `timeline.json`).
+   Left: uploading directly, below.
    Uploading straight to YouTube without a browser is possible with the YouTube Data API
    (`videos.insert`, OAuth sign-in once, then a stored token), but:
    - videos uploaded by an API project that hasn't passed YouTube's compliance audit stay
