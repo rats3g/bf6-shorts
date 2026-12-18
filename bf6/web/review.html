@@ -60,7 +60,17 @@
   .split .menu button:hover { background: var(--panel); }
   .split .menu small { display: block; color: var(--muted); }
   .empty { color: var(--muted); padding: 40px; text-align: center; }
-  .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
+  .toolbar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+  .toolbar input { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
+                   padding: 4px 8px; font: inherit; width: 150px; }
+  .chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  button.chip { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); border-radius: 14px;
+                padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  button.chip:hover { border-color: #46505e; color: var(--text); }
+  button.chip[aria-pressed=true] { background: rgba(79,140,255,.22); border-color: var(--accent); color: var(--text); }
+  button.chip .n { opacity: .65; font-variant-numeric: tabular-nums; }
+  #shown { color: var(--text); font-variant-numeric: tabular-nums; }
   .toolbar .keys { margin-left: auto; font-size: 12px; }
   .toolbar select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
                     padding: 4px 6px; font: inherit; }
@@ -149,6 +159,11 @@
 <main>
   <section id="view-c">
     <div class="toolbar"><label for="sort">Sort</label><select id="sort" onchange="setSort(this.value)"></select>
+      <span class="sep"></span><span class="chips" id="sizes" role="group" aria-label="Size"></span>
+      <input id="wf" list="wlist" placeholder="Weapon" aria-label="Weapon" autocomplete="off"
+             oninput="setFilter({weapon: this.value})" onkeydown="if (event.key === 'Enter' || event.key === 'Escape') this.blur()">
+      <datalist id="wlist"></datalist>
+      <span id="shown" hidden></span><button class="lnk" id="fclear" onclick="clearFilter()" hidden>Clear</button>
       <span class="keys" title="Keyboard: arrows or J/K pick a card">Keys <span class="kbd">&larr;&uarr;&darr;&rarr;</span> move
         <span class="kbd">A</span> accept <span class="kbd">S</span> skip <span class="kbd">Space</span> play <span class="kbd">U</span> undo</span></div>
     <div class="grid" id="grid"></div>
@@ -245,10 +260,46 @@ function setSort(key) {
   else localStorage.setItem(SORT_KEY, key);
   load();
 }
+// The Size and Weapon filters only narrow what the grid shows (and the keys and the player go
+// over): per short, in this browser, like the Sort menu.
+const FILTER_KEY = 'bf6-filter:' + location.pathname;
+const SIZES = [[1, 'Single'], [2, 'Double'], [3, 'Triple'], [4, 'Quad'], [5, 'Penta+']];
+const sizeOf = m => Math.min(m.kills, 5), weaponsOf = m => m.weapons ? m.weapons.split('; ') : [];
+const F = {sizes: [], weapon: ''};
+try { Object.assign(F, JSON.parse(localStorage.getItem(FILTER_KEY))); } catch (e) {}
+let V = [];   // the candidates the grid shows, in its order
+const bySize = m => !F.sizes.length || F.sizes.includes(sizeOf(m));
+const byWeapon = m => { const w = F.weapon.trim().toLowerCase(); return !w || weaponsOf(m).some(x => x.toLowerCase().includes(w)); };
+function setFilter(f) {
+  Object.assign(F, f);
+  if (F.sizes.length || F.weapon.trim()) localStorage.setItem(FILTER_KEY, JSON.stringify(F));
+  else localStorage.removeItem(FILTER_KEY);
+  kf = -1; renderGrid();
+}
+function toggleSize(k) { setFilter({sizes: F.sizes.includes(k) ? F.sizes.filter(x => x !== k) : F.sizes.concat(k).sort()}); }
+function clearFilter() { $('wf').value = ''; setFilter({sizes: [], weapon: ''}); }
+function renderFilters() {
+  const n = {}, w = {};   // each filter counts within the other one
+  S.candidates.filter(byWeapon).forEach(m => n[sizeOf(m)] = (n[sizeOf(m)] || 0) + 1);
+  S.candidates.filter(bySize).forEach(m => weaponsOf(m).forEach(x => w[x] = (w[x] || 0) + 1));
+  const chips = SIZES.filter(([k]) => n[k] || F.sizes.includes(k)).map(([k, l]) =>
+    `<button class="chip" aria-pressed="${F.sizes.includes(k)}" onclick="toggleSize(${k})">${l} <span class="n">${n[k] || 0}</span></button>`).join('');
+  if ($('sizes').innerHTML !== chips) $('sizes').innerHTML = chips;
+  const opts = Object.keys(w).sort((a, b) => w[b] - w[a] || a.localeCompare(b))
+    .map(x => `<option value="${esc(x)}">${w[x]} moment${w[x] > 1 ? 's' : ''}</option>`).join('');
+  if ($('wlist').innerHTML !== opts) $('wlist').innerHTML = opts;   // not while its list is open
+  if (document.activeElement !== $('wf')) $('wf').value = F.weapon;
+  const on = !!(F.sizes.length || F.weapon.trim());
+  $('shown').hidden = $('fclear').hidden = !on;
+  $('shown').textContent = `Showing ${V.length} of ${S.candidates.length}`;
+}
 function renderGrid() {
   const g = $('grid');
+  V = S.candidates.filter(m => bySize(m) && byWeapon(m));
+  renderFilters();
   if (!S.candidates.length) { kf = -1; g.innerHTML = '<div class="empty">No candidates left. Everything matching this short is accepted or skipped.</div>'; return; }
-  g.innerHTML = S.candidates.map(m => `
+  if (!V.length) { kf = -1; g.innerHTML = '<div class="empty">No candidates match the filter. <button class="lnk" onclick="clearFilter()">Show all</button></div>'; return; }
+  g.innerHTML = V.map(m => `
     <div class="card" id="c-${m.id}">
       <div class="media" onclick="openModal('${m.id}')" onmouseenter="hoverPlay(this,'${m.id}')" onmouseleave="hoverStop(this)">
         <img src="${m.thumb}" loading="lazy" alt="">
@@ -326,7 +377,7 @@ async function undoLast() {
   offerUndo(null);
   await u.run(); await load();
   status('Undone: ' + u.text);
-  const i = S.candidates.findIndex(c => c.id === u.id);
+  const i = V.findIndex(c => c.id === u.id);
   if (kf >= 0 && i >= 0) focusCard(i);   // back on the card that came back
 }
 // Keyboard review: arrows or J/K move a focus ring over the cards, A accepts, S skips, Space or
@@ -334,13 +385,13 @@ async function undoLast() {
 let kf = -1, kbusy = false;
 function focusCard(i) {
   document.querySelectorAll('.card.kf').forEach(c => c.classList.remove('kf'));
-  kf = S.candidates.length ? Math.max(0, Math.min(i, S.candidates.length - 1)) : -1;
+  kf = V.length ? Math.max(0, Math.min(i, V.length - 1)) : -1;
   const c = kf >= 0 && $('grid').children[kf];
   if (c) { c.classList.add('kf'); c.scrollIntoView({block: 'nearest'}); }
 }
 document.addEventListener('keydown', e => {
   if (tab !== 'c' || !S || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, n = S.candidates.length, modal = $('modal').classList.contains('on');
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, n = V.length, modal = $('modal').classList.contains('on');
   const play = k === ' ' || k === 'Enter';
   if (play && e.target.closest && e.target.closest('.card, .toast, video')) return;   // a focused button's own
   let id = null;
@@ -348,7 +399,7 @@ document.addEventListener('keydown', e => {
     if (play) { e.preventDefault(); const v = $('mvideo'); v.paused ? v.play() : v.pause(); return; }
     if (k !== 'a' && k !== 's') return;
     id = openModal.id; $('mvideo').pause(); $('modal').classList.remove('on');
-    const i = S.candidates.findIndex(c => c.id === id);
+    const i = V.findIndex(c => c.id === id);
     if (i >= 0) focusCard(i);
   } else {
     const cols = getComputedStyle($('grid')).gridTemplateColumns.split(' ').length;
@@ -358,8 +409,8 @@ document.addEventListener('keydown', e => {
     else if (k === 'ArrowDown') to = Math.floor(kf / cols) < Math.floor((n - 1) / cols) ? Math.min(kf + cols, n - 1) : kf;
     else if (k === 'ArrowUp') to = kf >= cols ? kf - cols : kf;
     if (to !== null) { if (n) { e.preventDefault(); focusCard(kf < 0 ? 0 : to); } return; }
-    if (kf < 0 || !S.candidates[kf]) return;
-    id = S.candidates[kf].id;
+    if (kf < 0 || !V[kf]) return;
+    id = V[kf].id;
     if (play) { e.preventDefault(); openModal(id); return; }
   }
   if ((k !== 'a' && k !== 's') || kbusy || !id) return;

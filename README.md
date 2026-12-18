@@ -321,6 +321,10 @@ straight to the short folder.
   **Sort** changes their order (oldest or newest first, most or fewest kills, least
   confident first, weapon, longest streaks). It starts at the recipe's `order`; a different
   choice is remembered for that short in this browser and doesn't change the recipe.
+  The **size** chips (Single … Penta+, each with its count; pick several) and the **Weapon**
+  field (any weapon of the moment, part of a name is enough; its list shows the weapons
+  there are) narrow the cards shown, "Showing N of M"; **Clear** shows them all again. The
+  keys only go over the cards shown, and the filter is remembered like the sort.
   A moment that is part of a longer kill streak also has **Accept streak**: it adds all the
   streak's moments, each as its own cut, in order, also those the recipe leaves out (fewer
   kills than `kills_min`, say), but not those already accepted or skipped. Its menu (▾)
