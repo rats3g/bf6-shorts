@@ -1,0 +1,439 @@
+"""Recipes and styles for the editor page (/presets/, web/presets.html): read with every setting
+filled in, check, and write back with comments that say what each setting does.
+
+A saved file always holds every setting the tool knows, in a fixed order, with the defaults
+build.py and shorts.py use for missing ones (so writing them out changes nothing). Settings this
+version doesn't know are kept, after the known ones. The file's own comments are replaced by the
+standard ones, except its first line: the description the pages show (shorts.about).
+"""
+from __future__ import annotations
+
+import copy
+import re
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
+from . import shorts as R
+from .util import RECIPES, ROOT, SHORTS, STYLES, atomic_write_text, parse_dt
+
+KINDS = {"recipe": RECIPES, "style": STYLES}
+
+RECIPE_DEFAULTS = {
+    "recorded": {},
+    "kills_min": 1,
+    "weapons": "any",
+    "confidence_min": 0,
+    "order": "chronological",
+    "padding": {"before": 3, "after": 2},
+    "style": "clean",
+}
+
+STYLE_DEFAULTS = {
+    "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18, "preset": "medium",
+               "framing": "fit", "feed_width": 0.9, "feed_top": 0.09},
+    "transition": {"type": "cut", "duration": 0.5},
+    "intro": None,
+    "outro": None,
+    "title_cards": {"enabled": False, "text": "{label}", "position": "top-left",
+                    "margin": {"x": 48, "y": 48}, "duration": 2.0, "size": 48},
+    "overlays": {
+        "kill_counter": {"enabled": False, "mode": "cut", "position": "top-right", "margin": {"x": 48, "y": 48},
+                         "size": 64},
+        "watermark": None,
+    },
+    "audio": {"game_volume": 1.0, "music": None, "music_volume": 0.8, "duck": 0.35, "loudnorm": True,
+              "target_lufs": -14},
+}
+WATERMARK_DEFAULTS = {"text": "", "position": "bottom-right", "margin": {"x": 36, "y": 36}, "size": 32, "opacity": 0.6}
+
+POSITIONS = ("top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right")
+FRAMINGS = ("crop", "blur", "crop-feed", "fit")       # build.FRAMINGS (build imports ffmpeg helpers)
+PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow")
+# ffmpeg's xfade transitions (the page offers these; any other lowercase name is passed on as it is)
+TRANSITIONS = ("cut", "fade", "fadeblack", "fadewhite", "fadegrays", "dissolve", "wipeleft", "wiperight",
+               "wipeup", "wipedown", "slideleft", "slideright", "slideup", "slidedown", "smoothleft",
+               "smoothright", "smoothup", "smoothdown", "circleopen", "circleclose", "circlecrop", "rectcrop",
+               "vertopen", "vertclose", "horzopen", "horzclose", "radial", "pixelize", "distance", "hblur",
+               "zoomin", "squeezeh", "squeezev", "diagtl", "diagtr", "diagbl", "diagbr", "hlslice", "hrslice",
+               "vuslice", "vdslice")
+PLACEHOLDERS = {"label": "Triple", "kills": 3, "weapons": "M4A1"}
+
+# Comments written with each setting: (lines above it, comment after it).
+COMMENTS = {
+    "recipe": {
+        "recorded": ([], "{} for any time, {since: 18h}, or {from: 2026-12-01T18:00, to: 2026-12-02}"),
+        "weapons": ([], "or a list, e.g. [USG-90, M250]"),
+        "confidence_min": ([], "0-1: leave out moments with a less certain weapon name"),
+        "order": ([], " | ".join(R.ORDERS)),
+        "padding.before": ([], "seconds before the first kill"),
+        "padding.after": ([], "seconds after the last kill"),
+        "style": ([], "a style in styles/"),
+    },
+    "style": {
+        "output.crf": ([], "lower = better quality, bigger file"),
+        "output.preset": ([], "x264 preset"),
+        "output.framing": (["How 16:9 gameplay fills a frame of another shape:",
+                            "  crop       center crop, fills the screen (kill feed, minimap and ammo are cut off)",
+                            "  blur       whole frame in the middle over a blurred, zoomed copy",
+                            "  crop-feed  center crop with the kill feed pasted back in near the top",
+                            "  fit        whole frame with black bars"], ""),
+        "output.feed_width": ([], "crop-feed: kill feed width as a fraction of the frame width"),
+        "output.feed_top": ([], "crop-feed: kill feed top as a fraction of the frame height"),
+        "transition.type": ([], 'any ffmpeg xfade type (fade, wipeleft, slideup, circleopen, ...) or "cut"'),
+        "intro": ([], "path to a clip played first (relative to the bf6-shorts folder)"),
+        "outro": ([], "path to a clip played last"),
+        "title_cards": (["Positions: top-left | top | top-right | center | bottom-left | bottom | bottom-right.",
+                         "Margins are in pixels at 1080p (scaled with the short side): a number, or {x: .., y: ..}."],
+                        ""),
+        "title_cards.text": ([], "{label}, {kills}, {weapons}"),
+        "title_cards.duration": ([], "seconds from the start of each cut"),
+        "overlays.kill_counter.mode": ([], "cut: counts within each cut; short: keeps counting across the short"),
+        "overlays.watermark": ([], "e.g. {text: rats3g, position: bottom-right, margin: 36, size: 32, opacity: 0.6}"),
+        "audio.music": ([], "path to a music track; game audio is lowered under it"),
+        "audio.duck": ([], "game audio level while music plays (0-1)"),
+        "audio.loudnorm": ([], "EBU R128 loudness normalization"),
+        "audio.target_lufs": ([], "YouTube plays everything at about -14 LUFS"),
+    },
+}
+# Mappings written on one line ({x: 48, y: 560}); others are written as blocks.
+FLOW = {"recorded", "margin"}
+
+_NAME = re.compile(r"[A-Za-z0-9][\w.-]{0,59}")
+SINCE = re.compile(r"\d+[hdw]")
+
+
+class Invalid(Exception):
+    """A setting that can't be saved (the message names it)."""
+
+
+# ---------------------------------------------------------------- reading
+def normalized(kind: str, data: dict) -> dict:
+    """Every section a mapping (a section set to null by hand gets its defaults), margins as
+    {x, y}, a watermark with all its settings, the old kill counter mode "reel" as "short"."""
+    def fill(d: dict, shape: dict):
+        for k, v in shape.items():
+            if isinstance(v, dict) and k not in FLOW:
+                if not isinstance(d.get(k), dict):
+                    d[k] = copy.deepcopy(v)
+                fill(d[k], v)
+    fill(data, defaults(kind))
+    if kind != "style":
+        return data
+    ov = data["overlays"]
+    if isinstance(ov.get("watermark"), dict):
+        ov["watermark"] = merged(WATERMARK_DEFAULTS, ov["watermark"])
+    for d in (data["title_cards"], ov["kill_counter"], ov.get("watermark")):
+        if isinstance(d, dict) and not isinstance(d.get("margin"), dict):
+            m = d.get("margin", 48)
+            d["margin"] = {"x": m, "y": m}
+    if ov["kill_counter"].get("mode") == "reel":
+        ov["kill_counter"]["mode"] = "short"
+    return data
+
+
+def defaults(kind: str) -> dict:
+    return copy.deepcopy(RECIPE_DEFAULTS if kind == "recipe" else STYLE_DEFAULTS)
+
+
+def merged(base: dict, over: dict) -> dict:
+    """base with over's values on top, mapping by mapping (over's own keys come after base's)."""
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in FLOW:
+            out[k] = merged(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def path_of(kind: str, name: str) -> Path | None:
+    """The recipe or style file of that name (any case, .yaml or .yml), None when there is none."""
+    folder = KINDS[kind]
+    for p in sorted(folder.glob("*.y*ml")) if folder.is_dir() else []:
+        if p.stem.lower() == str(name).lower() and p.suffix.lower() in (".yaml", ".yml"):
+            return p
+    return None
+
+
+def check_kind(kind: str) -> str:
+    if kind not in KINDS:
+        raise Invalid(f"unknown kind {kind!r}")
+    return kind
+
+
+def read(kind: str, name: str) -> dict:
+    """{name, about, data: every setting, problem: why the file can't be read ('' when it can)}."""
+    p = path_of(check_kind(kind), name)
+    if p is None:
+        raise Invalid(f"No {kind} called {name!r}")
+    try:
+        raw = R.load_yaml(p)
+        if not isinstance(raw, dict):
+            raise ValueError("not a list of settings")
+        problem = ""
+    except Exception as e:   # a file edited by hand into something unreadable: start from defaults
+        raw, problem = {}, f"{p.name} can't be read ({str(e).splitlines()[0]}); saving replaces it"
+    data = normalized(kind, merged(defaults(kind), raw))
+    return {"name": p.stem, "about": R.about(p), "data": data, "problem": problem}
+
+
+def users(style: str) -> dict:
+    """What uses a style: {recipes: [...], shorts: [...]} (names; a short's own recipe copy)."""
+    low = style.lower()
+    recipes = [r["name"] for r in R.recipes() if str(r["style"]).lower() == low]
+    shorts = []
+    for d in sorted(SHORTS.iterdir()) if SHORTS.is_dir() else []:
+        try:
+            if str(R.load_yaml(d / "recipe.yaml").get("style", "clean")).lower() == low:
+                shorts.append(d.name)
+        except Exception:
+            continue
+    return {"recipes": recipes, "shorts": shorts}
+
+
+def listing() -> dict:
+    """The editor page's lists and choices."""
+    return {"recipes": R.recipes(), "styles": [{**s, "users": users(s["name"])} for s in R.styles()],
+            "defaults": {"recipe": defaults("recipe"), "style": defaults("style"), "watermark": WATERMARK_DEFAULTS},
+            "orders": {k: v[0] for k, v in R.ORDERS.items()}, "positions": POSITIONS, "framings": FRAMINGS,
+            "presets": PRESETS, "transitions": TRANSITIONS}
+
+
+# ---------------------------------------------------------------- checking
+def _num(d: dict, key: str, what: str, lo: float, hi: float, integer: bool = False):
+    v = d.get(key)
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        try:
+            v = float(str(v).strip())
+        except ValueError:
+            raise Invalid(f"{what} must be a number") from None
+    if not lo <= v <= hi:
+        raise Invalid(f"{what} must be between {lo:g} and {hi:g}")
+    if integer and v != int(v):
+        raise Invalid(f"{what} must be a whole number")
+    d[key] = int(v) if v == int(v) else round(float(v), 4)    # 3, not 3.0
+    return d[key]
+
+
+def _choice(d: dict, key: str, what: str, options):
+    v = d.get(key)
+    if v not in options:
+        raise Invalid(f"{what} must be one of: {', '.join(options)}")
+    return v
+
+
+def _flag(d: dict, key: str):
+    d[key] = bool(d.get(key))
+
+
+def _margin(d: dict, what: str):
+    m = d.get("margin", 48)
+    if not isinstance(m, dict):
+        m = {"x": m, "y": m}
+    m = {"x": m.get("x", 0), "y": m.get("y", 0)}
+    _num(m, "x", f"{what} margin (x)", 0, 2000, integer=True)
+    _num(m, "y", f"{what} margin (y)", 0, 2000, integer=True)
+    d["margin"] = m
+
+
+def _clip(v, what: str):
+    """An intro, outro or music path: None, or a file that exists (relative to the data folder)."""
+    v = str(v or "").strip().strip('"')
+    if not v:
+        return None
+    p = Path(v)
+    if not (p if p.is_absolute() else ROOT / p).is_file():
+        raise Invalid(f"{what}: no file {v}")
+    return v
+
+
+def check_recipe(r: dict) -> dict:
+    rec = r.get("recorded") or {}
+    if not isinstance(rec, dict):
+        raise Invalid("recorded must be {} or {since: ..} or {from: .., to: ..}")
+    rec = {k: str(v).strip() for k, v in rec.items() if k in ("since", "from", "to") and str(v or "").strip()}
+    if "since" in rec and not SINCE.fullmatch(rec["since"]):
+        raise Invalid("Recorded within: a number and h, d or w (18h, 3d, 2w)")
+    if "since" in rec and ("from" in rec or "to" in rec):
+        raise Invalid("Recorded: either within the last ..., or between dates, not both")
+    for k in ("from", "to"):
+        if k in rec:
+            try:
+                parse_dt(rec[k])
+            except Exception:
+                raise Invalid(f"Recorded {k}: {rec[k]!r} isn't a date") from None
+    r["recorded"] = rec
+    _num(r, "kills_min", "Kills at least", 1, 99, integer=True)
+    _num(r, "confidence_min", "Confidence at least", 0, 1)
+    ws = r.get("weapons", "any")
+    if ws != "any":
+        try:
+            r["weapons"] = R.weapons_arg(ws if isinstance(ws, list) else [ws])
+        except SystemExit as e:
+            raise Invalid(str(e.code)) from None
+    _choice(r, "order", "Order", list(R.ORDERS))
+    pad = r.get("padding")
+    if not isinstance(pad, dict):
+        pad = r["padding"] = dict(RECIPE_DEFAULTS["padding"])
+    _num(pad, "before", "Seconds before the first kill", 0, 60)
+    _num(pad, "after", "Seconds after the last kill", 0, 60)
+    if path_of("style", r.get("style", "")) is None:
+        raise Invalid(f"No style called {r.get('style')!r}")
+    r["style"] = path_of("style", r["style"]).stem
+    return r
+
+
+def check_style(s: dict) -> dict:
+    out = s["output"]
+    _num(out, "width", "Width", 16, 7680, integer=True)
+    _num(out, "height", "Height", 16, 7680, integer=True)
+    if out["width"] % 2 or out["height"] % 2:
+        raise Invalid("Width and height must be even numbers")
+    _num(out, "fps", "Frames per second", 1, 240, integer=True)
+    _num(out, "crf", "Quality (crf)", 0, 51, integer=True)
+    _choice(out, "preset", "Encoder preset", PRESETS)
+    _choice(out, "framing", "Framing", FRAMINGS)
+    _num(out, "feed_width", "Kill feed width", 0.1, 1)
+    _num(out, "feed_top", "Kill feed top", 0, 0.9)
+    tr = s["transition"]
+    tr["type"] = str(tr.get("type") or "cut").strip().lower()
+    if not re.fullmatch(r"[a-z]+", tr["type"]):
+        raise Invalid("Transition: an ffmpeg xfade name, or cut")
+    _num(tr, "duration", "Transition length", 0, 5)
+    s["intro"] = _clip(s.get("intro"), "Intro")
+    s["outro"] = _clip(s.get("outro"), "Outro")
+    tc = s["title_cards"]
+    _flag(tc, "enabled")
+    tc["text"] = str(tc.get("text") or "")
+    try:
+        tc["text"].format(**PLACEHOLDERS)
+    except KeyError as e:
+        raise Invalid(f"Title card text: unknown {{{e.args[0]}}}; use {{label}}, {{kills}} or {{weapons}}") from None
+    except (ValueError, IndexError):
+        raise Invalid("Title card text: write { and } only around label, kills or weapons") from None
+    if tc["enabled"] and not tc["text"].strip():
+        raise Invalid("Title card text is empty")
+    _choice(tc, "position", "Title card position", POSITIONS)
+    _margin(tc, "Title card")
+    _num(tc, "duration", "Title card duration", 0.1, 60)
+    _num(tc, "size", "Title card text size", 8, 400, integer=True)
+    ov = s["overlays"]
+    kc = ov["kill_counter"]
+    _flag(kc, "enabled")
+    _choice(kc, "mode", "Kill counter counts", ("cut", "short"))
+    _choice(kc, "position", "Kill counter position", POSITIONS)
+    _margin(kc, "Kill counter")
+    _num(kc, "size", "Kill counter size", 8, 400, integer=True)
+    wm = ov.get("watermark")
+    if wm is not None:
+        if not isinstance(wm, dict) or not str(wm.get("text") or "").strip():
+            ov["watermark"] = None
+        else:
+            wm = ov["watermark"] = merged(WATERMARK_DEFAULTS, wm)
+            wm["text"] = str(wm["text"]).strip()
+            _choice(wm, "position", "Watermark position", POSITIONS)
+            _margin(wm, "Watermark")
+            _num(wm, "size", "Watermark size", 8, 400, integer=True)
+            _num(wm, "opacity", "Watermark opacity", 0, 1)
+    au = s["audio"]
+    _num(au, "game_volume", "Game volume", 0, 4)
+    au["music"] = _clip(au.get("music"), "Music")
+    _num(au, "music_volume", "Music volume", 0, 4)
+    _num(au, "duck", "Game audio under music", 0, 1)
+    _flag(au, "loudnorm")
+    _num(au, "target_lufs", "Loudness", -40, -5)
+    return s
+
+
+# ---------------------------------------------------------------- writing
+def _scalar(v) -> str:
+    if isinstance(v, dict) or isinstance(v, list):
+        return yaml.safe_dump(v, default_flow_style=True, sort_keys=False, allow_unicode=True, width=10**6).strip()
+    text = yaml.safe_dump(v, allow_unicode=True, width=10**6)
+    return text.removesuffix("\n").removesuffix("\n...").strip()
+
+
+def _ordered(data: dict, shape: dict) -> list:
+    """data's items, those in shape first in shape's order."""
+    known = [k for k in shape if k in data]
+    return [(k, data[k]) for k in known] + [(k, v) for k, v in data.items() if k not in shape]
+
+
+def dump(kind: str, data: dict, about: str = "") -> str:
+    """The file text: description line, then every setting with its comment."""
+    notes = COMMENTS[kind]
+    lines = [f"# {line}" for line in str(about or "").strip().splitlines()[:1]]
+
+    def emit(d: dict, shape: dict, prefix: str, indent: int):
+        for k, v in _ordered(d, shape or {}):
+            path = prefix + str(k)
+            above, after = notes.get(path, ([], ""))
+            pad = " " * indent
+            lines.extend(f"{pad}# {a}" if a else f"{pad}#" for a in above)
+            if isinstance(v, dict) and v and k not in FLOW:
+                lines.append(f"{pad}{_key(k)}:")
+                sub = (shape or {}).get(k)
+                if path == "overlays.watermark":
+                    sub = WATERMARK_DEFAULTS
+                emit(v, sub if isinstance(sub, dict) else {}, path + ".", indent + 2)
+            else:
+                line = f"{pad}{_key(k)}: {_scalar(v)}"
+                lines.append(f"{line.ljust(23)} # {after}" if after else line)
+
+    emit(data, defaults(kind), "", 0)
+    return "\n".join(lines) + "\n"
+
+
+def _key(k) -> str:
+    return k if isinstance(k, str) and re.fullmatch(r"[A-Za-z_][\w-]*", k) else _scalar(k)
+
+
+def check_name(name: str) -> str:
+    name = str(name or "").strip()
+    if name.lower().endswith((".yaml", ".yml")):
+        name = name.rsplit(".", 1)[0]
+    if not _NAME.fullmatch(name):
+        raise Invalid("A name: letters, digits, '-', '_' and '.', starting with a letter or digit (no spaces)")
+    return name
+
+
+def save(kind: str, name: str, data: dict, about: str = "", new: bool = False, base: str | None = None) -> dict:
+    """Writes recipes/<name>.yaml or styles/<name>.yaml. new: refuse an existing name; base: the
+    recipe or style a new one starts from (its settings the page doesn't show are kept)."""
+    check_kind(kind)
+    name = check_name(name)
+    existing = path_of(kind, name)
+    if new and existing is not None:
+        raise Invalid(f"There is already a {kind} called {existing.stem!r}")
+    if not new and existing is None:
+        raise Invalid(f"No {kind} called {name!r}")
+    if not isinstance(data, dict):
+        raise Invalid("send the settings as a mapping")
+    start = read(kind, existing.stem if existing else base)["data"] if (existing or base) else defaults(kind)
+    full = normalized(kind, merged(start, data))
+    full = check_recipe(full) if kind == "recipe" else check_style(full)
+    about = " ".join(str(about or "").split())
+    text = dump(kind, full, about)
+    assert yaml.safe_load(text) == full, "the written file must read back as saved"
+    target = existing or KINDS[kind] / f"{name}.yaml"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(target, text)
+    return {"ok": True, "name": target.stem, "saved": datetime.now().isoformat(timespec="seconds")}
+
+
+def delete(kind: str, name: str) -> dict:
+    """Removes a recipe, or a style nothing uses."""
+    check_kind(kind)
+    p = path_of(kind, name)
+    if p is None:
+        raise Invalid(f"No {kind} called {name!r}")
+    if kind == "style":
+        u = users(p.stem)
+        parts = [f"recipe{'s' if len(u['recipes']) > 1 else ''} {', '.join(u['recipes'])}" if u["recipes"] else "",
+                 f"short{'s' if len(u['shorts']) > 1 else ''} {', '.join(u['shorts'])}" if u["shorts"] else ""]
+        if any(parts):
+            raise Invalid(f"Style {p.stem!r} is used by {' and '.join(x for x in parts if x)}: pick another style there first")
+    p.unlink()
+    return {"ok": True, "name": p.stem}

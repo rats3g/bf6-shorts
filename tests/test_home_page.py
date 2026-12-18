@@ -229,6 +229,86 @@ def test_new_short_with_other_weapons_than_the_recipe(page: Page, make_home):
     expect(page.locator("#nerr")).to_have_text("Pick at least one weapon")
 
 
+def test_edit_a_recipe_from_new_short(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url)
+    page.get_by_role("button", name="New short").click()
+    page.select_option("#nrecipe", "triples-plus")
+    expect(page.locator("#nmatch")).to_have_text("2 moments match")       # the triple and the quad
+    page.locator("#nrecipe-edit").click()
+
+    expect(page).to_have_title("Recipes and styles")
+    expect(page.locator("#etitle")).to_have_text("Recipe: triples-plus")
+    expect(page.locator("#bsave")).to_be_disabled()
+    page.fill("#r-kills", "4")
+    expect(page.locator("#estat")).to_have_text("Not saved yet")
+    page.once("dialog", lambda d: d.dismiss())                            # "Leave without saving?" No
+    page.locator("aside a", has_text="marauders").click()
+    expect(page.locator("#etitle")).to_have_text("Recipe: triples-plus")
+    expect(page.locator("#r-kills")).to_have_value("4")
+    page.fill("#r-kills", "0")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator("#estat")).to_have_text("Kills at least must be between 1 and 99")
+    page.fill("#r-kills", "4")
+    page.select_option("#r-wmode", "pick")
+    page.fill("#r-wpn", "b36a4")                                          # the quad's, as the kills spell it
+    page.keyboard.press("Enter")
+    expect(page.locator(".wchip")).to_have_text(["B36A4×"])
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator("#estat")).to_have_text("Saved")
+    recipe = (home.root / "recipes" / "triples-plus.yaml").read_text(encoding="utf-8")
+    assert recipe.startswith("# Moments with three or more kills, any weapon.\n")
+    assert "kills_min: 4\n" in recipe and "weapons: [B36A4]" in recipe
+
+    page.get_by_role("link", name="Back to New short").click()
+    expect(page.locator("#newform")).to_be_visible()
+    expect(page.locator("#nrecipe")).to_have_value("triples-plus")
+    expect(page.locator("#nweapons option").first).to_have_text("the recipe's weapons (B36A4)")
+    expect(page.locator("#nmatch")).to_have_text("1 moment matches")
+
+
+def test_a_new_style_from_new_short(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url)
+    page.get_by_role("button", name="New short").click()
+    page.select_option("#nstyle", "shorts")
+    page.locator("#nstyle-new").click()
+
+    expect(page.locator("#etitle")).to_have_text("New style")
+    expect(page.locator("#ebase")).to_have_value("shorts")
+    expect(page.locator("#s-size")).to_have_value("1080x1920")
+    expect(page.locator("#pv .tc")).to_have_text("Triple kill - M4A1")    # the sketch
+    page.fill("#s-tct", "{kills} with {weapons}")
+    expect(page.locator("#pv .tc")).to_have_text("3 with M4A1")
+    page.check("#s-wm")
+    page.fill("#s-wmt", "rats3g")
+    expect(page.locator("#pv .ov", has_text="rats3g")).to_be_visible()
+    page.fill("#ename", "two words")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator("#estat")).to_contain_text("A name: letters, digits")
+    page.fill("#ename", "shorts-mine")
+    page.fill("#edesc", "Shorts with my name.")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator("#estat")).to_have_text("Saved as shorts-mine")
+    expect(page.locator("#etitle")).to_have_text("Style: shorts-mine")
+    expect(page.locator("aside a.on")).to_contain_text("shorts-mine")
+    expect(page.locator("#enote")).to_have_text("Nothing uses this style yet.")
+
+    page.get_by_role("link", name="Back to New short").click()
+    expect(page.locator("#nstyle")).to_have_value("shorts-mine")
+    expect(page.locator("#nstyle-about")).to_have_text("Shorts with my name.")
+    page.fill("#nname", "mine")
+    page.get_by_role("button", name="Create and review").click()
+    expect(page).to_have_url(home.url + "short/mine/")
+    assert "style: shorts-mine" in (home.root / "shorts" / "mine" / "recipe.yaml").read_text(encoding="utf-8")
+
+    page.goto(home.url + "presets/#style=shorts-mine")
+    expect(page.locator("#enote")).to_have_text("Used by short mine. Those shorts change the next time they are built.")
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name="Delete").click()
+    expect(page.locator("#estat")).to_have_text("Style 'shorts-mine' is used by short mine: pick another style there first")
+
+
 @pytest.mark.media
 def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     home = make_home()

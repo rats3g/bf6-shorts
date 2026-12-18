@@ -4,6 +4,7 @@ One local server (standard library only) for every page:
   /                home: analysis progress, the shorts, starting a short, updating
   /short/<name>/   reviewing a short's moments and building it (web/review.html, bf6/review.py)
   /kills/          naming and checking kills (web/kills.html, bf6/kill_review.py)
+  /presets/        making and editing recipes and styles (web/presets.html, bf6/presets.py)
 
 Analysis starts when the home page does. It and builds run in background threads, one of each
 at a time; everything they log still goes to the console, for whoever doesn't open the page,
@@ -36,6 +37,7 @@ from . import build as B
 from . import kill_review as KR
 from . import kills as K
 from . import pipeline as P
+from . import presets as PR
 from . import review as RV
 from . import shorts as R
 from . import update as U
@@ -537,6 +539,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/kills/" + (f"?{u.query}" if u.query else ""))
         if path.startswith("/kills/"):
             return self._kills(method, path[len("/kills"):], q, data)
+        if path == "/presets":
+            return self._redirect("/presets/" + (f"?{u.query}" if u.query else ""))
+        if path.startswith("/presets/"):
+            try:
+                return self._presets(method, path[len("/presets"):], q, data)
+            except PR.Invalid as e:
+                return self._json({"error": str(e)}, 400)
         return self._home(method, path, q, data)
 
     # -- home
@@ -608,6 +617,22 @@ class Handler(BaseHTTPRequestHandler):
             st = _kill_states.get(key) or _kill_states.setdefault(key, KR.State(load_config(), *key))
             res = KR.decide_locked(st, data.get("key", ""), data.get("weapon"), bool(data.get("not_a_kill")))
             return self._json(res, 400 if "error" in res else 200)
+        self._json({"error": "not found"}, 404)
+
+    # -- recipes and styles
+    def _presets(self, method, rest, q, data):
+        if method == "GET":
+            if rest in ("/", "/index.html"):
+                return self._file(WEB / "presets.html")
+            if rest == "/api/list":
+                return self._json({**PR.listing(), "weapons": used_weapons()})
+            if rest == "/api/item":
+                return self._json(PR.read(q.get("kind", ""), q.get("name", "")))
+        elif rest == "/api/save":
+            return self._json(PR.save(data.get("kind", ""), data.get("name", ""), data.get("data"), data.get("about", ""),
+                                      new=bool(data.get("new")), base=data.get("base") or None))
+        elif rest == "/api/delete":
+            return self._json(PR.delete(data.get("kind", ""), data.get("name", "")))
         self._json({"error": "not found"}, 404)
 
     # -- responses

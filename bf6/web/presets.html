@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recipes and styles</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
+          --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; background: var(--panel);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header a.home { color: var(--muted); text-decoration: none; }
+  header a.home:hover { color: var(--text); }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+  aside { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; position: sticky; top: 64px; }
+  aside h2 { font-size: 12px; color: var(--muted); font-weight: 600; margin: 8px 6px 6px; text-transform: uppercase; letter-spacing: .04em;
+             display: flex; align-items: center; }
+  aside h2 .b { margin-left: auto; text-transform: none; letter-spacing: 0; }
+  aside ul { list-style: none; margin: 0 0 10px; padding: 0; }
+  aside li a { display: block; padding: 6px 8px; border-radius: 6px; color: var(--text); text-decoration: none; }
+  aside li a:hover { background: var(--panel2); }
+  aside li a.on { background: #1d3b6e; }
+  aside li .sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+  .editor h2 { margin: 0 0 4px; font-size: 18px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: start; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 14px 0 0; padding: 10px 14px 12px; }
+  legend { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 0 6px; }
+  legend label { color: var(--text); text-transform: none; letter-spacing: 0; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .f { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+  .f > label { color: var(--muted); font-size: 13px; }
+  .f .full { grid-column: 1 / -1; }
+  .b { display: inline-flex; align-items: center; gap: 6px; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+       border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .b:hover { border-color: #46505e; }
+  .b.accept { background: #1f4d34; border-color: #2c6b48; }
+  .b.danger:hover { border-color: var(--bad); color: var(--bad); }
+  .b.small { padding: 2px 8px; font-size: 12px; }
+  .b:disabled { opacity: .4; cursor: default; }
+  select, input[type=text], input[type=number], input[type=datetime-local] { background: var(--bg); color: var(--text); border: 1px solid var(--line);
+          border-radius: 6px; padding: 5px 8px; font: inherit; }
+  input[type=number] { width: 90px; }
+  input.wide { width: 100%; max-width: 560px; }
+  .muted, .sub { color: var(--muted); } .sub { font-size: 12px; }
+  .bad { color: var(--bad); } .warn { color: var(--warn); } .ok { color: var(--ok); }
+  .hint { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .note { border-left: 3px solid var(--accent); background: #17233a; padding: 8px 12px; border-radius: 6px; margin-top: 10px; font-size: 13px; }
+  .note.warn { border-color: var(--warn); background: #2a2416; color: var(--text); }
+  .inl { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .wchip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+           padding: 2px 4px 2px 10px; font-size: 13px; }
+  .wchip button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 15px; line-height: 1; padding: 0 4px; }
+  .wchip button:hover { color: var(--text); }
+  .bar { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 16px -18px -16px; padding: 12px 18px;
+         background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; }
+  .bar .spacer { flex: 1; }
+  /* the style sketch */
+  .pvwrap { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 6px; align-items: center; margin-top: 14px; }
+  #pv { position: relative; overflow: hidden; background: #000; border: 1px solid var(--line); border-radius: 4px; }
+  #pv .scene { position: absolute; background: linear-gradient(180deg, #5d7896 0%, #9fb3c4 45%, #6b6248 46%, #3e3a2c 100%); }
+  #pv .scene::after { content: ""; position: absolute; left: 40%; top: 30%; width: 20%; height: 30%;
+                      background: linear-gradient(#45403a, #2a2723); clip-path: polygon(10% 100%, 25% 20%, 50% 0, 75% 20%, 90% 100%); }
+  #pv .scene.blurred { filter: blur(6px) brightness(.9); }
+  #pv .feed { position: absolute; left: 72%; top: 3.5%; width: 27.5%; height: 15.5%;
+              background: repeating-linear-gradient(180deg, rgba(255,255,255,.85) 0 12%, transparent 12% 25%); opacity: .9; }
+  #pv .feed.pasted { left: auto; top: auto; }
+  #pv .ov { position: absolute; color: #fff; line-height: 1; white-space: nowrap; font-family: "Segoe UI", sans-serif; }
+  #pv .tc { background: rgba(0,0,0,.55); }
+  #pv .kc { text-shadow: 0 0 2px #000, 0 0 2px #000; }
+  .pvwrap .sub { max-width: 300px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" id="back" href="/">&#8592; Home</a>
+  <h1>Recipes and styles</h1>
+</header>
+<div class="wrap">
+  <aside>
+    <h2>Recipes <button class="b small" onclick="go('new=recipe')" title="A new recipe: which moments a short gets">New</button></h2>
+    <ul id="lrecipes"></ul>
+    <h2>Styles <button class="b small" onclick="go('new=style')" title="A new style: how a short looks and sounds">New</button></h2>
+    <ul id="lstyles"></ul>
+  </aside>
+
+  <main class="editor" id="editor">
+    <div class="empty muted" id="loading">Loading…</div>
+    <div id="form" hidden oninput="changed()" onchange="changed()">
+      <h2 id="etitle"></h2>
+      <div class="sub" id="eabout"></div>
+      <div class="note warn" id="eproblem" hidden></div>
+      <div class="note" id="enote"></div>
+
+      <div class="cols">
+        <div>
+          <fieldset>
+            <legend>About</legend>
+            <div class="f">
+              <label for="ebase" id="ebase-l">Start from</label>
+              <div id="ebase-d"><select id="ebase" onchange="rebase()"></select></div>
+              <label for="ename">Name</label>
+              <div><input type="text" id="ename" spellcheck="false" placeholder="e.g. smg-triples"><span class="hint" id="ename-h"></span></div>
+              <label for="edesc">Description</label>
+              <div><input type="text" id="edesc" class="wide" placeholder="What it's for, shown on the home page"></div>
+            </div>
+          </fieldset>
+
+          <!-- ============ recipe ============ -->
+          <div id="f-recipe">
+            <fieldset>
+              <legend>Which moments</legend>
+              <div class="f">
+                <label for="r-kills">Kills at least</label>
+                <div><input type="number" id="r-kills" data-k="kills_min" min="1" max="99" step="1"></div>
+                <label for="r-wmode">Weapons</label>
+                <div class="inl">
+                  <select id="r-wmode"><option value="any">Any weapon</option><option value="pick">Only these…</option></select>
+                  <span id="r-pick" class="inl"><span id="r-chips" class="inl"></span>
+                    <input type="text" id="r-wpn" list="wlist" placeholder="Add a weapon" spellcheck="false"
+                      onchange="addWeapon()" onkeydown="if (event.key === 'Enter') { event.preventDefault(); addWeapon(); }"></span>
+                </div>
+                <label for="r-rmode">Recorded</label>
+                <div class="inl">
+                  <select id="r-rmode"><option value="any">Any time</option><option value="since">Within the last…</option><option value="between">Between…</option></select>
+                  <span id="r-since-s" class="inl"><input type="text" id="r-since" placeholder="18h, 3d or 2w" style="width:110px" spellcheck="false"></span>
+                  <span id="r-between-s" class="inl"><input type="datetime-local" id="r-from"> and <input type="datetime-local" id="r-to"></span>
+                </div>
+                <div class="full sub">New short's own time range replaces this one; with <i>Any time</i> there, the short keeps this one.</div>
+                <label for="r-conf">Confidence at least</label>
+                <div><input type="number" id="r-conf" data-k="confidence_min" min="0" max="1" step="0.05"><span class="hint">0 to 1: leaves out moments whose weapon name is less certain</span></div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Cuts</legend>
+              <div class="f">
+                <label for="r-order">Candidates order</label>
+                <div><select id="r-order" data-k="order"></select></div>
+                <label for="r-before">Seconds before</label>
+                <div><input type="number" id="r-before" data-k="padding.before" min="0" max="60" step="0.5"><span class="hint">before the first kill</span></div>
+                <label for="r-after">Seconds after</label>
+                <div><input type="number" id="r-after" data-k="padding.after" min="0" max="60" step="0.5"><span class="hint">after the last kill</span></div>
+                <label for="r-style">Style</label>
+                <div><select id="r-style" data-k="style"></select> <a class="b small" id="r-style-edit" href="#">Edit style</a></div>
+              </div>
+            </fieldset>
+          </div>
+
+          <!-- ============ style ============ -->
+          <div id="f-style">
+            <fieldset>
+              <legend>Video</legend>
+              <div class="f">
+                <label for="s-size">Size</label>
+                <div class="inl">
+                  <select id="s-size" onchange="sizePreset()">
+                    <option value="1080x1920">Vertical for Shorts, 1080×1920</option>
+                    <option value="1920x1080">16:9, 1920×1080</option>
+                    <option value="2560x1440">16:9, 2560×1440</option>
+                    <option value="1280x720">16:9, 1280×720</option>
+                    <option value="1080x1080">Square, 1080×1080</option>
+                    <option value="custom">Other…</option>
+                  </select>
+                  <span id="s-custom" class="inl"><input type="number" id="s-w" data-k="output.width" min="16" step="2"> × <input type="number" id="s-h" data-k="output.height" min="16" step="2"></span>
+                </div>
+                <label for="s-framing" class="frm">Framing</label>
+                <div class="frm"><select id="s-framing" data-k="output.framing">
+                  <option value="crop">Crop: fill the frame (HUD corners cut off)</option>
+                  <option value="crop-feed">Crop, with the kill feed pasted back in</option>
+                  <option value="blur">Whole frame over a blurred copy</option>
+                  <option value="fit">Whole frame with black bars</option>
+                </select></div>
+                <label for="s-fw" class="feed">Kill feed width</label>
+                <div class="feed"><input type="number" id="s-fw" data-k="output.feed_width" min="0.1" max="1" step="0.05"><span class="hint">fraction of the frame width</span></div>
+                <label for="s-ft" class="feed">Kill feed top</label>
+                <div class="feed"><input type="number" id="s-ft" data-k="output.feed_top" min="0" max="0.9" step="0.01"><span class="hint">fraction of the frame height from the top</span></div>
+                <label for="s-fps">Frames per second</label>
+                <div><input type="number" id="s-fps" data-k="output.fps" min="1" max="240" step="1"></div>
+                <label for="s-crf">Quality (crf)</label>
+                <div><input type="number" id="s-crf" data-k="output.crf" min="0" max="51" step="1"><span class="hint">lower is better quality and a bigger file; 18 looks like the recording</span></div>
+                <label for="s-preset">Encoder preset</label>
+                <div><select id="s-preset" data-k="output.preset"></select><span class="hint">slower makes smaller files at the same quality</span></div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Transitions</legend>
+              <div class="f">
+                <label for="s-tr">Between cuts</label>
+                <div><select id="s-tr" data-k="transition.type"></select></div>
+                <label for="s-trd" class="trd">Length</label>
+                <div class="trd"><input type="number" id="s-trd" data-k="transition.duration" min="0" max="5" step="0.05"> s</div>
+                <div class="full sub">A cut on the review page can choose its own transition.</div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend><label><input type="checkbox" id="s-tc" data-k="title_cards.enabled"> Title cards</label></legend>
+              <div class="f" id="s-tc-f">
+                <label for="s-tct">Text</label>
+                <div><input type="text" id="s-tct" data-k="title_cards.text" class="wide"><div class="sub">{label} is the kind of moment (Triple), {kills} the number of kills, {weapons} the weapons</div></div>
+                <label for="s-tcp">Position</label>
+                <div><select id="s-tcp" data-k="title_cards.position" class="pos"></select></div>
+                <label for="s-tcx">Margin</label>
+                <div class="inl">x <input type="number" id="s-tcx" data-k="title_cards.margin.x" min="0" step="4"> y <input type="number" id="s-tcy" data-k="title_cards.margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
+                <label for="s-tcs">Text size</label>
+                <div><input type="number" id="s-tcs" data-k="title_cards.size" min="8" max="400" step="2"></div>
+                <label for="s-tcd">Shown for</label>
+                <div><input type="number" id="s-tcd" data-k="title_cards.duration" min="0.1" max="60" step="0.5"> s<span class="hint">from the start of each cut</span></div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend><label><input type="checkbox" id="s-kc" data-k="overlays.kill_counter.enabled"> Kill counter</label></legend>
+              <div class="f" id="s-kc-f">
+                <label for="s-kcm">Counts</label>
+                <div><select id="s-kcm" data-k="overlays.kill_counter.mode"><option value="cut">within each cut (x1, x2, x3, then again from x1)</option><option value="short">across the whole short</option></select></div>
+                <label for="s-kcp">Position</label>
+                <div><select id="s-kcp" data-k="overlays.kill_counter.position" class="pos"></select></div>
+                <label for="s-kcx">Margin</label>
+                <div class="inl">x <input type="number" id="s-kcx" data-k="overlays.kill_counter.margin.x" min="0" step="4"> y <input type="number" id="s-kcy" data-k="overlays.kill_counter.margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
+                <label for="s-kcs">Size</label>
+                <div><input type="number" id="s-kcs" data-k="overlays.kill_counter.size" min="8" max="400" step="2"></div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend><label><input type="checkbox" id="s-wm"> Watermark</label></legend>
+              <div class="f" id="s-wm-f">
+                <label for="s-wmt">Text</label>
+                <div><input type="text" id="s-wmt" data-w="text" placeholder="your channel name"></div>
+                <label for="s-wmp">Position</label>
+                <div><select id="s-wmp" data-w="position" class="pos"></select></div>
+                <label for="s-wmx">Margin</label>
+                <div class="inl">x <input type="number" id="s-wmx" data-w="margin.x" min="0" step="4"> y <input type="number" id="s-wmy" data-w="margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
+                <label for="s-wms">Size</label>
+                <div><input type="number" id="s-wms" data-w="size" min="8" max="400" step="2"></div>
+                <label for="s-wmo">Opacity</label>
+                <div><input type="number" id="s-wmo" data-w="opacity" min="0" max="1" step="0.05"></div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Audio</legend>
+              <div class="f">
+                <label for="s-gv">Game volume</label>
+                <div><input type="number" id="s-gv" data-k="audio.game_volume" min="0" max="4" step="0.05"><span class="hint">1 is as recorded</span></div>
+                <label for="s-mu">Music</label>
+                <div><input type="text" id="s-mu" data-k="audio.music" class="wide" placeholder="none, or a music file: C:\Music\track.mp3" spellcheck="false"></div>
+                <label for="s-mv" class="mus">Music volume</label>
+                <div class="mus"><input type="number" id="s-mv" data-k="audio.music_volume" min="0" max="4" step="0.05"></div>
+                <label for="s-du" class="mus">Game under music</label>
+                <div class="mus"><input type="number" id="s-du" data-k="audio.duck" min="0" max="1" step="0.05"><span class="hint">game audio level while music plays (0 to 1)</span></div>
+                <label for="s-ln">Loudness</label>
+                <div class="inl"><label><input type="checkbox" id="s-ln" data-k="audio.loudnorm"> normalize to</label>
+                  <input type="number" id="s-lu" data-k="audio.target_lufs" min="-40" max="-5" step="1"> LUFS<span class="hint">YouTube plays everything at about -14</span></div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Intro and outro</legend>
+              <div class="f">
+                <label for="s-in">Intro clip</label>
+                <div><input type="text" id="s-in" data-k="intro" class="wide" placeholder="none, or a video file played first" spellcheck="false"></div>
+                <label for="s-out">Outro clip</label>
+                <div><input type="text" id="s-out" data-k="outro" class="wide" placeholder="none, or a video file played last" spellcheck="false"></div>
+                <div class="full sub">A full path, or a path inside the bf6-shorts folder.</div>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+
+        <div class="pvwrap" id="pvwrap">
+          <div id="pv"></div>
+          <div class="sub">Where the text goes, roughly (a triple kill, 3 seconds in). The build is exact.</div>
+        </div>
+      </div>
+
+      <div class="bar">
+        <button class="b accept" id="bsave" onclick="save()">Save</button>
+        <button class="b" id="bcopy" onclick="saveAs()" title="Save these settings under another name, leaving this one as it was">Save as new…</button>
+        <button class="b" id="brevert" onclick="revert()">Undo changes</button>
+        <span id="estat" class="sub"></span>
+        <span class="spacer"></span>
+        <button class="b danger" id="bdel" onclick="del()">Delete</button>
+      </div>
+    </div>
+  </main>
+</div>
+<datalist id="wlist"></datalist>
+
+<script>
+let LIST = null, cur = null, snap = '', picked = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const get = (o, p) => p.split('.').reduce((a, k) => a == null ? undefined : a[k], o);
+function put(o, p, v) {
+  const ks = p.split('.'); let a = o;
+  for (const k of ks.slice(0, -1)) { if (a[k] == null || typeof a[k] !== 'object') a[k] = {}; a = a[k]; }
+  a[ks[ks.length - 1]] = v;
+}
+const hashArgs = () => new URLSearchParams(location.hash.slice(1));
+const fromNew = () => hashArgs().get('back') === 'new';
+const kindWord = k => k === 'recipe' ? 'recipe' : 'style';
+async function postJSON(url, body) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+  let res = {};
+  try { res = await r.json(); } catch (e) {}
+  return {ok: r.ok, res};
+}
+
+// ------------------------------------------------------------ lists and navigation
+async function loadList() {
+  LIST = await (await fetch('api/list')).json();
+  $('wlist').innerHTML = LIST.weapons.map(w => `<option value="${esc(w)}">`).join('');
+  $('r-order').innerHTML = Object.entries(LIST.orders).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  $('s-preset').innerHTML = LIST.presets.map(p => `<option>${p}</option>`).join('');
+  document.querySelectorAll('select.pos').forEach(s => s.innerHTML = LIST.positions.map(p => `<option>${p}</option>`).join(''));
+  renderList();
+}
+function renderList() {
+  const item = (kind, x) => {
+    const on = cur && !cur.isNew && cur.kind === kind && cur.name === x.name;
+    return `<li><a href="#${kind}=${encodeURIComponent(x.name)}${fromNew() ? '&back=new' : ''}" class="${on ? 'on' : ''}" data-kind="${kind}" data-name="${esc(x.name)}">${esc(x.name)}<span class="sub" title="${esc(x.about)}">${esc(x.about || '')}</span></a></li>`;
+  };
+  $('lrecipes').innerHTML = LIST.recipes.map(r => item('recipe', r)).join('');
+  $('lstyles').innerHTML = LIST.styles.map(s => item('style', s)).join('');
+}
+function go(h) { location.hash = h + (fromNew() ? '&back=new' : ''); }
+function dirty() { return !!cur && state() !== snap; }
+let lastHash = '';
+async function route() {
+  if (location.hash === lastHash) return;
+  if (dirty() && !confirm('Leave without saving your changes?')) { history.replaceState(null, '', lastHash || location.pathname); return; }
+  lastHash = location.hash;
+  const a = hashArgs();
+  backLink();
+  if (a.get('new')) return openNew(a.get('new') === 'style' ? 'style' : 'recipe', a.get('from') || '');
+  for (const kind of ['recipe', 'style']) {
+    if (a.get(kind)) return openItem(kind, a.get(kind));
+  }
+  const first = LIST.recipes[0];
+  if (first) { history.replaceState(null, '', `#recipe=${encodeURIComponent(first.name)}`); lastHash = location.hash; return openItem('recipe', first.name); }
+  openNew('recipe', '');
+}
+function backLink() {
+  // Opened from New short: back to it, with what was edited here picked.
+  const b = $('back');
+  if (!fromNew()) { b.href = '/'; b.innerHTML = '&#8592; Home'; return; }
+  const q = new URLSearchParams({new: ''});
+  if (cur && !cur.isNew && cur.kind === 'recipe') q.set('recipe', cur.name);
+  if (cur && !cur.isNew && cur.kind === 'style') q.set('style', cur.name);
+  b.href = '/#' + q.toString().replace('new=', 'new');
+  b.innerHTML = '&#8592; Back to New short';
+}
+
+// ------------------------------------------------------------ opening
+async function openItem(kind, name) {
+  const r = await fetch(`api/item?kind=${kind}&name=${encodeURIComponent(name)}`);
+  const res = await r.json();
+  if (!r.ok) { showError(res.error || 'Could not open it'); return; }
+  cur = {kind, name: res.name, isNew: false, base: null, data: res.data, about: res.about, problem: res.problem};
+  show();
+}
+async function openNew(kind, base) {
+  let data = clone(LIST.defaults[kind]), about = '';
+  if (base) {
+    const r = await fetch(`api/item?kind=${kind}&name=${encodeURIComponent(base)}`);
+    if (r.ok) { const res = await r.json(); data = res.data; about = res.about; base = res.name; } else base = '';
+  }
+  cur = {kind, name: '', isNew: true, base: base || null, data, about, problem: ''};
+  show();
+  $('ename').focus();
+}
+async function rebase() {
+  // New: start from another recipe or style (keeps the name typed so far).
+  const name = $('ename').value;
+  await openNew(cur.kind, $('ebase').value);
+  $('ename').value = name;
+  snap = state();
+  changed();
+}
+function showError(msg) { $('loading').hidden = false; $('loading').innerHTML = `<span class="bad">${esc(msg)}</span>`; $('form').hidden = true; }
+
+function show() {
+  const k = cur.kind, d = cur.data;
+  $('loading').hidden = true;
+  $('form').hidden = false;
+  $('f-recipe').hidden = k !== 'recipe';
+  $('f-style').hidden = k !== 'style';
+  $('pvwrap').hidden = k !== 'style';
+  $('etitle').textContent = cur.isNew ? `New ${kindWord(k)}` : `${k === 'recipe' ? 'Recipe' : 'Style'}: ${cur.name}`;
+  $('eabout').textContent = k === 'recipe' ? 'Which moments a short gets, in what order, and with how much time around the kills.'
+                                           : 'How a short looks and sounds.';
+  $('eproblem').hidden = !cur.problem;
+  $('eproblem').textContent = cur.problem;
+  $('ebase-l').hidden = $('ebase-d').hidden = !cur.isNew;
+  const items = k === 'recipe' ? LIST.recipes : LIST.styles;
+  $('ebase').innerHTML = '<option value="">Nothing (default settings)</option>' + items.map(x => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('');
+  $('ebase').value = cur.base || '';
+  $('ename').value = cur.name;
+  $('ename').readOnly = !cur.isNew;
+  $('ename-h').textContent = cur.isNew ? 'letters, digits, - and _; no spaces' : `${k === 'recipe' ? 'recipes' : 'styles'}/${cur.name}.yaml`;
+  $('edesc').value = cur.about;
+  $('bcopy').hidden = $('bdel').hidden = cur.isNew;
+  // the generic fields
+  document.querySelectorAll(`#f-${k} [data-k]`).forEach(el => {
+    const v = get(d, el.dataset.k);
+    if (el.type === 'checkbox') el.checked = !!v;
+    else el.value = v == null ? '' : v;
+  });
+  if (k === 'recipe') showRecipe(d); else showStyle(d);
+  $('estat').textContent = '';
+  snap = state();
+  renderList();
+  backLink();
+  changed();
+}
+function showRecipe(d) {
+  const st = $('r-style');
+  st.innerHTML = LIST.styles.map(s => `<option value="${esc(s.name)}">${esc(s.name)}${s.about ? ' – ' + esc(s.about) : ''}</option>`).join('');
+  if (!LIST.styles.some(s => s.name === d.style)) st.insertAdjacentHTML('afterbegin', `<option value="${esc(d.style)}">${esc(d.style)} (missing)</option>`);
+  st.value = d.style;
+  const ws = d.weapons;
+  $('r-wmode').value = ws === 'any' || ws == null ? 'any' : 'pick';
+  picked = ws === 'any' || ws == null ? [] : [].concat(ws).map(String);
+  renderPicked();
+  const rec = d.recorded || {}, dt = v => { v = String(v || ''); return v.length === 10 ? v + 'T00:00' : v.slice(0, 16); };
+  $('r-rmode').value = rec.since ? 'since' : (rec.from || rec.to ? 'between' : 'any');
+  $('r-since').value = rec.since || '';
+  $('r-from').value = dt(rec.from);
+  $('r-to').value = dt(rec.to);
+}
+function showStyle(d) {
+  const tr = $('s-tr'), t = d.transition.type || 'cut';
+  tr.innerHTML = LIST.transitions.map(x => `<option value="${x}">${x === 'cut' ? 'Hard cut' : x}</option>`).join('');
+  if (!LIST.transitions.includes(t)) tr.insertAdjacentHTML('beforeend', `<option value="${esc(t)}">${esc(t)}</option>`);
+  tr.value = t;
+  const size = `${d.output.width}x${d.output.height}`;
+  $('s-size').value = [...$('s-size').options].some(o => o.value === size) ? size : 'custom';
+  const wm = d.overlays.watermark;
+  $('s-wm').checked = !!wm;
+  const w = wm || LIST.defaults.watermark;
+  document.querySelectorAll('#f-style [data-w]').forEach(el => { const v = get(w, el.dataset.w); el.value = v == null ? '' : v; });
+}
+function sizePreset() {
+  const v = $('s-size').value;
+  if (v !== 'custom') { const [w, h] = v.split('x'); $('s-w').value = w; $('s-h').value = h; }
+  changed();
+}
+
+// ------------------------------------------------------------ weapons
+function addWeapon() {
+  const t = $('r-wpn').value.trim();
+  if (!t) return;
+  const w = LIST.weapons.find(x => x.toLowerCase() === t.toLowerCase()) || t;
+  if (!picked.some(x => x.toLowerCase() === w.toLowerCase())) picked.push(w);
+  $('r-wpn').value = '';
+  renderPicked();
+  changed();
+}
+function dropWeapon(i) { picked.splice(i, 1); renderPicked(); changed(); }
+function renderPicked() {
+  $('r-chips').innerHTML = picked.map((w, i) =>
+    `<span class="wchip">${esc(w)}<button type="button" onclick="dropWeapon(${i})" title="Remove" aria-label="Remove ${esc(w)}">&times;</button></span>`).join('');
+}
+
+// ------------------------------------------------------------ reading the form
+function collect() {
+  const k = cur.kind, d = clone(cur.data);
+  document.querySelectorAll(`#f-${k} [data-k]`).forEach(el => {
+    let v = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.type === 'number') v = v === '' ? '' : Number(v);
+    if (el.type === 'text' && ['intro', 'outro', 'audio.music'].includes(el.dataset.k)) v = v.trim() || null;
+    put(d, el.dataset.k, v);
+  });
+  if (k === 'recipe') {
+    d.weapons = $('r-wmode').value === 'any' ? 'any' : [...picked];
+    const m = $('r-rmode').value, rec = {};
+    if (m === 'since') rec.since = $('r-since').value.trim();
+    if (m === 'between') { if ($('r-from').value) rec.from = $('r-from').value; if ($('r-to').value) rec.to = $('r-to').value; }
+    d.recorded = rec;
+  } else {
+    if ($('s-wm').checked) {
+      const w = {};
+      document.querySelectorAll('#f-style [data-w]').forEach(el => put(w, el.dataset.w, el.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value));
+      d.overlays.watermark = w;
+    } else d.overlays.watermark = null;
+  }
+  return d;
+}
+const state = () => JSON.stringify({name: $('ename').value.trim(), about: $('edesc').value.trim(), data: collect()});
+
+function changed() {
+  if (!cur) return;
+  const d = collect(), show = (sel, on) => document.querySelectorAll(sel).forEach(el => el.hidden = !on);
+  if (cur.kind === 'recipe') {
+    $('r-pick').hidden = $('r-wmode').value !== 'pick';
+    $('r-since-s').hidden = $('r-rmode').value !== 'since';
+    $('r-between-s').hidden = $('r-rmode').value !== 'between';
+    $('r-style-edit').href = `#style=${encodeURIComponent(d.style)}${fromNew() ? '&back=new' : ''}`;
+    $('enote').innerHTML = cur.isNew ? 'Saved to <b>recipes/</b>. New short lists it straight away.'
+      : 'Shorts already made from this recipe keep their own copy of it: changes apply to the shorts you make from now on.';
+  } else {
+    const W = +d.output.width, H = +d.output.height, other = Math.abs(W / H - 16 / 9) > 0.01;
+    $('s-custom').hidden = $('s-size').value !== 'custom';
+    show('.frm', other);
+    show('.feed', other && d.output.framing === 'crop-feed');
+    show('.trd', d.transition.type !== 'cut');
+    $('s-tc-f').hidden = !d.title_cards.enabled;
+    $('s-kc-f').hidden = !d.overlays.kill_counter.enabled;
+    $('s-wm-f').hidden = !d.overlays.watermark;
+    show('.mus', !!d.audio.music);
+    $('s-lu').disabled = !d.audio.loudnorm;
+    preview(d);
+    const u = (LIST.styles.find(s => s.name === cur.name) || {}).users || {recipes: [], shorts: []};
+    const parts = [];
+    if (u.recipes.length) parts.push(`recipe${u.recipes.length > 1 ? 's' : ''} <b>${u.recipes.map(esc).join(', ')}</b>`);
+    if (u.shorts.length) parts.push(`short${u.shorts.length > 1 ? 's' : ''} <b>${u.shorts.map(esc).join(', ')}</b>`);
+    $('enote').innerHTML = cur.isNew ? 'Saved to <b>styles/</b>. Recipes and New short can use it straight away.'
+      : (parts.length ? `Used by ${parts.join(' and ')}. ` + (u.shorts.length ? 'Those shorts change the next time they are built.' : '') : 'Nothing uses this style yet.');
+  }
+  const isDirty = dirty();
+  $('bsave').disabled = !cur.isNew && !isDirty;
+  $('brevert').disabled = !isDirty;
+  if (isDirty) { $('estat').className = 'sub warn'; $('estat').textContent = 'Not saved yet'; }
+  else if ($('estat').textContent === 'Not saved yet') $('estat').textContent = '';
+}
+
+// ------------------------------------------------------------ the style sketch
+function preview(d) {
+  const out = d.output, W = +out.width || 1920, H = +out.height || 1080, A = W / H, SA = 16 / 9;
+  const PW = W >= H ? 300 : 200, PH = Math.round(PW * H / W), k = PW / W, s = Math.min(W, H) / 1080, px = v => (v * k).toFixed(2) + 'px';
+  const pv = $('pv');
+  pv.style.width = PW + 'px'; pv.style.height = PH + 'px';
+  const contain = A > SA ? {w: PH * SA, h: PH} : {w: PW, h: PW / SA};
+  const cover = A > SA ? {w: PW, h: PW / SA} : {w: PH * SA, h: PH};
+  const scene = (r, cls = '') => `<div class="scene ${cls}" style="width:${r.w}px;height:${r.h}px;left:${(PW - r.w) / 2}px;top:${(PH - r.h) / 2}px"><i class="feed"></i></div>`;
+  const fr = Math.abs(A - SA) < 0.01 ? 'fit' : out.framing;
+  let html = fr === 'crop' || fr === 'crop-feed' ? scene(cover) : fr === 'blur' ? scene(cover, 'blurred') + scene(contain) : scene(contain);
+  if (fr === 'crop-feed') {
+    const fw = PW * (+out.feed_width || 0.9), fh = fw * (0.155 * 9) / (0.275 * 16);
+    html += `<i class="feed pasted" style="width:${fw}px;height:${fh}px;left:${(PW - fw) / 2}px;top:${PH * (+out.feed_top || 0)}px"></i>`;
+  }
+  const place = (pos, m) => {
+    pos = pos || 'top-left';
+    const x = +get(m, 'x') || 0, y = +get(m, 'y') || 0, css = [], tf = [];
+    const h = ['top', 'center', 'bottom'].includes(pos) ? 'mid' : pos.split('-').pop();
+    if (h === 'left') css.push(`left:${px(x * s)}`); else if (h === 'right') css.push(`right:${px(x * s)}`); else { css.push('left:50%'); tf.push('translateX(-50%)'); }
+    if (pos.startsWith('top')) css.push(`top:${px(y * s)}`); else if (pos.startsWith('bottom')) css.push(`bottom:${px(y * s)}`); else { css.push('top:50%'); tf.push('translateY(-50%)'); }
+    if (tf.length) css.push(`transform:${tf.join(' ')}`);
+    return css.join(';');
+  };
+  const tc = d.title_cards, kc = d.overlays.kill_counter, wm = d.overlays.watermark;
+  if (tc.enabled) {
+    const text = String(tc.text || '').replace(/\{label\}/g, 'Triple').replace(/\{kills\}/g, '3').replace(/\{weapons\}/g, 'M4A1');
+    const pad = px(14 * s);
+    html += `<div class="ov tc" style="${place(tc.position, tc.margin)};font-size:${px((+tc.size || 48) * s)};box-shadow:0 0 0 ${pad} rgba(0,0,0,.55)">${esc(text)}</div>`;
+  }
+  if (kc.enabled) html += `<div class="ov kc" style="${place(kc.position, kc.margin)};font-size:${px((+kc.size || 64) * s)}">x3</div>`;
+  if (wm && String(wm.text || '').trim())
+    html += `<div class="ov" style="${place(wm.position, wm.margin)};font-size:${px((+wm.size || 32) * s)};opacity:${+wm.opacity}">${esc(wm.text)}</div>`;
+  pv.innerHTML = html;
+}
+
+// ------------------------------------------------------------ saving
+function say(msg, cls) { $('estat').className = 'sub ' + (cls || ''); $('estat').textContent = msg; }
+async function send(name, isNew, base) {
+  const body = {kind: cur.kind, name, about: $('edesc').value.trim(), data: collect(), new: isNew, base};
+  const {ok, res} = await postJSON('api/save', body);
+  if (!ok) { say(res.error || 'Could not save', 'bad'); return null; }
+  return res.name;
+}
+async function save() {
+  const name = cur.isNew ? $('ename').value.trim() : cur.name;
+  if (!name) { say('Give it a name first', 'bad'); $('ename').focus(); return; }
+  const saved = await send(name, cur.isNew, cur.isNew ? cur.base : null);
+  if (!saved) return;
+  await reopen(cur.kind, saved, cur.isNew ? `Saved as ${saved}` : 'Saved');
+}
+async function saveAs() {
+  const name = (prompt(`A name for the new ${kindWord(cur.kind)} (letters, digits, - and _):`, cur.name + '-2') || '').trim();
+  if (!name) return;
+  const saved = await send(name, true, cur.name);
+  if (!saved) return;
+  await reopen(cur.kind, saved, `Saved as ${saved}; ${cur.name} is unchanged`);
+}
+async function reopen(kind, name, msg) {
+  await loadList();
+  snap = state();   // saved: leaving isn't losing anything
+  history.replaceState(null, '', `#${kind}=${encodeURIComponent(name)}${fromNew() ? '&back=new' : ''}`);
+  lastHash = location.hash;
+  await openItem(kind, name);
+  say(msg, 'ok');
+}
+function revert() { if (cur.isNew) openNew(cur.kind, cur.base || ''); else openItem(cur.kind, cur.name); }
+async function del() {
+  if (!confirm(`Delete the ${kindWord(cur.kind)} ${cur.name}? Shorts already made keep working.`)) return;
+  const {ok, res} = await postJSON('api/delete', {kind: cur.kind, name: cur.name});
+  if (!ok) { say(res.error || 'Could not delete it', 'bad'); return; }
+  await loadList();
+  snap = state();
+  cur = null;
+  location.hash = '';
+  lastHash = 'x';
+  route();
+}
+
+window.addEventListener('hashchange', route);
+window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 's' && cur) { e.preventDefault(); if (!$('bsave').disabled) save(); }
+});
+loadList().then(route);
+</script>
+</body>
+</html>

@@ -322,6 +322,35 @@ def test_library_lists_each_recipes_weapons(server):
     assert (recipes["all"], recipes["p90"], recipes["smgs"]) == ("any", ["P90"], ["P90", "SCW-10"])
 
 
+def test_recipes_and_styles_from_the_page(server):
+    st, got = call(server + "presets/api/list")
+    assert st == 200 and [r["name"] for r in got["recipes"]] == ["all", "marauders", "triples-plus"]
+    assert got["weapons"] == [] and got["orders"]["newest"] == "Newest first"
+    st, item = call(server + "presets/api/item?kind=recipe&name=triples-plus")
+    assert st == 200 and item["data"]["kills_min"] == 3 and item["about"] == "Moments with three or more kills, any weapon."
+
+    data = {**item["data"], "kills_min": 5, "weapons": ["P90"]}
+    st, res = call(server + "presets/api/save", {"kind": "recipe", "name": "p90-pentas", "data": data, "about": "P90 pentas.",
+                                                 "new": True, "base": "triples-plus"})
+    assert (st, res["name"]) == (200, "p90-pentas")
+    assert call(server + "api/match?recipe=p90-pentas")[1]["moments"] == 1       # New short counts with it
+    assert any(r["name"] == "p90-pentas" for r in call(server + "api/library")[1]["recipes"])
+
+    st, res = call(server + "presets/api/save", {"kind": "recipe", "name": "p90-pentas", "data": data, "new": True})
+    assert (st, res["error"]) == (400, "There is already a recipe called 'p90-pentas'")
+    st, res = call(server + "presets/api/save", {"kind": "recipe", "name": "p90-pentas", "data": {**data, "kills_min": 0}})
+    assert st == 400 and res["error"] == "Kills at least must be between 1 and 99"
+    st, res = call(server + "presets/api/item?kind=style&name=nope")
+    assert (st, res["error"]) == (400, "No style called 'nope'")
+    st, res = call(server + "presets/api/item?kind=icon&name=x")
+    assert st == 400 and "unknown kind" in res["error"]
+
+    st, res = call(server + "presets/api/delete", {"kind": "style", "name": "montage"})
+    assert st == 400 and "used by recipes p90-pentas, triples-plus" in res["error"]
+    assert call(server + "presets/api/delete", {"kind": "recipe", "name": "p90-pentas"}) == (200, {"ok": True, "name": "p90-pentas"})
+    assert not (ROOT / "recipes" / "p90-pentas.yaml").exists()
+
+
 def test_library_lists_shorts_with_their_built_video(server):
     R.new_short("older", "all", hint=False)
     R.new_short("newer", "triples-plus", hint=False)
@@ -393,8 +422,9 @@ def test_routes(server):
     R.new_short("demo", "all", hint=False)
     assert raw_get(server, "/short/demo").getheader("Location") == "/short/demo/"
     assert raw_get(server, "/kills?weapon=M4A1").getheader("Location") == "/kills/?weapon=M4A1"
+    assert raw_get(server, "/presets").getheader("Location") == "/presets/"
     for path, marker in (("/", b"<title>bf6-shorts</title>"), ("/short/demo/", b"<title>Short review</title>"),
-                         ("/kills/", b"<title>Kill review</title>")):
+                         ("/kills/", b"<title>Kill review</title>"), ("/presets/", b"<title>Recipes and styles</title>")):
         r = raw_get(server, path)
         assert r.status == 200 and marker in r.read()
     assert call(server + "short/nope/api/state")[0] == 404

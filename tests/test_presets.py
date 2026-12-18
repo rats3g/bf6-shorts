@@ -1,0 +1,231 @@
+"""Recipes and styles made and edited on the page (bf6/presets.py): read with every setting,
+checked, written back with comments, without changing what a short gets or how it is built."""
+from __future__ import annotations
+
+import re
+import shutil
+
+import pytest
+import yaml
+
+from bf6 import build as B
+from bf6 import presets as P
+from bf6 import shorts as R
+from bf6.util import RECIPES, ROOT, STYLES
+from conftest import REPO
+
+
+@pytest.fixture
+def lib():
+    """The shipped recipes and styles in the tests' data folder, removed again afterwards."""
+    for d in ("recipes", "styles", "shorts"):
+        shutil.rmtree(ROOT / d, ignore_errors=True)
+    shutil.copytree(REPO / "recipes", RECIPES)
+    shutil.copytree(REPO / "styles", STYLES)
+    yield ROOT
+    for d in ("recipes", "styles", "shorts"):
+        shutil.rmtree(ROOT / d, ignore_errors=True)
+
+
+def leaves(d: dict, pre: str = ""):
+    for k, v in d.items():
+        if isinstance(v, dict) and v:
+            yield from leaves(v, f"{pre}{k}.")
+        else:
+            yield f"{pre}{k}", v
+
+
+def get(d: dict, path: str):
+    for k in path.split("."):
+        d = d[k]
+    return d
+
+
+@pytest.mark.parametrize("kind, folder", [("recipe", "recipes"), ("style", "styles")])
+def test_saving_a_shipped_file_unchanged_keeps_every_setting(lib, kind, folder):
+    for f in sorted((ROOT / folder).glob("*.yaml")):
+        before, about = R.load_yaml(f), R.about(f)
+        item = P.read(kind, f.stem)
+        assert item["problem"] == "" and item["about"] == about
+        P.save(kind, f.stem, item["data"], item["about"])
+        after = R.load_yaml(f)
+        assert R.about(f) == about
+        for path, v in leaves(before):
+            assert get(after, path) == v, f"{f.name}: {path}"
+        assert after == item["data"]                          # and nothing else but the defaults
+
+
+def test_a_saved_file_says_what_each_setting_does(lib):
+    item = P.read("style", "shorts")
+    P.save("style", "shorts", item["data"], "Mine.")
+    text = (STYLES / "shorts.yaml").read_text(encoding="utf-8")
+    assert text.startswith("# Mine.\noutput:\n  width: 1080\n")
+    assert "  crf: 18               # lower = better quality, bigger file\n" in text
+    assert "  #   fit        whole frame with black bars\n  framing: crop\n" in text
+    assert "    margin: {x: 48, y: 670}\n" in text
+    item = P.read("recipe", "marauders")
+    P.save("recipe", "marauders", item["data"], item["about"])
+    text = (RECIPES / "marauders.yaml").read_text(encoding="utf-8")
+    assert "order: kills_desc       # chronological | newest | kills_desc | kills_asc | confidence | weapon\n" in text
+    assert "recorded: {}            # {} for any time" in text
+
+
+def test_missing_settings_are_the_builds_defaults(lib):
+    """Writing out a setting a file left out must not change the short."""
+    seg = {"in": 10.0, "out": 16.0, "label": "triple", "kills": 3, "weapons": "M4A1", "kill_times": [12.0, 13.0, 14.0]}
+    for given in ({}, {"title_cards": {"enabled": True}}, {"overlays": {"kill_counter": {"enabled": True}}},
+                  {"output": {"width": 1080, "height": 1920}}, {"output": {"width": 1080, "height": 1920, "framing": "crop-feed"}}):
+        full = P.normalized("style", P.merged(P.defaults("style"), given))
+        out = full["output"]
+        W, H = out["width"], out["height"]
+        assert B.cut_filters(full, seg, 60, W, H, True) == B.cut_filters(given, seg, 60, W, H, True), given
+    assert B.parse_transition("", {}) == B.parse_transition("", P.defaults("style"))
+    recipe = P.defaults("recipe")
+    m = {"kill_times": "12.00;14.00", "clip": "c", "recorded_at": "2026-12-01T20:00:00", "kills": 2, "min_confidence": "0.5",
+         "weapons": "M4A1"}
+    assert R.default_in_out(recipe, m, {}) == R.default_in_out({}, m, {})
+    assert R.matches(recipe, m) == R.matches({}, m) and R.order_of(recipe) == R.order_of({})
+
+
+def test_a_new_recipe(lib):
+    data = {**P.defaults("recipe"), "kills_min": 3, "weapons": ["P90", " scw-10 ", "P90"], "order": "newest",
+            "recorded": {"since": "2w"}, "padding": {"before": 2.5, "after": "1"}, "style": "SHORTS"}
+    assert P.save("recipe", "smg-triples", data, "  SMG   triples. ", new=True)["name"] == "smg-triples"
+    r = R.load_yaml(RECIPES / "smg-triples.yaml")
+    assert r == {"recorded": {"since": "2w"}, "kills_min": 3, "weapons": ["P90", "scw-10"], "confidence_min": 0,
+                 "order": "newest", "padding": {"before": 2.5, "after": 1}, "style": "shorts"}
+    assert R.about(RECIPES / "smg-triples.yaml") == "SMG triples."
+    assert any(x["name"] == "smg-triples" for x in R.recipes())
+    R.new_short("week", "smg-triples", hint=False)                     # New short can use it
+    with pytest.raises(P.Invalid, match="There is already a recipe called 'smg-triples'"):
+        P.save("recipe", "SMG-Triples", data, new=True)
+    with pytest.raises(P.Invalid, match="No recipe called 'nope'"):
+        P.save("recipe", "nope", data)
+
+
+def test_a_new_style_from_another_keeps_its_settings(lib):
+    (STYLES / "shorts.yaml").write_text((STYLES / "shorts.yaml").read_text(encoding="utf-8") + "future: {glow: 2}\n",
+                                        encoding="utf-8")
+    item = P.read("style", "shorts")
+    data = item["data"]
+    del data["future"]                                                # the page doesn't show it
+    data["overlays"]["watermark"] = {"text": " rats3g ", "position": "top-left", "margin": {"x": 48, "y": 200}, "size": 36,
+                                     "opacity": 0.6}
+    data["transition"] = {"type": "cut", "duration": 0}
+    P.save("style", "shorts-mark", data, "With my name.", new=True, base="shorts")
+    s = R.find_style("shorts-mark")
+    assert s["future"] == {"glow": 2} and s["output"]["framing"] == "crop" and s["transition"]["type"] == "cut"
+    assert s["overlays"]["watermark"] == {"text": "rats3g", "position": "top-left", "margin": {"x": 48, "y": 200},
+                                          "size": 36, "opacity": 0.6}
+    assert R.find_style("shorts")["transition"]["type"] == "fade"       # the original as it was
+    data["overlays"]["watermark"] = None
+    P.save("style", "shorts-mark", data)
+    assert R.find_style("shorts-mark")["overlays"]["watermark"] is None
+
+
+def test_hand_written_shorthands_read_as_the_page_shows_them(lib):
+    (STYLES / "old.yaml").write_text("# Old.\noutput: null\ntitle_cards: {enabled: true, margin: 20}\n"
+                                     "overlays: {kill_counter: {enabled: true, mode: reel}, watermark: {text: me, margin: 10}}\n",
+                                     encoding="utf-8")
+    d = P.read("style", "old")["data"]
+    assert d["output"] == P.STYLE_DEFAULTS["output"]
+    assert d["title_cards"]["margin"] == {"x": 20, "y": 20}
+    assert d["overlays"]["kill_counter"]["mode"] == "short"
+    assert d["overlays"]["watermark"] == {**P.WATERMARK_DEFAULTS, "text": "me", "margin": {"x": 10, "y": 10}}
+
+
+def test_an_unreadable_file_opens_with_defaults_and_saving_replaces_it(lib):
+    (RECIPES / "broken.yaml").write_text("kills_min: [3\n", encoding="utf-8")
+    item = P.read("recipe", "broken")
+    assert item["problem"].startswith("broken.yaml can't be read") and item["data"] == P.defaults("recipe")
+    P.save("recipe", "broken", {**item["data"], "kills_min": 4})
+    assert R.load_yaml(RECIPES / "broken.yaml")["kills_min"] == 4
+
+
+@pytest.mark.parametrize("kind, path, value, error", [
+    ("recipe", "kills_min", 0, "Kills at least must be between 1 and 99"),
+    ("recipe", "kills_min", 2.5, "Kills at least must be a whole number"),
+    ("recipe", "kills_min", "", "Kills at least must be a number"),
+    ("recipe", "confidence_min", 2, "Confidence at least must be between 0 and 1"),
+    ("recipe", "order", "random", "Order must be one of: chronological"),
+    ("recipe", "weapons", [], "Pick at least one weapon"),
+    ("recipe", "recorded", {"since": "yesterday"}, "Recorded within: a number and h, d or w"),
+    ("recipe", "recorded", {"since": "2d", "from": "2026-12-01"}, "not both"),
+    ("recipe", "recorded", {"from": "soon"}, "Recorded from: 'soon' isn't a date"),
+    ("recipe", "padding.after", -1, "Seconds after the last kill must be between 0 and 60"),
+    ("recipe", "style", "nope", "No style called 'nope'"),
+    ("style", "output.width", 1081, "Width and height must be even numbers"),
+    ("style", "output.crf", 60, "Quality (crf) must be between 0 and 51"),
+    ("style", "output.framing", "stretch", "Framing must be one of: crop, blur, crop-feed, fit"),
+    ("style", "output.preset", "turbo", "Encoder preset must be one of"),
+    ("style", "transition.type", "fade; rm", "Transition: an ffmpeg xfade name, or cut"),
+    ("style", "title_cards.text", "{label} {streak}", "Title card text: unknown {streak}"),
+    ("style", "title_cards.text", "{", "Title card text: write { and } only around"),
+    ("style", "title_cards.position", "left", "Title card position must be one of: top-left"),
+    ("style", "overlays.kill_counter.mode", "always", "Kill counter counts must be one of: cut, short"),
+    ("style", "overlays.kill_counter.margin", {"x": -1, "y": 0}, "Kill counter margin (x) must be between 0 and 2000"),
+    ("style", "audio.target_lufs", 0, "Loudness must be between -40 and -5"),
+    ("style", "audio.music", "music/none.mp3", "Music: no file music/none.mp3"),
+    ("style", "intro", "C:/nope/intro.mp4", "Intro: no file C:/nope/intro.mp4"),
+])
+def test_settings_that_cant_be_saved_say_why(lib, kind, path, value, error):
+    name = "all" if kind == "recipe" else "clean"
+    f = (RECIPES if kind == "recipe" else STYLES) / f"{name}.yaml"
+    before = f.read_text(encoding="utf-8")
+    data = P.read(kind, name)["data"]
+    d = data
+    *parents, last = path.split(".")
+    for k in parents:
+        d = d[k]
+    d[last] = value
+    with pytest.raises(P.Invalid, match=re.escape(error)):
+        P.save(kind, name, data)
+    assert f.read_text(encoding="utf-8") == before                    # nothing written
+
+
+def test_clips_inside_the_data_folder(lib):
+    (ROOT / "music").mkdir(exist_ok=True)
+    (ROOT / "music" / "track.mp3").write_bytes(b"x")
+    data = P.read("style", "clean")["data"]
+    data["audio"]["music"] = " music/track.mp3 "
+    data["intro"] = ""
+    P.save("style", "clean", data)
+    s = R.find_style("clean")
+    assert s["audio"]["music"] == "music/track.mp3" and s["intro"] is None
+    shutil.rmtree(ROOT / "music")
+
+
+@pytest.mark.parametrize("name, ok", [("smg-triples", True), ("v1.2", True), ("A_b", True), ("x.yaml", True),
+                                      ("two words", False), ("../up", False), ("-x", False), ("", False), ("é", False)])
+def test_names(name, ok):
+    if ok:
+        assert P.check_name(name) == name.removesuffix(".yaml")
+    else:
+        with pytest.raises(P.Invalid):
+            P.check_name(name)
+
+
+def test_delete_only_what_nothing_uses(lib):
+    with pytest.raises(P.Invalid, match="Style 'shorts' is used by recipe marauders: pick another style there first"):
+        P.delete("style", "shorts")
+    R.new_short("mine", "all", style="shorts-plain", hint=False)
+    with pytest.raises(P.Invalid, match="Style 'shorts-plain' is used by short mine"):
+        P.delete("style", "shorts-plain")
+    assert P.users("clean") == {"recipes": ["all"], "shorts": []}
+    data = P.read("style", "clean")["data"]
+    P.save("style", "spare", data, new=True)
+    P.delete("style", "spare")
+    assert not (STYLES / "spare.yaml").exists()
+    P.delete("recipe", "marauders")                                   # shorts keep their own copy
+    assert not (RECIPES / "marauders.yaml").exists()
+    with pytest.raises(P.Invalid, match="No recipe called 'marauders'"):
+        P.delete("recipe", "marauders")
+
+
+def test_listing(lib):
+    got = P.listing()
+    assert [r["name"] for r in got["recipes"]] == ["all", "marauders", "triples-plus"]
+    shorts = next(s for s in got["styles"] if s["name"] == "shorts")
+    assert shorts["users"] == {"recipes": ["marauders"], "shorts": []}
+    assert got["orders"]["kills_desc"] == "Most kills" and "crop-feed" in got["framings"]
+    assert yaml.safe_load(P.dump("style", got["defaults"]["style"])) == P.STYLE_DEFAULTS

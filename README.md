@@ -109,6 +109,10 @@ The console window prints the same lines, so you can also follow it there.
   a recipe, a time range, weapons and a style (each but the recipe defaulting to the
   recipe's), shows how many moments match, and opens the new
   short's review page. Review, build, play the video or open its folder from its card.
+  *Edit* and *New* beside the recipe and the style open them on the recipes and styles
+  page; *Back to New short* returns with what you saved picked.
+- **Recipes and styles**: a page to change them or make new ones with a form (see
+  [Recipes](#recipes) and [Styles](#styles)).
 - **Update**: a button in the corner when a newer release is out (Windows release).
 
 Analysis and a build can run at the same time; the kill check page can be used while
@@ -343,7 +347,8 @@ style). For example, `python run.py new week --from marauders --since 7d`.
 
 
 
-`recipes/*.yaml` are reusable selection templates:
+`recipes/*.yaml` are reusable selection templates. Make and change them on the home page's
+*Recipes and styles* page, or edit the files:
 
 ```yaml
 recorded: {since: 18h}          # or {from: 2026-12-01T18:00, to: 2026-12-02}
@@ -354,6 +359,9 @@ order: kills_desc               # chronological | newest | kills_desc | kills_as
 padding: {before: 3, after: 2}
 style: montage
 ```
+
+A short keeps its own copy of the recipe it was made from (`recipe.yaml` in its folder), so
+changing a recipe changes only the shorts you make after.
 
 ## Styles
 
@@ -384,6 +392,12 @@ Settings:
   counting across the whole short), and a text `watermark`.
 - **audio**: `game_volume`; an optional `music` track, which lowers the game audio to
   `duck` while it plays; and `loudnorm` to `target_lufs`.
+
+The *Recipes and styles* page edits all of these with a form and sketches where the title
+card, kill counter and watermark land. Saving a style changes every short that uses it the
+next time it's built; the page lists them. A style in use can't be deleted. A file saved
+there gets every setting written out with a comment on what it does; settings it doesn't
+know are kept.
 
 ## Building
 

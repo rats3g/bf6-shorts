@@ -55,8 +55,8 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
   its own updater. Change it carefully and keep packaging/test_update_exe.py passing. After
   it swaps the program files, the old process must not import anything (PyInstaller reads
   modules from the exe): import what you need up front.
-- One server (bf6/home.py) serves the home page, `/short/<name>/` (review.html) and `/kills/`
-  (kills.html); `review` and `review-kills` start it at their page. Page JS uses relative
+- One server (bf6/home.py) serves the home page, `/short/<name>/` (review.html), `/kills/`
+  (kills.html) and `/presets/` (presets.html, recipes and styles); `review` and `review-kills` start it at their page. Page JS uses relative
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).

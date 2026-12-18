@@ -81,6 +81,8 @@
            padding: 2px 4px 2px 10px; font-size: 13px; }
   .wchip button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 15px; line-height: 1; padding: 0 4px; }
   .wchip button:hover { color: var(--text); }
+  .form a.ed { color: var(--muted); font-size: 12px; margin-left: 8px; }
+  .form a.ed:hover { color: var(--text); }
   .form .go { grid-column: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 20; }
   .modal.on { display: grid; }
@@ -128,7 +130,7 @@
     <h2>Shorts <span class="right"><button class="b accept small" id="newbtn" onclick="toggleNew()">New short</button></span></h2>
     <div class="form" id="newform" hidden>
       <label for="nrecipe">Recipe</label>
-      <div><select id="nrecipe" onchange="formChanged()"></select><span class="hint" id="nrecipe-about"></span></div>
+      <div><select id="nrecipe" onchange="formChanged()"></select><a class="ed" id="nrecipe-edit" title="Change this recipe">Edit</a><a class="ed" id="nrecipe-new" title="Make a new recipe, starting from this one">New</a><span class="hint" id="nrecipe-about"></span></div>
       <label for="nrange">Recorded</label>
       <div>
         <select id="nrange" onchange="formChanged()">
@@ -152,7 +154,7 @@
           onchange="addWeapon()" oninput="if (event.inputType === 'insertReplacementText' || !event.inputType) addWeapon()" onkeydown="if (event.key === 'Enter') { event.preventDefault(); addWeapon(); }" spellcheck="false"></span>
       </div>
       <label for="nstyle">Style</label>
-      <div><select id="nstyle" onchange="formChanged()"></select><span class="hint" id="nstyle-about"></span></div>
+      <div><select id="nstyle" onchange="formChanged()"></select><a class="ed" id="nstyle-edit" title="Change this style">Edit</a><a class="ed" id="nstyle-new" title="Make a new style, starting from this one">New</a><span class="hint" id="nstyle-about"></span></div>
       <label for="nname">Name</label>
       <div><input type="text" id="nname" oninput="nameTouched = true; formChanged(true)" spellcheck="false"></div>
       <div class="go">
@@ -175,6 +177,14 @@
       <button class="b" onclick="byWeapon()">Open</button>
     </div>
     <datalist id="wlist"></datalist>
+  </section>
+
+  <section class="panel" id="presets">
+    <h2>Recipes and styles</h2>
+    <div class="row">
+      <span class="muted" id="psum"></span>
+      <a class="b" href="/presets/">Edit recipes and styles</a>
+    </div>
   </section>
 </main>
 
@@ -336,8 +346,19 @@ function byWeapon() { const w = $('kweapon').value.trim(); if (w) location.href 
 async function loadLibrary() {
   L = await (await fetch('/api/library')).json();
   $('wlist').innerHTML = L.weapons.map(w => `<option value="${esc(w)}">`).join('');
+  $('psum').textContent = `${plural(L.recipes.length, 'recipe')} (which moments a short gets) · ${plural(L.styles.length, 'style')} (how it looks and sounds)`;
   fillForm();
   renderShorts();
+  openFromHash();
+}
+function openFromHash() {
+  // #new&recipe=..&style=..: back from the recipe and style page, New short open with those picked.
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.has('new')) return;
+  history.replaceState(null, '', location.pathname);
+  if (L.recipes.some(r => r.name === h.get('recipe'))) $('nrecipe').value = h.get('recipe');
+  if (L.styles.some(s => s.name === h.get('style'))) $('nstyle').value = h.get('style');
+  toggleNew(true);
 }
 function recipeSummary(r) {
   const f = [];
@@ -433,6 +454,11 @@ function formChanged(fromName) {
   $('nstyle').options[0].textContent = `the recipe's style (${r.style || 'clean'})`;
   const s = L.styles.find(x => x.name === $('nstyle').value);
   $('nstyle-about').textContent = s ? s.about : '';
+  const enc = encodeURIComponent, style = $('nstyle').value || r.style || 'clean';
+  $('nrecipe-edit').href = `/presets/#recipe=${enc($('nrecipe').value)}&back=new`;
+  $('nrecipe-new').href = `/presets/#new=recipe&from=${enc($('nrecipe').value)}&back=new`;
+  $('nstyle-edit').href = `/presets/#style=${enc(style)}&back=new`;
+  $('nstyle-new').href = `/presets/#new=style&from=${enc(style)}&back=new`;
   $('ncustom').hidden = $('nrange').value !== 'custom';
   const rw = r.weapons || 'any';
   $('nweapons').options[0].textContent = `the recipe's weapons (${rw === 'any' ? 'any' : rw.join(', ')})`;
@@ -491,6 +517,8 @@ async function update() {
   poll();
 }
 
+window.addEventListener('pageshow', e => { if (e.persisted && L) loadLibrary(); });   // back from another page
+window.addEventListener('hashchange', () => { if (L) openFromHash(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { $('mvideo').pause(); $('vmodal').classList.remove('on'); }
 });

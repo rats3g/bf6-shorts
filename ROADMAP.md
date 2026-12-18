@@ -9,7 +9,7 @@ Pick one per work session; update this file when something is done or decided.
    opens it): analysis on start with stage, progress and log; offers the kill page when
    kills need a name; re-identify weapons, re-detect all; new short from a recipe, time range,
    weapons (added 2026-12-18) and style; build, play, open folder; Update button. One server for all pages
-   (`/short/<name>/`, `/kills/`). Not done: stopping a running analysis from the page
+   (`/short/<name>/`, `/kills/`, `/presets/`). Not done: stopping a running analysis from the page
    (close the window; it resumes next time).
 2. **First-run setup.** Choose clip folders with a folder picker instead of editing
    `config.yaml` in Notepad, and find the player's name automatically: `bf6/names.py`
@@ -18,6 +18,10 @@ Pick one per work session; update this file when something is done or decided.
    `player_name` is set; this would replace it.
 3. ~~**Build from the review page.**~~ Done 2026-12-17: Build button with progress; the
    Video tab plays the short and opens its folder; says when the cut list changed since.
+- ~~**Recipes and styles from the page.**~~ Done 2026-12-18 (`/presets/`, `bf6/presets.py`):
+  a page to edit or make recipes and styles with a form (from scratch or from another), a
+  sketch of the style's framing and text, delete (not a style in use); *Edit*/*New* beside
+  New short's recipe and style. Files are rewritten with every setting and standard comments.
 
 ## Later
 
