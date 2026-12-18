@@ -106,7 +106,8 @@ The console window prints the same lines, so you can also follow it there.
   the page offers the kill check page. *Later* waits until there are more. The Kills panel
   opens it any time, or lists every kill of one weapon.
 - **Shorts**: each short with its recipe, cut list length and build state. *New short* picks
-  a recipe, a time range and a style, shows how many moments match, and opens the new
+  a recipe, a time range, weapons and a style (each but the recipe defaulting to the
+  recipe's), shows how many moments match, and opens the new
   short's review page. Review, build, play the video or open its folder from its card.
 - **Update**: a button in the corner when a newer release is out (Windows release).
 
@@ -273,6 +274,7 @@ the same. Editing the `weapon` column in `kills.csv` by hand works too: the row 
 python run.py new friday --from triples-plus --since 18h
 python run.py new december --from all --from-date 2026-12-01 --to-date 2026-12-31
 python run.py new month --from marauders --since 30d --style shorts-plain   # use another style
+python run.py new smgs --from triples-plus --weapon P90 --weapon SCW-10    # only these weapons
 ```
 
 The home page's *New short* does the same with a form. This creates `shorts/<name>/`

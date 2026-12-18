@@ -7,8 +7,8 @@ Pick one per work session; update this file when something is done or decided.
 
 1. ~~**Home page.**~~ Done 2026-12-17 (`run.py home`, `bf6/home.py`; double-clicking the exe
    opens it): analysis on start with stage, progress and log; offers the kill page when
-   kills need a name; re-identify weapons, re-detect all; new short from a recipe, time range
-   and style; build, play, open folder; Update button. One server for all pages
+   kills need a name; re-identify weapons, re-detect all; new short from a recipe, time range,
+   weapons (added 2026-12-18) and style; build, play, open folder; Update button. One server for all pages
    (`/short/<name>/`, `/kills/`). Not done: stopping a running analysis from the page
    (close the window; it resumes next time).
 2. **First-run setup.** Choose clip folders with a folder picker instead of editing

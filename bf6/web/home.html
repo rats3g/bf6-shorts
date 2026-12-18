@@ -75,6 +75,12 @@
   select { min-width: 220px; }
   input[type=text] { min-width: 260px; }
   .form .hint { color: var(--muted); font-size: 12px; margin-left: 8px; }
+  #npick { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: 8px; vertical-align: middle; }
+  #npick input { min-width: 180px; }
+  .wchip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+           padding: 2px 4px 2px 10px; font-size: 13px; }
+  .wchip button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 15px; line-height: 1; padding: 0 4px; }
+  .wchip button:hover { color: var(--text); }
   .form .go { grid-column: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 20; }
   .modal.on { display: grid; }
@@ -135,6 +141,16 @@
         </select>
         <span id="ncustom" hidden><input type="date" id="nfrom" onchange="formChanged()"> to <input type="date" id="nto" onchange="formChanged()"></span>
       </div>
+      <label for="nweapons">Weapons</label>
+      <div>
+        <select id="nweapons" onchange="formChanged()">
+          <option value="">the recipe's weapons</option>
+          <option value="any">Any weapon</option>
+          <option value="pick">Only these…</option>
+        </select>
+        <span id="npick" hidden><span id="nchips"></span><input type="text" id="nwpn" list="wlist" placeholder="Add a weapon"
+          onchange="addWeapon()" oninput="if (event.inputType === 'insertReplacementText' || !event.inputType) addWeapon()" onkeydown="if (event.key === 'Enter') { event.preventDefault(); addWeapon(); }" spellcheck="false"></span>
+      </div>
       <label for="nstyle">Style</label>
       <div><select id="nstyle" onchange="formChanged()"></select><span class="hint" id="nstyle-about"></span></div>
       <label for="nname">Name</label>
@@ -175,7 +191,7 @@
 </div>
 
 <script>
-let H = null, L = null, logSeq = 0, seen = {}, pollT = null, restarting = null, nameTouched = false, matchT = null;
+let H = null, L = null, logSeq = 0, seen = {}, pollT = null, restarting = null, nameTouched = false, matchT = null, picked = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const plural = (n, w, ws) => `${n.toLocaleString()} ${n === 1 ? w : (ws || w + 's')}`;
@@ -418,20 +434,43 @@ function formChanged(fromName) {
   const s = L.styles.find(x => x.name === $('nstyle').value);
   $('nstyle-about').textContent = s ? s.about : '';
   $('ncustom').hidden = $('nrange').value !== 'custom';
+  const rw = r.weapons || 'any';
+  $('nweapons').options[0].textContent = `the recipe's weapons (${rw === 'any' ? 'any' : rw.join(', ')})`;
+  const pick = $('nweapons').value === 'pick';
+  if (pick && !picked.length && rw !== 'any') { picked = [...rw]; renderPicked(); }   // start from the recipe's list
+  $('npick').hidden = !pick;
   if (!nameTouched) $('nname').value = suggestName();
   $('nerr').textContent = '';
   if (fromName) return;
   clearTimeout(matchT);
   matchT = setTimeout(countMatches, 150);
 }
+function addWeapon() {
+  const t = $('nwpn').value.trim();
+  if (!t) return;
+  const w = L.weapons.find(x => x.toLowerCase() === t.toLowerCase()) || t;   // the name as kills.csv spells it
+  if (!picked.some(x => x.toLowerCase() === w.toLowerCase())) picked.push(w);
+  $('nwpn').value = '';
+  renderPicked();
+  formChanged();
+}
+function dropWeapon(i) { picked.splice(i, 1); renderPicked(); formChanged(); }
+function renderPicked() {
+  $('nchips').innerHTML = picked.map((w, i) =>
+    `<span class="wchip">${esc(w)}<button type="button" onclick="dropWeapon(${i})" title="Remove" aria-label="Remove ${esc(w)}">&times;</button></span>`).join(' ');
+}
 function formData() {
-  const to = $('nto').value;
+  const to = $('nto').value, wm = $('nweapons').value;
   return {recipe: $('nrecipe').value, range: $('nrange').value, from: $('nfrom').value, to: to ? to + 'T23:59:59' : '',
-          style: $('nstyle').value, name: $('nname').value.trim()};
+          weapons: wm === 'pick' ? [...picked] : wm, style: $('nstyle').value, name: $('nname').value.trim()};
 }
 async function countMatches() {
   const d = formData();
-  const q = new URLSearchParams({recipe: d.recipe, range: d.range, from: d.from, to: d.to, style: d.style});
+  if (Array.isArray(d.weapons) && !d.weapons.length) {
+    $('nmatch').className = 'sub warn'; $('nmatch').textContent = 'Pick at least one weapon'; return;
+  }
+  const q = new URLSearchParams({recipe: d.recipe, range: d.range, from: d.from, to: d.to, style: d.style,
+                                 weapons: [].concat(d.weapons).join(';')});
   const r = await fetch('/api/match?' + q);
   const res = await r.json();
   $('nmatch').className = r.ok && res.moments ? 'sub' : 'sub warn';

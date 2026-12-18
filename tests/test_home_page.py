@@ -191,6 +191,44 @@ def test_new_short_from_a_recipe(page: Page, make_home):
     expect(page.locator("#nerr")).to_have_text("There is already a short called 'demo'")
 
 
+def test_new_short_with_other_weapons_than_the_recipe(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url)
+    page.get_by_role("button", name="New short").click()
+    page.select_option("#nrecipe", "triples-plus")
+    expect(page.locator("#nweapons option").first).to_have_text("the recipe's weapons (any)")
+    expect(page.locator("#nmatch")).to_have_text("2 moments match")       # the triple and the quad
+    expect(page.locator("#npick")).to_be_hidden()
+    page.select_option("#nweapons", "pick")
+    expect(page.locator("#nmatch")).to_have_text("Pick at least one weapon")
+    page.fill("#nwpn", "b36a4")                                           # the quad; spelled as the kills spell it
+    page.keyboard.press("Enter")
+    expect(page.locator(".wchip")).to_have_text(["B36A4×"])
+    expect(page.locator("#nmatch")).to_have_text("1 moment matches")
+    page.fill("#nwpn", "M67")                                             # and the triple
+    page.keyboard.press("Enter")
+    expect(page.locator("#nmatch")).to_have_text("2 moments match")
+    page.get_by_role("button", name="Remove B36A4").click()
+    expect(page.locator(".wchip")).to_have_text(["M67×"])
+    expect(page.locator("#nmatch")).to_have_text("1 moment matches")
+    page.fill("#nname", "m67")
+    page.get_by_role("button", name="Create and review").click()
+
+    expect(page).to_have_url(home.url + "short/m67/")
+    expect(page.locator("#nc")).to_have_text("(1)")
+    recipe = (home.root / "shorts" / "m67" / "recipe.yaml").read_text(encoding="utf-8")
+    assert "weapons:\n- M67\n" in recipe
+
+    page.get_by_role("link", name="Home").click()
+    expect(page.locator(".short", has_text="m67")).to_contain_text("M67")  # the card's recipe summary
+    page.get_by_role("button", name="New short").click()
+    page.select_option("#nweapons", "pick")                               # and none picked
+    expect(page.locator(".wchip")).to_have_count(0)
+    page.fill("#nname", "none")
+    page.get_by_role("button", name="Create and review").click()
+    expect(page.locator("#nerr")).to_have_text("Pick at least one weapon")
+
+
 @pytest.mark.media
 def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     home = make_home()

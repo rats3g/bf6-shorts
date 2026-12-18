@@ -21,6 +21,23 @@ def test_matches(recipe, ok):
     assert R.matches(recipe, M) is ok
 
 
+@pytest.mark.parametrize("given, out", [
+    (None, None),
+    ("any", "any"),
+    (["P90", "any"], "any"),
+    ("P90", ["P90"]),
+    ([" P90 ", "M4A1", "p90", ""], ["P90", "M4A1"]),
+])
+def test_weapons_override(given, out):
+    assert R.weapons_arg(given) == out
+
+
+@pytest.mark.parametrize("given", [[], ["", " "]])
+def test_weapons_override_needs_a_weapon(given):
+    with pytest.raises(SystemExit, match="Pick at least one weapon"):
+        R.weapons_arg(given)
+
+
 def test_default_in_out_pads_and_clamps_to_the_clip():
     assert R.default_in_out({"padding": {"before": 3, "after": 2}}, M, {"c1": {"duration": 100}}) == (7.0, 17.0)
     assert R.default_in_out({"padding": {"before": 20, "after": 2}}, M, {"c1": {"duration": 16}}) == (0.0, 16.0)

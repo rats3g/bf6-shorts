@@ -56,8 +56,10 @@ def recipes() -> list[dict]:
             r = load_yaml(p)
         except Exception:   # a recipe you are editing may not parse; leave it out
             continue
+        ws = r.get("weapons") or "any"
         out.append({"name": p.stem, "about": about(p), "style": r.get("style", "clean"),
-                    "kills_min": int(r.get("kills_min") or 1)})
+                    "kills_min": int(r.get("kills_min") or 1),
+                    "weapons": "any" if ws == "any" else [str(w) for w in (ws if isinstance(ws, list) else [ws])]})
     return out
 
 
@@ -76,8 +78,31 @@ def check_name(name: str) -> str:
     return name
 
 
-def make_recipe(template: str, since=None, from_date=None, to_date=None, style=None) -> tuple[Path, str, dict]:
-    """The recipe a new short gets: (source recipe, text to write, parsed recipe)."""
+def weapons_arg(weapons) -> str | list[str] | None:
+    """A weapon override for a new short: None (the recipe's), "any", or a list of weapon names
+    (stripped, without duplicates; an empty list is refused)."""
+    if weapons is None:
+        return None
+    if isinstance(weapons, str):
+        weapons = [weapons]
+    if any(str(w).strip().lower() == "any" for w in weapons):
+        return "any"
+    out, seen = [], set()
+    for w in weapons:
+        w = str(w).strip()
+        if w and w.lower() not in seen:
+            seen.add(w.lower())
+            out.append(w)
+    if not out:
+        raise SystemExit("Pick at least one weapon")
+    return out
+
+
+def make_recipe(template: str, since=None, from_date=None, to_date=None, style=None,
+                weapons=None) -> tuple[Path, str, dict]:
+    """The recipe a new short gets: (source recipe, text to write, parsed recipe). `weapons`
+    replaces the recipe's: "any" or a list of weapon names."""
+    weapons = weapons_arg(weapons)
     src = find_recipe(template)
     text = src.read_text(encoding="utf-8")
     recipe = yaml.safe_load(text) or {}
@@ -94,7 +119,9 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
     if style:
         find_style(style)                       # fail early on a typo
         recipe["style"] = style
-    if rec != (recipe.get("recorded") or {}) or style:
+    if weapons is not None:
+        recipe["weapons"] = weapons
+    if rec != (recipe.get("recorded") or {}) or style or weapons is not None:
         recipe["recorded"] = rec
         body = yaml.safe_dump(recipe, sort_keys=False, allow_unicode=True)
         text = f"# Copied from {src.name} on {datetime.now():%Y-%m-%d %H:%M}{note}\n" + body
@@ -102,13 +129,13 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
 
 
 def new_short(name: str, template: str, since=None, from_date=None, to_date=None, style=None,
-              hint: bool = True) -> int:
+              hint: bool = True, weapons=None) -> int:
     """Creates shorts/<name>/ from a recipe. Returns how many moments it matches."""
     name = check_name(name)
     d = short_dir(name)
     if d.exists() and any(d.iterdir()):
         raise SystemExit(f"Short {name!r} already exists at {d}")
-    src, text, recipe = make_recipe(template, since, from_date, to_date, style)
+    src, text, recipe = make_recipe(template, since, from_date, to_date, style, weapons)
     d.mkdir(parents=True, exist_ok=True)
     atomic_write_text(d / "recipe.yaml", text)
     write_csv(d / "cutlist.csv", [], CUT_FIELDS)

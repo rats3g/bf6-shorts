@@ -38,10 +38,10 @@ def clean():
         (ROOT / p).unlink(missing_ok=True)
 
 
-def moment(mid: str, clip: str, when: str, kills: int) -> dict:
+def moment(mid: str, clip: str, when: str, kills: int, weapons: str = "M4A1") -> dict:
     times = [10.0 + 2 * i for i in range(kills)]
     return {"id": mid, "clip": clip, "recorded_at": when, "start": "7.00", "end": f"{times[-1] + 2:.2f}",
-            "kills": kills, "label": {1: "single", 3: "triple", 5: "penta"}[kills], "weapons": "M4A1",
+            "kills": kills, "label": {1: "single", 3: "triple", 5: "penta"}[kills], "weapons": weapons,
             "min_confidence": "0.90", "thumbnail": f"work/previews/{mid}.jpg", "preview": f"work/previews/{mid}.mp4",
             "kill_times": ";".join(f"{t:.2f}" for t in times), "preview_start": "0.00", "preview_end": "30.00",
             "clip_name": f"{clip}.mp4"}
@@ -59,7 +59,7 @@ def data():
                                             for c in ("c1", "c2")})
     write_csv(ROOT / "moments.csv", [moment("c1_1000", "c1", "2026-12-01T20:00:00", 1),
                                      moment("c1_4000", "c1", "2026-12-10T20:00:00", 3),
-                                     moment("c2_1000", "c2", "2026-12-15T21:00:00", 5)], MOMENT_FIELDS)
+                                     moment("c2_1000", "c2", "2026-12-15T21:00:00", 5, "M4A1;P90")], MOMENT_FIELDS)
     (ROOT / "work" / "previews").mkdir(parents=True)
     (ROOT / "work" / "previews" / "c1_1000.mp4").write_bytes(b"0123456789")
     yield ROOT
@@ -289,6 +289,37 @@ def test_new_short_from_the_page(server):
     assert st == 400 and "can't be a short's name" in res["error"]
     st, res = call(server + "api/new", {**body, "name": "x", "recipe": "nope"})
     assert st == 400 and "No recipe 'nope'" in res["error"]
+
+
+@pytest.mark.parametrize("v, out", [(None, None), ("", None), ("any", "any"), ("P90", ["P90"]),
+                                    ("P90;M4A1", ["P90", "M4A1"]), (["P90", "M4A1"], ["P90", "M4A1"]), ([], [])])
+def test_weapons_param(v, out):
+    assert H.weapons_param(v) == out
+
+
+def test_new_short_with_other_weapons_than_the_recipe(server):
+    assert call(server + "api/match?recipe=all&weapons=")[1]["moments"] == 3               # the recipe's: any
+    assert call(server + "api/match?recipe=all&weapons=p90")[1]["moments"] == 1            # the penta, any case
+    assert call(server + "api/match?recipe=all&weapons=SCW-10%3BP90")[1]["moments"] == 1
+    assert call(server + "api/match?recipe=all&weapons=SCW-10")[1]["moments"] == 0
+
+    st, res = call(server + "api/new", {"name": "p90", "recipe": "all", "weapons": ["P90", " SCW-10 "]})
+    assert (st, res["moments"]) == (200, 1)
+    text = (R.short_dir("p90") / "recipe.yaml").read_text(encoding="utf-8")
+    assert text.startswith("# Copied from all.yaml") and R.load_short("p90")["recipe"]["weapons"] == ["P90", "SCW-10"]
+
+    st, res = call(server + "api/new", {"name": "none", "recipe": "all", "weapons": []})
+    assert st == 400 and res["error"] == "Pick at least one weapon" and not R.short_dir("none").exists()
+
+    st, res = call(server + "api/new", {"name": "every", "recipe": "triples-plus", "weapons": "any"})
+    assert (st, res["moments"]) == (200, 2) and R.load_short("every")["recipe"]["weapons"] == "any"
+
+
+def test_library_lists_each_recipes_weapons(server):
+    (ROOT / "recipes" / "p90.yaml").write_text("weapons: P90\n", encoding="utf-8")
+    (ROOT / "recipes" / "smgs.yaml").write_text("weapons: [P90, SCW-10]\n", encoding="utf-8")
+    recipes = {r["name"]: r["weapons"] for r in call(server + "api/library")[1]["recipes"]}
+    assert (recipes["all"], recipes["p90"], recipes["smgs"]) == ("any", ["P90"], ["P90", "SCW-10"])
 
 
 def test_library_lists_shorts_with_their_built_video(server):

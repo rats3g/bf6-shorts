@@ -427,9 +427,20 @@ def range_args(rng: str, frm: str = "", to: str = "") -> tuple:
     raise Refused(f"unknown time range {rng!r}")
 
 
+def weapons_param(v) -> str | list | None:
+    """The new-short form's weapons: missing or "" for the recipe's, "any", or weapon names
+    (a list, or one string separated by ';' as moments.csv separates them)."""
+    if v is None or v == "":
+        return None
+    if v == "any":
+        return v
+    return v.split(";") if isinstance(v, str) else list(v)
+
+
 def match_count(q: dict) -> dict:
     since, frm, to = range_args(q.get("range", "all"), q.get("from", ""), q.get("to", ""))
-    _, _, recipe = R.make_recipe(q.get("recipe", ""), since, frm, to, q.get("style") or None)
+    _, _, recipe = R.make_recipe(q.get("recipe", ""), since, frm, to, q.get("style") or None,
+                                 weapons_param(q.get("weapons")))
     return {"moments": len(R.select(recipe)), "style": recipe.get("style", "clean")}
 
 
@@ -438,7 +449,8 @@ def new_short(data: dict) -> dict:
     if (R.short_dir(name) / "recipe.yaml").exists():
         raise Refused(f"There is already a short called {name!r}")
     since, frm, to = range_args(data.get("range", "all"), data.get("from", ""), data.get("to", ""))
-    n = R.new_short(name, data.get("recipe", ""), since, frm, to, data.get("style") or None, hint=False)
+    n = R.new_short(name, data.get("recipe", ""), since, frm, to, data.get("style") or None, hint=False,
+                    weapons=weapons_param(data.get("weapons")))
     return {"ok": True, "name": name, "moments": n, "url": f"/short/{quote(name)}/"}
 
 
