@@ -24,7 +24,8 @@
   #status { font-size: 12px; color: var(--muted); min-width: 60px; text-align: right; }
   main { padding: 18px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; scroll-margin: 70px 0 12px; }
+  .card.kf { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .card .media { position: relative; aspect-ratio: 16/9; background: #000; cursor: pointer; overflow: hidden;
                  border-radius: 7px 7px 0 0; }
   .card .media img, .card .media video { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -60,6 +61,7 @@
   .split .menu small { display: block; color: var(--muted); }
   .empty { color: var(--muted); padding: 40px; text-align: center; }
   .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
+  .toolbar .keys { margin-left: auto; font-size: 12px; }
   .toolbar select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
                     padding: 4px 6px; font: inherit; }
 
@@ -144,7 +146,9 @@
 </header>
 <main>
   <section id="view-c">
-    <div class="toolbar"><label for="sort">Sort</label><select id="sort" onchange="setSort(this.value)"></select></div>
+    <div class="toolbar"><label for="sort">Sort</label><select id="sort" onchange="setSort(this.value)"></select>
+      <span class="keys" title="Keyboard: arrows or J/K pick a card">Keys <span class="kbd">&larr;&uarr;&darr;&rarr;</span> move
+        <span class="kbd">A</span> accept <span class="kbd">S</span> skip <span class="kbd">Space</span> play <span class="kbd">U</span> undo</span></div>
     <div class="grid" id="grid"></div>
   </section>
   <section id="view-l" hidden>
@@ -230,7 +234,7 @@ function setSort(key) {
 }
 function renderGrid() {
   const g = $('grid');
-  if (!S.candidates.length) { g.innerHTML = '<div class="empty">No candidates left. Everything matching this short is accepted or skipped.</div>'; return; }
+  if (!S.candidates.length) { kf = -1; g.innerHTML = '<div class="empty">No candidates left. Everything matching this short is accepted or skipped.</div>'; return; }
   g.innerHTML = S.candidates.map(m => `
     <div class="card" id="c-${m.id}">
       <div class="media" onclick="openModal('${m.id}')" onmouseenter="hoverPlay(this,'${m.id}')" onmouseleave="hoverStop(this)">
@@ -258,6 +262,7 @@ function renderGrid() {
         <button class="b skip" onclick="skip('${m.id}')">Skip</button>
       </div>
     </div>`).join('');
+  if (kf >= 0) focusCard(kf);   // the same place: after an accept or skip, the next card
 }
 const byId = id => S.candidates.find(m => m.id === id) || S.cutlist.find(m => m.id === id);
 function hoverPlay(el, id) {
@@ -270,7 +275,7 @@ function hoverPlay(el, id) {
 function hoverStop(el) { const v = el.querySelector('video'); if (v) { v.pause(); v.remove(); } el.querySelector('img').style.display = ''; }
 function openModal(id) {
   const m = byId(id), v = $('mvideo');
-  v.src = m.preview; $('modal').classList.add('on');
+  openModal.id = id; v.src = m.preview; $('modal').classList.add('on');
   v.onloadedmetadata = () => { v.currentTime = Math.max(0, m.default_in - m.preview_start); v.play(); };
 }
 function closeModal(e) { if (e.target.id === 'mvideo') return; $('mvideo').pause(); $('modal').classList.remove('on'); }
@@ -278,24 +283,24 @@ const about = m => m ? m.label + (m.weapons ? ' · ' + m.weapons : '') : 'moment
 async function accept(id) {
   const m = byId(id), before = itemsForSave();
   await post('api/accept', {id}); await load();
-  offerUndo('Accepted ' + about(m), () => post('api/cutlist', {items: before}));
+  offerUndo('Accepted ' + about(m), () => post('api/cutlist', {items: before}), id);
 }
 async function skip(id) {
   const m = byId(id);
   await post('api/skip', {id}); await load();
-  offerUndo('Skipped ' + about(m), () => post('api/unskip', {id}));
+  offerUndo('Skipped ' + about(m), () => post('api/unskip', {id}), id);
 }
 async function acceptStreak(streak_id, as_one) {
   const m = S.candidates.find(c => c.streak_id === streak_id), before = itemsForSave();
   status(as_one ? 'Making the streak\'s preview ...' : 'Saving ...');
   await post('api/accept_streak', {streak_id, as_one}); await load();
   offerUndo(`Accepted ${m ? m.streak + '-kill ' : ''}streak` + (as_one ? ' as one cut' : ''),
-            () => post('api/cutlist', {items: before}));
+            () => post('api/cutlist', {items: before}), m && m.id);
 }
 // The last accept or skip can be undone (the toast's Undo, U or Ctrl+Z) until the next change.
 let undo = null;
-function offerUndo(text, run) {
-  undo = run ? {text, run} : null;
+function offerUndo(text, run, id) {
+  undo = run ? {text, run, id} : null;
   clearTimeout(offerUndo.t);
   $('toast').hidden = !run;
   if (!run) return;
@@ -308,7 +313,46 @@ async function undoLast() {
   offerUndo(null);
   await u.run(); await load();
   status('Undone: ' + u.text);
+  const i = S.candidates.findIndex(c => c.id === u.id);
+  if (kf >= 0 && i >= 0) focusCard(i);   // back on the card that came back
 }
+// Keyboard review: arrows or J/K move a focus ring over the cards, A accepts, S skips, Space or
+// Enter plays the preview (A or S there take that card and close it), Escape closes it.
+let kf = -1, kbusy = false;
+function focusCard(i) {
+  document.querySelectorAll('.card.kf').forEach(c => c.classList.remove('kf'));
+  kf = S.candidates.length ? Math.max(0, Math.min(i, S.candidates.length - 1)) : -1;
+  const c = kf >= 0 && $('grid').children[kf];
+  if (c) { c.classList.add('kf'); c.scrollIntoView({block: 'nearest'}); }
+}
+document.addEventListener('keydown', e => {
+  if (tab !== 'c' || !S || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, n = S.candidates.length, modal = $('modal').classList.contains('on');
+  const play = k === ' ' || k === 'Enter';
+  if (play && e.target.closest && e.target.closest('.card, .toast, video')) return;   // a focused button's own
+  let id = null;
+  if (modal) {
+    if (play) { e.preventDefault(); const v = $('mvideo'); v.paused ? v.play() : v.pause(); return; }
+    if (k !== 'a' && k !== 's') return;
+    id = openModal.id; $('mvideo').pause(); $('modal').classList.remove('on');
+    const i = S.candidates.findIndex(c => c.id === id);
+    if (i >= 0) focusCard(i);
+  } else {
+    const cols = getComputedStyle($('grid')).gridTemplateColumns.split(' ').length;
+    let to = null;
+    if (k === 'ArrowRight' || k === 'j') to = kf + 1;
+    else if (k === 'ArrowLeft' || k === 'k') to = kf - 1;
+    else if (k === 'ArrowDown') to = Math.floor(kf / cols) < Math.floor((n - 1) / cols) ? Math.min(kf + cols, n - 1) : kf;
+    else if (k === 'ArrowUp') to = kf >= cols ? kf - cols : kf;
+    if (to !== null) { if (n) { e.preventDefault(); focusCard(kf < 0 ? 0 : to); } return; }
+    if (kf < 0 || !S.candidates[kf]) return;
+    id = S.candidates[kf].id;
+    if (play) { e.preventDefault(); openModal(id); return; }
+  }
+  if ((k !== 'a' && k !== 's') || kbusy || !id) return;
+  e.preventDefault(); kbusy = true;
+  (k === 'a' ? accept(id) : skip(id)).finally(() => kbusy = false);
+});
 document.addEventListener('keydown', e => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.altKey || e.metaKey || !undo) return;
   if ((e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'z') || (!e.ctrlKey && e.key.toLowerCase() === 'u')) {
