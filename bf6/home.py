@@ -525,6 +525,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _route(self, method: str, u, q: dict, data: dict):
         path = u.path
+        if method == "GET" and path in ("/favicon.svg", "/favicon.ico"):   # browsers ask for .ico unprompted
+            return self._file(WEB / "favicon.svg", "image/svg+xml")
         if method == "GET" and path.startswith("/media/"):
             return self._media(unquote(path[len("/media/"):]))
         m = re.fullmatch(r"/short/([^/]+)(/.*)?", path)
@@ -663,11 +665,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def _file(self, f: Path):
+    def _file(self, f: Path, ctype: str | None = None):
         if not f.is_file():
             return self.send_error(404)
         size = f.stat().st_size
-        ctype = mimetypes.guess_type(str(f))[0] or "application/octet-stream"
+        ctype = ctype or mimetypes.guess_type(str(f))[0] or "application/octet-stream"
         rng = self.headers.get("Range")
         start, end = 0, size - 1
         m = re.match(r"bytes=(\d*)-(\d*)", rng or "")

@@ -507,6 +507,19 @@ def test_only_this_computers_pages_can_use_it(server):
     assert raw_get(server, "/api/ping", {"Host": f"localhost:{port}"}).status == 200
 
 
+def test_every_page_has_the_favicon(server):
+    for path in ("/favicon.svg", "/favicon.ico"):   # the pages link the .svg; browsers ask for .ico unprompted
+        r = raw_get(server, path)
+        assert (r.status, r.getheader("Content-Type")) == (200, "image/svg+xml")
+        assert r.read() == (H.WEB / "favicon.svg").read_bytes()
+    assert call(server + "api/new", {"name": "fav", "recipe": "all"})[0] == 200
+    pages = {"/": "home.html", "/short/fav/": "review.html", "/kills/": "kills.html", "/presets/": "presets.html"}
+    assert sorted(pages.values()) == sorted(f.name for f in H.WEB.glob("*.html"))   # a new page: add it here
+    for path in pages:
+        r = raw_get(server, path)
+        assert r.status == 200 and b'<link rel="icon" href="/favicon.svg" type="image/svg+xml">' in r.read(), path
+
+
 def test_status(server):
     st, s = call(server + "api/home")
     assert st == 200 and s["app"] == "bf6-shorts" and s["url"] == server
