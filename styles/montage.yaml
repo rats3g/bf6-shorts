@@ -31,5 +31,5 @@ audio:
   music: null           # path to a music track; game audio is lowered under it
   music_volume: 0.8
   duck: 0.35            # game audio level while music plays (0-1)
-  loudnorm: true        # EBU R128 loudness normalisation
+  loudnorm: true        # EBU R128 loudness normalization
   target_lufs: -14

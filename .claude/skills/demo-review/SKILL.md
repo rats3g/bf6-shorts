@@ -1,6 +1,6 @@
 ---
 name: demo-review
-description: Start the bf6-shorts review page in a sandbox for the user to try by hand (synthetic clips, a copy of their library, or chosen clips analysed from scratch), without touching their real shorts or data. Use when the user wants to try, test or see the review page or a review feature.
+description: Start the bf6-shorts review page in a sandbox for the user to try by hand (synthetic clips, a copy of their library, or chosen clips analyzed from scratch), without touching their real shorts or data. Use when the user wants to try, test or see the review page or a review feature.
 ---
 
 # Demo the review page
@@ -28,7 +28,7 @@ there with `BF6_ROOT`, so nothing the user does in the demo changes their real d
 Start it in the background (it serves until stopped) with `--no-browser` and a free port
 (default 8780), wait for the line `bf6-shorts is open at http://127.0.0.1:<port>/short/demo/`,
 then give the user that link and what to try. The page's Build button builds the short and
-plays it on its Video tab; its Home link leads to the home page (which doesn't analyse in the
+plays it on its Video tab; its Home link leads to the home page (which doesn't analyze in the
 demo). To build from the terminal instead:
 
 ```powershell

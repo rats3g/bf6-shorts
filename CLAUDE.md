@@ -26,8 +26,8 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 ## Commands
 
 ```powershell
-.venv\Scripts\python run.py home                  # home page: analyses on start; serves every page
-.venv\Scripts\python run.py                       # analyse (stages 1-6, resumable)
+.venv\Scripts\python run.py home                  # home page: analyzes on start; serves every page
+.venv\Scripts\python run.py                       # analyze (stages 1-6, resumable)
 .venv\Scripts\python -m pytest                    # all tests (~1 min)
 .venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
 .venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)

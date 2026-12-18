@@ -440,7 +440,7 @@ def build_short(name: str) -> Path:
     join_all(files, trans, joined, style, tmpdir)
     prog.step()
     final_tmp = d / f"{name}.part.mp4"
-    log("  mixing audio" + (" with music" if (style.get("audio") or {}).get("music") else "") + " and normalising loudness")
+    log("  mixing audio" + (" with music" if (style.get("audio") or {}).get("music") else "") + " and normalizing loudness")
     finish_audio(joined, final_tmp, style)
     prog.step()
     final = d / f"{name}.mp4"

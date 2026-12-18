@@ -7,9 +7,9 @@ output:
   crf: 18
   preset: medium
   # How the 16:9 gameplay fills the vertical frame:
-  #   crop       centre crop, fills the screen (kill feed, minimap and ammo are cut off)
+  #   crop       center crop, fills the screen (kill feed, minimap and ammo are cut off)
   #   blur       whole frame in the middle over a blurred, zoomed copy
-  #   crop-feed  centre crop with the kill feed pasted back in near the top
+  #   crop-feed  center crop with the kill feed pasted back in near the top
   #   fit        whole frame with black bars
   framing: crop
   feed_width: 0.9       # crop-feed: kill feed width as a fraction of the frame width

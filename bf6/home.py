@@ -50,7 +50,7 @@ APP_ID = "bf6-shorts"
 LANES = ("analyse", "build", "update")
 STATE_JSON = WORK / "home.json"      # when analysis last finished
 STAGE_RE = re.compile(r"Stage (\d): ([^(]+?)\s*(?:\(|$)")
-MODES = {"new": "Analysing new clips", "redetect": "Re-detecting every kill", "weapons": "Re-identifying weapons"}
+MODES = {"new": "Analyzing new clips", "redetect": "Re-detecting every kill", "weapons": "Re-identifying weapons"}
 RANGE_RE = re.compile(r"\d+[hdw]")
 
 
@@ -252,14 +252,14 @@ def serve(port: int = PORT, path: str = "/", open_browser: bool = True, analyse:
         try:
             start_analysis("new")
         except Refused as e:
-            log(f"Not analysing: {e}")
+            log(f"Not analyzing: {e}")
     if open_browser:
         webbrowser.open(url)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         if JOBS.running():
-            log("\nStopped. Analysis carries on where it left off next time.")
+            log("\nStopped. Analysis picks up where it left off next time.")
             os._exit(0)   # don't wait for the clip being decoded
     finally:
         srv.server_close()
@@ -283,7 +283,7 @@ def config_problem() -> str:
         return f"config.yaml can't be read: {e}"
     if not str(cfg.get("player_name") or "").strip():
         return (f"Set player_name (your name as the kill feed shows it) and clip_sources (your clip folders) "
-                f"in {CONFIG}, then press Analyse.")
+                f"in {CONFIG}, then press Analyze.")
     return ""
 
 

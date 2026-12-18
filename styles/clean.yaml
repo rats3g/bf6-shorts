@@ -1,4 +1,4 @@
-# Plain: hard cuts, no overlays, normalised audio.
+# Plain: hard cuts, no overlays, normalized audio.
 output:
   width: 1920
   height: 1080

@@ -1,8 +1,8 @@
 """Try the review page in a sandbox, without touching your real shorts or data.
 
     python dev/demo_review.py                      # synthetic clips (works anywhere, ~5 s)
-    python dev/demo_review.py --library            # a copy of your analysed library
-    python dev/demo_review.py --clips D:/Clips/X   # analyse clips from scratch (folders, files or globs)
+    python dev/demo_review.py --library            # a copy of your analyzed library
+    python dev/demo_review.py --clips D:/Clips/X   # analyze clips from scratch (folders, files or globs)
     options: --recipe NAME  --since 30d  --player NAME  --port 8780  --no-browser  --keep
 
 The sandbox lives in build/demo/<mode>/ and the tool runs there with BF6_ROOT, so accepting,
@@ -25,10 +25,10 @@ DEMO = REPO / "build" / "demo"
 
 
 def from_library(root: Path, recipe: str, since: str | None):
-    """A copy of your analysed data, with the previews of the moments the recipe picks."""
+    """A copy of your analyzed data, with the previews of the moments the recipe picks."""
     for f in ("config.yaml", "clips.json", "kills.csv", "moments.csv"):
         if not (REPO / f).exists():
-            sys.exit(f"No {f} next to run.py: analyse your clips first (python run.py), or use the synthetic demo.")
+            sys.exit(f"No {f} next to run.py: analyze your clips first (python run.py), or use the synthetic demo.")
     if root.exists():
         shutil.rmtree(root)
     root.mkdir(parents=True)
@@ -69,7 +69,7 @@ def from_clips(root: Path, sources: list[str], recipe: str, since: str | None, p
     (root / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
     for d in ("recipes", "styles", "icons", "assets"):
         shutil.copytree(REPO / d, root / d)
-    print(f"Analysing {', '.join(sources)} as {cfg['player_name']} (about half a minute per clip) ...")
+    print(f"Analyzing {', '.join(sources)} as {cfg['player_name']} (about half a minute per clip) ...")
     p = subprocess.run([sys.executable, str(REPO / "run.py"), "--no-input"], env={**os.environ, "BF6_ROOT": str(root)})
     if p.returncode:
         sys.exit(p.returncode)
@@ -88,8 +88,8 @@ def env_root(root: Path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     src = ap.add_mutually_exclusive_group()
-    src.add_argument("--library", action="store_true", help="copy your analysed library (kills, moments, previews)")
-    src.add_argument("--clips", nargs="+", help="analyse these clips from scratch: folders, files or globs")
+    src.add_argument("--library", action="store_true", help="copy your analyzed library (kills, moments, previews)")
+    src.add_argument("--clips", nargs="+", help="analyze these clips from scratch: folders, files or globs")
     ap.add_argument("--recipe", help="recipe for the demo short (default: all, or triples-plus with your clips)")
     ap.add_argument("--since", help="only moments from the last e.g. 30d")
     ap.add_argument("--player", help="player_name for --clips (default: the one in config.yaml)")

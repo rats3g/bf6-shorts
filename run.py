@@ -1,6 +1,6 @@
 """BF6 highlight tool.
 
-  python run.py home [--port 8765] [--no-analyse]   (the Windows release opens it on double-click)
+  python run.py home [--port 8765] [--no-analyze]   (the Windows release opens it on double-click)
   python run.py [--stage N] [--redo <clip|all>] [--source <folder-or-glob> ...]
   python run.py find-name [--rebuild]
   python run.py name [--list | <group> "<weapon>"]
@@ -50,14 +50,15 @@ def cmd_analyse(argv, ask: bool = False):
 
 def cmd_home(argv):
     ap = argparse.ArgumentParser(prog=f"{CMD} home",
-                                 description="Open the home page: analyses new clips, then lets you name kills, "
+                                 description="Open the home page: analyzes new clips, then lets you name kills, "
                                              "start, review and build shorts, and update.")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true", help="don't open the page in the browser")
-    ap.add_argument("--no-analyse", action="store_true", help="don't analyse new clips on start")
+    ap.add_argument("--no-analyze", action="store_true", help="don't analyze new clips on start")
+    ap.add_argument("--no-analyse", dest="no_analyze", action="store_true", help=argparse.SUPPRESS)  # old spelling
     a = ap.parse_args(argv)
     from bf6.home import serve
-    code = serve(a.port, open_browser=not a.no_browser, analyse=not a.no_analyse)
+    code = serve(a.port, open_browser=not a.no_browser, analyse=not a.no_analyze)
     if code:
         sys.exit(code)
 
@@ -104,7 +105,7 @@ def cmd_name(argv):
         pairs = [a.pairs]
     for gid, weapon in pairs:
         n = W.apply_group_name(gid.strip(), weapon.strip())
-        log(f"{gid}: labelled {n} kill(s) as {weapon.strip()}")
+        log(f"{gid}: labeled {n} kill(s) as {weapon.strip()}")
     added = W.enrich_templates()
     if added:
         log(f"Added {added} more example icon(s) to icons/")
@@ -160,7 +161,7 @@ def cmd_review_kills(argv):
     ap = argparse.ArgumentParser(prog=f"{CMD} review-kills",
                                  description="Check kills one by one in the browser (default: unnamed and low-confidence ones).")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--weapon", help="check every kill labelled with this weapon instead")
+    g.add_argument("--weapon", help="check every kill labeled with this weapon instead")
     g.add_argument("--clip", help="check every kill in clips whose name contains this (or a clip id)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")

@@ -213,7 +213,7 @@ def run_weapons(clips: dict, todo: list[str], hint: str | None = None) -> dict:
     if pending:
         groups = build_groups(pending)
         if label_leftovers():
-            log("  only tiny groups: labelled with best guesses for the low-confidence review")
+            log("  only tiny groups: labeled with best guesses for the low-confidence review")
         else:
             log(f"  {len(pending)} kill(s) in {len(groups)} group(s) of look-alike icons need a weapon name:")
             where = f"at {hint}" if hint else f"with {CMD} review-kills"

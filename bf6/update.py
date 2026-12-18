@@ -170,7 +170,7 @@ def startup(argv: list[str], ask: bool) -> int | None:
     try:
         install(info)
     except UpdateError as e:
-        log(f"Update failed: {e}\nCarrying on with {current()}.\n")
+        log(f"Update failed: {e}\nContinuing with {current()}.\n")
         return None
     # The swap is done: nothing may be imported from here on (see the module docstring).
     return run_new(argv)

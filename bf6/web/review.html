@@ -283,7 +283,7 @@ let vid = null;
 function renderEditor() {
   const ed = $('editor');
   const c = sel !== null ? S.cutlist[sel] : null;
-  if (!c || c.missing) { ed.innerHTML = '<div class="empty">' + (c ? 'This moment no longer exists (clip re-analysed?). Remove it.' : 'Select a cut to trim it.') + '</div>'; vid = null; return; }
+  if (!c || c.missing) { ed.innerHTML = '<div class="empty">' + (c ? 'This moment no longer exists (clip re-analyzed?). Remove it.' : 'Select a cut to trim it.') + '</div>'; vid = null; return; }
   if (vid && ed.dataset.id === c.moment_id) { drawTimeline(); renderAudio(); return; }
   ed.dataset.id = c.moment_id;
   ed.innerHTML = `

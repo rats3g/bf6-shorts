@@ -111,7 +111,7 @@
     <div class="bar" id="abar" hidden><i></i></div>
     <div class="sub" id="asub"></div>
     <div class="row abuttons">
-      <button class="b accept" id="a-new" onclick="analyse('new')" title="Find kills in clips that are new since the last analysis">Analyse new clips</button>
+      <button class="b accept" id="a-new" onclick="analyse('new')" title="Find kills in clips that are new since the last analysis">Analyze new clips</button>
       <button class="b" id="a-weapons" onclick="analyse('weapons')" title="Match every kill's icon against your saved icons again">Re-identify weapons</button>
       <button class="b" id="a-redetect" onclick="analyse('redetect')" title="Find the kills in every clip again (as long as the first analysis)">Re-detect all kills</button>
     </div>
@@ -279,9 +279,9 @@ function renderAnalysis() {
     $('astate').innerHTML = `<span class="bad">Analysis stopped:</span> ${esc(j.error)}`;
     $('asub').textContent = summary + ' · the log below says more';
   } else {
-    $('astate').textContent = c.clips ? 'Up to date' : 'No clips analysed yet';
-    const last = H.last_analysis ? ` · last analysed ${when(H.last_analysis.finished)}` : '';
-    const extra = c.no_preview ? ` · ${plural(c.no_preview, 'moment')} without a preview (Analyse new clips makes them)` : '';
+    $('astate').textContent = c.clips ? 'Up to date' : 'No clips analyzed yet';
+    const last = H.last_analysis ? ` · last analyzed ${when(H.last_analysis.finished)}` : '';
+    const extra = c.no_preview ? ` · ${plural(c.no_preview, 'moment')} without a preview (Analyze new clips makes them)` : '';
     $('asub').textContent = summary + last + (c.missing ? ` · ${plural(c.missing, 'clip')} no longer found` : '') + extra;
     $('asub').title = '';
   }
@@ -310,7 +310,7 @@ function suggestNaming() {
   if (c.unnamed <= +(localStorage.getItem('bf6.namingLater') || 0)) return;
   $('dlg-t').textContent = `${plural(c.unnamed, 'kill needs', 'kills need')} a weapon name`;
   $('dlg-p').textContent = (c.groups ? `The analysis found ${plural(c.groups, 'weapon icon')} it hasn't seen before. ` : "Some kills' weapon icons don't match your saved icons. ")
-    + 'Name them now? Naming one icon names its look-alikes, and every icon you name is recognised next time.';
+    + 'Name them now? Naming one icon names its look-alikes, and every icon you name is recognized next time.';
   $('dlg').classList.add('on');
 }
 function laterNaming() { localStorage.setItem('bf6.namingLater', H.counts.unnamed); $('dlg').classList.remove('on'); }

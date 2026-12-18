@@ -21,7 +21,7 @@ Pick one per work session; update this file when something is done or decided.
 
 ## Later
 
-4. **Analyse new clips automatically, without disturbing games.** Clips come from a replay
+4. **Analyze new clips automatically, without disturbing games.** Clips come from a replay
    buffer during play, so analysis must never compete with the game for the GPU (detection
    decodes on the GPU, previews encode with ffmpeg). Ideas:
    - only start while the game isn't running (check for its process; name in config), and
@@ -72,12 +72,12 @@ Pick one per work session; update this file when something is done or decided.
 - **Headshot moments** (the skull icon in the feed): not needed.
 - **Code signing** to remove the "Windows protected your PC" warning: not worth the
   yearly cost.
-- **Colour-insensitive icon matching** (tried 2026-12-17). Cause of the misses: in
+- **Color-insensitive icon matching** (tried 2026-12-17). Cause of the misses: in
   `weapons.feature` the red-victim cut-off fires on the orange tint at the icon itself
   (column 8-10 of 150), so almost nothing of a tinted icon is compared. Variants measured
   leave-one-out on the library's 1120 icon crops (`work/crops`, truth from kills.csv):
   no red cut-off, stricter red, red only where it stands out like text, and the palest
-  channel instead of grey, each at MATCH_OK 0.93-0.97. All were worse than the current
+  channel instead of gray, each at MATCH_OK 0.93-0.97. All were worse than the current
   feature at every threshold: at ~22 wrong names the current one names 976 right, the best
   variant 762-886; on the 177 kills checked by hand alone, at 8 wrong: 53 right vs 43. The
   tinted icons it recovers look too much like other weapons (PW7A2, KORD 6P67, SGX) to

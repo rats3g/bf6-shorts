@@ -82,7 +82,7 @@ def test_analysis_runs_on_start_and_its_log_is_on_the_page(page: Page, make_home
     wait_analysed(home)
     page.goto(home.url)
     expect(page.locator("#astate")).to_have_text("Up to date")
-    expect(page.locator("#asub")).to_contain_text("2 clips · 8 kills · 3 moments · last analysed")
+    expect(page.locator("#asub")).to_contain_text("2 clips · 8 kills · 3 moments · last analyzed")
     expect(page.locator("#suggest")).to_be_hidden()
     expect(page.locator("#ksum")).to_have_text("Every kill has a weapon name. 8 kills in all.")
     page.get_by_text("Log").click()
@@ -95,7 +95,7 @@ def test_analysis_runs_on_start_and_its_log_is_on_the_page(page: Page, make_home
 def test_a_running_analysis_shows_its_stage_and_time_left(page: Page, make_home):
     home = make_home()
     wait_analysed(home)
-    running = {"id": 99, "lane": "analyse", "title": "Analysing new clips", "short": None, "state": "running",
+    running = {"id": 99, "lane": "analyse", "title": "Analyzing new clips", "short": None, "state": "running",
                "error": "", "result": None, "phase": "Stage 2 of 6: kill detection", "progress": 0.4,
                "left": "about 3 min left", "last": "  [2/5] Replay.mp4: 4 kill(s) in 31.2s, about 3 min left",
                "lines": [], "started": 0, "ended": None, "seconds": 60}
@@ -107,7 +107,7 @@ def test_a_running_analysis_shows_its_stage_and_time_left(page: Page, make_home)
 
     page.route("**/api/home*", fake)
     page.goto(home.url)
-    expect(page.locator("#astate")).to_have_text("Analysing new clips: Stage 2 of 6: kill detection")
+    expect(page.locator("#astate")).to_have_text("Analyzing new clips: Stage 2 of 6: kill detection")
     expect(page.locator("#asub")).to_contain_text("about 3 min left · [2/5] Replay.mp4: 4 kill(s)")
     expect(page.locator("#abar i")).to_have_attribute("style", "width: 40%;")
     for b in ("#a-new", "#a-weapons", "#a-redetect"):

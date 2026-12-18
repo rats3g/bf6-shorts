@@ -13,7 +13,7 @@ moments (double, triple, …) and builds YouTube Shorts from the ones you pick.
 2. Double-click `bf6-shorts.exe`. It opens the [home page](#home-page) in your browser and
    creates `config.yaml` next to it. Open that in Notepad and set `clip_sources` (your clip
    folders) and `player_name` (your name as the kill feed shows it), then press
-   *Analyse new clips* on the page.
+   *Analyze new clips* on the page.
 3. Everything else is on the home page: naming kills, starting a short, picking its moments,
    building it. Keep the console window open while you use the page; it shows the same
    progress.
@@ -22,7 +22,7 @@ Every command below also works from a terminal in the folder (in Explorer: right
 *Open in Terminal*), with `.\bf6-shorts.exe` in place of `python run.py`, e.g.:
 
 ```powershell
-.\bf6-shorts.exe                                        # analyse your clips
+.\bf6-shorts.exe                                        # analyze your clips
 .\bf6-shorts.exe new friday --from triples-plus --since 18h
 .\bf6-shorts.exe review friday
 .\bf6-shorts.exe build friday
@@ -36,7 +36,7 @@ folder.
 When a new release is out, the tool says so when it starts (it asks GitHub at most once a day).
 The home page shows an *Update* button: it installs the release, restarts the tool and reloads
 the page. A command started by double-clicking asks *Update now?* in its window instead: press
-Enter and it updates, then carries on with the new version. From a terminal, run:
+Enter and it updates, then continues with the new version. From a terminal, run:
 
 ```powershell
 .\bf6-shorts.exe update           # download and install the newest release
@@ -47,7 +47,7 @@ Enter and it updates, then carries on with the new version. From a terminal, run
 Updating replaces the program in place and keeps everything of yours: `config.yaml`,
 `kills.csv`, `work/`, `shorts/`, and the icons, recipes and styles you added, edited, renamed or
 deleted. Close review pages and other bf6-shorts windows first. Set `update_check: false` in
-`config.yaml` to stop the start-up check. Releases before v0.3.0 can't update themselves:
+`config.yaml` to stop the startup check. Releases before v0.3.0 can't update themselves:
 unzip the new version, copy your files over once (`config.yaml`, `kills.csv`, `moments.csv`,
 `clips.json`, `work/`, `shorts/`, `icons/`, and `recipes/` and `styles/` if you changed them),
 and use `update` from then on.
@@ -72,7 +72,7 @@ Windows may say "Windows protected your PC" because the exe isn't code-signed: c
    - `clip_sources`: your clip folders, e.g. `C:/Users/<you>/Videos/NVIDIA/Battlefield 6`
      (default: a `clips/` folder here).
    - `player_name`: your name exactly as the kill feed shows it. Analysis stops until it is set.
-4. Open the home page: `.venv\Scripts\python run.py home`. It analyses your clips first. The
+4. Open the home page: `.venv\Scripts\python run.py home`. It analyzes your clips first. The
    first run builds an image of your name from your clips (check
    `work/names/<name>_<height>_check.png`, see
    [Your name in the kill feed](#your-name-in-the-kill-feed)). Kills whose weapon icon
@@ -80,7 +80,7 @@ Windows may say "Windows protected your PC" because the exe isn't code-signed: c
    check page (see [Naming weapons](#naming-weapons)).
 5. Make a short on the page, or from the terminal:
    ```powershell
-   .venv\Scripts\python run.py                # analyse only
+   .venv\Scripts\python run.py                # analyze only
    .venv\Scripts\python run.py new friday --from triples-plus --since 18h
    .venv\Scripts\python run.py review friday
    .venv\Scripts\python run.py build friday
@@ -95,11 +95,11 @@ python run.py home          # the Windows release opens it when you double-click
 ```
 
 A local page at `http://127.0.0.1:8765/` (the next free port if that one is taken; starting
-it again while it runs just opens the page). It analyses new clips as soon as it starts and
+it again while it runs just opens the page). It analyzes new clips as soon as it starts and
 shows how far it is: the stage, a progress bar and the time left, with the log underneath.
 The console window prints the same lines, so you can also follow it there.
 
-- **Analysis**: *Analyse new clips* (also makes previews that are missing),
+- **Analysis**: *Analyze new clips* (also makes previews that are missing),
   *Re-identify weapons* (stage 3 for every clip, then moments and previews) and
   *Re-detect all kills* (as long as the first analysis). Weapon names you corrected are kept.
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
@@ -111,7 +111,7 @@ The console window prints the same lines, so you can also follow it there.
 - **Update**: a button in the corner when a newer release is out (Windows release).
 
 Analysis and a build can run at the same time; the kill check page can be used while
-analysis runs. `--no-analyse` skips the analysis on start, `--port` picks another port,
+analysis runs. `--no-analyze` skips the analysis on start, `--port` picks another port,
 `--no-browser` doesn't open the browser. `review` and `review-kills` open the same server at
 their page.
 
@@ -189,7 +189,7 @@ The run ends with a count of new, skipped and redone clips.
 
 ### Naming weapons
 
-Battlefield 6 shows only an icon by the ammo counter, so weapons are recognised from the
+Battlefield 6 shows only an icon by the ammo counter, so weapons are recognized from the
 kill-feed icon. Icons that match nothing in `icons/` are grouped by look and left unnamed.
 The run ends with how many kills need a name. Name them on the kill check page (the home
 page offers it, or `python run.py review-kills`; see
@@ -240,7 +240,7 @@ one by one:
 
 ```powershell
 python run.py review-kills                    # kills without a weapon name, and low-confidence ones
-python run.py review-kills --weapon PW7A2     # every kill labelled PW7A2
+python run.py review-kills --weapon PW7A2     # every kill labeled PW7A2
 python run.py review-kills --clip KORD_       # every kill in matching clips
 ```
 
@@ -257,13 +257,13 @@ closest saved icons. You can also play the moment.
 
 Every decision is saved as a manual correction and moments are rebuilt. A confirmed icon is
 added to `icons/` when it would help later matching, and unnamed kills on the list that then
-match it are named straight away (an open green dot; they stay on the list to look at, and
-changing the confirmed kill's weapon unnames them again). *Analyse new clips* on the home page
-(or `python run.py`) afterwards refreshes previews.
+match it are named right away (an open green dot; they stay on the list to look at, and
+changing the confirmed kill's weapon unnames them again). *Analyze new clips* on the home page
+(or `python run.py`) afterward refreshes previews.
 
 From the command line, `python run.py fix <clip> <time> --weapon NAME | --not-a-kill` does
 the same. Editing the `weapon` column in `kills.csv` by hand works too: the row becomes
-`manual=true`. Manual corrections are kept when a clip is re-analysed.
+`manual=true`. Manual corrections are kept when a clip is re-analyzed.
 
 `python -m bf6.sheet [clip ...] [--low 0.7]` writes contact sheets to `work/sheets/`.
 
@@ -299,11 +299,11 @@ straight to the short folder.
   - ±0.5 s nudges, and Reset back to the default padding.
   - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.
   - Per cut, you can override the transition into it or remove the cut.
-  - Audio, for a recording with several audio tracks: tick the tracks to mix for this cut.
+  - Audio, for a recording with several audio tracks: check the tracks to mix for this cut.
     Solo plays the cut with one track only, Default goes back to `audio_tracks` from
     `config.yaml`, and Play cut plays the chosen mix.
 
-Red marks on the timeline are kills. The grey bar shows the default padding.
+Red marks on the timeline are kills. The gray bar shows the default padding.
 
 **Build** (top right) renders the cut list with a progress bar (see [Building](#building)).
 When it's done, the **Video** tab plays the short, with a button to open its folder. After a
@@ -348,7 +348,7 @@ style: montage
 
 ## Styles
 
-`styles/*.yaml` control how a short looks and sounds. Three come with the project:
+`styles/*.yaml` control how a short looks and sounds. Four come with the project:
 
 - `shorts`: YouTube Shorts, vertical 1080×1920.
 - `shorts-plain`: the same, without title cards or the kill counter.
@@ -359,10 +359,10 @@ Settings:
 
 - **output**: resolution, fps, x264 crf/preset, and `framing`. Framing controls how 16:9
   gameplay fills a frame of another shape:
-  - `crop`: centre crop that fills the frame; the corners of the HUD are cut off. This is
+  - `crop`: center crop that fills the frame; the corners of the HUD are cut off. This is
     the Shorts default.
-  - `blur`: the whole frame, centred over a blurred, zoomed copy of itself.
-  - `crop-feed`: centre crop with the kill feed pasted back in near the top
+  - `blur`: the whole frame, centered over a blurred, zoomed copy of itself.
+  - `crop-feed`: center crop with the kill feed pasted back in near the top
     (`feed_width`, `feed_top`).
   - `fit`: the whole frame with black bars.
 - **transition**: any ffmpeg xfade type (`fade`, `wipeleft`, `slideup`, `circleopen`, …)
@@ -388,13 +388,13 @@ Renders `shorts/friday/friday.mp4` (the review page's *Build* button does the sa
    [Audio tracks](#audio-tracks)). Unchanged cuts are reused.
 2. Cuts are joined by stream copy if every transition is a hard cut. Otherwise they are
    joined with xfade a few at a time, and the intro/outro are added.
-3. Music is mixed in and loudness is normalised.
+3. Music is mixed in and loudness is normalized.
 
 You get a warning if a transition is longer than the lead-in before the incoming cut's first kill.
 For vertical output you also get a warning if the short runs over 3 minutes, YouTube's limit
 for a Short.
 
-Audio is normalised to −14 LUFS, the level YouTube (Shorts included) plays everything at:
+Audio is normalized to −14 LUFS, the level YouTube (Shorts included) plays everything at:
 louder uploads are only turned down, and quieter ones are left quiet. The mix is measured,
 given one gain and peak-limited, then encoded, and the encoded audio is measured again (AAC
 encoding adds peaks of its own). Gain and limiter are adjusted until the encoded audio is
@@ -417,7 +417,7 @@ build says so.
 ## Your name in the kill feed
 
 Detection looks for an image of "▸ <player_name>" in the kill feed. The image is matched
-by the shape of the text, not its colour. That matters because until about mid-2026 the
+by the shape of the text, not its color. That matters because until about mid-2026 the
 game drew your own name bright green, like a squadmate's, and now draws it near-white. Green
 and blue lines count as squadmates' or teammates' only when they lack the "▸" marker, which
 only your own name gets. The first time detection runs for a name, it builds the image from
@@ -480,8 +480,8 @@ To try the review page (and the home page around it) by hand without touching yo
 
 ```powershell
 .venv\Scripts\python dev\demo_review.py              # synthetic clips (works anywhere)
-.venv\Scripts\python dev\demo_review.py --library    # a copy of your analysed library
-.venv\Scripts\python dev\demo_review.py --clips D:\Clips\Some --player NAME   # analyse clips from scratch
+.venv\Scripts\python dev\demo_review.py --library    # a copy of your analyzed library
+.venv\Scripts\python dev\demo_review.py --clips D:\Clips\Some --player NAME   # analyze clips from scratch
 ```
 
 The sandbox is kept in `build/demo/<mode>/`; build its short with

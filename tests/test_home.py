@@ -121,7 +121,7 @@ def test_a_job_follows_the_pipelines_stages_and_progress(jobs):
         log("Stage 4: moments")
         return {"unnamed": 2}
 
-    job = jobs.start("analyse", "Analysing new clips", work)
+    job = jobs.start("analyse", "Analyzing new clips", work)
     wait_until(lambda: job.done == 2, what="progress")
     v = job.view()
     assert (v["state"], v["phase"], v["progress"], v["last"]) == \
@@ -151,8 +151,8 @@ def test_a_failed_job_says_why(jobs, error, shown):
 def test_one_job_per_lane_and_an_update_runs_alone(jobs):
     go = threading.Event()
     wait = lambda job: go.wait(10)
-    jobs.start("analyse", "Analysing new clips", wait)
-    with pytest.raises(H.Refused, match="Analysing new clips is still running"):
+    jobs.start("analyse", "Analyzing new clips", wait)
+    with pytest.raises(H.Refused, match="Analyzing new clips is still running"):
         jobs.start("analyse", "Re-detecting every kill", wait)
     jobs.start("build", "Building a", wait, short="a")       # a build alongside analysis is fine
     with pytest.raises(H.Refused, match="Wait until"):
@@ -162,7 +162,7 @@ def test_one_job_per_lane_and_an_update_runs_alone(jobs):
     go.clear()
     jobs.start("update", "Updating", wait)
     with pytest.raises(H.Refused, match="Updating"):
-        jobs.start("analyse", "Analysing new clips", wait)
+        jobs.start("analyse", "Analyzing new clips", wait)
     go.set()
     wait_until(lambda: not jobs.running(), what="the update")
     jobs.blocked = "Restarting"
@@ -454,7 +454,7 @@ def test_update_from_the_page_installs_and_hands_over(data, jobs, monkeypatch):
     assert installed == ["v0.6.0"] and result == {"code": 0}
     assert handed == [["home", "--no-browser", "--port", str(port)]]
     with pytest.raises(H.Refused, match="Restarting"):
-        jobs.start("analyse", "Analysing new clips", lambda job: None)
+        jobs.start("analyse", "Analyzing new clips", lambda job: None)
 
 
 def test_update_refused_from_source_or_when_up_to_date(monkeypatch):
@@ -476,3 +476,11 @@ def test_double_click_opens_the_home_page(monkeypatch):
         monkeypatch.setattr(sys, "argv", ["run.py", *argv])
         run.main(ask=ask)
     assert called == [("home", []), ("analyse", []), ("build", ["x"]), ("analyse", ["--stage", "4"])]
+
+
+def test_no_analyze_flag_and_its_old_spelling(monkeypatch):
+    seen = []
+    monkeypatch.setattr(H, "serve", lambda port, open_browser, analyse: seen.append(analyse) or 0)
+    for argv in ([], ["--no-analyze"], ["--no-analyse"]):
+        run.cmd_home(["--no-browser", *argv])
+    assert seen == [True, False, False]
