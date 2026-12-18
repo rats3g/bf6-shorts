@@ -315,15 +315,24 @@ straight to the short folder.
 
 - **Candidates**: moments that match the recipe and are neither accepted nor skipped.
   Hover a card to preview it, click it to watch with sound, then press Accept or Skip.
+  The player that opens shows the moment (size, weapons, date, clip, streak) and where it
+  is among the cards shown ("12 / 274"), and has **Accept** (`A`), **Accept streak**,
+  **Skip** (`S`), **Previous** (`←`), **Next** (`→` or `N`) and **Close** (`Esc`): Accept
+  and Skip go on to the next card and play it, so you can go through the whole list
+  without leaving it (Undo works there too).
   After Accept, Skip or Accept streak a note with **Undo** shows for a few seconds (`U` or
   `Ctrl+Z` undo the last one too, until the next change). **Restore N skipped** in the
   header brings every skipped moment back.
   With the keyboard: the arrow keys (or `J`/`K`) move a ring over the cards, `A` accepts,
-  `S` skips (the ring stays put, on the next card), `Space` or `Enter` plays the preview
-  (`A` or `S` there take that moment and close it) and `Esc` closes it.
+  `S` skips (the ring stays put, on the next card), `Space` or `Enter` opens the player
+  and `Esc` closes it.
   **Sort** changes their order (oldest or newest first, most or fewest kills, least
   confident first, weapon, longest streaks). It starts at the recipe's `order`; a different
   choice is remembered for that short in this browser and doesn't change the recipe.
+  The **size** chips (Single … Penta+, each with its count; pick several) and the **Weapon**
+  field (any weapon of the moment, part of a name is enough; its list shows the weapons
+  there are) narrow the cards shown, "Showing N of M"; **Clear** shows them all again. The
+  keys only go over the cards shown, and the filter is remembered like the sort.
   A moment that is part of a longer kill streak also has **Accept streak**: it adds all the
   streak's moments, each as its own cut, in order, also those the recipe leaves out (fewer
   kills than `kills_min`, say), but not those already accepted or skipped. Its menu (▾)

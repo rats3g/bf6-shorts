@@ -403,3 +403,110 @@ def test_review_candidates_with_the_keyboard(page: Page, review):
     expect(page.locator("#nc")).to_have_text("(1)")
     expect(focused.locator(".badge")).to_have_text("quad")
     expect(page.locator("#view-c .toolbar .kbd").first).to_be_visible()  # the keys are shown
+
+
+def test_filter_candidates_by_size_and_weapon(page: Page, review):
+    page.goto(review.url)
+    badges, chips, shown = page.locator(".card .badge"), page.locator("#sizes button"), page.locator("#shown")
+    expect(chips).to_have_text(["Single 1", "Triple 1", "Quad 1"])        # the sizes there are, with counts
+    expect(shown).to_be_hidden()
+    chips.filter(has_text="Quad").click()
+    expect(badges).to_have_text(["quad"])
+    expect(shown).to_have_text("Showing 1 of 3")
+    chips.filter(has_text="Triple").click()                               # several sizes at once
+    expect(badges).to_have_text(["triple", "quad"])
+    expect(chips.filter(has_text="Triple")).to_have_attribute("aria-pressed", "true")
+    assert page.locator("#wlist option").evaluate_all("os => os.map(o => o.value)") == ["M4A1", "B36A4", "M67"]
+    page.fill("#wf", "m67")                                               # any weapon of the moment
+    expect(badges).to_have_text(["triple"])
+    expect(shown).to_have_text("Showing 1 of 3")
+    page.reload()                                                         # kept in this browser
+    expect(page.locator("#wf")).to_have_value("m67")
+    expect(badges).to_have_text(["triple"])
+
+    page.fill("#wf", "M4A1")                                              # the triple and the quad
+    page.keyboard.press("Enter")                                          # leaves the field
+    expect(badges).to_have_text(["triple", "quad"])
+    focused = page.locator(".card.kf")
+    page.keyboard.press("ArrowRight")
+    expect(focused.locator(".badge")).to_have_text("triple")
+    page.keyboard.press("j")
+    page.keyboard.press("j")                                              # only the shown cards
+    expect(focused.locator(".badge")).to_have_text("quad")
+    quad = focused.get_attribute("id")[2:]
+    page.keyboard.press("a")
+    expect(page.locator("#nl")).to_have_text("(1)")
+    assert [r["moment_id"] for r in cutlist(review)] == [quad]
+    expect(shown).to_have_text("Showing 1 of 2")
+    expect(focused.locator(".badge")).to_have_text("triple")
+
+    page.locator("#view-c .toolbar").get_by_role("button", name="Clear").click()
+    expect(badges).to_have_text(["triple", "single"])
+    expect(shown).to_be_hidden()
+    page.reload()
+    expect(badges).to_have_text(["triple", "single"])
+
+
+def test_triage_candidates_in_the_preview_player(page: Page, review):
+    page.goto(review.url)
+    modal, pos, info = page.locator("#modal"), page.locator("#mpos"), page.locator("#minfo")
+    plays = "id => { const v = document.getElementById('mvideo'); return v.src.includes(id) && v.currentTime > 0.2; }"
+    ids = [c.get_attribute("id")[2:] for c in page.locator(".card").all()]   # triple, single, quad
+    page.locator(".card .media").first.click()
+    expect(modal).to_have_class("modal on")
+    expect(pos).to_have_text("1 / 3")
+    for text in ("triple", "M4A1; M67", "Replay 2026-12-15 21-46-58.mp4", "3 kills · streak of 4"):
+        expect(info).to_contain_text(text)
+    expect(page.locator("#pstreak")).to_be_visible()                      # the triple's life is a streak
+    expect(modal.locator(".kbd")).to_have_text(["←", "A", "S", "→ / N", "Esc"])
+    page.wait_for_function(plays, arg=ids[0], timeout=15000)
+
+    page.keyboard.press("ArrowRight")
+    expect(pos).to_have_text("2 / 3")
+    expect(info).to_contain_text("single")
+    page.wait_for_function(plays, arg=ids[1], timeout=15000)
+    page.keyboard.press("ArrowLeft")
+    expect(pos).to_have_text("1 / 3")
+
+    page.locator("#pacc").click()                                         # accept, and on to the next
+    expect(page.locator("#nl")).to_have_text("(1)")
+    expect(modal).to_have_class("modal on")
+    expect(pos).to_have_text("1 / 2")
+    expect(info).to_contain_text("single")
+    page.wait_for_function(plays, arg=ids[1], timeout=15000)
+    toast = page.locator("#toast")
+    expect(toast).to_contain_text("Accepted triple")                      # above the player
+    assert page.evaluate("""() => { const r = document.getElementById('toast').getBoundingClientRect();
+        return document.getElementById('toast').contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }""")
+    page.keyboard.press("u")                                              # back to the triple
+    expect(page.locator("#nl")).to_have_text("(0)")
+    expect(pos).to_have_text("1 / 3")
+    expect(info).to_contain_text("triple")
+
+    page.keyboard.press("s")
+    expect(pos).to_have_text("1 / 2")
+    assert (review.short / "skipped.txt").read_text().split() == [ids[0]]
+    page.keyboard.press("n")
+    expect(pos).to_have_text("2 / 2")
+    expect(info).to_contain_text("quad")
+    expect(page.locator("#pstreak")).to_be_hidden()                       # a life by itself
+    page.keyboard.press("n")                                              # the last one: stays
+    expect(pos).to_have_text("2 / 2")
+    page.keyboard.press("a")
+    expect(pos).to_have_text("1 / 1")
+    assert [r["moment_id"] for r in cutlist(review)] == [ids[2]]
+    page.keyboard.press("Escape")
+    expect(modal).not_to_have_class("modal on")
+    expect(page.locator(".card.kf .badge")).to_have_text("single")       # the ring is where the player was
+
+
+def test_preview_player_follows_the_filter_and_accepts_streaks(page: Page, review):
+    page.goto(review.url)
+    page.locator("#sizes button").filter(has_text="Single").click()
+    page.locator("#sizes button").filter(has_text="Triple").click()
+    page.locator(".card .media").first.click()
+    expect(page.locator("#mpos")).to_have_text("1 / 2")                   # the shown cards only
+    page.locator("#pstreak").click()                                      # the triple and the single
+    expect(page.locator("#nl")).to_have_text("(2)")
+    expect(page.locator("#modal")).not_to_have_class("modal on")          # nothing shown is left
+    expect(page.locator("#toast")).to_contain_text("Accepted 4-kill streak")
