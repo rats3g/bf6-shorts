@@ -86,7 +86,8 @@ Pick one per work session; update this file when something is done or decided.
    icons/, typical clear examples. Fresh start: 179 named, 0 wrong (was ~191 named, 9 wrong).
    icons/ started over the same day (`dev/rebuild_icons.py`), then cleaned after looking at
    every icon: crops showing my name or little icon are never icons (`icon_quality`), and
-   mislabeled crops are left out of the examples. 118 icons of 31 weapons; the library then:
+   mislabeled crops are left out of the examples. 118 icons of 31 weapons, all checked by the
+   owner on 2026-12-18 (`work/icons-review.png`); the library then:
    538 kills named, 367 to name on the kill check page. Open: a triangle-stock gun (saved
    as MK 1 Mod 0 and Interdictor) has no name yet; NVO-228E and SVK-8.6 kills look alike.
 
