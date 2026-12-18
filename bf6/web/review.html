@@ -106,7 +106,16 @@
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 20; }
   .modal.on { display: grid; }
   .modal video { max-width: 90vw; max-height: 80vh; border-radius: 8px; }
-  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 15; display: flex; gap: 12px;
+  .player { width: min(1100px, 92vw); display: flex; flex-direction: column; gap: 10px; background: var(--panel);
+            border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; box-shadow: 0 10px 40px #000c; }
+  .player video { width: 100%; max-width: none; max-height: calc(100vh - 270px); background: #000; display: block; border-radius: 6px; }
+  .phead { display: flex; align-items: center; gap: 10px; }
+  .phead .badge { position: static; }
+  .phead #mpos { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .player .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .pact { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pact .grow { flex: 1; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; display: flex; gap: 12px;
            align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
            padding: 8px 10px 8px 14px; box-shadow: 0 6px 24px #000a; }
   .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
@@ -190,7 +199,25 @@
   </section>
 </main>
 <div class="toast" id="toast" hidden><span id="toastt"></span><button class="b small" onclick="undoLast()">Undo<span class="kbd">U</span></button></div>
-<div class="modal" id="modal" onclick="closeModal(event)"><span class="x">&times;</span><video id="mvideo" controls></video></div>
+<div class="modal" id="modal" onclick="if (event.target === this) closeModal()"><span class="x" onclick="closeModal()">&times;</span>
+  <div class="player">
+    <div id="minfo">
+      <div class="phead"><span class="badge" id="mbadge"></span><b id="mweap"></b><span id="mpos"></span></div>
+      <div class="sub" id="msub"></div>
+    </div>
+    <video id="mvideo" controls></video>
+    <div class="pact" onmousedown="event.preventDefault()">
+      <button class="b" id="pprev" onclick="step(-1)">Previous<span class="kbd">&larr;</span></button>
+      <span class="grow"></span>
+      <button class="b accept" id="pacc" onclick="decide('a')">Accept<span class="kbd">A</span></button>
+      <button class="b accept" id="pstreak" onclick="decide('streak')" title="Accept this streak's moments, each as its own cut">Accept streak</button>
+      <button class="b skip" id="pskip" onclick="decide('s')">Skip<span class="kbd">S</span></button>
+      <span class="grow"></span>
+      <button class="b" id="pnext" onclick="step(1)">Next<span class="kbd">&rarr; / N</span></button>
+      <button class="b" id="pclose" onclick="closeModal()">Close<span class="kbd">Esc</span></button>
+    </div>
+  </div>
+</div>
 
 <script>
 let S = null, sel = null, tab = 'c';
@@ -296,7 +323,7 @@ function renderFilters() {
 function renderGrid() {
   const g = $('grid');
   V = S.candidates.filter(m => bySize(m) && byWeapon(m));
-  renderFilters();
+  renderFilters(); syncPlayer();
   if (!S.candidates.length) { kf = -1; g.innerHTML = '<div class="empty">No candidates left. Everything matching this short is accepted or skipped.</div>'; return; }
   if (!V.length) { kf = -1; g.innerHTML = '<div class="empty">No candidates match the filter. <button class="lnk" onclick="clearFilter()">Show all</button></div>'; return; }
   g.innerHTML = V.map(m => `
@@ -337,12 +364,49 @@ function hoverPlay(el, id) {
   el.querySelector('img').style.display = 'none'; el.prepend(v);
 }
 function hoverStop(el) { const v = el.querySelector('video'); if (v) { v.pause(); v.remove(); } el.querySelector('img').style.display = ''; }
+// The preview player goes over the shown cards in their order (Previous / Next); Accept, Skip
+// and Accept streak move on to the next one and play it, so a whole list can be triaged here.
+let pi = -1, pid = null;   // the player's place in V and its moment
+const playerOn = () => $('modal').classList.contains('on');
 function openModal(id) {
-  const m = byId(id), v = $('mvideo');
-  openModal.id = id; v.src = m.preview; $('modal').classList.add('on');
-  v.onloadedmetadata = () => { v.currentTime = Math.max(0, m.default_in - m.preview_start); v.play(); };
+  const i = V.findIndex(m => m.id === id);
+  if (i < 0) return;
+  $('modal').classList.add('on'); playAt(i);
 }
-function closeModal(e) { if (e.target.id === 'mvideo') return; $('mvideo').pause(); $('modal').classList.remove('on'); }
+function closeModal() { $('mvideo').pause(); $('modal').classList.remove('on'); }
+function playAt(i) {
+  const m = V[i], v = $('mvideo');
+  pi = i; pid = m.id; renderPlayer(); focusCard(i);   // the ring follows, for when it closes
+  v.src = m.preview;
+  v.onloadedmetadata = () => { v.currentTime = Math.max(0, m.default_in - m.preview_start); v.play().catch(() => {}); };
+}
+function renderPlayer() {
+  const m = V[pi];
+  $('mbadge').className = 'badge ' + kcls(m.kills); $('mbadge').textContent = m.label;
+  $('mweap').textContent = m.weapons;
+  $('mpos').textContent = `${pi + 1} / ${V.length}`;
+  $('msub').textContent = `${m.recorded_at.replace('T', ' ')} · ${m.clip_name} · ${m.kills} kill${m.kills > 1 ? 's' : ''}` +
+    (m.streak > m.kills ? ` · streak of ${m.streak}` : '') + ` · confidence ${m.min_confidence.toFixed(2)}`;
+  $('pprev').disabled = pi === 0; $('pnext').disabled = pi === V.length - 1;
+  $('pstreak').hidden = !m.whole_streak;
+}
+function syncPlayer() {   // the grid changed under the player: keep its place
+  if (!playerOn()) return;
+  const i = V.findIndex(m => m.id === pid);
+  if (i >= 0) { pi = i; renderPlayer(); }
+}
+function step(d) { const i = Math.max(0, Math.min(pi + d, V.length - 1)); if (i !== pi) playAt(i); }
+async function decide(k) {
+  const m = V[pi];
+  if (!m || kbusy) return;
+  const next = V.slice(pi + 1).concat(V.slice(0, pi).reverse()).map(c => c.id);   // after it, else before
+  kbusy = true;
+  try { await (k === 'a' ? accept(m.id) : k === 's' ? skip(m.id) : acceptStreak(m.streak_id, false)); }
+  finally { kbusy = false; }
+  if (!playerOn()) return;
+  const id = next.find(id => V.some(c => c.id === id));
+  if (id) playAt(V.findIndex(c => c.id === id)); else { closeModal(); status('All shown candidates done'); }
+}
 const about = m => m ? m.label + (m.weapons ? ' · ' + m.weapons : '') : 'moment';
 async function accept(id) {
   const m = byId(id), before = itemsForSave();
@@ -378,10 +442,11 @@ async function undoLast() {
   await u.run(); await load();
   status('Undone: ' + u.text);
   const i = V.findIndex(c => c.id === u.id);
-  if (kf >= 0 && i >= 0) focusCard(i);   // back on the card that came back
+  if (i >= 0 && playerOn()) playAt(i);   // back on the moment that came back
+  else if (kf >= 0 && i >= 0) focusCard(i);
 }
 // Keyboard review: arrows or J/K move a focus ring over the cards, A accepts, S skips, Space or
-// Enter plays the preview (A or S there take that card and close it), Escape closes it.
+// Enter plays it in the preview player (see decide), Escape closes it.
 let kf = -1, kbusy = false;
 function focusCard(i) {
   document.querySelectorAll('.card.kf').forEach(c => c.classList.remove('kf'));
@@ -393,14 +458,16 @@ document.addEventListener('keydown', e => {
   if (tab !== 'c' || !S || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, n = V.length, modal = $('modal').classList.contains('on');
   const play = k === ' ' || k === 'Enter';
-  if (play && e.target.closest && e.target.closest('.card, .toast, video')) return;   // a focused button's own
+  if (play && e.target.closest && e.target.closest('.card, .toast, .pact, video')) return;   // a focused button's own
   let id = null;
   if (modal) {
     if (play) { e.preventDefault(); const v = $('mvideo'); v.paused ? v.play() : v.pause(); return; }
-    if (k !== 'a' && k !== 's') return;
-    id = openModal.id; $('mvideo').pause(); $('modal').classList.remove('on');
-    const i = V.findIndex(c => c.id === id);
-    if (i >= 0) focusCard(i);
+    if (k === 'ArrowRight' || k === 'n') step(1);
+    else if (k === 'ArrowLeft' || k === 'p') step(-1);
+    else if (k === 'a' || k === 's') decide(k);
+    else if (k === 'Escape') closeModal();
+    else return;
+    e.preventDefault(); return;
   } else {
     const cols = getComputedStyle($('grid')).gridTemplateColumns.split(' ').length;
     let to = null;
