@@ -84,9 +84,11 @@ Pick one per work session; update this file when something is done or decided.
    (346 kills with a known weapon); icons slid along the line instead of compared in place;
    named only with a clear lead (MARGIN_MIN 0.03) and a clear crop; only your decisions teach
    icons/, typical clear examples. Fresh start: 179 named, 0 wrong (was ~191 named, 9 wrong).
-   icons/ started over the same day (`dev/rebuild_icons.py`: 144 icons from those kills, plus
-   the clear icons of weapons without examples). The library then: 592 kills named, 313 in 59
-   look-alike groups to name on the kill check page.
+   icons/ started over the same day (`dev/rebuild_icons.py`), then cleaned after looking at
+   every icon: crops showing my name or little icon are never icons (`icon_quality`), and
+   mislabeled crops are left out of the examples. 118 icons of 31 weapons; the library then:
+   538 kills named, 367 to name on the kill check page. Open: a triangle-stock gun (saved
+   as MK 1 Mod 0 and Interdictor) has no name yet; NVO-228E and SVK-8.6 kills look alike.
 
 ## Decided against
 
