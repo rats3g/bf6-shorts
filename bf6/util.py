@@ -28,6 +28,7 @@ TOOLS = APP / "tools"   # ffmpeg and Tesseract bundled with the Windows release
 WORK = ROOT / "work"
 CLIPS_JSON = ROOT / "clips.json"
 KILLS_CSV = ROOT / "kills.csv"
+DEATHS_CSV = ROOT / "deaths.csv"
 MOMENTS_CSV = ROOT / "moments.csv"
 ICONS = ROOT / "icons"
 ASSETS = ROOT / "assets"

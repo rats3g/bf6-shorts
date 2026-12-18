@@ -66,7 +66,8 @@ def test_a_saved_file_says_what_each_setting_does(lib):
     item = P.read("recipe", "marauders")
     P.save("recipe", "marauders", item["data"], item["about"])
     text = (RECIPES / "marauders.yaml").read_text(encoding="utf-8")
-    assert "order: kills_desc       # chronological | newest | kills_desc | kills_asc | confidence | weapon\n" in text
+    assert "order: kills_desc       # chronological | newest | kills_desc | kills_asc | confidence | weapon | streak_desc\n" in text
+    assert "streak_min: 0           # kills in the same life (the kill streak); 0 = any\n" in text
     assert "recorded: {}            # {} for any time" in text
 
 
@@ -88,11 +89,11 @@ def test_missing_settings_are_the_builds_defaults(lib):
 
 
 def test_a_new_recipe(lib):
-    data = {**P.defaults("recipe"), "kills_min": 3, "weapons": ["P90", " scw-10 ", "P90"], "order": "newest",
+    data = {**P.defaults("recipe"), "kills_min": 3, "streak_min": 8, "weapons": ["P90", " scw-10 ", "P90"], "order": "newest",
             "recorded": {"since": "2w"}, "padding": {"before": 2.5, "after": "1"}, "style": "SHORTS"}
     assert P.save("recipe", "smg-triples", data, "  SMG   triples. ", new=True)["name"] == "smg-triples"
     r = R.load_yaml(RECIPES / "smg-triples.yaml")
-    assert r == {"recorded": {"since": "2w"}, "kills_min": 3, "weapons": ["P90", "scw-10"], "confidence_min": 0,
+    assert r == {"recorded": {"since": "2w"}, "kills_min": 3, "streak_min": 8, "weapons": ["P90", "scw-10"], "confidence_min": 0,
                  "order": "newest", "padding": {"before": 2.5, "after": 1}, "style": "shorts"}
     assert R.about(RECIPES / "smg-triples.yaml") == "SMG triples."
     assert any(x["name"] == "smg-triples" for x in R.recipes())
@@ -146,6 +147,7 @@ def test_an_unreadable_file_opens_with_defaults_and_saving_replaces_it(lib):
     ("recipe", "kills_min", 0, "Kills at least must be between 1 and 99"),
     ("recipe", "kills_min", 2.5, "Kills at least must be a whole number"),
     ("recipe", "kills_min", "", "Kills at least must be a number"),
+    ("recipe", "streak_min", -1, "Kill streak at least must be between 0 and 999"),
     ("recipe", "confidence_min", 2, "Confidence at least must be between 0 and 1"),
     ("recipe", "order", "random", "Order must be one of: chronological"),
     ("recipe", "weapons", [], "Pick at least one weapon"),
@@ -206,7 +208,7 @@ def test_names(name, ok):
 
 
 def test_delete_only_what_nothing_uses(lib):
-    with pytest.raises(P.Invalid, match="Style 'shorts' is used by recipe marauders: pick another style there first"):
+    with pytest.raises(P.Invalid, match="Style 'shorts' is used by recipes marauders, streaks: pick another style there first"):
         P.delete("style", "shorts")
     R.new_short("mine", "all", style="shorts-plain", hint=False)
     with pytest.raises(P.Invalid, match="Style 'shorts-plain' is used by short mine"):
@@ -224,8 +226,8 @@ def test_delete_only_what_nothing_uses(lib):
 
 def test_listing(lib):
     got = P.listing()
-    assert [r["name"] for r in got["recipes"]] == ["all", "marauders", "triples-plus"]
+    assert [r["name"] for r in got["recipes"]] == ["all", "marauders", "streaks", "triples-plus"]
     shorts = next(s for s in got["styles"] if s["name"] == "shorts")
-    assert shorts["users"] == {"recipes": ["marauders"], "shorts": []}
+    assert shorts["users"] == {"recipes": ["marauders", "streaks"], "shorts": []}
     assert got["orders"]["kills_desc"] == "Most kills" and "crop-feed" in got["framings"]
     assert yaml.safe_load(P.dump("style", got["defaults"]["style"])) == P.STYLE_DEFAULTS

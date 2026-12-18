@@ -23,6 +23,7 @@ KINDS = {"recipe": RECIPES, "style": STYLES}
 RECIPE_DEFAULTS = {
     "recorded": {},
     "kills_min": 1,
+    "streak_min": 0,
     "weapons": "any",
     "confidence_min": 0,
     "order": "chronological",
@@ -64,6 +65,8 @@ PLACEHOLDERS = {"label": "Triple", "kills": 3, "weapons": "M4A1"}
 COMMENTS = {
     "recipe": {
         "recorded": ([], "{} for any time, {since: 18h}, or {from: 2026-12-01T18:00, to: 2026-12-02}"),
+        "kills_min": ([], "kills in the moment (the multi-kill)"),
+        "streak_min": ([], "kills in the same life (the kill streak); 0 = any"),
         "weapons": ([], "or a list, e.g. [USG-90, M250]"),
         "confidence_min": ([], "0-1: leave out moments with a less certain weapon name"),
         "order": ([], " | ".join(R.ORDERS)),
@@ -266,6 +269,7 @@ def check_recipe(r: dict) -> dict:
                 raise Invalid(f"Recorded {k}: {rec[k]!r} isn't a date") from None
     r["recorded"] = rec
     _num(r, "kills_min", "Kills at least", 1, 99, integer=True)
+    _num(r, "streak_min", "Kill streak at least", 0, 999, integer=True)
     _num(r, "confidence_min", "Confidence at least", 0, 1)
     ws = r.get("weapons", "any")
     if ws != "any":

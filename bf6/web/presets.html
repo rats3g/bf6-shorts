@@ -115,7 +115,9 @@
               <legend>Which moments</legend>
               <div class="f">
                 <label for="r-kills">Kills at least</label>
-                <div><input type="number" id="r-kills" data-k="kills_min" min="1" max="99" step="1"></div>
+                <div><input type="number" id="r-kills" data-k="kills_min" min="1" max="99" step="1"><span class="hint">in the moment (2 a double, 3 a triple, ...)</span></div>
+                <label for="r-streak">Kill streak at least</label>
+                <div><input type="number" id="r-streak" data-k="streak_min" min="0" max="999" step="1"><span class="hint">kills in the same life; 0 for any. With 1 kill above: every moment of those lives</span></div>
                 <label for="r-wmode">Weapons</label>
                 <div class="inl">
                   <select id="r-wmode"><option value="any">Any weapon</option><option value="pick">Only these…</option></select>

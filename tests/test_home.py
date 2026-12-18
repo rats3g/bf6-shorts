@@ -324,7 +324,7 @@ def test_library_lists_each_recipes_weapons(server):
 
 def test_recipes_and_styles_from_the_page(server):
     st, got = call(server + "presets/api/list")
-    assert st == 200 and [r["name"] for r in got["recipes"]] == ["all", "marauders", "triples-plus"]
+    assert st == 200 and [r["name"] for r in got["recipes"]] == ["all", "marauders", "streaks", "triples-plus"]
     assert got["weapons"] == [] and got["orders"]["newest"] == "Newest first"
     st, item = call(server + "presets/api/item?kind=recipe&name=triples-plus")
     assert st == 200 and item["data"]["kills_min"] == 3 and item["about"] == "Moments with three or more kills, any weapon."
@@ -357,7 +357,7 @@ def test_library_lists_shorts_with_their_built_video(server):
     R.save_cutlist("newer", [{"moment_id": "c2_1000", "in": 7, "out": 20}, {"moment_id": "gone_1", "in": 0, "out": 1}])
     R.video("newer").write_bytes(b"mp4")
     st, lib = call(server + "api/library")
-    assert [r["name"] for r in lib["recipes"]] == ["all", "marauders", "triples-plus"]
+    assert [r["name"] for r in lib["recipes"]] == ["all", "marauders", "streaks", "triples-plus"]
     assert lib["recipes"][0]["about"] == "Every moment, oldest first."
     assert {s["name"] for s in lib["styles"]} >= {"clean", "shorts"}
     newer = next(s for s in lib["shorts"] if s["name"] == "newer")

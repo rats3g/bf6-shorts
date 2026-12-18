@@ -258,7 +258,7 @@ def test_edit_a_recipe_from_new_short(page: Page, make_home):
     expect(page.locator("#estat")).to_have_text("Saved")
     recipe = (home.root / "recipes" / "triples-plus.yaml").read_text(encoding="utf-8")
     assert recipe.startswith("# Moments with three or more kills, any weapon.\n")
-    assert "kills_min: 4\n" in recipe and "weapons: [B36A4]" in recipe
+    assert "\nkills_min: 4 " in recipe and "\nweapons: [B36A4] " in recipe
 
     page.get_by_role("link", name="Back to New short").click()
     expect(page.locator("#newform")).to_be_visible()
@@ -315,7 +315,7 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     page.goto(home.url + "short/demo/")
     expect(page.locator("#buildbtn")).to_be_disabled()                   # nothing accepted yet
     single = page.locator(".card", has=page.locator(".badge", has_text="single"))
-    single.get_by_role("button", name="Accept").click()
+    single.get_by_role("button", name="Accept", exact=True).click()
     expect(page.locator("#nl")).to_have_text("(1)")
 
     page.locator("#buildbtn").click()
