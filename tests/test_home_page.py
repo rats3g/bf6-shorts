@@ -366,6 +366,60 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     page.wait_for_function("() => document.getElementById('mvideo').currentTime > 0.2", timeout=15000)
 
 
+def post(home, path: str, body: dict) -> dict:
+    req = urllib.request.Request(home.url + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(req, timeout=10))
+
+
+def test_delete_a_short(page: Page, make_home):
+    home = make_home()
+    post(home, "api/new", {"name": "old test", "recipe": "all"})
+    review = page.context.new_page()            # its review page, open in another tab
+    errors = []
+    review.on("pageerror", lambda e: errors.append(str(e)))
+    review.goto(home.url + "short/old%20test/")
+    expect(review.locator("#nc")).to_have_text("(3)")
+
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(2)
+    card = page.locator(".short", has_text="old test")
+    card.get_by_role("button", name="Delete").click()
+    dlg = page.locator("#deldlg")
+    expect(dlg).to_be_visible()
+    expect(dlg.locator("h3")).to_have_text("Delete “old test”?")
+    expect(dlg).to_contain_text("shorts/.deleted")          # the tests: BF6_RECYCLE=0, no Recycle Bin
+    expect(dlg).to_contain_text("Your clips, kills and moments stay")
+    dlg.get_by_role("button", name="Cancel").click()        # changed my mind
+    expect(dlg).to_be_hidden()
+    assert (home.root / "shorts" / "old test").is_dir()
+
+    card.get_by_role("button", name="Delete").click()
+    dlg.get_by_role("button", name="Delete").click()
+    expect(page.locator("#sstat")).to_contain_text("Deleted old test (in shorts/.deleted/old test-")
+    expect(page.locator(".short")).to_have_count(1)
+    expect(page.locator(".short .n")).to_have_text("demo")
+    assert not (home.root / "shorts" / "old test").exists()
+    assert [p.name[:9] for p in (home.root / "shorts" / ".deleted").iterdir()] == ["old test-"]
+
+    # The review page still open says so the next time it asks the server, and after a reload.
+    review.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
+    expect(review.locator("#gone")).to_be_visible()
+    expect(review.locator("#gone")).to_contain_text("This short was deleted.")
+    expect(review.locator("#toast")).to_be_hidden()         # no undo for a short that is gone
+    for key in ("j", "a", "s", "u", "Control+z", "Space"):   # the keyboard does nothing now
+        review.keyboard.press(key)
+    review.evaluate("location.hash = '#cut/0'")              # nor does a tab in the URL
+    review.wait_for_timeout(300)
+    expect(review.locator("#gone")).to_be_visible()
+    expect(review.locator("#view-l")).to_be_hidden()
+    expect(review.locator("#view-c")).to_be_hidden()
+    assert errors == []
+    review.reload()
+    expect(review.locator("#gone")).to_contain_text("This short was deleted.")
+    review.locator("#gone").get_by_role("link", name="Back to Home").click()
+    expect(review).to_have_url(home.url)
+
+
 def test_redetecting_asks_first(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

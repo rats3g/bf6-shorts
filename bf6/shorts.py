@@ -1,7 +1,10 @@
 """Recipes (selection templates) and short folders."""
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -11,7 +14,7 @@ from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
-                   write_csv)
+                   recycle, write_csv)
 
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio"]   # audio: "" = config default
 DEFAULT_STYLE = "vertical-1080p"     # a recipe without a style uses it
@@ -22,6 +25,31 @@ RETIRED_STYLES = {"clean": DEFAULT_STYLE, "montage": DEFAULT_STYLE, "shorts": DE
 
 def short_dir(name: str) -> Path:
     return SHORTS / name
+
+
+# Deleting a short (the home page): its folder goes to the Recycle Bin. Elsewhere than Windows,
+# and with BF6_RECYCLE=0 (the tests, sandboxes), to shorts/.deleted/<name>-<time>/ instead: no
+# recipe.yaml directly in it, so never listed as a short, and its name can't be a short's.
+DELETED = SHORTS / ".deleted"
+
+
+def deletes_to() -> str:
+    """Where a deleted short's folder goes, as the home page says it."""
+    return "the Recycle Bin" if sys.platform == "win32" and os.environ.get("BF6_RECYCLE") != "0" else "shorts/.deleted"
+
+
+def trash(folder: Path) -> str:
+    """Moves a short's folder away (see DELETED); returns where it went."""
+    if deletes_to() == "the Recycle Bin":
+        recycle(folder)
+        return "the Recycle Bin"
+    stamp = f"{folder.name}-{datetime.now():%Y%m%d-%H%M%S}"
+    dest, n = DELETED / stamp, 2
+    while dest.exists():
+        dest, n = DELETED / f"{stamp}-{n}", n + 1
+    DELETED.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(folder), str(dest))
+    return f"shorts/.deleted/{dest.name}"
 
 
 def load_yaml(path: Path) -> dict:

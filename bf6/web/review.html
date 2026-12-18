@@ -111,6 +111,9 @@
   .audio .note { color: var(--muted); font-size: 12px; }
   a.home { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
   a.home:hover { color: var(--text); }
+  #gone { max-width: 520px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn);
+          border-radius: 8px; padding: 18px 20px; font-size: 15px; }
+  #gone a { color: var(--accent); }
   .build { display: flex; align-items: center; gap: 10px; }
   .build label { color: var(--muted); font-size: 13px; }
   .build select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
@@ -148,6 +151,7 @@
   </div>
 </header>
 <main>
+  <div id="gone" hidden>This short was deleted. <a href="/">Back to Home</a></div>
   <section id="view-c">
     <div class="toolbar"><label for="sort">Sort</label><select id="sort" onchange="setSort(this.value)"></select>
       <span class="keys" title="Keyboard: arrows or J/K pick a card">Keys <span class="kbd">&larr;&uarr;&darr;&rarr;</span> move
@@ -189,7 +193,7 @@ const kcls = k => k >= 4 ? 'k4' : 'k' + k;
 const SORT_KEY = 'bf6-sort:' + location.pathname;
 async function load() {
   const order = localStorage.getItem(SORT_KEY);
-  S = await (await fetch('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
+  S = await (await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
   $('title').textContent = 'Short: ' + S.short;
   const r = S.recipe, f = [];
   if (r.kills_min > 1) f.push(r.kills_min + '+ kills');
@@ -209,14 +213,36 @@ async function load() {
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
 }
+// Every request: a short deleted meanwhile (the home page, perhaps in another tab) answers
+// no_short; then the page says so, and the request never returns (nothing half-done follows).
+async function req(url, opts) {
+  const r = await fetch(url, opts);
+  if (r.status === 404 && (await r.clone().json().catch(() => ({}))).no_short) { gone(); return new Promise(() => {}); }
+  return r;
+}
+let deleted = false;
+function gone() {
+  deleted = true;
+  tab = null;          // the keyboard does nothing now
+  offerUndo(null);
+  document.title = 'Short deleted';
+  $('gone').hidden = false;
+  for (const v of ['c', 'l', 'v']) $('view-' + v).hidden = true;
+  document.querySelectorAll('header > :not(.home)').forEach(e => e.hidden = true);
+  document.querySelectorAll('video, audio').forEach(m => m.pause());
+  $('modal').classList.remove('on');
+}
+// Back to this tab: is the short still there?
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !deleted) req('api/build'); });
 function status(t) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', 1500); }
 async function post(url, body) {
-  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const r = await req(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   offerUndo(null);   // any other change ends the undo
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
 }
 function show(t) {
+  if (deleted) return;
   tab = t;
   for (const v of ['c', 'l', 'v']) { $('view-' + v).hidden = t !== v; $('tab-' + v).classList.toggle('on', t === v); }
   if (t !== 'v') $('bv').pause();
@@ -233,7 +259,7 @@ function readHash() {
   if (h) { sel = h[1] !== undefined && S.cutlist[+h[1]] ? +h[1] : null; show('l'); }
   else show(location.hash === '#video' && S.video ? 'v' : 'c');
 }
-window.addEventListener('hashchange', () => { if (S) { readHash(); renderCut(); } });
+window.addEventListener('hashchange', () => { if (S && !deleted) { readHash(); renderCut(); } });
 
 // ------------------------------------------------------------ candidates
 function renderSort() {
@@ -605,7 +631,7 @@ async function syncMix() {
   if (ea.dataset.tracks === c.moment_id + ':' + tracks) return;
   ea.dataset.tracks = c.moment_id + ':' + tracks;
   status('Mixing audio…');
-  const r = await (await fetch(`api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}`)).json();
+  const r = await (await req(`api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}`)).json();
   if (ea.dataset.tracks !== c.moment_id + ':' + tracks) return;   // changed meanwhile
   ea.src = r.url; status('');
   ea.currentTime = vid.currentTime;
@@ -624,10 +650,10 @@ function followVideo() {
 // the video it wrote (shorts/<name>/<name>.mp4).
 const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
 function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; renderBuild(); }
-async function refreshBuild() { applyBuild(await (await fetch('api/build')).json()); }
+async function refreshBuild() { applyBuild(await (await req('api/build')).json()); }
 async function build() {
   if (!S.cutlist.length) { status('Accept some moments first'); return; }
-  const r = await fetch('api/build', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+  const r = await req('api/build', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
   const res = await r.json();
   if (!r.ok) { $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not start the build'; return; }
   applyBuild(res); pollBuild();
@@ -673,14 +699,14 @@ function renderStyle() {
   $('bstyle').title = (s ? s.about + '\n' : '') + 'How the short looks: used the next time you build it';
 }
 async function setStyle(name) {
-  const r = await fetch('api/style', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({style: name})});
+  const r = await req('api/style', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({style: name})});
   const res = await r.json();
   if (!r.ok) { $('bstyle').value = S.style; $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not change the style'; return; }
   await load();   // the default transition comes from the style too
   status('Style ' + res.style + (S.built ? ': build again to use it' : ''));
 }
 async function openFolder() {
-  const r = await fetch('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+  const r = await req('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
   status(r.ok ? 'Opened the folder' : 'Could not open the folder');
 }
 

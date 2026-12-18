@@ -65,6 +65,11 @@
   .short .meta { padding: 10px 12px 4px; flex: 1; }
   .short .n { font-weight: 600; word-break: break-word; }
   .short .actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 12px; }
+  .short .actions .del { margin-left: auto; background: none; border-color: transparent; color: var(--muted); }
+  .short .actions .del:hover:not(:disabled) { color: var(--bad); border-color: #5a2a2a; }
+  .b.danger { background: #5a2020; border-color: #7a2c2c; }
+  .b.danger:hover { border-color: #a03a3a; }
+  #sstat { margin: -4px 0 10px; }
   .short .bar { margin: 6px 0 2px; }
   .empty { color: var(--muted); padding: 24px; text-align: center; }
   .form { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 14px;
@@ -92,6 +97,7 @@
   .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; max-width: 460px; }
   .dialog h3 { margin: 0 0 8px; font-size: 17px; }
   .dialog p { color: var(--muted); margin: 0 0 14px; }
+  .dialog p b { color: var(--text); font-weight: 600; }
   .dialog .row { justify-content: flex-end; }
   #offline { display: none; }
   #offline.on { display: block; }
@@ -165,6 +171,7 @@
         <span class="bad" id="nerr"></span>
       </div>
     </div>
+    <div class="sub" id="sstat" hidden></div>
     <div class="grid" id="grid"><div class="empty">Loading…</div></div>
   </section>
 
@@ -197,6 +204,18 @@
     <div class="row">
       <button class="b" id="dlg-later" onclick="laterNaming()">Later</button>
       <a class="b accept" id="dlg-go" href="/kills/">Name them now</a>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="deldlg" onclick="if (event.target === this) closeDelete()">
+  <div class="dialog" role="dialog" aria-labelledby="del-t">
+    <h3 id="del-t"></h3>
+    <p id="del-p"></p>
+    <p class="bad" id="del-err" hidden></p>
+    <div class="row">
+      <button class="b" onclick="closeDelete()">Cancel</button>
+      <button class="b danger" id="del-go" onclick="deleteShort()">Delete</button>
     </div>
   </div>
 </div>
@@ -396,6 +415,7 @@ function renderShorts() {
         <button class="b small" data-act="build" onclick="buildShort(this)" ${s.cuts ? '' : 'disabled title="Accept moments on the review page first"'}>${b ? 'Build again' : 'Build'}</button>
         ${s.video ? '<button class="b small" onclick="playShort(this)">Play</button>' : ''}
         <button class="b small" onclick="openFolder(this)" title="Show the short's folder">Folder</button>
+        <button class="b small del" data-act="delete" onclick="askDelete(this)" title="Move this short's folder to ${esc(L.deletes_to)}">Delete</button>
       </div>
     </div>`;
   }).join('');
@@ -412,6 +432,9 @@ function renderBuilds() {
     bar.classList.toggle('busy', busy && j.progress == null);
     bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
     btn.disabled = !s.cuts || running(j);
+    const del = el.querySelector('[data-act=delete]');
+    del.disabled = busy;
+    del.title = busy ? 'Wait until the build has finished' : `Move this short's folder to ${L.deletes_to}`;
     st.className = 'sub st';
     if (busy) st.textContent = 'Building… ' + (j.left || '');
     else if (mine && j.state === 'failed') { st.className = 'sub st bad'; st.textContent = 'Build failed: ' + j.error; }
@@ -427,6 +450,30 @@ async function buildShort(el) {
   poll();
 }
 async function openFolder(el) { await postJSON('/api/open', {short: shortOf(el).name}); }
+// Deleting: the short's folder goes to the Recycle Bin (shorts/.deleted/ when the tool runs
+// elsewhere than Windows); its clips, kills and moments stay.
+let deleting = null;
+function askDelete(el) {
+  deleting = shortOf(el).name;
+  $('del-t').textContent = `Delete “${deleting}”?`;
+  $('del-p').innerHTML = `Its folder (cut list, choices and any built video) goes to <b>${esc(L.deletes_to)}</b>. `
+    + 'Your clips, kills and moments stay, and a new short can pick these moments again.';
+  $('del-err').hidden = true;
+  $('del-go').disabled = false;
+  $('deldlg').classList.add('on');
+  $('del-go').focus();
+}
+function closeDelete() { $('deldlg').classList.remove('on'); deleting = null; }
+async function deleteShort() {
+  const name = deleting;
+  $('del-go').disabled = true;
+  const {ok, res} = await postJSON('/api/delete-short', {short: name});
+  if (!ok) { $('del-err').hidden = false; $('del-err').textContent = res.error || 'Could not delete it'; $('del-go').disabled = false; return; }
+  closeDelete();
+  $('sstat').hidden = false;
+  $('sstat').textContent = `Deleted ${res.name} (in ${res.where})`;
+  await loadLibrary();
+}
 function playShort(el) { const v = $('mvideo'); v.src = shortOf(el).video; $('vmodal').classList.add('on'); v.play().catch(() => {}); }
 function closeVideo(e) { if (e.target.id === 'mvideo') return; $('mvideo').pause(); $('vmodal').classList.remove('on'); }
 
@@ -522,7 +569,7 @@ async function update() {
 window.addEventListener('pageshow', e => { if (e.persisted && L) loadLibrary(); });   // back from another page
 window.addEventListener('hashchange', () => { if (L) openFromHash(); });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { $('mvideo').pause(); $('vmodal').classList.remove('on'); }
+  if (e.key === 'Escape') { $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); }
 });
 poll();
 </script>
