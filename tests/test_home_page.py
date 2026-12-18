@@ -162,10 +162,10 @@ def test_new_short_from_a_recipe(page: Page, make_home):
     page.goto(home.url)
     expect(page.locator(".short")).to_have_count(1)
     page.get_by_role("button", name="New short").click()
-    page.select_option("#nrecipe", "triples-plus")
-    expect(page.locator("#nrecipe-about")).to_have_text("Moments with three or more kills, any weapon.")
+    page.select_option("#nrecipe", "multi-kills")
+    expect(page.locator("#nrecipe-about")).to_have_text("Multi-kills: moments with 2 or more kills close together, oldest first.")
     expect(page.locator("#nmatch")).to_have_text("2 moments match")       # the triple and the quad
-    name = f"triples-plus-{date.today():%Y-%m-%d}"
+    name = f"multi-kills-{date.today():%Y-%m-%d}"
     expect(page.locator("#nname")).to_have_value(name)
     page.select_option("#nrange", "1d")                                   # the clips are older than that
     expect(page.locator("#nmatch")).to_have_text("No moments match (yet)")
@@ -173,15 +173,15 @@ def test_new_short_from_a_recipe(page: Page, make_home):
     page.fill("#nfrom", "2026-12-15")
     page.fill("#nto", "2026-12-15")
     expect(page.locator("#nmatch")).to_have_text("2 moments match")
-    expect(page.locator("#nstyle option").first).to_have_text("the recipe's style (montage)")
-    page.select_option("#nstyle", "shorts-plain")
+    expect(page.locator("#nstyle option").first).to_have_text("the recipe's style (vertical-1080p)")
+    page.select_option("#nstyle", "vertical-4k")
     page.get_by_role("button", name="Create and review").click()
 
     expect(page).to_have_url(home.url + f"short/{name}/")
     expect(page.locator("#title")).to_have_text(f"Short: {name}")
     expect(page.locator("#nc")).to_have_text("(2)")
     recipe = (home.root / "shorts" / name / "recipe.yaml").read_text(encoding="utf-8")
-    assert "style: shorts-plain" in recipe and "from: '2026-12-15T00:00:00'" in recipe and "to: '2026-12-15T23:59:59'" in recipe
+    assert "style: vertical-4k" in recipe and "from: '2026-12-15T00:00:00'" in recipe and "to: '2026-12-15T23:59:59'" in recipe
 
     page.get_by_role("link", name="Home").click()
     expect(page.locator(".short")).to_have_count(2)
@@ -195,7 +195,7 @@ def test_new_short_with_other_weapons_than_the_recipe(page: Page, make_home):
     home = make_home()
     page.goto(home.url)
     page.get_by_role("button", name="New short").click()
-    page.select_option("#nrecipe", "triples-plus")
+    page.select_option("#nrecipe", "multi-kills")
     expect(page.locator("#nweapons option").first).to_have_text("the recipe's weapons (any)")
     expect(page.locator("#nmatch")).to_have_text("2 moments match")       # the triple and the quad
     expect(page.locator("#npick")).to_be_hidden()
@@ -233,18 +233,18 @@ def test_edit_a_recipe_from_new_short(page: Page, make_home):
     home = make_home()
     page.goto(home.url)
     page.get_by_role("button", name="New short").click()
-    page.select_option("#nrecipe", "triples-plus")
+    page.select_option("#nrecipe", "multi-kills")
     expect(page.locator("#nmatch")).to_have_text("2 moments match")       # the triple and the quad
     page.locator("#nrecipe-edit").click()
 
     expect(page).to_have_title("Recipes and styles")
-    expect(page.locator("#etitle")).to_have_text("Recipe: triples-plus")
+    expect(page.locator("#etitle")).to_have_text("Recipe: multi-kills")
     expect(page.locator("#bsave")).to_be_disabled()
     page.fill("#r-kills", "4")
     expect(page.locator("#estat")).to_have_text("Not saved yet")
     page.once("dialog", lambda d: d.dismiss())                            # "Leave without saving?" No
     page.locator("aside a", has_text="marauders").click()
-    expect(page.locator("#etitle")).to_have_text("Recipe: triples-plus")
+    expect(page.locator("#etitle")).to_have_text("Recipe: multi-kills")
     expect(page.locator("#r-kills")).to_have_value("4")
     page.fill("#r-kills", "0")
     page.get_by_role("button", name="Save", exact=True).click()
@@ -256,13 +256,13 @@ def test_edit_a_recipe_from_new_short(page: Page, make_home):
     expect(page.locator(".wchip")).to_have_text(["B36A4×"])
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.locator("#estat")).to_have_text("Saved")
-    recipe = (home.root / "recipes" / "triples-plus.yaml").read_text(encoding="utf-8")
-    assert recipe.startswith("# Moments with three or more kills, any weapon.\n")
+    recipe = (home.root / "recipes" / "multi-kills.yaml").read_text(encoding="utf-8")
+    assert recipe.startswith("# Multi-kills: moments with 2 or more kills close together, oldest first.\n")
     assert "\nkills_min: 4 " in recipe and "\nweapons: [B36A4] " in recipe
 
     page.get_by_role("link", name="Back to New short").click()
     expect(page.locator("#newform")).to_be_visible()
-    expect(page.locator("#nrecipe")).to_have_value("triples-plus")
+    expect(page.locator("#nrecipe")).to_have_value("multi-kills")
     expect(page.locator("#nweapons option").first).to_have_text("the recipe's weapons (B36A4)")
     expect(page.locator("#nmatch")).to_have_text("1 moment matches")
 
@@ -271,13 +271,14 @@ def test_a_new_style_from_new_short(page: Page, make_home):
     home = make_home()
     page.goto(home.url)
     page.get_by_role("button", name="New short").click()
-    page.select_option("#nstyle", "shorts")
+    page.select_option("#nstyle", "vertical-1080p")
     page.locator("#nstyle-new").click()
 
     expect(page.locator("#etitle")).to_have_text("New style")
-    expect(page.locator("#ebase")).to_have_value("shorts")
+    expect(page.locator("#ebase")).to_have_value("vertical-1080p")
     expect(page.locator("#s-size")).to_have_value("1080x1920")
-    expect(page.locator("#pv .tc")).to_have_text("Triple kill - M4A1")    # the sketch
+    expect(page.locator("#pv .tc")).to_have_count(0)                     # the sketch: no extras
+    page.check("#s-tc")
     page.fill("#s-tct", "{kills} with {weapons}")
     expect(page.locator("#pv .tc")).to_have_text("3 with M4A1")
     page.check("#s-wm")

@@ -443,7 +443,7 @@ def match_count(q: dict) -> dict:
     since, frm, to = range_args(q.get("range", "all"), q.get("from", ""), q.get("to", ""))
     _, _, recipe = R.make_recipe(q.get("recipe", ""), since, frm, to, q.get("style") or None,
                                  weapons_param(q.get("weapons")))
-    return {"moments": len(R.select(recipe)), "style": recipe.get("style", "clean")}
+    return {"moments": len(R.select(recipe)), "style": recipe.get("style", R.DEFAULT_STYLE)}
 
 
 def new_short(data: dict) -> dict:

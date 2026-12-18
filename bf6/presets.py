@@ -28,12 +28,12 @@ RECIPE_DEFAULTS = {
     "confidence_min": 0,
     "order": "chronological",
     "padding": {"before": 3, "after": 2},
-    "style": "clean",
+    "style": R.DEFAULT_STYLE,
 }
 
 STYLE_DEFAULTS = {
-    "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18, "preset": "medium",
-               "framing": "fit", "feed_width": 0.9, "feed_top": 0.09},
+    "output": {"width": 1080, "height": 1920, "fps": 60, "crf": 18, "preset": "medium",
+               "framing": "crop", "feed_width": 0.9, "feed_top": 0.09},
     "transition": {"type": "cut", "duration": 0.5},
     "intro": None,
     "outro": None,
@@ -185,11 +185,15 @@ def read(kind: str, name: str) -> dict:
 def users(style: str) -> dict:
     """What uses a style: {recipes: [...], shorts: [...]} (names; a short's own recipe copy)."""
     low = style.lower()
-    recipes = [r["name"] for r in R.recipes() if str(r["style"]).lower() == low]
+
+    def uses(name) -> bool:     # a retired style that is gone stands for its replacement
+        p = R.style_path(str(name))
+        return (p.stem if p else str(name)).lower() == low
+    recipes = [r["name"] for r in R.recipes() if uses(r["style"])]
     shorts = []
     for d in sorted(SHORTS.iterdir()) if SHORTS.is_dir() else []:
         try:
-            if str(R.load_yaml(d / "recipe.yaml").get("style", "clean")).lower() == low:
+            if uses(R.load_yaml(d / "recipe.yaml").get("style", R.DEFAULT_STYLE)):
                 shorts.append(d.name)
         except Exception:
             continue

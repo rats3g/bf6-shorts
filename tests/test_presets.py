@@ -56,13 +56,13 @@ def test_saving_a_shipped_file_unchanged_keeps_every_setting(lib, kind, folder):
 
 
 def test_a_saved_file_says_what_each_setting_does(lib):
-    item = P.read("style", "shorts")
-    P.save("style", "shorts", item["data"], "Mine.")
-    text = (STYLES / "shorts.yaml").read_text(encoding="utf-8")
-    assert text.startswith("# Mine.\noutput:\n  width: 1080\n")
+    item = P.read("style", "vertical-1080p")
+    P.save("style", "vertical-1080p", item["data"], "Mine.")
+    text = (STYLES / "vertical-1080p.yaml").read_text(encoding="utf-8")
+    assert text.startswith("# Mine.\noutput:\n  width: 1080\n  height: 1920\n")
     assert "  crf: 18               # lower = better quality, bigger file\n" in text
     assert "  #   fit        whole frame with black bars\n  framing: crop\n" in text
-    assert "    margin: {x: 48, y: 670}\n" in text
+    assert "    margin: {x: 48, y: 48}\n" in text
     item = P.read("recipe", "marauders")
     P.save("recipe", "marauders", item["data"], item["about"])
     text = (RECIPES / "marauders.yaml").read_text(encoding="utf-8")
@@ -90,11 +90,11 @@ def test_missing_settings_are_the_builds_defaults(lib):
 
 def test_a_new_recipe(lib):
     data = {**P.defaults("recipe"), "kills_min": 3, "streak_min": 8, "weapons": ["P90", " scw-10 ", "P90"], "order": "newest",
-            "recorded": {"since": "2w"}, "padding": {"before": 2.5, "after": "1"}, "style": "SHORTS"}
+            "recorded": {"since": "2w"}, "padding": {"before": 2.5, "after": "1"}, "style": "VERTICAL-4K"}
     assert P.save("recipe", "smg-triples", data, "  SMG   triples. ", new=True)["name"] == "smg-triples"
     r = R.load_yaml(RECIPES / "smg-triples.yaml")
     assert r == {"recorded": {"since": "2w"}, "kills_min": 3, "streak_min": 8, "weapons": ["P90", "scw-10"], "confidence_min": 0,
-                 "order": "newest", "padding": {"before": 2.5, "after": 1}, "style": "shorts"}
+                 "order": "newest", "padding": {"before": 2.5, "after": 1}, "style": "vertical-4k"}
     assert R.about(RECIPES / "smg-triples.yaml") == "SMG triples."
     assert any(x["name"] == "smg-triples" for x in R.recipes())
     R.new_short("week", "smg-triples", hint=False)                     # New short can use it
@@ -105,20 +105,20 @@ def test_a_new_recipe(lib):
 
 
 def test_a_new_style_from_another_keeps_its_settings(lib):
-    (STYLES / "shorts.yaml").write_text((STYLES / "shorts.yaml").read_text(encoding="utf-8") + "future: {glow: 2}\n",
-                                        encoding="utf-8")
-    item = P.read("style", "shorts")
+    (STYLES / "vertical-1080p.yaml").write_text((STYLES / "vertical-1080p.yaml").read_text(encoding="utf-8")
+                                                + "future: {glow: 2}\n", encoding="utf-8")
+    item = P.read("style", "vertical-1080p")
     data = item["data"]
     del data["future"]                                                # the page doesn't show it
     data["overlays"]["watermark"] = {"text": " rats3g ", "position": "top-left", "margin": {"x": 48, "y": 200}, "size": 36,
                                      "opacity": 0.6}
-    data["transition"] = {"type": "cut", "duration": 0}
-    P.save("style", "shorts-mark", data, "With my name.", new=True, base="shorts")
+    data["transition"] = {"type": "fade", "duration": 0.25}
+    P.save("style", "shorts-mark", data, "With my name.", new=True, base="vertical-1080p")
     s = R.find_style("shorts-mark")
-    assert s["future"] == {"glow": 2} and s["output"]["framing"] == "crop" and s["transition"]["type"] == "cut"
+    assert s["future"] == {"glow": 2} and s["output"]["framing"] == "crop" and s["transition"]["type"] == "fade"
     assert s["overlays"]["watermark"] == {"text": "rats3g", "position": "top-left", "margin": {"x": 48, "y": 200},
                                           "size": 36, "opacity": 0.6}
-    assert R.find_style("shorts")["transition"]["type"] == "fade"       # the original as it was
+    assert R.find_style("vertical-1080p")["transition"]["type"] == "cut"  # the original as it was
     data["overlays"]["watermark"] = None
     P.save("style", "shorts-mark", data)
     assert R.find_style("shorts-mark")["overlays"]["watermark"] is None
@@ -171,7 +171,7 @@ def test_an_unreadable_file_opens_with_defaults_and_saving_replaces_it(lib):
     ("style", "intro", "C:/nope/intro.mp4", "Intro: no file C:/nope/intro.mp4"),
 ])
 def test_settings_that_cant_be_saved_say_why(lib, kind, path, value, error):
-    name = "all" if kind == "recipe" else "clean"
+    name = "all" if kind == "recipe" else "vertical-1080p"
     f = (RECIPES if kind == "recipe" else STYLES) / f"{name}.yaml"
     before = f.read_text(encoding="utf-8")
     data = P.read(kind, name)["data"]
@@ -188,11 +188,11 @@ def test_settings_that_cant_be_saved_say_why(lib, kind, path, value, error):
 def test_clips_inside_the_data_folder(lib):
     (ROOT / "music").mkdir(exist_ok=True)
     (ROOT / "music" / "track.mp3").write_bytes(b"x")
-    data = P.read("style", "clean")["data"]
+    data = P.read("style", "vertical-1080p")["data"]
     data["audio"]["music"] = " music/track.mp3 "
     data["intro"] = ""
-    P.save("style", "clean", data)
-    s = R.find_style("clean")
+    P.save("style", "vertical-1080p", data)
+    s = R.find_style("vertical-1080p")
     assert s["audio"]["music"] == "music/track.mp3" and s["intro"] is None
     shutil.rmtree(ROOT / "music")
 
@@ -208,13 +208,14 @@ def test_names(name, ok):
 
 
 def test_delete_only_what_nothing_uses(lib):
-    with pytest.raises(P.Invalid, match="Style 'shorts' is used by recipes marauders, streaks: pick another style there first"):
-        P.delete("style", "shorts")
-    R.new_short("mine", "all", style="shorts-plain", hint=False)
-    with pytest.raises(P.Invalid, match="Style 'shorts-plain' is used by short mine"):
-        P.delete("style", "shorts-plain")
-    assert P.users("clean") == {"recipes": ["all"], "shorts": []}
-    data = P.read("style", "clean")["data"]
+    with pytest.raises(P.Invalid, match="Style 'vertical-1080p' is used by recipes all, kill-streaks, kill-streaks-10, "
+                                        "marauders, multi-kills: pick another style there first"):
+        P.delete("style", "vertical-1080p")
+    R.new_short("mine", "all", style="vertical-4k", hint=False)
+    with pytest.raises(P.Invalid, match="Style 'vertical-4k' is used by short mine"):
+        P.delete("style", "vertical-4k")
+    assert P.users("vertical-2k") == {"recipes": [], "shorts": []}
+    data = P.read("style", "vertical-2k")["data"]
     P.save("style", "spare", data, new=True)
     P.delete("style", "spare")
     assert not (STYLES / "spare.yaml").exists()
@@ -226,8 +227,43 @@ def test_delete_only_what_nothing_uses(lib):
 
 def test_listing(lib):
     got = P.listing()
-    assert [r["name"] for r in got["recipes"]] == ["all", "marauders", "streaks", "triples-plus"]
-    shorts = next(s for s in got["styles"] if s["name"] == "shorts")
-    assert shorts["users"] == {"recipes": ["marauders", "streaks"], "shorts": []}
+    assert [r["name"] for r in got["recipes"]] == ["all", "kill-streaks", "kill-streaks-10", "marauders", "multi-kills"]
+    assert [s["name"] for s in got["styles"]] == ["vertical-1080p", "vertical-2k", "vertical-4k"]
+    v = next(s for s in got["styles"] if s["name"] == "vertical-1080p")
+    assert v["users"] == {"recipes": ["all", "kill-streaks", "kill-streaks-10", "marauders", "multi-kills"], "shorts": []}
     assert got["orders"]["kills_desc"] == "Most kills" and "crop-feed" in got["framings"]
     assert yaml.safe_load(P.dump("style", got["defaults"]["style"])) == P.STYLE_DEFAULTS
+
+
+def test_the_shipped_recipes_and_styles(lib):
+    """Shorts are vertical: every shipped style is portrait and adds nothing on top of the game."""
+    want = {"all": (1, 0, "chronological"), "multi-kills": (2, 0, "chronological"),
+            "kill-streaks": (1, 2, "chronological"), "marauders": (5, 0, "kills_desc"),
+            "kill-streaks-10": (1, 10, "streak_desc")}
+    got = {r: P.read("recipe", r)["data"] for r in want}
+    assert {r: (d["kills_min"], d["streak_min"], d["order"]) for r, d in got.items()} == want
+    assert {d["style"] for d in got.values()} == {R.DEFAULT_STYLE} == {P.RECIPE_DEFAULTS["style"]}
+    sizes = {}
+    for s in R.styles():
+        d = P.read("style", s["name"])["data"]
+        sizes[s["name"]] = (d["output"]["width"], d["output"]["height"])
+        assert d["transition"]["type"] == "cut" and d["intro"] is None and d["outro"] is None
+        assert not d["title_cards"]["enabled"] and not d["overlays"]["kill_counter"]["enabled"]
+        assert d["overlays"]["watermark"] is None and d["audio"]["music"] is None
+    assert sizes == {"vertical-1080p": (1080, 1920), "vertical-2k": (1440, 2560), "vertical-4k": (2160, 3840)}
+    out = P.STYLE_DEFAULTS["output"]
+    assert out["height"] > out["width"]
+
+
+def test_a_retired_style_stands_for_its_replacement(lib):
+    """An update removes the old styles you didn't edit; shorts made with them still build."""
+    R.new_short("old", "all", hint=False)
+    f = R.short_dir("old") / "recipe.yaml"
+    f.write_text(f.read_text(encoding="utf-8").replace("style: vertical-1080p", "style: shorts-plain"), encoding="utf-8")
+    assert R.find_style("shorts-plain") == R.find_style("vertical-1080p")
+    assert "old" in P.users("vertical-1080p")["shorts"]
+    (STYLES / "shorts-plain.yaml").write_text("# Mine, edited.\noutput: {width: 720, height: 1280}\n", encoding="utf-8")
+    assert R.find_style("shorts-plain")["output"]["width"] == 720          # one you kept is used
+    assert "old" not in P.users("vertical-1080p")["shorts"]
+    with pytest.raises(SystemExit, match="No style 'nope'"):
+        R.find_style("nope")

@@ -13,14 +13,14 @@ there with `BF6_ROOT`, so nothing the user does in the demo changes their real d
 | The user wants | Command |
 |---|---|
 | to try the page or a UI change, any data | `.venv\Scripts\python dev\demo_review.py` (synthetic, ~5 s) |
-| their own moments | `... dev\demo_review.py --library [--recipe triples-plus] [--since 30d]` |
+| their own moments | `... dev\demo_review.py --library [--recipe multi-kills] [--since 30d]` |
 | particular clips (e.g. another player's) | `... dev\demo_review.py --clips "C:\path\a.mp4" "C:\path\folder" --player NAME` |
 
 - The synthetic library: clip A has four named audio tracks (Full Mix, Battlefield, Discord, Mic;
   config default Battlefield) with a triple and a single; clip B has one track and a quad.
 - `--clips` runs the full analysis in the sandbox: about half a minute per clip. Pick clips
   with the moments the user wants to see (e.g. from their kills.csv or moments.csv).
-- `--recipe` picks which moments become candidates (recipes/: all, triples-plus, marauders).
+- `--recipe` picks which moments become candidates (recipes/: all, multi-kills, kill-streaks, marauders, kill-streaks-10).
 - `--keep` reuses the last sandbox of that mode as it is (e.g. after a restart).
 
 ## Run it

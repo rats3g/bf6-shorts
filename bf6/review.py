@@ -38,7 +38,7 @@ def state(name: str, order: str | None = None) -> dict:
     clips = load_clips()
     style = {}
     try:
-        style = R.find_style(recipe.get("style", "clean"))
+        style = R.find_style(recipe.get("style", R.DEFAULT_STYLE))
     except SystemExit:
         pass
     tr = style.get("transition") or {}

@@ -1,0 +1,44 @@
+# Vertical 4K 2160x3840, 60 fps, hard cuts, no overlays.
+output:
+  width: 2160
+  height: 3840
+  fps: 60
+  crf: 18               # lower = better quality, bigger file
+  preset: medium        # x264 preset
+  # How 16:9 gameplay fills a frame of another shape:
+  #   crop       center crop, fills the screen (kill feed, minimap and ammo are cut off)
+  #   blur       whole frame in the middle over a blurred, zoomed copy
+  #   crop-feed  center crop with the kill feed pasted back in near the top
+  #   fit        whole frame with black bars
+  framing: crop
+  feed_width: 0.9       # crop-feed: kill feed width as a fraction of the frame width
+  feed_top: 0.09        # crop-feed: kill feed top as a fraction of the frame height
+transition:
+  type: cut             # any ffmpeg xfade type (fade, wipeleft, slideup, circleopen, ...) or "cut"
+  duration: 0.5
+intro: null             # path to a clip played first (relative to the bf6-shorts folder)
+outro: null             # path to a clip played last
+# Positions: top-left | top | top-right | center | bottom-left | bottom | bottom-right.
+# Margins are in pixels at 1080p (scaled with the short side): a number, or {x: .., y: ..}.
+title_cards:
+  enabled: false
+  text: '{label}'       # {label}, {kills}, {weapons}
+  position: top-left
+  margin: {x: 48, y: 48}
+  duration: 2           # seconds from the start of each cut
+  size: 48
+overlays:
+  kill_counter:
+    enabled: false
+    mode: cut           # cut: counts within each cut; short: keeps counting across the short
+    position: top-right
+    margin: {x: 48, y: 48}
+    size: 64
+  watermark: null       # e.g. {text: rats3g, position: bottom-right, margin: 36, size: 32, opacity: 0.6}
+audio:
+  game_volume: 1
+  music: null           # path to a music track; game audio is lowered under it
+  music_volume: 0.8
+  duck: 0.35            # game audio level while music plays (0-1)
+  loudnorm: true        # EBU R128 loudness normalization
+  target_lufs: -14      # YouTube plays everything at about -14 LUFS

@@ -103,7 +103,7 @@ def framing_filters(out: dict, W: int, H: int) -> str:
     blur       whole frame centred over a blurred, zoomed copy of itself
     crop-feed  centre crop with the kill feed pasted back in near the top
     """
-    mode = str(out.get("framing", "fit")).lower()
+    mode = str(out.get("framing", "crop")).lower()
     cover = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
     if mode == "crop":
         return cover
@@ -171,7 +171,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
 
 def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     out = style.get("output") or {}
-    W, H = int(out.get("width", 1920)), int(out.get("height", 1080))
+    W, H = int(out.get("width", 1080)), int(out.get("height", 1920))
     fps = int(out.get("fps", 60))
     audio = style.get("audio") or {}
     key = {"v": RENDER_VERSION, "src": seg["src_id"], "in": round(seg["in"], 2), "out": round(seg["out"], 2),
@@ -358,7 +358,7 @@ def build_short(name: str) -> Path:
     recipe, cut = short["recipe"], short["cutlist"]
     if not cut:
         raise SystemExit(f"Cut list of {name!r} is empty. Accept moments with: {CMD} review {name}")
-    style = R.find_style(recipe.get("style", "clean"))
+    style = R.find_style(recipe.get("style", R.DEFAULT_STYLE))
     moments = with_streaks(load_moments())   # a whole streak can be one cut
     clips = load_clips()
     short_mode = ((style.get("overlays") or {}).get("kill_counter") or {}).get("mode", "cut") in ("short", "reel")
@@ -398,11 +398,11 @@ def build_short(name: str) -> Path:
 
     out = style.get("output") or {}
     est = sum(sg["out"] - sg["in"] for sg in segs) - sum(d for t, d in trans if t != "cut")
-    vertical = int(out.get("height", 1080)) > int(out.get("width", 1920))
+    vertical = int(out.get("height", 1920)) > int(out.get("width", 1080))
     if vertical and est > SHORTS_MAX:
         log(f"  warning: about {est:.0f} s long; YouTube Shorts must be {SHORTS_MAX} s or less "
             f"(it would be posted as a regular video)")
-    log(f"Building {name}: {len(segs)} cuts, style {recipe.get('style', 'clean')}")
+    log(f"Building {name}: {len(segs)} cuts, style {recipe.get('style', R.DEFAULT_STYLE)}")
     # Steps: each cut, intro and outro, then joining and the audio (each about as long as a cut).
     prog = Progress(len(segs) + sum(1 for k in ("intro", "outro") if style.get(k)) + 2)
     files = []

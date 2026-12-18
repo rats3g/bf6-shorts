@@ -368,7 +368,7 @@ function recipeSummary(r) {
   const rec = r.recorded || {};
   if (rec.from || rec.since) f.push('from ' + String(rec.from || rec.since).replace('T', ' '));
   if (rec.to) f.push('to ' + String(rec.to).replace('T', ' '));
-  f.push('style ' + (r.style || 'clean'));
+  f.push('style ' + (r.style || 'vertical-1080p'));
   return f.join(' · ');
 }
 const shortUrl = n => '/short/' + encodeURIComponent(n) + '/';
@@ -452,10 +452,10 @@ function suggestName() {
 function formChanged(fromName) {
   const r = L.recipes.find(x => x.name === $('nrecipe').value) || {};
   $('nrecipe-about').textContent = r.about || '';
-  $('nstyle').options[0].textContent = `the recipe's style (${r.style || 'clean'})`;
+  $('nstyle').options[0].textContent = `the recipe's style (${r.style || 'vertical-1080p'})`;
   const s = L.styles.find(x => x.name === $('nstyle').value);
   $('nstyle-about').textContent = s ? s.about : '';
-  const enc = encodeURIComponent, style = $('nstyle').value || r.style || 'clean';
+  const enc = encodeURIComponent, style = $('nstyle').value || r.style || 'vertical-1080p';
   $('nrecipe-edit').href = `/presets/#recipe=${enc($('nrecipe').value)}&back=new`;
   $('nrecipe-new').href = `/presets/#new=recipe&from=${enc($('nrecipe').value)}&back=new`;
   $('nstyle-edit').href = `/presets/#style=${enc(style)}&back=new`;

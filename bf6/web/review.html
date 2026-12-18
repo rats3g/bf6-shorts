@@ -180,7 +180,7 @@ async function load() {
   const rec = r.recorded || {};
   if (rec.from || rec.since) f.push('from ' + (rec.from || rec.since));
   if (rec.to) f.push('to ' + rec.to);
-  f.push('style ' + (r.style || 'clean'));
+  f.push('style ' + (r.style || 'vertical-1080p'));
   $('filter').textContent = f.join(' · ') + (S.skipped ? ` · ${S.skipped} skipped` : '');
   $('nc').textContent = `(${S.candidates.length})`;
   $('nl').textContent = `(${S.cutlist.length})`;

@@ -1,0 +1,11 @@
+# Kill streaks of 10 or more kills in one life, longest first.
+recorded: {}            # {} for any time, {since: 18h}, or {from: 2026-12-01T18:00, to: 2026-12-02}
+kills_min: 1            # kills in the moment (the multi-kill)
+streak_min: 10          # kills in the same life (the kill streak); 0 = any
+weapons: any            # or a list, e.g. [USG-90, M250]
+confidence_min: 0       # 0-1: leave out moments with a less certain weapon name
+order: streak_desc      # chronological | newest | kills_desc | kills_asc | confidence | weapon | streak_desc
+padding:
+  before: 3             # seconds before the first kill
+  after: 2              # seconds after the last kill
+style: vertical-1080p   # a style in styles/

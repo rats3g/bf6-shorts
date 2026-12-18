@@ -14,6 +14,10 @@ from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_d
                    write_csv)
 
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio"]   # audio: "" = config default
+DEFAULT_STYLE = "vertical-1080p"     # a recipe without a style uses it
+# Styles shipped up to v0.6 -> the shipped style that took their place.
+RETIRED_STYLES = {"clean": DEFAULT_STYLE, "montage": DEFAULT_STYLE, "shorts": DEFAULT_STYLE,
+                  "shorts-plain": DEFAULT_STYLE}
 
 
 def short_dir(name: str) -> Path:
@@ -33,11 +37,21 @@ def find_recipe(template: str) -> Path:
     raise SystemExit(f"No recipe {template!r}. Available: {names}")
 
 
+def style_path(name: str) -> Path | None:
+    """The style file of that name; a retired style that is gone (an update removes the ones
+    you didn't edit) stands for its replacement, so shorts made with it still build."""
+    for n in (name, RETIRED_STYLES.get(str(name).lower())):
+        for c in (STYLES / f"{n}.yaml", STYLES / f"{n}.yml", Path(n)) if n else ():
+            if c.is_file():
+                return c
+    return None
+
+
 def find_style(name: str) -> dict:
-    for c in (STYLES / f"{name}.yaml", STYLES / f"{name}.yml", Path(name)):
-        if c.is_file():
-            return load_yaml(c)
-    raise SystemExit(f"No style {name!r} in styles/")
+    p = style_path(name)
+    if p is None:
+        raise SystemExit(f"No style {name!r} in styles/")
+    return load_yaml(p)
 
 
 def about(path: Path) -> str:
@@ -52,20 +66,20 @@ def about(path: Path) -> str:
 
 def recipes() -> list[dict]:
     out = []
-    for p in sorted(RECIPES.glob("*.y*ml")):
+    for p in sorted(RECIPES.glob("*.y*ml"), key=lambda p: p.stem.lower()):
         try:
             r = load_yaml(p)
         except Exception:   # a recipe you are editing may not parse; leave it out
             continue
         ws = r.get("weapons") or "any"
-        out.append({"name": p.stem, "about": about(p), "style": r.get("style", "clean"),
+        out.append({"name": p.stem, "about": about(p), "style": r.get("style", DEFAULT_STYLE),
                     "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0),
                     "weapons": "any" if ws == "any" else [str(w) for w in (ws if isinstance(ws, list) else [ws])]})
     return out
 
 
 def styles() -> list[dict]:
-    return [{"name": p.stem, "about": about(p)} for p in sorted(STYLES.glob("*.y*ml"))]
+    return [{"name": p.stem, "about": about(p)} for p in sorted(STYLES.glob("*.y*ml"), key=lambda p: p.stem.lower())]
 
 
 _NAME = re.compile(r"\w[\w .-]{0,79}")

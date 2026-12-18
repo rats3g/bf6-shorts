@@ -273,16 +273,16 @@ def test_short_names(name, ok):
 
 def test_new_short_from_the_page(server):
     st, res = call(server + "api/match?recipe=all&range=custom&from=2026-12-05&to=2026-12-15T23:59:59")
-    assert (st, res) == (200, {"moments": 2, "style": "clean"})
-    st, res = call(server + "api/match?recipe=triples-plus&range=all&style=shorts")
-    assert res == {"moments": 2, "style": "shorts"}
+    assert (st, res) == (200, {"moments": 2, "style": "vertical-1080p"})
+    st, res = call(server + "api/match?recipe=multi-kills&range=all&style=vertical-4k")
+    assert res == {"moments": 2, "style": "vertical-4k"}
 
     body = {"name": "dec", "recipe": "all", "range": "custom", "from": "2026-12-05", "to": "2026-12-15T23:59:59",
-            "style": "shorts"}
+            "style": "vertical-4k"}
     st, res = call(server + "api/new", body)
     assert (st, res) == (200, {"ok": True, "name": "dec", "moments": 2, "url": "/short/dec/"})
     recipe = R.load_short("dec")["recipe"]
-    assert recipe["style"] == "shorts" and recipe["recorded"] == {"from": "2026-12-05T00:00:00",
+    assert recipe["style"] == "vertical-4k" and recipe["recorded"] == {"from": "2026-12-05T00:00:00",
                                                                   "to": "2026-12-15T23:59:59"}
     assert call(server + "api/new", body)[0] == 409                          # exists
     st, res = call(server + "api/new", {**body, "name": "../up"})
@@ -311,7 +311,7 @@ def test_new_short_with_other_weapons_than_the_recipe(server):
     st, res = call(server + "api/new", {"name": "none", "recipe": "all", "weapons": []})
     assert st == 400 and res["error"] == "Pick at least one weapon" and not R.short_dir("none").exists()
 
-    st, res = call(server + "api/new", {"name": "every", "recipe": "triples-plus", "weapons": "any"})
+    st, res = call(server + "api/new", {"name": "every", "recipe": "multi-kills", "weapons": "any"})
     assert (st, res["moments"]) == (200, 2) and R.load_short("every")["recipe"]["weapons"] == "any"
 
 
@@ -324,14 +324,14 @@ def test_library_lists_each_recipes_weapons(server):
 
 def test_recipes_and_styles_from_the_page(server):
     st, got = call(server + "presets/api/list")
-    assert st == 200 and [r["name"] for r in got["recipes"]] == ["all", "marauders", "streaks", "triples-plus"]
+    assert st == 200 and [r["name"] for r in got["recipes"]] == ["all", "kill-streaks", "kill-streaks-10", "marauders", "multi-kills"]
     assert got["weapons"] == [] and got["orders"]["newest"] == "Newest first"
-    st, item = call(server + "presets/api/item?kind=recipe&name=triples-plus")
-    assert st == 200 and item["data"]["kills_min"] == 3 and item["about"] == "Moments with three or more kills, any weapon."
+    st, item = call(server + "presets/api/item?kind=recipe&name=multi-kills")
+    assert st == 200 and item["data"]["kills_min"] == 2 and item["about"].startswith("Multi-kills: moments with 2 or more")
 
     data = {**item["data"], "kills_min": 5, "weapons": ["P90"]}
     st, res = call(server + "presets/api/save", {"kind": "recipe", "name": "p90-pentas", "data": data, "about": "P90 pentas.",
-                                                 "new": True, "base": "triples-plus"})
+                                                 "new": True, "base": "multi-kills"})
     assert (st, res["name"]) == (200, "p90-pentas")
     assert call(server + "api/match?recipe=p90-pentas")[1]["moments"] == 1       # New short counts with it
     assert any(r["name"] == "p90-pentas" for r in call(server + "api/library")[1]["recipes"])
@@ -345,21 +345,21 @@ def test_recipes_and_styles_from_the_page(server):
     st, res = call(server + "presets/api/item?kind=icon&name=x")
     assert st == 400 and "unknown kind" in res["error"]
 
-    st, res = call(server + "presets/api/delete", {"kind": "style", "name": "montage"})
-    assert st == 400 and "used by recipes p90-pentas, triples-plus" in res["error"]
+    st, res = call(server + "presets/api/delete", {"kind": "style", "name": "vertical-1080p"})
+    assert st == 400 and "used by recipes all, kill-streaks, kill-streaks-10, marauders, multi-kills, p90-pentas" in res["error"]
     assert call(server + "presets/api/delete", {"kind": "recipe", "name": "p90-pentas"}) == (200, {"ok": True, "name": "p90-pentas"})
     assert not (ROOT / "recipes" / "p90-pentas.yaml").exists()
 
 
 def test_library_lists_shorts_with_their_built_video(server):
     R.new_short("older", "all", hint=False)
-    R.new_short("newer", "triples-plus", hint=False)
+    R.new_short("newer", "multi-kills", hint=False)
     R.save_cutlist("newer", [{"moment_id": "c2_1000", "in": 7, "out": 20}, {"moment_id": "gone_1", "in": 0, "out": 1}])
     R.video("newer").write_bytes(b"mp4")
     st, lib = call(server + "api/library")
-    assert [r["name"] for r in lib["recipes"]] == ["all", "marauders", "streaks", "triples-plus"]
-    assert lib["recipes"][0]["about"] == "Every moment, oldest first."
-    assert {s["name"] for s in lib["styles"]} >= {"clean", "shorts"}
+    assert [r["name"] for r in lib["recipes"]] == ["all", "kill-streaks", "kill-streaks-10", "marauders", "multi-kills"]
+    assert lib["recipes"][0]["about"] == "Every kill, oldest first."
+    assert {s["name"] for s in lib["styles"]} == {"vertical-1080p", "vertical-2k", "vertical-4k"}
     newer = next(s for s in lib["shorts"] if s["name"] == "newer")
     assert (newer["cuts"], newer["length"], newer["missing"], newer["candidates"]) == (2, 14.0, 1, 1)
     assert newer["thumb"] == "/media/work/previews/c2_1000.jpg"
@@ -387,7 +387,7 @@ def test_build_from_the_review_page(server, monkeypatch):
     go = threading.Event()
 
     def fake_build(name):
-        log(f"Building {name}: 1 cuts, style clean")
+        log(f"Building {name}: 1 cuts, style vertical-1080p")
         p = Progress(3)
         p.step()
         go.wait(10)

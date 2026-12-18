@@ -29,6 +29,10 @@ Pick one per work session; update this file when something is done or decided.
   from the black screen of spawning (`clips.json`), a `streak` per moment (kills in one life;
   a revive continues it), `streak_min` and `order: streak_desc` in recipes, a `streaks`
   recipe. Lives are only known within a clip.
+- **Fewer, vertical presets** (2026-12-18): recipes `all`, `multi-kills` (2+), `kill-streaks`
+  (2+), `marauders` (5+) and `kill-streaks-10`; styles `vertical-1080p`, `vertical-2k` and
+  `vertical-4k` with nothing added on. The 16:9 and overlay styles were dropped; shorts that
+  name a dropped style build with `vertical-1080p` (`shorts.RETIRED_STYLES`).
 
 ## Later
 
@@ -42,7 +46,7 @@ Pick one per work session; update this file when something is done or decided.
    - tell the player when done ("3 new triples since yesterday").
 5. **Automatic short.** One click picks the best moments that fit in a Short (for example the
    latest session's biggest multi-kills), ready for review. Mostly a recipe (`new --from
-   triples-plus --since 1d` already selects these); missing: (a) pre-filling the cut list
+   marauders --since 1d` already selects these); missing: (a) pre-filling the cut list
    (today recipes only make candidates you accept one by one); (b) a `max_length` in recipes,
    adding moments by rank, with padding, until the next one won't fit; (c) `recorded:
    {session: latest}`, a session being clips with no gap of a few hours between recordings

@@ -160,6 +160,8 @@
                 <div class="inl">
                   <select id="s-size" onchange="sizePreset()">
                     <option value="1080x1920">Vertical for Shorts, 1080×1920</option>
+                    <option value="1440x2560">Vertical 2K, 1440×2560</option>
+                    <option value="2160x3840">Vertical 4K, 2160×3840</option>
                     <option value="1920x1080">16:9, 1920×1080</option>
                     <option value="2560x1440">16:9, 2560×1440</option>
                     <option value="1280x720">16:9, 1280×720</option>
@@ -529,7 +531,7 @@ function changed() {
 
 // ------------------------------------------------------------ the style sketch
 function preview(d) {
-  const out = d.output, W = +out.width || 1920, H = +out.height || 1080, A = W / H, SA = 16 / 9;
+  const out = d.output, W = +out.width || 1080, H = +out.height || 1920, A = W / H, SA = 16 / 9;
   const PW = W >= H ? 300 : 200, PH = Math.round(PW * H / W), k = PW / W, s = Math.min(W, H) / 1080, px = v => (v * k).toFixed(2) + 'px';
   const pv = $('pv');
   pv.style.width = PW + 'px'; pv.style.height = PH + 'px';

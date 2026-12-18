@@ -90,7 +90,7 @@ def main():
     src = ap.add_mutually_exclusive_group()
     src.add_argument("--library", action="store_true", help="copy your analyzed library (kills, moments, previews)")
     src.add_argument("--clips", nargs="+", help="analyze these clips from scratch: folders, files or globs")
-    ap.add_argument("--recipe", help="recipe for the demo short (default: all, or triples-plus with your clips)")
+    ap.add_argument("--recipe", help="recipe for the demo short (default: all, or multi-kills with your clips)")
     ap.add_argument("--since", help="only moments from the last e.g. 30d")
     ap.add_argument("--player", help="player_name for --clips (default: the one in config.yaml)")
     ap.add_argument("--port", type=int, default=8780)
@@ -101,7 +101,7 @@ def main():
 
     mode = "library" if a.library else "clips" if a.clips else "synthetic"
     root = DEMO / mode
-    recipe = a.recipe or ("all" if mode == "synthetic" else "triples-plus")
+    recipe = a.recipe or ("all" if mode == "synthetic" else "multi-kills")
     if a.keep and (root / "shorts" / SHORT).exists():
         print(f"Reusing {root}")
     elif mode == "synthetic":

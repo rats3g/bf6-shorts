@@ -24,7 +24,7 @@ Every command below also works from a terminal in the folder (in Explorer: right
 
 ```powershell
 .\bf6-shorts.exe                                        # analyze your clips
-.\bf6-shorts.exe new friday --from triples-plus --since 18h
+.\bf6-shorts.exe new friday --from multi-kills --since 18h
 .\bf6-shorts.exe review friday
 .\bf6-shorts.exe build friday
 ```
@@ -82,7 +82,7 @@ Windows may say "Windows protected your PC" because the exe isn't code-signed: c
 5. Make a short on the page, or from the terminal:
    ```powershell
    .venv\Scripts\python run.py                # analyze only
-   .venv\Scripts\python run.py new friday --from triples-plus --since 18h
+   .venv\Scripts\python run.py new friday --from multi-kills --since 18h
    .venv\Scripts\python run.py review friday
    .venv\Scripts\python run.py build friday
    ```
@@ -287,10 +287,10 @@ the same. Editing the `weapon` column in `kills.csv` by hand works too: the row 
 ## Starting a short
 
 ```powershell
-python run.py new friday --from triples-plus --since 18h
+python run.py new friday --from multi-kills --since 18h
 python run.py new december --from all --from-date 2026-12-01 --to-date 2026-12-31
-python run.py new month --from marauders --since 30d --style shorts-plain   # use another style
-python run.py new smgs --from triples-plus --weapon P90 --weapon SCW-10    # only these weapons
+python run.py new month --from marauders --since 30d --style vertical-4k    # use another style
+python run.py new smgs --from multi-kills --weapon P90 --weapon SCW-10     # only these weapons
 ```
 
 The home page's *New short* does the same with a form. This creates `shorts/<name>/`
@@ -360,9 +360,15 @@ the default).
 
 ## Recipes
 
-Included: `all` (every moment), `triples-plus` (3+ kills), `marauders` (5+ kills, Shorts
-style) and `streaks` (every moment of a life with 5+ kills, Shorts style). For example,
-`python run.py new week --from marauders --since 7d`.
+Included (all use the `vertical-1080p` style):
+
+- `all`: every moment, oldest first.
+- `multi-kills`: moments with 2 or more kills close together, oldest first.
+- `kill-streaks`: every moment of a life with 2 or more kills, oldest first.
+- `marauders`: multi-kills of 5 or more, biggest first.
+- `kill-streaks-10`: every moment of a life with 10 or more kills, longest streaks first.
+
+For example, `python run.py new week --from marauders --since 7d`.
 
 `recipes/*.yaml` are reusable selection templates. Make and change them on the home page's
 *Recipes and styles* page, or edit the files:
@@ -375,7 +381,7 @@ weapons: any                    # or [P90, M250]
 confidence_min: 0
 order: kills_desc               # chronological | newest | kills_desc | kills_asc | confidence | weapon | streak_desc
 padding: {before: 3, after: 2}
-style: montage
+style: vertical-1080p
 ```
 
 `kills_min` and `streak_min` work together: `kills_min: 3` with `streak_min: 8` picks the
@@ -390,12 +396,17 @@ changing a recipe changes only the shorts you make after.
 
 ## Styles
 
-`styles/*.yaml` control how a short looks and sounds. Four come with the project:
+`styles/*.yaml` control how a short looks and sounds. Three come with the project, all
+vertical at 60 fps with hard cuts, center-cropped, and nothing added on top of the game:
 
-- `shorts`: YouTube Shorts, vertical 1080×1920.
-- `shorts-plain`: the same, without title cards or the kill counter.
-- `montage`: 16:9 with fades and overlays.
-- `clean`: 16:9 with hard cuts and no overlays.
+- `vertical-1080p`: 1080×1920 (the default).
+- `vertical-2k`: 1440×2560.
+- `vertical-4k`: 2160×3840.
+
+Title cards, a kill counter, a watermark, transitions or music: make a style of your own on
+the *Recipes and styles* page, starting from one of these. Shorts made with the styles of
+earlier versions (`shorts`, `shorts-plain`, `montage`, `clean`) build with `vertical-1080p`
+once an update has removed them; one of those you edited is kept and still used.
 
 Settings:
 
@@ -411,8 +422,8 @@ Settings:
   with a duration, or `cut`.
 - **intro / outro**: optional clips added at the start and end.
 - **title_cards**: text using `{label}`, `{kills}` and `{weapons}`, plus position, size,
-  duration and `margin` (a number or `{x, y}`). The Shorts style keeps text clear of the
-  YouTube overlay.
+  duration and `margin` (a number or `{x, y}`, in pixels at 1080p). On a vertical short,
+  keep text clear of the YouTube overlay (top bar, and caption and channel at the bottom).
 - **overlays**: `kill_counter` (`mode: cut` counts within each cut, `mode: short` keeps
   counting across the whole short), and a text `watermark`.
 - **audio**: `game_volume`; an optional `music` track, which lowers the game audio to
