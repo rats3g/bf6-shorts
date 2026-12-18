@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import urllib.request
 
 import pytest
@@ -111,6 +112,71 @@ def test_trim_reorder_and_transition_are_saved(page: Page, review):
     page.locator(".item").nth(2).get_by_role("button", name="Remove").click()
     wait_until(lambda: len(cutlist(review)) == 2, what="the removal")
 
+
+def test_tab_and_selected_cut_survive_a_reload(page: Page, review):
+    accept_all(review)
+    page.goto(review.url)
+    page.locator("#tab-l").click()
+    expect(page).to_have_url(review.url + "#cut")
+    page.locator("#cutlist .item").nth(1).click()
+    expect(page).to_have_url(review.url + "#cut/1")
+    page.reload()                                                          # F5 while trimming cut 2
+    expect(page.locator("#view-l")).to_be_visible()
+    expect(page.locator("#cutlist .item").nth(1)).to_have_class(re.compile(r"\bsel\b"))
+    page.locator("#tab-c").click()
+    expect(page).to_have_url(review.url)                                  # Candidates: no hash
+    page.evaluate("() => { location.hash = '#cut/2'; }")                   # a link or a typed hash, no reload
+    expect(page.locator("#view-l")).to_be_visible()
+    expect(page.locator("#cutlist .item").nth(2)).to_have_class(re.compile(r"\bsel\b"))
+
+def test_transition_length_only_for_a_transition_with_a_length(page: Page, review):
+    accept_all(review)
+    page.goto(review.url + "#cut")
+    item = page.locator(".item").nth(1)
+    kind, length = item.locator("select"), item.locator("input[type=number]")
+    expect(length).to_be_disabled()                   # default (cut): a length typed there was thrown away
+    expect(length).to_have_attribute("title", re.compile("Pick a transition"))
+    kind.select_option("cut")
+    expect(length).to_be_disabled()
+    kind.select_option("fade")
+    expect(length).to_be_enabled()
+    length.fill("0.8")
+    length.press("Tab")
+    wait_until(lambda: cutlist(review)[1]["transition"] == "fade:0.80", what="the transition's length")
+    page.reload()
+    expect(page.locator(".item").nth(1).locator("input[type=number]")).to_have_value("0.80")
+    page.locator(".item").nth(1).locator("select").select_option("")
+    wait_until(lambda: cutlist(review)[1]["transition"] == "", what="the default transition")
+    expect(page.locator(".item").nth(1).locator("input[type=number]")).to_be_disabled()
+    expect(page.locator(".item").nth(1).locator("input[type=number]")).to_have_value("")
+
+def test_cut_list_shows_the_shorts_total_length(page: Page, review):
+    cuts = accept_all(review)
+    assert [c["out"] - c["in"] for c in cuts] == [10, 5, 11]
+    open_cut(page, review, 0)
+    total = page.locator("#cuttotal")
+    expect(total).to_have_text("3 cuts · 26.0 s")
+    page.locator(".item").nth(0).locator("select").select_option("fade")   # into the first cut: nothing to overlap
+    expect(total).to_have_text("3 cuts · 26.0 s")
+    page.locator(".item").nth(1).locator("select").select_option("fade")   # the style's length (0.5 s) overlaps
+    expect(total).to_have_text("3 cuts · 25.5 s")
+    page.locator(".item").nth(1).locator("input[type=number]").fill("1")
+    page.locator(".item").nth(1).locator("input[type=number]").press("Tab")
+    expect(total).to_have_text("3 cuts · 25.0 s")
+    page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()   # trim the first cut
+    expect(total).to_have_text("3 cuts · 24.5 s")
+    page.locator(".item").nth(2).get_by_title("Move up").click()           # the fade now goes into cut 3
+    expect(total).to_have_text("3 cuts · 24.5 s")
+    page.locator(".item").nth(2).get_by_role("button", name="Remove").click()   # the 5 s cut, and its fade
+    expect(total).to_have_text("2 cuts · 20.5 s")
+    expect(total).not_to_have_class(re.compile("warn"))
+    wait_until(lambda: len(cutlist(review)) == 2, what="the removal")
+
+    items = [{**c, "out": c["in"] + 95} for c in api(review, "api/state")["cutlist"]]
+    api(review, "api/cutlist", {"items": items})
+    page.reload()
+    expect(total).to_have_text(re.compile(r"^2 cuts · 3:10\.0 · over the 3:00 Shorts limit"))
+    expect(total).to_have_class(re.compile("warn"))
 
 def test_audio_tracks_pick_save_and_reset(page: Page, review):
     accept_all(review)

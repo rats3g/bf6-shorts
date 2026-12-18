@@ -74,6 +74,8 @@
           border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; font: inherit; font-size: 12px; }
   .item input[type=number] { width: 56px; }
   .tabnum { font-variant-numeric: tabular-nums; }
+  .cuttotal { color: var(--muted); font-size: 13px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+  .cuttotal.warn { color: var(--warn); }
   .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; position: sticky; top: 70px; }
   .editor video { width: 100%; background: #000; border-radius: 6px; display: block; max-height: 60vh; }
   .timeline { position: relative; height: 34px; margin: 12px 0 4px; background: var(--panel2); border-radius: 5px; cursor: pointer; }
@@ -144,7 +146,7 @@
   </section>
   <section id="view-l" hidden>
     <div class="cutwrap">
-      <ul class="cutlist" id="cutlist"></ul>
+      <div><div class="cuttotal" id="cuttotal"></div><ul class="cutlist" id="cutlist"></ul></div>
       <div class="editor" id="editor"><div class="empty">Select a cut to trim it.</div></div>
     </div>
   </section>
@@ -188,11 +190,9 @@ async function load() {
   $('filter').textContent = f.join(' · ') + (S.skipped ? ` · ${S.skipped} skipped` : '');
   $('nc').textContent = `(${S.candidates.length})`;
   $('nl').textContent = `(${S.cutlist.length})`;
-  if (!load.done) {   // #cut or #cut/N opens the cut list (and selects item N); #video the built video
+  if (!load.done) {
     load.done = true;
-    const h = location.hash.match(/^#cut(?:\/(\d+))?/);
-    if (h) { show('l'); if (h[1] !== undefined && S.cutlist[+h[1]]) sel = +h[1]; }
-    if (location.hash === '#video' && S.video) show('v');
+    readHash();
     if (S.job && S.job.state === 'running') pollBuild();
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
@@ -207,7 +207,20 @@ function show(t) {
   tab = t;
   for (const v of ['c', 'l', 'v']) { $('view-' + v).hidden = t !== v; $('tab-' + v).classList.toggle('on', t === v); }
   if (t !== 'v') $('bv').pause();
+  writeHash();
 }
+// The tab and the selected cut live in the URL, so a reload or Back keeps them: #cut, #cut/N
+// (item N, from 0), #video (the built video); none for Candidates.
+function writeHash() {
+  const h = tab === 'l' ? '#cut' + (sel !== null ? '/' + sel : '') : (tab === 'v' ? '#video' : '');
+  if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
+}
+function readHash() {
+  const h = location.hash.match(/^#cut(?:\/(\d+))?$/);
+  if (h) { sel = h[1] !== undefined && S.cutlist[+h[1]] ? +h[1] : null; show('l'); }
+  else show(location.hash === '#video' && S.video ? 'v' : 'c');
+}
+window.addEventListener('hashchange', () => { if (S) { readHash(); renderCut(); } });
 
 // ------------------------------------------------------------ candidates
 function renderSort() {
@@ -282,10 +295,33 @@ function trOptions(cur) {
   const [type, dur] = (cur || '').split(':');
   const opts = ['<option value="">default (' + esc(S.default_transition) + ')</option>', `<option value="cut" ${type === 'cut' ? 'selected' : ''}>cut</option>`]
     .concat(S.xfade_types.map(t => `<option value="${t}" ${t === type ? 'selected' : ''}>${t}</option>`));
-  return {html: opts.join(''), dur: dur || ''};
+  return {html: opts.join(''), dur: dur || '', timed: !!type && type !== 'cut'};   // timed: a length to set
+}
+// The short's length as the build makes it: the cuts minus each xfade's overlap (clamped like
+// build.join_batch; intro and outro not included). Missing moments are skipped by the build.
+function trOf(spec) {
+  if (!spec) spec = S.default_transition;
+  if (spec === 'cut') return ['cut', 0];
+  const [t, d] = spec.split(':');
+  return [t, d ? +d : S.transition_duration];
+}
+function renderTotal() {
+  const cuts = S.cutlist.filter(c => !c.missing), el = $('cuttotal');
+  let t = 0;
+  cuts.forEach((c, i) => {
+    const len = c.out - c.in, [typ, d] = trOf(c.transition);
+    t += i === 0 || typ === 'cut' || d <= 0 ? len : len - Math.min(d, t - 0.05, len - 0.05);
+  });
+  const over = t > 180;   // build.SHORTS_MAX
+  el.hidden = !cuts.length;
+  el.classList.toggle('warn', over);
+  el.textContent = `${cuts.length} cut${cuts.length === 1 ? '' : 's'} · ${t < 60 ? t.toFixed(1) + ' s' : fmt(t)}` +
+                   (over ? ' · over the 3:00 Shorts limit' : '');
+  el.title = over ? 'YouTube Shorts can be at most 3:00 long: longer ones are posted as regular videos' : 'Length of the short (without intro and outro)';
 }
 function renderCut() {
   const ul = $('cutlist');
+  writeHash(); renderTotal();
   if (!S.cutlist.length) { ul.innerHTML = '<div class="empty">Nothing accepted yet. Accept moments in Candidates.</div>'; renderEditor(); return; }
   ul.innerHTML = S.cutlist.map((c, i) => {
     const t = trOptions(c.transition);
@@ -301,7 +337,8 @@ function renderCut() {
           <button class="b small" onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up">&#9650;</button>
           <button class="b small" onclick="move(${i},1)" ${i === S.cutlist.length - 1 ? 'disabled' : ''} title="Move down">&#9660;</button>
           <select onchange="setTr(${i}, this.value, this.nextElementSibling.value)" title="Transition into this cut">${t.html}</select>
-          <input type="number" step="0.1" min="0" placeholder="s" value="${t.dur}" title="Transition duration (s)"
+          <input type="number" step="0.1" min="0" placeholder="s" value="${t.dur}" ${t.timed ? '' : 'disabled'}
+                 title="${t.timed ? 'Transition duration (s)' : 'Pick a transition to set its length'}"
                  onchange="setTr(${i}, this.previousElementSibling.value, this.value)">
           <button class="b small" onclick="removeCut(${i})" title="Remove from cut list">Remove</button>
         </div>
@@ -326,7 +363,7 @@ function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist
 async function removeCut(i) { S.cutlist.splice(i, 1); if (sel === i) sel = null; else if (sel > i) sel--; renderCut(); await saveCut(); load(); }
 function setTr(i, type, dur) {
   S.cutlist[i].transition = !type ? '' : (type === 'cut' ? 'cut' : (dur ? `${type}:${(+dur).toFixed(2)}` : type));
-  saveCut();
+  saveCut(); renderCut();
 }
 function select(i) { sel = i; renderCut(); }
 
@@ -388,7 +425,7 @@ function clampSave(c) {
   c.in = Math.max(c.preview_start, Math.min(c.in, c.out - 0.5));
   c.out = Math.min(c.preview_end, Math.max(c.out, c.in + 0.5));
   c.in = +c.in.toFixed(2); c.out = +c.out.toFixed(2);
-  drawTimeline(); saveCut();
+  drawTimeline(); saveCut(); renderTotal();
   const li = document.querySelector(`.item[data-i="${sel}"] .sub`);
   if (li) li.textContent = `${fmt(c.in)} → ${fmt(c.out)} (${(c.out - c.in).toFixed(1)} s)`;
 }
