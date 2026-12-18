@@ -178,6 +178,90 @@ def test_cut_list_shows_the_shorts_total_length(page: Page, review):
     expect(total).to_have_text(re.compile(r"^2 cuts · 3:10\.0 · over the 3:00 Shorts limit"))
     expect(total).to_have_class(re.compile("warn"))
 
+
+def drag(page: Page, handle, dx: float):
+    """Drags a timeline handle dx pixels sideways with the mouse, in a few steps."""
+    b = handle.bounding_box()
+    x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for i in range(1, 6):
+        page.mouse.move(x + dx * i / 5, y)
+    page.mouse.up()
+
+
+def test_drag_the_in_and_out_points_on_the_timeline(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 0)
+    c = page.evaluate("() => S.cutlist[0]")
+    ps, pe = c["preview_start"], c["preview_end"]
+    px = page.locator("#tl").bounding_box()["width"] / (pe - ps)            # pixels per second
+    hin, hout = page.locator("#tl .hin"), page.locator("#tl .hout")
+    expect(hin).to_have_css("cursor", "ew-resize")
+    expect(hout).to_have_css("cursor", "ew-resize")
+    page.evaluate("""() => { window.saves = 0; const f = window.fetch;
+      window.fetch = (u, o) => { if (String(u).endsWith('api/cutlist')) window.saves++; return f(u, o); }; }""")
+
+    target = max(ps, c["in"] - 1)                                          # 1 s earlier
+    drag(page, hin, (target - c["in"]) * px)
+    wait_until(lambda: abs(float(cutlist(review)[0]["in"]) - target) < 0.15, what="the dragged In point")
+    assert page.evaluate("window.saves") == 1                              # saved once, on release
+    new_in = float(cutlist(review)[0]["in"])
+    expect(page.locator("#tin")).to_have_text(page.evaluate(f"fmt({new_in})"))
+    expect(page.locator(".item").nth(0).locator(".sub").first).to_contain_text(page.evaluate(f"fmt({new_in})"))
+    assert abs(page.evaluate("() => document.getElementById('ev').currentTime") - (new_in - ps)) < 0.15   # shows that frame
+
+    drag(page, hout, 2000)                                                 # far past the end: the preview's end
+    wait_until(lambda: cutlist(review)[0]["out"] == f"{pe:.2f}", what="the Out point at the preview's end")
+    drag(page, hin, 2000)                                                  # past the Out point: 0.5 s before it
+    wait_until(lambda: cutlist(review)[0]["in"] == f"{pe - 0.5:.2f}", what="the In point 0.5 s before the Out")
+    assert page.evaluate("() => [S.cutlist[0].in, S.cutlist[0].out]") == [round(pe - 0.5, 2), round(pe, 2)]
+
+    page.get_by_role("button", name="Reset").click()
+    page.locator("#tl .kill").first.click()                                # a kill marker: 1 s before the kill
+    page.wait_for_function(f"() => Math.abs(document.getElementById('ev').currentTime - {c['kill_times'][0] - 1 - ps}) < 0.1")
+    box = page.locator("#tl").bounding_box()                               # elsewhere: seeks there
+    page.mouse.click(box["x"] + box["width"] * 0.9, box["y"] + 4)
+    page.wait_for_function(f"() => Math.abs(document.getElementById('ev').currentTime - {0.9 * (pe - ps)}) < 0.2")
+    assert cutlist(review)[0]["in"] == f"{c['in']:.2f}"                    # clicks don't move In or Out
+
+
+def test_play_all_plays_the_cuts_in_order_then_stops(page: Page, review):
+    cuts = accept_all(review)
+    items = [{"moment_id": c["moment_id"], "in": c["in"], "out": round(c["in"] + 1.5, 2), "transition": "",
+              "audio": "Mic" if i == 1 else ""} for i, c in enumerate(cuts)]
+    items.insert(1, {"moment_id": "gone_000100", "in": 1, "out": 3, "transition": "", "audio": ""})   # a missing moment
+    api(review, "api/cutlist", {"items": items})
+    page.goto(review.url + "#cut")
+    # Which cut plays, and the audio tracks the editor mixes for it, as they come.
+    page.evaluate("""() => { window.seen = []; window.mix = {};
+      setInterval(() => { const p = document.querySelector('.item.playing'), ea = document.getElementById('ea');
+        if (!p) return; const i = +p.dataset.i;
+        if (window.seen[window.seen.length - 1] !== i) window.seen.push(i);
+        if (ea && ea.dataset.tracks) window.mix[i] = ea.dataset.tracks; }, 40); }""")
+    btn = page.locator("#playall")
+    expect(btn).to_have_attribute("title", re.compile("transitions and overlays only show in the build"))
+    btn.click()
+    expect(btn).to_contain_text("Stop")
+    expect(page.locator(".item").nth(0)).to_have_class(re.compile(r"\bplaying\b"))
+    expect(page.locator(".item").nth(0)).to_have_class(re.compile(r"\bsel\b"))
+    page.wait_for_function("() => window.seen.length === 3 && !document.querySelector('.item.playing')", timeout=30000)
+    assert page.evaluate("window.seen") == [0, 2, 3]                     # in order, the missing moment skipped
+    mix = page.evaluate("window.mix")
+    assert mix["0"].endswith(":2") and mix["2"].endswith(":4")           # each cut's own audio pick
+    expect(btn).to_contain_text("Play all")
+    expect(page.locator(".item").nth(3)).to_have_class(re.compile(r"\bsel\b"))
+    end = page.evaluate("() => { const c = S.cutlist[3], v = document.getElementById('ev'); return [v.paused, c.preview_start + v.currentTime]; }")
+    assert end[0] and abs(end[1] - items[3]["out"]) < 0.3                # stopped at the last cut's Out
+    assert [r["out"] for r in cutlist(review)] == [f"{i['out']:.2f}" for i in items]   # nothing saved
+
+    btn.click()                                                            # Esc stops it
+    expect(page.locator(".item").nth(0)).to_have_class(re.compile(r"\bplaying\b"))
+    page.keyboard.press("Escape")
+    expect(btn).to_contain_text("Play all")
+    expect(page.locator(".item.playing")).to_have_count(0)
+    assert page.evaluate("() => document.getElementById('ev').paused")
+
 def test_audio_tracks_pick_save_and_reset(page: Page, review):
     accept_all(review)
     open_cut(page, review, 0)                         # the triple, from the 4-track clip
@@ -214,6 +298,17 @@ def test_volume_and_mute_follow_the_video_controls(page: Page, review):
     page.wait_for_function("() => document.getElementById('ea').muted")
     page.evaluate("() => { document.getElementById('ev').muted = false; }")
     page.wait_for_function("() => !document.getElementById('ea').muted")
+
+
+def test_multi_track_preview_plays_with_its_mix(page: Page, review):
+    """The video of a multi-track clip, silenced through Web Audio, kept still while its mix played."""
+    accept_all(review)
+    open_cut(page, review, 0)                         # the triple, from the 4-track clip
+    page.wait_for_function("() => document.getElementById('ea').src !== ''")
+    page.get_by_role("button", name="Play cut").click()
+    page.wait_for_function("() => document.getElementById('ev').currentTime > S.cutlist[0].in - S.cutlist[0].preview_start + 1",
+                           timeout=10000)
+    assert page.evaluate("() => document.getElementById('ev').dataset.silenced") == "1"   # still not heard twice
 
 
 def test_single_track_clip_has_no_audio_choices(page: Page, review):

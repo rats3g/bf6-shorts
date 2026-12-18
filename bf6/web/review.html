@@ -91,12 +91,22 @@
   .tabnum { font-variant-numeric: tabular-nums; }
   .cuttotal { color: var(--muted); font-size: 13px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
   .cuttotal.warn { color: var(--warn); }
+  .cuthead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .cuthead .cuttotal { margin: 0; }
+  .item.playing { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok) inset; }
+  .item.playing .n { color: var(--ok); }
   .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; position: sticky; top: 70px; }
   .editor video { width: 100%; background: #000; border-radius: 6px; display: block; max-height: 60vh; }
   .timeline { position: relative; height: 34px; margin: 12px 0 4px; background: var(--panel2); border-radius: 5px; cursor: pointer; }
   .timeline .range { position: absolute; top: 0; bottom: 0; background: rgba(79,140,255,.28); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
   .timeline .def { position: absolute; top: 26px; height: 6px; background: rgba(255,255,255,.15); }
   .timeline .kill { position: absolute; top: 4px; width: 2px; height: 18px; background: var(--bad); }
+  .timeline .kill::before { content: ''; position: absolute; inset: -4px -5px; }   /* easier to hit */
+  .timeline .hdl { position: absolute; top: -4px; bottom: -4px; width: 10px; margin-left: -5px; z-index: 2; cursor: ew-resize;
+                   touch-action: none; background: var(--accent); border-radius: 3px; opacity: .85;
+                   background-image: linear-gradient(90deg, transparent 3px, #fff8 3px, #fff8 4px, transparent 4px, transparent 6px, #fff8 6px, #fff8 7px, transparent 7px); }
+  .timeline .hdl:hover, .timeline .hdl.on { opacity: 1; box-shadow: 0 0 0 2px #fff6; }
+  .timeline.dragging { cursor: ew-resize; }
   .timeline .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
   .controls .grp { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid var(--line); }
@@ -200,7 +210,10 @@
   </section>
   <section id="view-l" hidden>
     <div class="cutwrap">
-      <div><div class="cuttotal" id="cuttotal"></div><ul class="cutlist" id="cutlist"></ul></div>
+      <div><div class="cuthead"><div class="cuttotal" id="cuttotal"></div>
+        <button class="b small" id="playall" onclick="playAll()" hidden
+                title="Plays the cuts back to back; transitions and overlays only show in the build">&#9654; Play all</button></div>
+        <ul class="cutlist" id="cutlist"></ul></div>
       <div class="editor" id="editor"><div class="empty">Select a cut to trim it.</div></div>
     </div>
   </section>
@@ -323,6 +336,7 @@ function show(t) {
   tab = t;
   for (const v of ['c', 'l', 'v']) { $('view-' + v).hidden = t !== v; $('tab-' + v).classList.toggle('on', t === v); }
   if (t !== 'v') $('bv').pause();
+  if (t !== 'l') stopAll();
   writeHash();
 }
 // The tab and the selected cut live in the URL, so a reload or Back keeps them: #cut, #cut/N
@@ -584,7 +598,7 @@ function renderTotal() {
     t += i === 0 || typ === 'cut' || d <= 0 ? len : len - Math.min(d, t - 0.05, len - 0.05);
   });
   const over = t > 180;   // build.SHORTS_MAX
-  el.hidden = !cuts.length;
+  el.hidden = $('playall').hidden = !cuts.length;
   el.classList.toggle('warn', over);
   el.textContent = `${cuts.length} cut${cuts.length === 1 ? '' : 's'} · ${t < 60 ? t.toFixed(1) + ' s' : fmt(t)}` +
                    (over ? ' · over the 3:00 Shorts limit' : '');
@@ -597,8 +611,8 @@ function renderCut() {
   ul.innerHTML = S.cutlist.map((c, i) => {
     const t = trOptions(c.transition);
     return `
-    <li class="item ${sel === i ? 'sel' : ''}" draggable="true" data-i="${i}" onclick="select(${i})">
-      <div class="n" title="Drag to reorder">${i + 1}</div>
+    <li class="item ${sel === i ? 'sel' : ''} ${c === playing ? 'playing' : ''}" draggable="true" data-i="${i}" onclick="select(${i})">
+      <div class="n" title="Drag to reorder">${c === playing ? '&#9654;' : i + 1}</div>
       ${c.missing ? '<div></div>' : `<img src="${c.thumb}" alt="">`}
       <div>
         <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons)}</b></div>
@@ -636,7 +650,7 @@ function setTr(i, type, dur) {
   S.cutlist[i].transition = !type ? '' : (type === 'cut' ? 'cut' : (dur ? `${type}:${(+dur).toFixed(2)}` : type));
   saveCut(); renderCut();
 }
-function select(i) { sel = i; renderCut(); }
+function select(i) { stopAll(); sel = i; renderCut(); }
 
 // ------------------------------------------------------------ trim editor
 let vid = null;
@@ -672,11 +686,48 @@ function renderEditor() {
     if (cc && multi(cc)) followVideo();
   });
   $('tl').addEventListener('click', e => {
-    const r = e.currentTarget.getBoundingClientRect();
+    if (e.target.classList.contains('hdl') || dragged) return;   // the end of a handle's drag
     const cc = S.cutlist[sel];
-    vid.currentTime = (e.clientX - r.left) / r.width * (cc.preview_end - cc.preview_start);
+    vid.currentTime = (e.target.classList.contains('kill') ? Math.max(cc.preview_start, +e.target.dataset.t - 1) : tlTime(e))
+                      - cc.preview_start;   // a kill marker: 1 s before the kill
   });
+  $('tl').addEventListener('pointerdown', dragHandle);
   drawTimeline();
+}
+// The In and Out handles on the timeline drag with mouse, pen or touch: the video follows the
+// handle so you see the frame, and the cut is saved once, on release (clamped like Set In/Out).
+let dragged = false;
+function tlTime(e) {
+  const c = S.cutlist[sel], r = $('tl').getBoundingClientRect();
+  return c.preview_start + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (c.preview_end - c.preview_start);
+}
+function dragHandle(e) {
+  const h = e.target, which = h.classList.contains('hin') ? 'in' : h.classList.contains('hout') ? 'out' : null;
+  if (!which || e.button > 0) return;
+  e.preventDefault();
+  const c = S.cutlist[sel], tl = $('tl');
+  h.setPointerCapture(e.pointerId); h.classList.add('on'); tl.classList.add('dragging');
+  vid.pause(); delete vid.dataset.loop;
+  const move = ev => {
+    const t = tlTime(ev);
+    if (which === 'in') c.in = Math.max(c.preview_start, Math.min(t, c.out - 0.5));
+    else c.out = Math.min(c.preview_end, Math.max(t, c.in + 0.5));
+    placeRange(c);
+    vid.currentTime = c[which] - c.preview_start;
+  };
+  const up = () => {
+    h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+    tl.classList.remove('dragging'); dragged = true; setTimeout(() => dragged = false);   // its click is no seek
+    clampSave(c);
+    vid.currentTime = c[which] - c.preview_start;
+  };
+  h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+}
+function placeRange(c) {   // the range, its handles and the times, without redrawing the timeline
+  const tl = $('tl'), l = pct(c, c.in), w = `calc(${pct(c, c.out)} - ${l})`;
+  Object.assign(tl.querySelector('.range').style, {left: l, width: w});
+  tl.querySelector('.hin').style.left = l; tl.querySelector('.hout').style.left = pct(c, c.out);
+  $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = (c.out - c.in).toFixed(1) + ' s';
 }
 const abs = () => S.cutlist[sel].preview_start + (vid ? vid.currentTime : 0);
 function pct(c, t) { return ((t - c.preview_start) / (c.preview_end - c.preview_start) * 100).toFixed(3) + '%'; }
@@ -684,8 +735,10 @@ function drawTimeline() {
   const c = S.cutlist[sel], tl = $('tl'); if (!tl) return;
   tl.innerHTML = `<div class="def" style="left:${pct(c, c.default_in)};width:calc(${pct(c, c.default_out)} - ${pct(c, c.default_in)})" title="default padding"></div>
     <div class="range" style="left:${pct(c, c.in)};width:calc(${pct(c, c.out)} - ${pct(c, c.in)})"></div>
-    ${c.kill_times.map(k => `<div class="kill" style="left:${pct(c, k)}" title="kill at ${fmt(k)}"></div>`).join('')}
-    <div class="head" id="head"></div>`;
+    ${c.kill_times.map(k => `<div class="kill" style="left:${pct(c, k)}" data-t="${k}" title="kill at ${fmt(k)}: click to play from 1 s before"></div>`).join('')}
+    <div class="head" id="head"></div>
+    <div class="hdl hin" style="left:${pct(c, c.in)}" title="Drag to move the In point"></div>
+    <div class="hdl hout" style="left:${pct(c, c.out)}" title="Drag to move the Out point"></div>`;
   $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = (c.out - c.in).toFixed(1) + ' s';
   const lead = c.kill_times[0] - c.in;
   $('ewarn').textContent = lead < 0.5 ? 'In point is at or after the first kill.' : (c.out <= c.kill_times[c.kill_times.length - 1] ? 'Out point cuts off the last kill.' : '');
@@ -704,7 +757,37 @@ function setIn() { const c = S.cutlist[sel]; c.in = abs(); if (c.in >= c.out) c.
 function setOut() { const c = S.cutlist[sel]; c.out = abs(); if (c.out <= c.in) c.in = Math.max(c.preview_start, c.out - 2); clampSave(c); }
 function nudge(which, d) { const c = S.cutlist[sel]; c[which] += d; clampSave(c); vid.currentTime = c[which] - c.preview_start; }
 function resetCut() { const c = S.cutlist[sel]; c.in = c.default_in; c.out = c.default_out; clampSave(c); vid.currentTime = c.in - c.preview_start; }
-function playCut() { solo = null; renderAudio(); const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
+function playCut() { stopAll(); solo = null; renderAudio(); const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
+// Play all: each cut from its In to its Out, in order, in the editor's video (with each cut's
+// audio pick, as the editor plays it), selecting each as it plays. Missing moments are skipped;
+// transitions and overlays only show in the build. Stop, Esc or picking a cut ends it.
+let playing = null;   // the cut playing (its object: the list can change meanwhile)
+function playAll() { if (playing) stopAll(); else playFrom(0); }
+function playFrom(i) {
+  while (i < S.cutlist.length && S.cutlist[i].missing) i++;
+  if (i >= S.cutlist.length) { stopAll(); return; }
+  const c = playing = S.cutlist[i];
+  solo = null; sel = i; renderCut();
+  document.querySelector('.item.sel').scrollIntoView({block: 'nearest'});
+  $('playall').innerHTML = '&#9632; Stop';
+  delete vid.dataset.loop;
+  const v = vid, go = () => { if (playing !== c) return; v.currentTime = c.in - c.preview_start; v.play().catch(() => {}); watch(); };
+  if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, {once: true});
+  function watch() {   // every frame: on to the next cut at this one's Out
+    if (playing !== c || vid !== v) return;
+    const i = S.cutlist.indexOf(c);
+    if (i < 0) stopAll();   // the list was reloaded (a cut removed)
+    else if (!v.paused && abs() >= c.out) playFrom(i + 1);
+    else requestAnimationFrame(watch);
+  }
+}
+function stopAll() {
+  if (!playing) return;
+  playing = null;
+  if (vid) vid.pause();
+  $('playall').innerHTML = '&#9654; Play all';
+  renderCut();
+}
 
 // ------------------------------------------------------------ audio tracks
 // A clip can have several audio tracks (OBS: Full Mix, Battlefield, Discord, Mic, ...).
@@ -713,12 +796,14 @@ function playCut() { solo = null; renderAudio(); const c = S.cutlist[sel]; vid.c
 // follows it, taking its volume and mute from the video's controls.
 let solo = null, actx = null;
 function silenceVideo(v) {
-  // Once routed through Web Audio, an element only sounds through the graph; with nothing
-  // connected it stays silent while its volume and mute controls keep working.
+  // Once routed through Web Audio, an element only sounds through the graph: through a
+  // gain of 0 it stays silent while its volume and mute controls keep working. (Left
+  // unconnected, nothing pulls its sound and Edge holds the picture still.)
   if (v.dataset.silenced) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    actx.createMediaElementSource(v);
+    const g = actx.createGain(); g.gain.value = 0; g.connect(actx.destination);
+    actx.createMediaElementSource(v).connect(g);
     v.dataset.silenced = '1';
   } catch (e) { v.dataset.silenced = 'muted'; v.muted = true; }   // fallback: plain mute
   v.addEventListener('volumechange', () => mirrorVolume(v));
@@ -901,7 +986,7 @@ async function openFolder() {
 
 document.addEventListener('keydown', e => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-  if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); }
+  if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); stopAll(); }
   if (tab !== 'l' || sel === null || !vid) return;
   if (e.key === 'i' || e.key === 'I') setIn();
   else if (e.key === 'o' || e.key === 'O') setOut();

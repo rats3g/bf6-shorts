@@ -345,8 +345,13 @@ straight to the short folder.
   are more than `moment_gap` (8 s) apart.
 - **Cut list**: drag items to reorder, or use ▲/▼. Its top shows the number of cuts and the
   short's length (each transition overlaps two cuts), in yellow when it's over 3:00, the
-  YouTube Shorts limit. Click an item to trim it:
-  - Set In (`I`) and Set Out (`O`) at the playhead.
+  YouTube Shorts limit. **Play all**, beside it, plays every cut from its In to its Out in
+  order, with each cut's audio pick, to watch the short before building it (transitions,
+  intro, outro and text only show in the build); Stop, Esc or clicking a cut ends it.
+  Click an item to trim it:
+  - Drag the handles at either end of the blue range on the timeline to move In and Out; the
+    video shows the frame under the handle while you drag. Or Set In (`I`) and Set Out (`O`)
+    at the playhead.
   - ±0.5 s nudges, and Reset back to the default padding.
   - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.
   - Per cut, you can override the transition into it or remove the cut.
@@ -354,7 +359,8 @@ straight to the short folder.
     Solo plays the cut with one track only, Default goes back to `audio_tracks` from
     `config.yaml`, and Play cut plays the chosen mix.
 
-Red marks on the timeline are kills. The gray bar shows the default padding.
+Red marks on the timeline are kills: click one to play from 1 s before it. Click anywhere
+else on the timeline to jump there. The gray bar shows the default padding.
 
 **Build** (top right) renders the cut list with a progress bar (see [Building](#building)).
 When it's done, the **Video** tab plays the short, with a button to open its folder. After a
