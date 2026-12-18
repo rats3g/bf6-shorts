@@ -63,7 +63,7 @@ def main():
     lab = [e["weapon"] for e in ex]
     clip = [e["clip"] for e in ex]
     feats = [W.feature(i) for i in imgs]
-    cons = [W.contrast(i) for i in imgs]
+    cons = [W.icon_quality(i) for i in imgs]
     n = len(ex)
     print(f"{n} kills with a known weapon, {len(set(lab))} weapons, {len(set(clip))} clips")
     S = np.eye(n, dtype=np.float32)
@@ -87,7 +87,7 @@ def main():
             if out != "unnamed" and w != lab[i]:
                 bad.append((out, i, w, s))
     else:
-        examples = list(zip(lab, feats, cons))
+        examples = list(zip(lab, feats, cons, clip))
         sim = lambda i, j: float(S[i, j])
         for c in sorted(set(clip)):
             others = [i for i in range(n) if clip[i] != c]

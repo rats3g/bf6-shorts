@@ -140,7 +140,7 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
     if not not_a_kill and weapon != "unknown" and not K.is_text(r):
         img = imread(K.crop_path(r["clip"], r["timestamp"]))
         # A faint icon (over a bright background) would match other weapons: never saved.
-        if img is not None and W.contrast(img) >= W.ICON_CONTRAST_MIN:
+        if img is not None and W.icon_quality(img) >= W.ICON_CONTRAST_MIN:
             f = W.feature(img)
             own = [W.similarity(f, tf) for n, tf, _, _ in st.templates if n == weapon]
             best_own = max(own) if own else 0.0

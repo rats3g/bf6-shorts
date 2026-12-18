@@ -31,13 +31,13 @@ def main():
     a = ap.parse_args()
     ex = list(csv.DictReader(open(EVAL / "weapons.csv", encoding="utf-8")))
     imgs = [imread(EVAL / "weapons" / e["file"]) for e in ex]
-    keep = W.pick_icons([(e["weapon"], W.feature(i), W.contrast(i)) for e, i in zip(ex, imgs)])
+    keep = W.pick_icons([(e["weapon"], W.feature(i), W.icon_quality(i), e["clip"]) for e, i in zip(ex, imgs)])
     new = [(ex[i]["weapon"], imgs[i]) for i in sorted(keep, key=lambda i: (ex[i]["weapon"].lower(), ex[i]["file"]))]
     known = {e["weapon"] for e in ex}
     old = sorted(ICONS.glob("*.png"))
     for p in old:
         w, img = p.stem.split("~")[0], imread(p)
-        if w not in known and W.contrast(img) >= W.ICON_CONTRAST_MIN:
+        if w not in known and W.icon_quality(img) >= W.ICON_CONTRAST_MIN:
             new.append((w, img))
     per = collections.Counter(w for w, _ in new)
     print(f"{len(new)} icons for {len(per)} weapons: " + ", ".join(f"{w} {n}" for w, n in sorted(per.items())))

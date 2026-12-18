@@ -94,6 +94,35 @@ def test_only_weapons_you_named_add_icons(library):
 
 def test_the_weapon_check_names_no_kill_wrongly():
     """dev/eval_weapons.py on the kills with a known weapon: a fresh start names none wrongly."""
+    import os
+    env = {k: v for k, v in os.environ.items() if k != "BF6_ROOT"}    # the program's assets/
     out = subprocess.run([sys.executable, str(REPO / "dev" / "eval_weapons.py")], capture_output=True, text=True,
-                         cwd=REPO)
+                         cwd=REPO, env=env)
     assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_a_crop_showing_my_name_is_no_icon():
+    """A crop window that started too early shows "▸ <my name>": never an icon or a sure name."""
+    from bf6.names import marker_template
+
+    (ROOT / "assets").mkdir(exist_ok=True)
+    shutil.copy(REPO / "assets" / "marker_1080.png", ROOT / "assets" / "marker_1080.png")
+    W._NAME_TPLS = None
+    img = icon("rifle", seed=5)
+    assert W.icon_quality(img) >= W.ICON_CONTRAST_MIN
+    mk = marker_template(1080)
+    early = icon("rifle", x=60, seed=6)
+    early[5:5 + mk.shape[0], 4:4 + mk.shape[1]] = np.where(mk[..., None] > 100, 235, early[5:5 + mk.shape[0], 4:4 + mk.shape[1]])
+    try:
+        assert W.shows_my_name(early) and W.icon_quality(early) == 0.0
+        assert not W.shows_my_name(img)
+    finally:
+        shutil.rmtree(ROOT / "assets", ignore_errors=True)
+        W._NAME_TPLS = None
+
+
+def test_odd_crops_from_one_clip_do_not_vouch_for_each_other():
+    good = [("SCW-10", W.feature(icon("rifle", seed=i, barrel=62 + 3 * i)), 200.0, f"clip{i}") for i in range(4)]
+    odd = [("SCW-10", W.feature(icon("smg", seed=10 + i, x=20 + 2 * i)), 200.0, "odd") for i in range(3)]
+    picked = W.pick_icons(good + odd, per_weapon=4)
+    assert sorted(picked) == [0, 1, 2, 3]
