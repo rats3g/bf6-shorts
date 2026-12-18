@@ -126,3 +126,38 @@ def test_odd_crops_from_one_clip_do_not_vouch_for_each_other():
     odd = [("SCW-10", W.feature(icon("smg", seed=10 + i, x=20 + 2 * i)), 200.0, "odd") for i in range(3)]
     picked = W.pick_icons(good + odd, per_weapon=4)
     assert sorted(picked) == [0, 1, 2, 3]
+
+
+def _icons(files: dict[str, bytes]):
+    (ROOT / "icons").mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        (ROOT / "icons" / name).write_bytes(data)
+
+
+def _on_disk() -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in (ROOT / "icons").iterdir()}
+
+
+def test_renaming_onto_a_weapon_with_a_gap_in_its_icons_loses_none(library):
+    """X.png and X~3.png (X~2 deleted): Y's icons fill the gap and go after, never over X~3."""
+    from bf6 import kills as K
+    K.save([{"clip": "c1", "timestamp": "1.00", "weapon": "Y", "manual": "true"}])
+    _icons({"X.png": b"x1", "X~3.png": b"x3", "Y.png": b"y1", "Y~2.png": b"y2", "Y~3.png": b"y3"})
+    assert W.rename_weapon("Y", "X") == (1, 3)
+    got = _on_disk()
+    assert sorted(got.values()) == [b"x1", b"x3", b"y1", b"y2", b"y3"]          # nothing lost
+    assert got["X.png"] == b"x1" and got["X~3.png"] == b"x3"                     # X's own untouched
+    assert sorted(got) == ["X.png", "X~2.png", "X~3.png", "X~4.png", "X~5.png"]
+    assert [r["weapon"] for r in K.load()] == ["X"]
+
+
+def test_renaming_a_weapon_to_itself_changes_no_icon(library):
+    _icons({"X.png": b"x1", "X~3.png": b"x3"})
+    W.rename_weapon("X", "X")
+    assert _on_disk() == {"X.png": b"x1", "X~3.png": b"x3"}
+
+
+def test_renaming_onto_a_weapon_without_icons_keeps_their_order(library):
+    _icons({"Y.png": b"y1", "Y~2.png": b"y2", "Y~3.png": b"y3"})
+    assert W.rename_weapon("Y", "X") == (0, 3)
+    assert _on_disk() == {"X.png": b"y1", "X~2.png": b"y2", "X~3.png": b"y3"}

@@ -560,9 +560,21 @@ def label_leftovers(force: bool = False) -> int:
 
 
 def rename_weapon(old: str, new: str) -> tuple[int, int]:
-    """Rename a weapon everywhere: kills.csv (manual rows too) and its icons/ templates."""
+    """Rename a weapon everywhere: kills.csv (manual rows too) and its icons/ templates.
+    Its icons take the new weapon's free names (gaps first); no icon is ever written over."""
     import os
 
+    src, dst_base = safe_file(old), safe_file(new)
+    files = sorted(p for p in ICONS.glob("*.png") if p.stem.split("~")[0] == src)
+    if src.lower() == dst_base.lower():                 # same weapon (or only its case): same numbers
+        moves = [(p, ICONS / (dst_base + p.name[len(src):])) for p in files]
+    else:
+        moves, k = [], 1
+        for p in files:
+            while (ICONS / icon_file(dst_base, k)).exists():
+                k += 1
+            moves.append((p, ICONS / icon_file(dst_base, k)))
+            k += 1
     rows = K.load()
     n = 0
     for r in rows:
@@ -570,13 +582,12 @@ def rename_weapon(old: str, new: str) -> tuple[int, int]:
             r["weapon"] = new
             n += 1
     K.save(rows)
-    files = [p for p in ICONS.glob("*.png") if p.stem.split("~")[0] == safe_file(old)]
-    existing = [p for p in ICONS.glob("*.png") if p.stem.split("~")[0] == safe_file(new)]
-    k = len(existing) + 1
-    for p in sorted(files):
-        dst = ICONS / icon_file(safe_file(new), k)
-        os.replace(p, dst)
-        k += 1
+    for p, dst in moves:
+        if p.name == dst.name:
+            continue
+        if dst.exists() and not os.path.samefile(p, dst):   # (samefile: a case-only rename)
+            raise FileExistsError(f"not renaming {p.name}: {dst.name} already exists")
+        os.rename(p, dst)
     return n, len(files)
 
 
