@@ -10,6 +10,8 @@ match a saved icon are named straight away (and unnamed again if that decision i
 """
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from . import kills as K
 from . import weapons as W
 from .inventory import load_clips
@@ -118,7 +120,7 @@ def _candidates(st: State, r: dict) -> list[dict]:
         s = W.similarity(f, tf)
         if s > best.get(name, (-1.0, ""))[0]:
             best[name] = (s, path.name)
-    return [{"weapon": n, "sim": round(s, 3), "icon": f"/media/icons/{p}"}
+    return [{"weapon": n, "sim": round(s, 3), "icon": "/media/icons/" + quote(p)}
             for n, (s, p) in sorted(best.items(), key=lambda kv: -kv[1][0])[:3]]
 
 

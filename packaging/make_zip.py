@@ -5,7 +5,8 @@ Windows gives a long name such as USG-90~10.png a short alias like USG-90~1.PNG,
 USG-90~11.png gets USG-90~2.PNG. If those were unpacked first, USG-90~2.png would then open
 the file behind that alias and write over USG-90~11.png. Expand-Archive stops there, and
 Python's zipfile (which the updater uses) overwrites it without an error. Unpacked
-afterwards, the long names get aliases that don't clash.
+afterwards, the long names get aliases that don't clash. (Icon names have no "~" any more,
+see weapons.icon_file; this order stays for any file that has one.)
 """
 from __future__ import annotations
 

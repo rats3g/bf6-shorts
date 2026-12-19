@@ -72,13 +72,15 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
   hand corrections minus a DOUBTFUL list, and kills in clips named after their weapon.
   dev/rebuild_icons.py starts icons/ over from them (icons/ ships to every user).
   Look-alike rifles (M4A1, NSW-4, B36A4, M433) score 0.90-0.95 against each other.
-- Windows 8.3 short names: `USG-90~11.png` can get the alias `USG-90~2.PNG`, and writing
-  `USG-90~2.png` then overwrites it. Release files are copied and zipped short names first
-  (packaging/make_zip.py, build.ps1); the installed updater merges alphabetically, which is
-  safe while `<weapon>~2..~4` already exist there (tests/test_make_zip.py). git writes a
-  checkout in name order (`~10` before `~2`), so a six-letter weapon's 10th icon on is
-  numbered from `~50` (weapons.icon_file); tests/test_icon_names.py fails on any icons/ name
-  that a fresh checkout would write over. Never rename icons to `<6 letters>~10..~49`.
+- Windows 8.3 short names: a name like `USG-90~2.png` is itself a valid 8.3 name and can be
+  another file's alias (`USG-90~15.png` gets `USG-90~2.PNG`): writing it then overwrites that
+  file (git writes a checkout in name order). So icon files never contain `~`: `<weapon>.png`,
+  `<weapon> (2).png`, ... (weapons.icon_file; safe_file turns `~` into `_`). Releases up to
+  v0.8.0 used `<weapon>~N.png`: weapons.icon_name reads both, and migrate_icon_names renames
+  leftovers in place (by the folder's listing: a free `~N` name may open another file's alias;
+  never over a file). tests/test_icon_names.py checks icons/. Don't bring `~` back into any
+  shipped file name. NTFS name tunneling: a file created with the short name of one deleted
+  in the last ~15 s gets that file's long name.
 - Victim names are OCR'd roughly ("+5" is a real player's name): never decide much on them.
 - Windows console code pages can't print every character: use `util.log`, not print.
 - Shorts audio: -14 LUFS, true peak <= -1 dBTP measured on the encoded AAC (bf6/build.py

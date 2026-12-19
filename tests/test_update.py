@@ -111,6 +111,32 @@ def test_merge_keeps_an_edited_file_the_new_release_dropped(install, tmp_path):
     assert text(install / "icons/AK4D~2.png") == "edited"
 
 
+def test_update_from_icons_named_with_a_tilde_loses_none(tmp_path, monkeypatch):
+    """Releases up to v0.8.0 shipped icons/<weapon>~N.png; later ones <weapon> (N).png. The
+    installed (old) updater drops the shipped ~N files the user left alone and adds the new
+    names; the new version then renames what is left (the user's own icons, an edited one)."""
+    from bf6 import weapons as W
+    shipped = {"icons/USG-90.png": "u1", "icons/USG-90~2.png": "u2", "icons/USG-90~50.png": "u10",
+               "icons/AK4D~2.png": "ak2", "README.md": "readme"}
+    renamed = {"icons/USG-90.png": "u1", "icons/USG-90 (2).png": "u2", "icons/USG-90 (10).png": "u10",
+               "icons/AK4D (2).png": "ak2", "README.md": "readme"}
+    root = tmp_path / "install"
+    old = make_release(root, "v0.8.0", shipped)
+    (root / "icons" / "USG-90~54.png").write_text("my usg")         # saved by the user
+    (root / "icons" / "AK4D~3.png").write_text("my ak")
+    (root / "icons" / "AK4D~2.png").write_text("ak2 edited")        # a shipped one the user changed
+    monkeypatch.setattr(U, "ROOT", root)
+    monkeypatch.setattr(U, "release_info", lambda: old)
+    new = tmp_path / "new" / "bf6-shorts"
+    make_release(new, "v0.9.0", renamed)
+    U._merge(new)
+    monkeypatch.setattr(W, "ICONS", root / "icons")
+    W.migrate_icon_names()
+    got = {p.name: p.read_text() for p in (root / "icons").iterdir()}
+    assert got == {"USG-90.png": "u1", "USG-90 (2).png": "u2", "USG-90 (10).png": "u10", "USG-90 (54).png": "my usg",
+                   "AK4D (2).png": "ak2", "AK4D (3).png": "ak2 edited", "AK4D (4).png": "my ak"}
+
+
 # ---------------------------------------------------------------- swap
 def test_swap_installs_new_program_items_and_retires_dropped_ones(install, tmp_path):
     (install / "legacy").mkdir()
