@@ -5,6 +5,7 @@ One local server (standard library only) for every page:
   /short/<name>/   reviewing a short's moments and building it (web/review.html, bf6/review.py)
   /kills/          naming and checking kills (web/kills.html, bf6/kill_review.py)
   /presets/        making and editing recipes and styles (web/presets.html, bf6/presets.py)
+  /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py)
 
 Analysis starts when the home page does. It and builds run in background threads, one of each
 at a time; everything they log still goes to the console, for whoever doesn't open the page,
@@ -34,6 +35,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 # Imported up front, not when first used: after an update has swapped the program files, this
 # process can't import anything (see bf6/update.py) before it hands over to the new version.
 from . import build as B
+from . import disk as D
 from . import kill_review as KR
 from . import kills as K
 from . import pipeline as P
@@ -439,6 +441,29 @@ def delete_short(name) -> dict:
     return {"ok": True, "name": name, "where": where}
 
 
+def clean_disk() -> dict:
+    """Deletes unused cache files (disk.clean). Not while analysis or a build runs: they make
+    and use those files. Holding the jobs' lock, so none starts meanwhile."""
+    with JOBS.lock:
+        if JOBS.running():
+            raise Refused("Wait until analysis and builds have finished")
+        return D.clean()
+
+
+def delete_video(name) -> dict:
+    """Deletes a short's built video when it can be built again (disk.delete_video)."""
+    if not isinstance(name, str) or not short_known(name):
+        raise LookupError(f"no short {name!r}")
+    with JOBS.lock:
+        job = JOBS.builds.get(name)
+        if job and job.state == "running":
+            raise Refused(f"{name} is building; wait until it's done")
+        try:
+            return D.delete_video(name)
+        except ValueError as e:
+            raise Refused(str(e))
+
+
 def range_args(rng: str, frm: str = "", to: str = "") -> tuple:
     """The new-short form's time range as (since, from_date, to_date)."""
     rng = (rng or "all").strip()
@@ -570,6 +595,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/stats/" + (f"?{u.query}" if u.query else ""))
         if method == "GET" and path.startswith("/stats/"):
             return self._stats(path[len("/stats"):], q)
+        if path == "/disk":
+            return self._redirect("/disk/")
+        if path.startswith("/disk/"):
+            return self._disk(method, path[len("/disk"):], data)
         if path == "/presets":
             return self._redirect("/presets/" + (f"?{u.query}" if u.query else ""))
         if path.startswith("/presets/"):
@@ -677,6 +706,24 @@ class Handler(BaseHTTPRequestHandler):
         if rest == "/api/stats":
             days = int(q.get("days") or 0) or None
             return self._json(ST.compute(days=days))
+        self._json({"error": "not found"}, 404)
+
+    # -- disk use
+    def _disk(self, method, rest, data):
+        if method == "GET":
+            if rest in ("/", "/index.html"):
+                return self._file(WEB / "disk.html")
+            if rest == "/api/usage":
+                got = D.scan()
+                got["busy"] = JOBS.running()
+                return self._json(got)
+        elif rest == "/api/clean":
+            return self._json(clean_disk())
+        elif rest == "/api/delete-video":
+            try:
+                return self._json(delete_video(data.get("short")))
+            except LookupError as e:
+                return self._json({"error": str(e)}, 404)
         self._json({"error": "not found"}, 404)
 
     # -- recipes and styles

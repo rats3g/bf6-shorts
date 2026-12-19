@@ -9,6 +9,7 @@
   python run.py new <short> --from <recipe> [--since 18h | --from-date D --to-date D] [--style NAME] [--weapon NAME ...]
   python run.py review <short> [--port 8765]
   python run.py build <short>
+  python run.py disk [--clean]
   python run.py review-kills [--weapon NAME | --clip PART] [--port 8765]
   bf6-shorts update [--check | --force]     (Windows release; also: bf6-shorts --version)
 """
@@ -180,6 +181,18 @@ def cmd_build(argv):
     build_short(a.name)
 
 
+def cmd_disk(argv):
+    ap = argparse.ArgumentParser(prog=f"{CMD} disk",
+                                 description="Show what work/ and the short videos take on disk; --clean deletes "
+                                             "cache files nothing needs any more (they come back when needed).")
+    ap.add_argument("--clean", action="store_true", help="delete unused cache files")
+    a = ap.parse_args(argv)
+    from bf6 import disk
+    log(disk.report())
+    if a.clean:
+        disk.clean()
+
+
 def cmd_update(argv):
     ap = argparse.ArgumentParser(prog=f"{CMD} update",
                                  description="Install the newest release from GitHub. Your config, kills, shorts "
@@ -193,7 +206,7 @@ def cmd_update(argv):
 
 COMMANDS = {"home": cmd_home, "find-name": cmd_find_name, "name": cmd_name, "rename": cmd_rename, "fix": cmd_fix,
             "review-kills": cmd_review_kills, "new": cmd_new, "review": cmd_review, "build": cmd_build,
-            "update": cmd_update}
+            "disk": cmd_disk, "update": cmd_update}
 
 
 def main(ask: bool = False):

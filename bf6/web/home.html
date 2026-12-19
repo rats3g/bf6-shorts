@@ -16,6 +16,7 @@
   header h1 { font-size: 16px; margin: 0; font-weight: 600; }
   .chip { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
   .spacer { flex: 1; }
+  a.chip { text-decoration: none; } a.chip:hover { color: var(--text); border-color: #46505e; }
   #ustat { font-size: 12px; color: var(--muted); }
   #ustat.bad { color: var(--bad); }
   main { max-width: 1180px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
@@ -109,6 +110,7 @@
   <span class="chip" id="version"></span>
   <a class="b small" href="/stats/">Stats</a>
   <span class="spacer"></span>
+  <a class="chip" id="disk" href="/disk/" title="What the tool's files take on disk, and cleaning up">Disk use</a>
   <span id="ustat"></span>
   <a class="b small" id="unotes" target="_blank" rel="noopener" hidden>What's new</a>
   <button class="b primary" id="ubtn" onclick="update()" hidden></button>
@@ -567,12 +569,28 @@ async function update() {
   poll();
 }
 
-window.addEventListener('pageshow', e => { if (e.persisted && L) loadLibrary(); });   // back from another page
+async function loadDisk() {
+  // Measured once per visit (it reads every file in work/), after the page has its data.
+  try {
+    const d = await (await fetch('/disk/api/usage')).json();
+    if (d.total == null) return;
+    $('disk').textContent = `Disk use ${fmtSize(d.total)}` + (d.unused ? ` · ${fmtSize(d.unused)} to clean up` : '');
+  } catch (e) { /* the link still works */ }
+}
+function fmtSize(n) {
+  const u = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return i < 2 ? `${Math.round(n)} ${u[i]}` : `${n.toFixed(1)} ${u[i]}`;
+}
+
+window.addEventListener('pageshow', e => { if (e.persisted && L) { loadLibrary(); loadDisk(); } });   // back from another page
 window.addEventListener('hashchange', () => { if (L) openFromHash(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); }
 });
 poll();
+setTimeout(loadDisk, 1500);
 </script>
 </body>
 </html>

@@ -121,6 +121,8 @@ The console window prints the same lines, so you can also follow it there.
   death and kill streaks, as a dashboard, sortable tables or a page of records with your best
   moments; for all time or the last 90 or 30 days of clips. Counted in your clips, which are
   highlights rather than whole matches, so kills per death and streaks are what the clips show.
+- **Disk use**: the corner shows what the tool's files take; it opens a page that breaks it
+  down and cleans up (see [Disk use](#disk-use)).
 - **Update**: a button in the corner when a newer release is out (Windows release).
 
 Analysis and a build can run at the same time; the kill check page can be used while
@@ -513,6 +515,35 @@ within 0.3 LU of the target with true peaks at or below −1 dBTP, YouTube's rec
 maximum. Very dynamic game audio can end slightly under −14 LUFS to keep peaks there; the
 build says so.
 
+## Disk use
+
+```powershell
+python run.py disk            # what work/ and the short videos take
+python run.py disk --clean    # delete what nothing needs any more
+```
+
+The *Disk use* page (from the home page's corner) shows the same and has the buttons.
+Most of `work/` is caches the tool makes again when they're needed: moment previews,
+rendered cuts, audio mixes, upload thumbnails and kill images. *Clean up* deletes the files
+of these that nothing uses now:
+
+- previews of moments that no longer exist, of whole streaks no cut list holds, and of
+  moments of missing clips that no cut list holds (made again if the clip comes back);
+- rendered cuts no short's cut list uses as it is now (old trims, old styles, deleted
+  shorts); a short going back to an old version renders them again;
+- audio mixes of moments in no cut list, upload thumbnails of deleted shorts, what an
+  unfinished build left, and kill images of clips with no kills.
+
+What a short that still exists needs and can't be made again is always kept: when a clip is
+missing, the previews and rendered cuts of its moments in cut lists are the only copy, and
+*Build* uses the rendered cut in place of the clip. Backups, name templates and everything
+else in `work/` are never deleted. The page refuses to clean up while analysis or a build
+runs.
+
+A short's built video can be deleted on its own (*Delete video*) while the short can be built
+again: every cut's clip is there or its cut is rendered. The short stays, and its page builds
+the video again when you want it, for example after uploading one you won't change.
+
 ## Files
 
 | File | What |
@@ -522,7 +553,7 @@ build says so.
 | `deaths.csv` | One row per death: `clip, timestamp, recorded_at, respawn, detect_conf`; `respawn` is when you spawned after it, empty when you were revived (or the clip ended first) |
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
-| `work/` | Crops, snapshots, previews, cut cache; safe to delete (crops/snapshots come back with `--redo`) |
+| `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, backups |
 | `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, the built `<name>.mp4` and its `timeline.json` (where each cut starts in it) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.

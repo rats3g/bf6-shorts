@@ -420,6 +420,50 @@ def test_delete_a_short(page: Page, make_home):
     expect(review).to_have_url(home.url)
 
 
+def test_disk_use_and_clean_up(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    old = home.root / "work" / "cuts" / "0123456789abcdef.mp4"     # a cut no short uses
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_bytes(b"x" * 3 * 1024 * 1024)
+    video = home.root / "shorts" / "demo" / "demo.mp4"
+    video.write_bytes(b"x" * 2048)
+    errors = []
+    page.goto(home.url + "disk/")
+    expect(page.locator("tr[data-short=demo]")).to_contain_text("its cut list is empty")   # nothing to build it from
+    expect(page.locator("tr[data-short=demo]").get_by_role("button", name="Delete video")).to_be_disabled()
+    state = json.load(urllib.request.urlopen(home.url + "short/demo/api/state"))
+    post(home, "short/demo/api/accept", {"id": state["candidates"][0]["id"]})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    page.goto(home.url)
+    expect(page.locator("#disk")).to_contain_text("to clean up")
+    page.locator("#disk").click()
+    expect(page).to_have_url(home.url + "disk/")
+    expect(page.locator("tr[data-group=cuts]")).to_contain_text("3.0 MB")
+    expect(page.locator("tr[data-group=previews]")).to_be_visible()
+    expect(page.locator("#clean")).to_have_text("Clean up 3.0 MB")
+
+    page.locator("#clean").click()
+    expect(page.locator("#mt")).to_have_text("Clean up 3.0 MB?")
+    page.get_by_role("button", name="Cancel").click()
+    assert old.exists()
+    page.locator("#clean").click()
+    page.locator("#mgo").click()
+    expect(page.locator("#cleansub")).to_have_text("Nothing to clean up.")
+    assert not old.exists()
+    assert any((home.root / "work" / "previews").glob("*.mp4"))    # previews of current moments stay
+
+    row = page.locator("tr[data-short=demo]")
+    expect(row).to_contain_text("2 KB")
+    row.get_by_role("button", name="Delete video").click()
+    expect(page.locator("#mp")).to_contain_text("build it again from its page")
+    page.locator("#mgo").click()
+    expect(page.locator("#shorts")).to_contain_text("No built videos.")
+    assert not video.exists() and (home.root / "shorts" / "demo" / "cutlist.csv").is_file()
+    assert errors == []
+
+
 def test_redetecting_asks_first(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

@@ -1,0 +1,211 @@
+"""Disk use (bf6/disk.py): which work/ files clean-up may delete, the short videos that can be
+deleted, the build that uses a rendered cut when its clip is gone, and the home page's routes."""
+from __future__ import annotations
+
+import shutil
+
+import pytest
+
+from bf6 import build as B
+from bf6 import disk as D
+from bf6 import home as H
+from bf6 import shorts as R
+from bf6 import util
+from bf6.kills import FIELDS as KILL_FIELDS
+from bf6.moments import FIELDS as MOMENT_FIELDS
+from bf6.util import ROOT, WORK, atomic_write_json, write_csv
+from conftest import REPO
+
+DATA = ("shorts", "recipes", "styles", "work", "clips")
+FILES = ("kills.csv", "moments.csv", "clips.json", "config.yaml")
+
+
+def clean():
+    for p in DATA:
+        shutil.rmtree(ROOT / p, ignore_errors=True)
+    for p in FILES:
+        (ROOT / p).unlink(missing_ok=True)
+
+
+def moment(mid: str, clip: str, kills: int = 1, streak_id: str = "") -> dict:
+    t = int(mid.rsplit("_", 1)[1]) / 100
+    times = [t + 2 * i for i in range(kills)]
+    return {"id": mid, "clip": clip, "recorded_at": "2026-12-01T20:00:00", "start": f"{t - 3:.2f}",
+            "end": f"{times[-1] + 2:.2f}", "kills": kills, "label": "single" if kills == 1 else "double",
+            "weapons": "M4A1", "min_confidence": "0.90", "thumbnail": f"work/thumbs/{mid}.jpg",
+            "preview": f"work/previews/{mid}.mp4", "kill_times": ";".join(f"{x:.2f}" for x in times),
+            "preview_start": "0.00", "preview_end": "50.00", "clip_name": f"{clip}.mp4",
+            "streak": "3" if streak_id else "", "streak_id": streak_id}
+
+
+def put(rel: str, size: int = 10) -> str:
+    p = WORK / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(b"x" * size)
+    return rel
+
+
+def cut(short: str, rows: list[tuple]):
+    R.save_cutlist(short, [{"moment_id": m, "in": a, "out": b} for m, a, b in rows])
+
+
+@pytest.fixture
+def lib():
+    """Clip "here" (its file exists) and clip "gone" (missing); moments of both, a streak of
+    two moments in "here"; short "s" holds here_1000 and gone_1000."""
+    clean()
+    for d in ("recipes", "styles"):
+        shutil.copytree(REPO / d, ROOT / d)
+    (ROOT / "config.yaml").write_text("clip_sources: [clips/]\nplayer_name: Tester\n", encoding="utf-8")
+    (ROOT / "clips").mkdir()
+    (ROOT / "clips" / "here.mp4").write_bytes(b"not really a video")
+    atomic_write_json(ROOT / "clips.json", {
+        "here": {"name": "here.mp4", "path": str(ROOT / "clips" / "here.mp4"), "duration": 60},
+        "gone": {"name": "gone.mp4", "path": str(ROOT / "clips" / "gone.mp4"), "duration": 60, "missing": True}})
+    write_csv(ROOT / "moments.csv", [moment("here_1000", "here"), moment("here_3000", "here", streak_id="here_3000"),
+                                     moment("here_4000", "here", 2, streak_id="here_3000"),
+                                     moment("gone_1000", "gone"), moment("gone_2000", "gone")], MOMENT_FIELDS)
+    write_csv(ROOT / "kills.csv", [{"clip": c, "timestamp": "10.00", "weapon": "M4A1", "manual": "false"}
+                                   for c in ("here", "gone")], KILL_FIELDS)
+    R.new_short("s", "all", hint=False)
+    cut("s", [("here_1000", 7, 12), ("gone_1000", 7, 12)])
+    yield ROOT
+    clean()
+
+
+def files_of(plan: dict) -> dict:
+    return {s["id"]: s["file"] for s in plan["segs"]}
+
+
+def test_a_cut_of_a_missing_clip_builds_from_the_rendered_cut_or_is_skipped(lib):
+    plan = B.plan_short("s", quiet=True)
+    assert [s["id"] for s in plan["segs"]] == ["here_1000"]
+    assert plan["skipped"] == [("gone_1000", "its clip is missing")]
+
+    # The cut was rendered before the clip went: build uses it.
+    seg = {"src_id": "gone", "in": 7.0, "out": 12.0, "label": "single", "weapons": "M4A1", "kill_times": [10.0],
+           "counter_offset": 0, "audio": []}
+    style = R.find_style(R.DEFAULT_STYLE)
+    f = B.cut_file(seg, style)
+    put(f"cuts/{f.name}")
+    plan = B.plan_short("s", quiet=True)
+    assert [(s["id"], s["clip_gone"]) for s in plan["segs"]] == [("here_1000", False), ("gone_1000", True)]
+    assert files_of(plan)["gone_1000"] == f and plan["skipped"] == []
+
+
+def test_the_last_build_tells_a_missing_clips_audio_tracks(lib):
+    style = R.find_style(R.DEFAULT_STYLE)
+    seg = {"src_id": "gone", "in": 7.0, "out": 12.0, "label": "single", "weapons": "M4A1", "kill_times": [10.0],
+           "counter_offset": 0, "audio": [1, 3]}
+    f = put(f"cuts/{B.cut_file(seg, style).name}")
+    assert B.plan_short("s", quiet=True)["skipped"]        # first-track key: not that file
+    R.video("s").write_bytes(b"mp4")
+    B.write_timeline("s", [{"moment_id": "gone_1000", "in": 7, "out": 12, "audio": [1, 3]}], [0.0])
+    plan = B.plan_short("s", quiet=True)
+    assert files_of(plan)["gone_1000"].name == f.split("/")[1] and not plan["skipped"]
+
+
+def test_what_clean_up_deletes_and_keeps(lib):
+    style = R.find_style(R.DEFAULT_STYLE)
+    used_cut = B.plan_short("s", quiet=True)["segs"][0]["file"].name
+    gone_seg = {"src_id": "gone", "in": 7.0, "out": 12.0, "label": "single", "weapons": "M4A1",
+                "kill_times": [10.0], "counter_offset": 0, "audio": []}
+    only_cut = B.cut_file(gone_seg, style).name
+    keep = {
+        put("previews/here_1000.mp4"), put("previews/here_1000.json"), put("thumbs/here_1000.jpg"),
+        put("previews/here_3000.mp4"),            # a candidate: its clip is there
+        put("previews/gone_1000.mp4"),            # in a cut list, clip missing: the only copy
+        put(f"cuts/{used_cut}", 100), put(f"cuts/{only_cut}", 100),
+        put("mix/here_1000_abcdef1234.m4a"),
+        put("upload/s.jpg"), put("upload/s.json"),
+        put("crops/here/00010.00.png"), put("snaps/gone/00010.00.jpg"),
+        put("names/Tester_1080.png"), put("backup-2026-12-18/kills.csv"), put("home.json"), put("update/x.zip"),
+    }
+    drop = {
+        put("previews/old_1000.mp4"), put("thumbs/old_1000.jpg"),        # moment no longer exists
+        put("previews/gone_2000.mp4"),                                   # missing clip, no cut list holds it
+        put("previews/streak_here_3000.mp4"),                            # a streak no cut list holds
+        put("previews/here_1000.part.mp4"),
+        put("cuts/0123456789abcdef.mp4", 1000), put("cuts/text/abc.txt"),  # an old cut, drawtext text
+        put("mix/here_3000_abcdef1234.m4a"),                             # not in a cut list
+        put("upload/deleted.jpg"),
+        put("build/s/joined.mp4", 500),
+        put("crops/nokills/00010.00.png"), put("lines/nokills/00010.00.png"),
+    }
+    got = D.scan(with_files=True)
+    state = {p.relative_to(WORK).as_posix(): st for p, _, st, _ in got["files"]}
+    assert {k for k, v in state.items() if v == "unused"} == drop
+    assert state["previews/gone_1000.mp4"] == state[f"cuts/{only_cut}"] == state["snaps/gone/00010.00.jpg"] == "only copy"
+    groups = {g["key"]: g for g in got["groups"]}
+    assert groups["cuts"]["unused"] == 1010 and groups["cuts"]["only_copy"] == 100
+    assert got["unused"] == sum(state_size for p, _, st, state_size in got["files"] if st == "unused")
+    assert "Clean-up would free" in D.report(got)
+
+    res = D.clean()
+    assert res["files"] == len(drop) and res["failed"] == 0
+    left = {p.relative_to(WORK).as_posix() for p in WORK.rglob("*") if p.is_file()}
+    assert left == keep
+    assert not (WORK / "build").exists() and not (WORK / "crops" / "nokills").exists()
+    assert D.scan()["unused"] == 0
+
+
+def test_a_cut_list_holding_a_streak_keeps_its_preview_and_mix(lib):
+    put("previews/streak_here_3000.mp4")
+    put("mix/streak_here_3000_abcdef1234.m4a")
+    cut("s", [("streak_here_3000", 7, 45)])
+    got = D.scan(with_files=True)
+    assert {st for _, _, st, _ in got["files"]} == {"used"}
+
+
+def test_a_video_is_deleted_only_while_the_short_can_be_built_again(lib):
+    R.video("s").write_bytes(b"x" * 1000)
+    view = next(s for s in D.scan()["shorts"] if s["name"] == "s")
+    assert view["video_size"] == 1000 and not view["rebuildable"] and "clip is missing" in view["why"]
+    with pytest.raises(ValueError, match="couldn't be built again"):
+        D.delete_video("s")
+    assert R.video("s").is_file()
+
+    cut("s", [("here_1000", 7, 12)])
+    (R.short_dir("s") / "timeline.json").write_text("{}", encoding="utf-8")
+    assert D.delete_video("s") == {"ok": True, "freed": 1000}
+    assert not R.video("s").exists() and not (R.short_dir("s") / "timeline.json").exists()
+    assert (R.short_dir("s") / "cutlist.csv").is_file()
+    with pytest.raises(ValueError, match="no video"):
+        D.delete_video("s")
+    with pytest.raises(LookupError):
+        D.delete_video("nope")
+
+
+def test_home_routes_refuse_while_jobs_run(lib, monkeypatch):
+    j = H.Jobs()
+    monkeypatch.setattr(H, "JOBS", j)
+    put("build/s/joined.mp4")
+    job = H.Job("analyse", "Analyzing")
+    j.current["analyse"] = job
+    with pytest.raises(H.Refused):
+        H.clean_disk()
+    assert (WORK / "build" / "s" / "joined.mp4").is_file()
+    job.state = "done"
+    assert H.clean_disk()["files"] == 1
+
+    cut("s", [("here_1000", 7, 12)])
+    R.video("s").write_bytes(b"mp4")
+    j.builds["s"] = H.Job("build", "Building s", "s")
+    with pytest.raises(H.Refused):
+        H.delete_video("s")
+    j.builds["s"].state = "done"
+    with pytest.raises(LookupError):
+        H.delete_video("../s")
+    assert H.delete_video("s")["ok"]
+
+
+def test_disk_command(lib, capsys, monkeypatch):
+    import run
+    put("build/s/joined.mp4")
+    monkeypatch.setattr(util, "LOG_SINKS", [])
+    run.cmd_disk([])
+    assert (WORK / "build" / "s" / "joined.mp4").is_file()
+    run.cmd_disk(["--clean"])
+    assert not (WORK / "build").exists()
+    out = capsys.readouterr().out
+    assert "Disk use:" in out and "deleted 1 file" in out

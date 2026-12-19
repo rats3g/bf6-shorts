@@ -56,7 +56,7 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
   it swaps the program files, the old process must not import anything (PyInstaller reads
   modules from the exe): import what you need up front.
 - One server (bf6/home.py) serves the home page, `/short/<name>/` (review.html), `/kills/`
-  (kills.html) and `/presets/` (presets.html, recipes and styles); `review` and `review-kills` start it at their page. Page JS uses relative
+  (kills.html), `/presets/` (presets.html, recipes and styles) and `/disk/` (disk.html, bf6/disk.py); `review` and `review-kills` start it at their page. Page JS uses relative
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).
