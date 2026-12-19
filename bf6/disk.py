@@ -83,7 +83,7 @@ class Facts:
             self.in_cuts |= {r["moment_id"] for r in short["cutlist"]}
             try:
                 plan = B.plan_short(name, quiet=True)
-            except Exception as e:  # a style that no longer loads, say: its cuts count as unused
+            except (Exception, SystemExit) as e:  # a style that no longer loads, say: its cuts count as unused
                 log(f"  disk: can't tell which cuts {name} uses ({e})")
                 continue
             self.plans[name] = plan

@@ -6,6 +6,7 @@ import shutil
 
 import pytest
 
+from bf6 import audio as A
 from bf6 import build as B
 from bf6 import disk as D
 from bf6 import home as H
@@ -50,9 +51,11 @@ def cut(short: str, rows: list[tuple]):
 
 
 @pytest.fixture
-def lib():
+def lib(monkeypatch):
     """Clip "here" (its file exists) and clip "gone" (missing); moments of both, a streak of
-    two moments in "here"; short "s" holds here_1000 and gone_1000."""
+    two moments in "here"; short "s" holds here_1000 and gone_1000. The clip file isn't a
+    video: nothing asks ffprobe about its audio tracks (the unit tests run without ffmpeg)."""
+    monkeypatch.setattr(A, "tracks", lambda path: [])
     clean()
     for d in ("recipes", "styles"):
         shutil.copytree(REPO / d, ROOT / d)
@@ -174,6 +177,16 @@ def test_a_video_is_deleted_only_while_the_short_can_be_built_again(lib):
         D.delete_video("s")
     with pytest.raises(LookupError):
         D.delete_video("nope")
+
+
+def test_a_short_that_cant_be_planned_counts_as_not_rebuildable(lib, monkeypatch):
+    def no_style(name):
+        raise SystemExit(f"No style {name!r}")
+    monkeypatch.setattr(R, "find_style", no_style)
+    put("cuts/0123456789abcdef.mp4")
+    got = D.scan()
+    assert next(s for s in got["shorts"] if s["name"] == "s")["why"] == "its style can't be loaded"
+    assert got["unused_files"] == 1
 
 
 def test_home_routes_refuse_while_jobs_run(lib, monkeypatch):
