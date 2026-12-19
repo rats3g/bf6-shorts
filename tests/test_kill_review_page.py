@@ -110,3 +110,83 @@ def test_enter_in_the_weapon_box_or_on_the_page_confirms_the_weapon(page: Page, 
     page.keyboard.press("Enter")
     expect(page.locator("#status")).to_contain_text("Saved: NSW-4")
     assert saved_weapon(tmp_path, 30.0) == ("NSW-4", "true")
+
+
+# The queue in make_lib's order: 0:10, 0:20, 0:40 (group 01), 0:30, 0:50 (group 02), 0:05 (M4A1).
+
+def test_search_filters_the_queue(page: Page, kills_page):
+    page.goto(kills_page)
+    expect(page.locator(".q")).to_have_count(6)
+    page.locator("#find").fill("0:4")
+    expect(page.locator(".q:visible")).to_have_count(1)
+    expect(page.locator(".q:visible .t")).to_contain_text("c1 @ 0:40.0")
+    expect(page.locator("#count")).to_have_text("1 of 6")
+    expect(page.locator("#progress")).to_have_text("0 of 6 checked")     # still about the whole list
+
+    # Every word must match, in any field: group, clip, weapon, time.
+    page.locator("#find").fill("GROUP 02")
+    expect(page.locator(".q:visible")).to_have_count(2)
+    expect(page.locator(".gh:visible")).to_have_text(["Look-alike icons, group 02"])
+    page.locator("#find").fill("group 02 0:5")
+    expect(page.locator(".q:visible .t")).to_have_text(["? · c1 @ 0:50.0"])
+    page.locator("#find").fill("c1 m4a1")
+    expect(page.locator(".q:visible .t")).to_have_text(["M4A1 · c1 @ 0:05.0"])
+    page.locator("#find").fill("c1 zzz")
+    expect(page.locator(".q:visible")).to_have_count(0)
+    expect(page.locator("#count")).to_have_text("0 of 6")
+
+    # Esc clears it; "/" from the page focuses it.
+    page.press("#find", "Escape")
+    expect(page.locator("#find")).to_have_value("")
+    expect(page.locator(".q:visible")).to_have_count(6)
+    expect(page.locator("#count")).to_have_text("")
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("/")
+    expect(page.locator("#find")).to_be_focused()
+    expect(page.locator("#find")).to_have_value("")
+
+
+def test_enter_in_search_shows_the_first_match_and_arrows_stay_in_matches(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    before = (tmp_path / "kills.csv").read_bytes()
+    page.locator("#find").fill("group 02")
+    page.press("#find", "Enter")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:30.0")
+    expect(page.locator(".meta")).to_contain_text("c1 @ 0:30.0")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:50.0")
+    page.keyboard.press("ArrowRight")                   # the last match: stays
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:50.0")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:30.0")
+    page.get_by_role("button", name="Next").click()
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:50.0")
+    expect(page.locator("#status")).to_have_text("")
+    assert (tmp_path / "kills.csv").read_bytes() == before
+
+
+def test_deciding_moves_on_within_the_search_and_a_reload_keeps_it(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    page.locator("#find").fill("c1 5")
+    expect(page.locator("#count")).to_have_text("2 of 6")
+    page.press("#find", "Enter")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:05.0")
+    page.fill("#wpn", "M4A1")
+    page.press("#wpn", "Enter")
+    expect(page.locator("#status")).to_contain_text("Saved: M4A1")
+    assert saved_weapon(tmp_path, 5.0) == ("M4A1", "true")
+    # The next unsettled match (wrapping round), not the first kill on the whole list.
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:50.0")
+
+    # "Not checked" hides kills already decided.
+    page.get_by_label("Not checked").check()
+    expect(page.locator(".q:visible .t")).to_have_text(["? · c1 @ 0:50.0"])
+    expect(page.locator("#count")).to_have_text("1 of 6")
+
+    page.reload()
+    expect(page.locator("#find")).to_have_value("c1 5")
+    expect(page.get_by_label("Not checked")).to_be_checked()
+    expect(page.locator("#count")).to_have_text("1 of 5")      # the named M4A1 kill left the queue
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:50.0")     # the first match is shown

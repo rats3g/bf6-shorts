@@ -274,6 +274,11 @@ closest saved icons. You can also play the moment.
 | `N` | not a kill |
 | `←`/`→` | move between kills |
 | `P` | play |
+| `/` | search the list (`Esc` clears it, `Enter` shows the first match) |
+
+The search box above the list finds kills by clip name, weapon, moment (`penta`) or time
+(`0:41`); every word must match. *Not checked* hides kills you have already decided. The
+search stays in the page address, so a reload keeps it.
 
 Every decision is saved as a manual correction and moments are rebuilt. A confirmed icon is
 added to `icons/` when it would help later matching, and unnamed kills on the list that then
