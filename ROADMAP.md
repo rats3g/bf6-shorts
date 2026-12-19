@@ -90,8 +90,15 @@ Pick one per work session; update this file when something is done or decided.
 7. **Stats page.** Kills by weapon, multi-kill rates, best sessions over time, from
    `kills.csv` and `moments.csv`; kills per death and longest streaks from `deaths.csv` and
    the moments' `streak`.
-8. **Disk use.** Show what `work/` takes (previews, crops, mixes) and clean up what belongs
-   to deleted clips or old shorts.
+8. ~~**Disk use.**~~ Done 2026-12-18 (`bf6/disk.py`, `/disk/`, `run.py disk [--clean]`): what
+   `work/` and the short videos take, by cache, with *Clean up* for cache files nothing uses
+   (old cuts, previews of gone moments or of missing clips no cut list holds, mixes, upload
+   thumbnails, unfinished builds, kill images of clips with no kills) and *Delete video* for a
+   short that can be built again. What an existing short needs and can't be made again (its
+   clip is missing) is kept, and the build uses a missing clip's rendered cut
+   (`build.plan_short`; the audio tracks come from `timeline.json`). The home page's corner
+   shows the total. Not done: deleting clips themselves, or previews of current moments
+   (analysis would make them again).
 9. **Fewer kills to name by hand.** Weapon icons over fire or explosions are tinted orange and
    don't match the saved icons. Tried and dropped on 2026-12-17, see below.
 
