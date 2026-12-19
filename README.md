@@ -223,6 +223,8 @@ python run.py rename "SCW" "SCW-10"                   # rename a weapon in kills
 
 - Naming saves up to 12 example icons per weapon, so later kills match on their own. Only
   kills you named teach `icons/`, and only clear ones (not faint icons over a bright sky).
+- Icons are files in `icons/` named after their weapon: `M4A1.png`, `M4A1 (2).png`, … (Versions
+  up to 0.8.0 named them `M4A1~2.png`; those still work.)
 - A kill is named from `icons/` only when one weapon clearly matches best. Look-alikes
   (similar rifles) that nearly tie, and faint icons, get the best match as a guess with low
   confidence, so the low-confidence review asks you about them.

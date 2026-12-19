@@ -12,6 +12,7 @@ backgrounds). dev/eval_weapons.py measures all this against kills with a known w
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -237,20 +238,24 @@ def normalise_name(name: str) -> str:
 
 
 def safe_file(name: str) -> str:
-    return re.sub(r'[\\/:*?"<>|]', "_", name).strip() or "unnamed"
+    """A weapon's name as icon file names start: characters Windows refuses become "_", and so
+    do "~" (see icon_file) and a trailing " (2)", so every icon name reads back (icon_name)."""
+    s = re.sub(r'[\\/:*?"<>|~]', "_", name).strip()
+    return re.sub(r" \((\d+)\)$", r" _\1_", s) or "unnamed"
 
 
 # ---------------------------------------------------------------- templates
 def load_templates() -> list[tuple[str, np.ndarray, float, Path]]:
     """Saved icons. Any named `unknown` are ignored: matching one names nothing."""
     out = []
-    for p in sorted(ICONS.glob("*.png")):
-        if p.stem.split("~")[0].lower() == "unknown":
+    for p in _icon_paths():
+        w = icon_name(p.stem)[0]
+        if w.lower() == "unknown":
             continue
         img = imread(p)
         f = feature(img)
         if f is not None:
-            out.append((p.stem.split("~")[0], f, aspect(img), p))
+            out.append((w, f, aspect(img), p))
     return out
 
 
@@ -274,31 +279,32 @@ def best_template_margin(img, templates) -> tuple[str | None, float, float]:
     return ranked[0][0], ranked[0][1], ranked[0][1] - second
 
 
-_DOS_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'()-@^_`{}~")
-
-
-def _is_dos_name(name: str) -> bool:
-    """Is `name` a valid 8.3 name, which Windows gives no separate short name?"""
-    stem, _, ext = name.partition(".")
-    return ("." not in ext and 1 <= len(stem) <= 8 and len(ext) <= 3
-            and all(c in _DOS_CHARS for c in (stem + ext).upper()))
+_NUMBERED = re.compile(r"(?P<w>.+?)(?: \((?P<k>\d+)\)|~(?P<old>\d+))")
 
 
 def icon_file(base: str, k: int) -> str:
-    """The file name of a weapon's k-th icon: <base>.png, then <base>~2.png, <base>~3.png ...
+    """The file name of a weapon's k-th icon: <base>.png, then <base> (2).png, <base> (3).png ...
 
-    Windows (8.3 short names on) gives a long name such as USG-90~10.png the alias
-    USG-90~1.PNG, USG-90~11.png gets USG-90~2.PNG, and so on. git writes a fresh checkout in
-    name order, so ~10 .. ~13 came before ~2 .. ~4, and writing USG-90~2.png then opened the
-    file behind that alias: it wrote over USG-90~11.png and USG-90~2.png was missing. So when
-    <base>~2.png is a valid 8.3 name but <base>~10.png isn't, the 10th icon on is numbered from
-    ~50: those names sort after ~4.png, and when they are written ~2 .. ~4 already exist, so
-    their aliases skip them. (tests/test_icon_names.py checks icons/ for any such clash.)"""
-    if k == 1:
-        return f"{base}.png"
-    if 10 <= k < 60 and _is_dos_name(f"{base}~2.png") and not _is_dos_name(f"{base}~{k}.png"):
-        k += 40
-    return f"{base}~{k}.png"
+    Up to v0.8.0 they were <base>~2.png ...: on drives that make 8.3 short names, Windows gives
+    a long name such as USG-90~15.png the alias USG-90~2.PNG, and creating USG-90~2.png then
+    opened that file and wrote over it (git writes a checkout in name order). A name without
+    "~" is never an alias, and with a space it isn't an 8.3 name either, so it can't clash
+    with any short name, whatever order files are written in. (tests/test_icon_names.py)"""
+    return f"{base}.png" if k == 1 else f"{base} ({k}).png"
+
+
+def icon_name(stem: str) -> tuple[str, int]:
+    """(weapon, k) from an icon's file name without .png: both <base> (k) and the old <base>~k."""
+    m = _NUMBERED.fullmatch(stem)
+    return (m["w"], int(m["k"] or m["old"])) if m else (stem, 1)
+
+
+def _icon_paths() -> list[Path]:
+    """icons/*.png by weapon, then number."""
+    def key(p):
+        w, k = icon_name(p.stem)
+        return w, k, p.name
+    return sorted(ICONS.glob("*.png"), key=key)
 
 
 def save_template(name: str, img: np.ndarray) -> Path:
@@ -562,12 +568,10 @@ def label_leftovers(force: bool = False) -> int:
 def rename_weapon(old: str, new: str) -> tuple[int, int]:
     """Rename a weapon everywhere: kills.csv (manual rows too) and its icons/ templates.
     Its icons take the new weapon's free names (gaps first); no icon is ever written over."""
-    import os
-
     src, dst_base = safe_file(old), safe_file(new)
-    files = sorted(p for p in ICONS.glob("*.png") if p.stem.split("~")[0] == src)
+    files = [p for p in _icon_paths() if icon_name(p.stem)[0] == src]
     if src.lower() == dst_base.lower():                 # same weapon (or only its case): same numbers
-        moves = [(p, ICONS / (dst_base + p.name[len(src):])) for p in files]
+        moves = [(p, ICONS / icon_file(dst_base, icon_name(p.stem)[1])) for p in files]
     else:
         moves, k = [], 1
         for p in files:
