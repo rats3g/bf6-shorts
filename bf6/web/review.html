@@ -39,7 +39,11 @@
   .meta { padding: 10px 12px; }
   .meta .w { font-weight: 600; }
   .meta .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .low { color: var(--warn); }
+  /* A low weapon-name confidence: kills on the left, the warning on the right, one line. */
+  .meta .sub.line { display: flex; gap: 8px; }
+  .meta .sub.line > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  a.lowconf { color: var(--warn); text-decoration: none; white-space: nowrap; }
+  a.lowconf:hover { text-decoration: underline; }
   .actions { display: flex; gap: 6px; padding: 0 12px 12px; }
   .actions button.b { padding: 6px 10px; white-space: nowrap; }
   button.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
@@ -278,6 +282,15 @@ const $ = id => document.getElementById(id);
 const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const kcls = k => k >= 4 ? 'k4' : 'k' + k;
+// Weapon-name confidence (the lowest of a moment's kills) is shown only when it is below the
+// config's low_confidence: then a link to check that clip's kills on the kill page. Otherwise
+// it is only in the weapon name's tooltip.
+const conf = m => m.min_confidence.toFixed(2);
+const confTip = m => `Weapon names: confidence ${conf(m)}` + (lowConf(m) ? ' (low)' : '');
+const lowConf = m => m.min_confidence < S.low_confidence;
+const confWarn = m => !lowConf(m) ? '' :
+  `<a class="lowconf" href="/kills/?clip=${encodeURIComponent(m.clip)}" target="_blank" onclick="event.stopPropagation()"
+      title="A weapon name in this moment may be wrong (confidence ${conf(m)}, below ${S.low_confidence.toFixed(2)}). Check this clip's kills on the kill page, then reload this page.">weapon uncertain (${conf(m)})</a>`;
 
 // The Sort menu's choice, per short, in this browser. None: the recipe's order.
 const SORT_KEY = 'bf6-sort:' + location.pathname;
@@ -410,9 +423,9 @@ function renderGrid() {
         <div class="play"><span>&#9654;</span></div>
       </div>
       <div class="meta">
-        <div class="w">${esc(m.weapons)}</div>
+        <div class="w" title="${esc(confTip(m))}">${esc(m.weapons)}</div>
         <div class="sub">${esc(m.recorded_at.replace('T', ' '))} · ${esc(m.clip_name)}</div>
-        <div class="sub ${m.min_confidence < 0.7 ? 'low' : ''}">${m.kills} kill${m.kills > 1 ? 's' : ''}${m.streak > m.kills ? ` · streak of ${m.streak}` : ''} · confidence ${m.min_confidence.toFixed(2)}</div>
+        <div class="sub line"><span>${m.kills} kill${m.kills > 1 ? 's' : ''}${m.streak > m.kills ? ` · streak of ${m.streak}` : ''}</span>${confWarn(m)}</div>
       </div>
       <div class="actions">
         <button class="b accept" onclick="accept('${m.id}')">Accept</button>
@@ -459,10 +472,10 @@ function playAt(i) {
 function renderPlayer() {
   const m = V[pi];
   $('mbadge').className = 'badge ' + kcls(m.kills); $('mbadge').textContent = m.label;
-  $('mweap').textContent = m.weapons;
+  $('mweap').textContent = m.weapons; $('mweap').title = confTip(m);
   $('mpos').textContent = `${pi + 1} / ${V.length}`;
-  $('msub').textContent = `${m.recorded_at.replace('T', ' ')} · ${m.clip_name} · ${m.kills} kill${m.kills > 1 ? 's' : ''}` +
-    (m.streak > m.kills ? ` · streak of ${m.streak}` : '') + ` · confidence ${m.min_confidence.toFixed(2)}`;
+  $('msub').innerHTML = esc(`${m.recorded_at.replace('T', ' ')} · ${m.clip_name} · ${m.kills} kill${m.kills > 1 ? 's' : ''}` +
+    (m.streak > m.kills ? ` · streak of ${m.streak}` : '')) + (lowConf(m) ? ' · ' + confWarn(m) : '');
   $('pprev').disabled = pi === 0; $('pnext').disabled = pi === V.length - 1;
   $('pstreak').hidden = !m.whole_streak;
 }
