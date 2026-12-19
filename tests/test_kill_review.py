@@ -132,6 +132,21 @@ def test_a_confirmed_icon_unlike_its_weapons_only_icon_is_saved(lib):
     assert res["icon_added"] and {lib(20), lib(40)} <= {a["key"] for a in res["also_named"]}
 
 
+def test_candidate_icon_urls_open_the_icon_file(lib):
+    """Icon names have spaces and brackets (MK 1 Mod 0 (2).png), and a weapon name may have a
+    "#" or "%": the page gets each icon's URL encoded, and the server decodes it to the file."""
+    from urllib.parse import unquote
+    for name in ("MK 1 Mod 0", "Gun #5%"):
+        W.save_template(name, icon("pistol", seed=97))
+        W.save_template(name, icon("rifle", seed=99))
+    st = KR.State(dict(DEFAULTS), None, None)
+    cands = [c for k in KR.payload(st)["kills"] for c in k["candidates"]]
+    urls = {c["icon"] for c in cands}
+    assert urls and all(" " not in u and "#" not in u and u.startswith("/media/icons/") for u in urls)
+    assert all((ROOT / unquote(u[len("/media/"):])).is_file() for u in urls)
+    assert "/media/icons/MK%201%20Mod%200%20%282%29.png" in urls
+
+
 def test_icons_named_unknown_are_not_used_for_matching(lib):
     W.save_template("unknown", icon("rifle", seed=99))
     W.save_template("unknown", icon("pistol", seed=99))
