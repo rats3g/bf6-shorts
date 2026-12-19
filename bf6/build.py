@@ -21,7 +21,7 @@ from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
-from .util import CMD, ROOT, WORK, Progress, atomic_write_json, find_tool, load_config, log, run
+from .util import CMD, ROOT, WORK, Progress, atomic_write_json, find_tool, load_config, log, read_json, run
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -169,10 +169,10 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
     return ",".join(vf)
 
 
-def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
+def cut_file(seg: dict, style: dict, overlays: bool = True) -> Path:
+    """work/cuts/<hash>.mp4 for a segment: the hash covers everything that changes the picture
+    or the sound, so a cut rendered once is reused, also by other shorts."""
     out = style.get("output") or {}
-    W, H = int(out.get("width", 1080)), int(out.get("height", 1920))
-    fps = int(out.get("fps", 60))
     audio = style.get("audio") or {}
     key = {"v": RENDER_VERSION, "src": seg["src_id"], "in": round(seg["in"], 2), "out": round(seg["out"], 2),
            "output": out, "title": style.get("title_cards") if overlays else None,
@@ -182,8 +182,15 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     picked = seg.get("audio") or [1]
     if picked != [1]:
         key["audio"] = picked           # (first track only: same key as before tracks were selectable)
-    h = hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]
-    dst = CUTS / f"{h}.mp4"
+    return CUTS / f"{hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]}.mp4"
+
+
+def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
+    out = style.get("output") or {}
+    W, H = int(out.get("width", 1080)), int(out.get("height", 1920))
+    fps = int(out.get("fps", 60))
+    audio = style.get("audio") or {}
+    dst = cut_file(seg, style, overlays)
     if dst.exists():
         return dst
     CUTS.mkdir(parents=True, exist_ok=True)
@@ -195,7 +202,7 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
            "-i", seg["src"]]
     if has_audio(seg["src"]):
         # The chosen tracks, mixed (see audio.py), then the usual level and format.
-        amap = ["-filter_complex", f"{A.mix_filter(picked)};[a]{af}[aout]", "-map", "[aout]"]
+        amap = ["-filter_complex", f"{A.mix_filter(seg.get('audio') or [1])};[a]{af}[aout]", "-map", "[aout]"]
     else:
         cmd += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
         amap = ["-map", "1:a:0"]
@@ -290,8 +297,17 @@ def write_timeline(name: str, cuts: list[dict], starts: list[float]):
     st = R.video(name).stat()
     atomic_write_json(R.short_dir(name) / "timeline.json", {
         "video": {"size": st.st_size, "mtime": st.st_mtime},
-        "cuts": [{"moment_id": c["moment_id"], "in": float(c["in"]), "out": float(c["out"]), "start": t}
+        "cuts": [{"moment_id": c["moment_id"], "in": float(c["in"]), "out": float(c["out"]), "start": t,
+                  "audio": c.get("audio") or []}
                  for c, t in zip(cuts, starts)]})
+
+
+def last_audio(name: str) -> dict:
+    """The audio tracks each cut of the short's last build used, by (moment, in, out): a cut
+    whose clip is gone since is found in work/cuts by them (plan_short)."""
+    tl = read_json(R.short_dir(name) / "timeline.json", {}) or {}
+    return {(c.get("moment_id"), round(float(c.get("in", 0)), 2), round(float(c.get("out", 0)), 2)): c.get("audio") or []
+            for c in tl.get("cuts", []) if isinstance(c, dict)}
 
 
 # ---------------------------------------------------------------- step 3: audio
@@ -377,37 +393,76 @@ def finish_audio(src: Path, dst: Path, style: dict):
 
 
 # ---------------------------------------------------------------- main
-def build_short(name: str) -> Path:
-    """Renders the short; returns the finished file."""
+def plan_short(name: str, quiet: bool = False) -> dict:
+    """What `build` renders for the short, without rendering: {"style", "segs" (the cuts, in
+    order), "extras" (intro and outro), "skipped": [(moment id, why)]}. Each segment's "file"
+    is its work/cuts/ file. A cut whose clip is gone is built from that file if it's there
+    (kept by disk clean-up for this reason), and skipped if not."""
     short = R.load_short(name)
     recipe, cut = short["recipe"], short["cutlist"]
-    if not cut:
-        raise SystemExit(f"Cut list of {name!r} is empty. Accept moments with: {CMD} review {name}")
     style = R.find_style(recipe.get("style", R.DEFAULT_STYLE))
     moments = with_streaks(load_moments())   # a whole streak can be one cut
     clips = load_clips()
     short_mode = ((style.get("overlays") or {}).get("kill_counter") or {}).get("mode", "cut") in ("short", "reel")
     default_audio = load_config().get("audio_tracks")
+    before = None
 
-    segs, total_kills = [], 0
+    segs, skipped, total_kills = [], [], 0
     for r in cut:
         m = moments.get(r["moment_id"])
         if not m:
-            log(f"  warning: moment {r['moment_id']} no longer exists; skipped")
+            skipped.append((r["moment_id"], "the moment no longer exists"))
             continue
         info = clips.get(m["clip"], {})
-        if info.get("missing") or not Path(info.get("path", "")).exists():
-            log(f"  warning: clip for {r['moment_id']} is missing; skipped")
-            continue
+        gone = bool(info.get("missing")) or not Path(info.get("path", "")).exists()
         kt = [float(t) for t in m["kill_times"].split(";")]
         a, b = float(r["in"]), float(r["out"])
-        picked, notes = A.resolve(info["path"], r.get("audio") or default_audio)
-        if notes:
+        if gone:
+            before = last_audio(name) if before is None else before
+            picked, notes = before.get((r["moment_id"], round(a, 2), round(b, 2)), []), []
+        else:
+            picked, notes = A.resolve(info["path"], r.get("audio") or default_audio)
+        if notes and not quiet:
             log(f"  {r['moment_id']}: {'; '.join(notes)} (tracks: {A.describe(info['path'])})")
-        segs.append({"src": info["path"], "src_id": m["clip"], "in": a, "out": b, "label": m["label"], "audio": picked,
-                     "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
-                     "transition": r.get("transition") or "", "counter_offset": total_kills if short_mode else 0})
+        seg = {"src": info.get("path", ""), "src_id": m["clip"], "in": a, "out": b, "label": m["label"],
+               "audio": picked, "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
+               "transition": r.get("transition") or "", "counter_offset": total_kills if short_mode else 0,
+               "clip_gone": gone}
+        seg["file"] = cut_file(seg, style)
+        if gone and not seg["file"].exists():
+            skipped.append((r["moment_id"], "its clip is missing"))
+            continue
+        segs.append(seg)
         total_kills += sum(1 for t in kt if a <= t <= b)
+
+    extras = []
+    for key in ("intro", "outro"):
+        p = style.get(key)
+        if not p:
+            continue
+        pp = Path(p) if Path(p).is_absolute() else ROOT / p
+        if not pp.exists():
+            raise SystemExit(f"{key} clip not found: {pp}")
+        d = probe_duration(pp)
+        seg = {"src": str(pp), "src_id": f"{key}:{pp}:{pp.stat().st_mtime}", "in": 0.0, "out": d,
+               "label": "", "kills": 0, "weapons": "", "kill_times": []}
+        seg["file"] = cut_file(seg, style, overlays=False)
+        extras.append({"key": key, "seg": seg, "dur": d})
+    return {"recipe": recipe, "style": style, "segs": segs, "extras": extras, "skipped": skipped,
+            "cutlist": cut}
+
+
+def build_short(name: str) -> Path:
+    """Renders the short; returns the finished file."""
+    plan = plan_short(name)
+    recipe, style, segs = plan["recipe"], plan["style"], plan["segs"]
+    if not plan["cutlist"]:
+        raise SystemExit(f"Cut list of {name!r} is empty. Accept moments with: {CMD} review {name}")
+    for mid, why in plan["skipped"]:
+        log(f"  warning: {mid}: {why}; skipped")
+    for seg in segs:
+        if seg["clip_gone"]:
+            log(f"  {seg['id']}: its clip is missing; using the cut rendered before")
     if not segs:
         raise SystemExit("Nothing to render.")
 
@@ -429,10 +484,10 @@ def build_short(name: str) -> Path:
             f"(it would be posted as a regular video)")
     log(f"Building {name}: {len(segs)} cuts, style {recipe.get('style', R.DEFAULT_STYLE)}")
     # Steps: each cut, intro and outro, then joining and the audio (each about as long as a cut).
-    prog = Progress(len(segs) + sum(1 for k in ("intro", "outro") if style.get(k)) + 2)
+    prog = Progress(len(segs) + len(plan["extras"]) + 2)
     files = []
     for i, seg in enumerate(segs, 1):
-        f = render_segment(seg, style)
+        f = seg["file"] if seg["clip_gone"] else render_segment(seg, style)
         left = prog.step()
         log(f"  cut {i}/{len(segs)}: {seg['id']} {seg['in']:.1f}-{seg['out']:.1f}s -> {f.name}"
             + (f", {left}" if left else ""))
@@ -442,26 +497,18 @@ def build_short(name: str) -> Path:
     dtr = (st.get("type") or "cut", 0.0 if (st.get("type") or "cut") == "cut" else float(st.get("duration") or 0.5))
     durs = [sg["out"] - sg["in"] for sg in segs]
     first = 0          # files before the first cut (an intro)
-    for key, at_start in (("intro", True), ("outro", False)):
-        p = style.get(key)
-        if not p:
-            continue
-        pp = Path(p) if Path(p).is_absolute() else ROOT / p
-        if not pp.exists():
-            raise SystemExit(f"{key} clip not found: {pp}")
-        d = probe_duration(pp)
-        f = render_segment({"src": str(pp), "src_id": f"{key}:{pp}:{pp.stat().st_mtime}", "in": 0.0, "out": d,
-                            "label": "", "kills": 0, "weapons": "", "kill_times": []}, style, overlays=False)
+    for ex in plan["extras"]:
+        f = render_segment(ex["seg"], style, overlays=False)
         prog.step()
-        if at_start:
+        if ex["key"] == "intro":
             files.insert(0, f)
             trans.insert(0, dtr)
-            durs.insert(0, d)
+            durs.insert(0, ex["dur"])
             first = 1
         else:
             files.append(f)
             trans.append(dtr)
-            durs.append(d)
+            durs.append(ex["dur"])
 
     d = R.short_dir(name)
     tmpdir = WORK / "build" / name
@@ -476,7 +523,7 @@ def build_short(name: str) -> Path:
     prog.step()
     final = d / f"{name}.mp4"
     os.replace(final_tmp, final)
-    write_timeline(name, [{"moment_id": sg["id"], "in": sg["in"], "out": sg["out"]} for sg in segs],
+    write_timeline(name, [{"moment_id": sg["id"], "in": sg["in"], "out": sg["out"], "audio": sg["audio"]} for sg in segs],
                    timeline(durs, trans)[first:first + len(segs)])
     shutil.rmtree(tmpdir, ignore_errors=True)
     total = probe_duration(final)
