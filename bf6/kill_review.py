@@ -26,6 +26,8 @@ class State:
         self.added_icon: dict[str, object] = {} # key -> icon file saved for that decision
         self.auto: dict[str, list[str]] = {}    # key -> kills named by the icon that decision saved
         self.group: dict[str, str] = {}         # key -> icon group id (stage 3), unnamed kills only
+        self.rows: dict[str, dict] = {}         # key -> kills.csv row, of the kills payload() listed
+        self.icons_sig: tuple = (None, ())      # (templates, their files' names and times)
         self.queue = self._queue()
 
     def _queue(self) -> list[str]:
@@ -64,27 +66,67 @@ class State:
         return "Kills to check (no weapon name, or low confidence)"
 
 
-def kill_view(st: State, r: dict, clips: dict, moments: list[dict]) -> dict:
-    cid, ts = r["clip"], float(r["timestamp"])
-    info = clips.get(cid, {})
-    img = imread(K.crop_path(cid, ts))
-    cands = []
+# Candidates worked out so far, per kill, while the saved icons stay the same (kept across
+# page reloads; a decision that saves or removes an icon starts them over).
+_cands: dict = {"icons": None, "kills": {}}
+
+
+def clear_candidates():
+    _cands.update(icons=None, kills={})
+
+
+def _mtime(p) -> int:
+    try:
+        return p.stat().st_mtime_ns
+    except OSError:
+        return -1
+
+
+def candidates(st: State, key: str) -> list[dict] | None:
+    """The weapons to offer for one kill (None: not a kill on the list): what was read for a
+    kill whose weapon was written in the feed, else the three closest saved icons. Worked out
+    when the page shows the kill (comparing a crop with every saved icon takes ~20 ms; doing
+    it for a whole list up front took seconds), against the icons as they are now."""
+    r = st.rows.get(key) or next((r for r in K.load() if K.key(r) == key), None)
+    if r is None:
+        return None
+    if st.icons_sig[0] is not st.templates:   # decide() loads them again when it saves an icon
+        st.icons_sig = (st.templates, tuple((p.name, _mtime(p)) for *_, p in st.templates))
+    if _cands["icons"] != st.icons_sig[1]:
+        _cands.update(icons=st.icons_sig[1], kills={})
+    ck = (key, r.get("weapon_text") or "", _mtime(K.crop_path(r["clip"], r["timestamp"])))
+    if ck not in _cands["kills"]:
+        _cands["kills"][ck] = _candidates(st, r)
+    return _cands["kills"][ck]
+
+
+def _candidates(st: State, r: dict) -> list[dict]:
     if K.is_text(r):
         # The weapon was written in the feed: offer what was read (snapped to the list).
         from .weapon_text import snap
         txt = r.get("weapon_text") or ""
         if txt and txt != "?":
             name, q = snap(txt)
-            cands = [{"weapon": name, "sim": q, "icon": None, "text": f"read: [{txt}]"}]
-    elif img is not None:
-        f = W.feature(img)
-        best: dict[str, tuple[float, str]] = {}
-        for name, tf, _, path in st.templates:
-            s = W.similarity(f, tf)
-            if s > best.get(name, (-1.0, ""))[0]:
-                best[name] = (s, path.name)
-        cands = [{"weapon": n, "sim": round(s, 3), "icon": f"/media/icons/{p}"}
-                 for n, (s, p) in sorted(best.items(), key=lambda kv: -kv[1][0])[:3]]
+            return [{"weapon": name, "sim": q, "icon": None, "text": f"read: [{txt}]"}]
+        return []
+    img = imread(K.crop_path(r["clip"], r["timestamp"]))
+    if img is None:
+        return []
+    f = W.feature(img)
+    best: dict[str, tuple[float, str]] = {}
+    for name, tf, _, path in st.templates:
+        s = W.similarity(f, tf)
+        if s > best.get(name, (-1.0, ""))[0]:
+            best[name] = (s, path.name)
+    return [{"weapon": n, "sim": round(s, 3), "icon": f"/media/icons/{p}"}
+            for n, (s, p) in sorted(best.items(), key=lambda kv: -kv[1][0])[:3]]
+
+
+def kill_view(st: State, r: dict, clips: dict, moments: list[dict]) -> dict:
+    """One kill on the list (its weapon candidates come separately: candidates())."""
+    cid, ts = r["clip"], float(r["timestamp"])
+    info = clips.get(cid, {})
+    crop = K.crop_path(cid, ts)
     m = next((m for m in moments if m["clip"] == cid
               and any(abs(float(t) - ts) < 0.02 for t in m["kill_times"].split(";"))), None)
     rel = lambda p: "/media/" + p.relative_to(ROOT).as_posix()
@@ -94,8 +136,8 @@ def kill_view(st: State, r: dict, clips: dict, moments: list[dict]) -> dict:
         "confidence": float(r.get("confidence") or 0), "detect_conf": float(r.get("detect_conf") or 0),
         "manual": K.is_true(r["manual"]), "victim": r.get("victim", ""),
         "snapshot": rel(K.snap_path(cid, ts)), "line": rel(K.line_path(cid, ts)),
-        "crop": rel(K.crop_path(cid, ts)) if img is not None else None,
-        "candidates": cands, "decision": st.reviewed.get(K.key(r)),
+        "crop": rel(crop) if crop.exists() else None,
+        "decision": st.reviewed.get(K.key(r)),
         "auto": K.key(r) in st.auto_named() and K.key(r) not in st.reviewed,
         "group": st.group.get(K.key(r), ""),
         "weapon_text": r.get("weapon_text") or "",
@@ -189,7 +231,8 @@ def payload(st: State) -> dict:
     clips = load_clips()
     moments = load_moments()
     rows = {K.key(r): r for r in K.load()}
-    items = [kill_view(st, rows[k], clips, moments) for k in st.queue if k in rows]
+    st.rows = {k: rows[k] for k in st.queue if k in rows}
+    items = [kill_view(st, r, clips, moments) for r in st.rows.values()]
     return {"title": st.title(), "kills": items, "weapons": weapon_names()}
 
 

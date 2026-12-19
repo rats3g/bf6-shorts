@@ -169,3 +169,81 @@ def test_double_click_run_offers_the_page_when_kills_need_a_name(lib, monkeypatc
     monkeypatch.setattr(KR, "serve", lambda *a, **k: served.append(1))
     run.cmd_analyse([], ask=ask)
     assert bool(asked) == ask and bool(served) == opened
+
+
+# ---------------------------------------------------------------- icon candidates, one kill at a time
+def old_candidates(r: dict) -> list[dict]:
+    """What the page's whole list used to work out for every kill up front (kill_view)."""
+    if K.is_text(r):
+        from bf6.weapon_text import snap
+        txt = r["weapon_text"]
+        name, q = snap(txt)
+        return [{"weapon": name, "sim": q, "icon": None, "text": f"read: [{txt}]"}]
+    f = W.feature(W.imread(K.crop_path(r["clip"], r["timestamp"])))
+    best: dict[str, tuple[float, str]] = {}
+    for name, tf, _, path in W.load_templates():
+        s = W.similarity(f, tf)
+        if s > best.get(name, (-1.0, ""))[0]:
+            best[name] = (s, path.name)
+    return [{"weapon": n, "sim": round(s, 3), "icon": f"/media/icons/{p}"}
+            for n, (s, p) in sorted(best.items(), key=lambda kv: -kv[1][0])[:3]]
+
+
+def count_similarity(monkeypatch) -> list:
+    calls = []
+    real = W.similarity
+    monkeypatch.setattr(W, "similarity", lambda *a, **k: calls.append(1) or real(*a, **k))
+    return calls
+
+
+@pytest.fixture
+def icons(lib):
+    """Saved icons for four weapons (two of one), and kill 50 a text kill."""
+    for name, shape, seed in (("SCW-10", "rifle", 99), ("SCW-10", "rifle", 97), ("M4A1", "rifle", 98),
+                              ("ES 5.7", "pistol", 96), ("Mk 24", "pistol", 95)):
+        W.save_template(name, icon(shape, seed=seed))
+    rows = K.load()
+    next(r for r in rows if K.key(r) == lib(50))["weapon_text"] = "M4A1"
+    K.save(rows)
+    KR.clear_candidates()
+    yield lib
+    KR.clear_candidates()
+
+
+def test_the_list_loads_without_working_out_icon_candidates(icons, monkeypatch):
+    calls = count_similarity(monkeypatch)
+    res = KR.payload(KR.State(dict(DEFAULTS), None, None))
+    assert len(res["kills"]) == 6 and calls == []
+    assert all("candidates" not in k for k in res["kills"])
+
+
+def test_one_kills_candidates_are_what_the_list_used_to_show(icons):
+    st = KR.State(dict(DEFAULTS), None, None)
+    KR.payload(st)
+    rows = {K.key(r): r for r in K.load()}
+    for t in (10, 20, 30, 50):
+        want = old_candidates(rows[icons(t)])
+        assert KR.candidates(st, icons(t)) == want, t
+    assert [c["weapon"] for c in KR.candidates(st, icons(10))][:1] == ["SCW-10"]
+    assert KR.candidates(st, icons(50))[0]["text"] == "read: [M4A1]"
+    assert KR.candidates(st, "c1@99.00") is None
+
+
+def test_candidates_are_remembered_until_the_icons_change(icons, monkeypatch):
+    st = KR.State(dict(DEFAULTS), None, None)
+    KR.payload(st)
+    first = KR.candidates(st, icons(30))
+    calls = count_similarity(monkeypatch)
+    assert KR.candidates(st, icons(30)) == first and calls == []
+    # Reloading the page (a fresh list) reuses them too.
+    st = KR.State(dict(DEFAULTS), None, None)
+    KR.payload(st)
+    assert KR.candidates(st, icons(30)) == first and calls == []
+
+    # Confirming kill 30 as a new weapon saves its icon: the candidates are worked out again
+    # and include it.
+    res = KR.decide(st, icons(30), "PW7A2", False)
+    assert res["icon_added"]
+    calls.clear()
+    again = KR.candidates(st, icons(30))
+    assert calls and "PW7A2" not in [c["weapon"] for c in first] and again[0]["weapon"] == "PW7A2"
