@@ -205,7 +205,9 @@ def icons(lib):
     rows = K.load()
     next(r for r in rows if K.key(r) == lib(50))["weapon_text"] = "M4A1"
     K.save(rows)
-    return lib
+    KR.clear_candidates()
+    yield lib
+    KR.clear_candidates()
 
 
 def test_the_list_loads_without_working_out_icon_candidates(icons, monkeypatch):
@@ -226,3 +228,22 @@ def test_one_kills_candidates_are_what_the_list_used_to_show(icons):
     assert KR.candidates(st, icons(50))[0]["text"] == "read: [M4A1]"
     assert KR.candidates(st, "c1@99.00") is None
 
+
+def test_candidates_are_remembered_until_the_icons_change(icons, monkeypatch):
+    st = KR.State(dict(DEFAULTS), None, None)
+    KR.payload(st)
+    first = KR.candidates(st, icons(30))
+    calls = count_similarity(monkeypatch)
+    assert KR.candidates(st, icons(30)) == first and calls == []
+    # Reloading the page (a fresh list) reuses them too.
+    st = KR.State(dict(DEFAULTS), None, None)
+    KR.payload(st)
+    assert KR.candidates(st, icons(30)) == first and calls == []
+
+    # Confirming kill 30 as a new weapon saves its icon: the candidates are worked out again
+    # and include it.
+    res = KR.decide(st, icons(30), "PW7A2", False)
+    assert res["icon_added"]
+    calls.clear()
+    again = KR.candidates(st, icons(30))
+    assert calls and "PW7A2" not in [c["weapon"] for c in first] and again[0]["weapon"] == "PW7A2"

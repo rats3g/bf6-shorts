@@ -27,6 +27,7 @@ class State:
         self.auto: dict[str, list[str]] = {}    # key -> kills named by the icon that decision saved
         self.group: dict[str, str] = {}         # key -> icon group id (stage 3), unnamed kills only
         self.rows: dict[str, dict] = {}         # key -> kills.csv row, of the kills payload() listed
+        self.icons_sig: tuple = (None, ())      # (templates, their files' names and times)
         self.queue = self._queue()
 
     def _queue(self) -> list[str]:
@@ -65,6 +66,22 @@ class State:
         return "Kills to check (no weapon name, or low confidence)"
 
 
+# Candidates worked out so far, per kill, while the saved icons stay the same (kept across
+# page reloads; a decision that saves or removes an icon starts them over).
+_cands: dict = {"icons": None, "kills": {}}
+
+
+def clear_candidates():
+    _cands.update(icons=None, kills={})
+
+
+def _mtime(p) -> int:
+    try:
+        return p.stat().st_mtime_ns
+    except OSError:
+        return -1
+
+
 def candidates(st: State, key: str) -> list[dict] | None:
     """The weapons to offer for one kill (None: not a kill on the list): what was read for a
     kill whose weapon was written in the feed, else the three closest saved icons. Worked out
@@ -73,6 +90,17 @@ def candidates(st: State, key: str) -> list[dict] | None:
     r = st.rows.get(key) or next((r for r in K.load() if K.key(r) == key), None)
     if r is None:
         return None
+    if st.icons_sig[0] is not st.templates:   # decide() loads them again when it saves an icon
+        st.icons_sig = (st.templates, tuple((p.name, _mtime(p)) for *_, p in st.templates))
+    if _cands["icons"] != st.icons_sig[1]:
+        _cands.update(icons=st.icons_sig[1], kills={})
+    ck = (key, r.get("weapon_text") or "", _mtime(K.crop_path(r["clip"], r["timestamp"])))
+    if ck not in _cands["kills"]:
+        _cands["kills"][ck] = _candidates(st, r)
+    return _cands["kills"][ck]
+
+
+def _candidates(st: State, r: dict) -> list[dict]:
     if K.is_text(r):
         # The weapon was written in the feed: offer what was read (snapped to the list).
         from .weapon_text import snap
