@@ -624,7 +624,8 @@ def test_every_page_has_the_favicon(server):
         assert (r.status, r.getheader("Content-Type")) == (200, "image/svg+xml")
         assert r.read() == (H.WEB / "favicon.svg").read_bytes()
     assert call(server + "api/new", {"name": "fav", "recipe": "all"})[0] == 200
-    pages = {"/": "home.html", "/short/fav/": "review.html", "/kills/": "kills.html", "/presets/": "presets.html"}
+    pages = {"/": "home.html", "/short/fav/": "review.html", "/kills/": "kills.html", "/presets/": "presets.html",
+             "/stats/": "stats.html"}
     assert sorted(pages.values()) == sorted(f.name for f in H.WEB.glob("*.html"))   # a new page: add it here
     for path in pages:
         r = raw_get(server, path)
@@ -720,3 +721,12 @@ def test_no_analyze_flag_and_its_old_spelling(monkeypatch):
     for argv in ([], ["--no-analyze"], ["--no-analyse"]):
         run.cmd_home(["--no-browser", *argv])
     assert seen == [True, False, False]
+
+
+def test_stats_page_and_its_numbers(server):
+    r = raw_get(server, "/stats")
+    assert (r.status, r.getheader("Location")) == (302, "/stats/")
+    code, s = call(server + "stats/api/stats")
+    assert code == 200 and s["totals"]["moments"] == 3 and s["totals"]["best_moment"] == 5
+    code, s = call(server + "stats/api/stats?days=3")
+    assert code == 200 and s["totals"]["moments"] == 3   # data()'s clips have no date: nothing to cut

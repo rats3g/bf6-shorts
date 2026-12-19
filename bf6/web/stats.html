@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stats - bf6-shorts</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
+          --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b;
+          --grid: #2a2e36; --axis: #474c56; --series: #338ced; --series-soft: #1b64be; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: var(--panel);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header a.home { color: var(--muted); text-decoration: none; }
+  header a.home:hover { color: var(--text); }
+  .spacer { flex: 1; }
+  main { max-width: 1180px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .panel h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .04em;
+              display: flex; align-items: baseline; gap: 10px; }
+  .panel h2 .right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
+  .muted { color: var(--muted); } .sub { color: var(--muted); font-size: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { background: var(--panel2); color: var(--muted); border: 0; border-right: 1px solid var(--line); padding: 5px 11px;
+                font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: #1d3b6e; color: var(--text); }
+  .seg button:hover:not(.on) { color: var(--text); }
+  .note { color: var(--muted); font-size: 12px; margin-top: -6px; }
+  .cols2 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+  .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  @media (max-width: 900px) { .cols2 { grid-template-columns: minmax(0, 1fr); } }
+  .empty { color: var(--muted); padding: 24px; text-align: center; }
+
+  /* stat tiles */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tile .k { font-size: 12px; color: var(--muted); }
+  .tile .v { font-size: 28px; font-weight: 600; line-height: 1.2; margin: 2px 0; }
+  .tile .s { font-size: 12px; color: var(--muted); }
+
+  /* horizontal bars */
+  .hbars { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 10px; align-items: center; }
+  .hbars .n { font-size: 13px; text-align: right; white-space: nowrap; }
+  .hbars .track { display: flex; align-items: center; gap: 6px; height: 18px; }
+  .hbars .fill { height: 14px; background: var(--series); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .hbars .fill.other { background: #5c6370; }
+  .hbars .val { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hbars .row:hover .fill, .hbars .hit:hover .fill { filter: brightness(1.2); }
+  .hbars .hit { display: contents; cursor: default; }
+
+  /* columns */
+  .colchart { position: relative; height: 170px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--axis); padding-top: 16px; }
+  .colchart .c { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; position: relative; }
+  .colchart .c .bar { width: 100%; max-width: 24px; background: var(--series); border-radius: 4px 4px 0 0; min-height: 1px; }
+  .colchart .c:hover .bar { filter: brightness(1.25); }
+  .colchart .c .cap { font-size: 11px; color: var(--muted); margin-bottom: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .colx { display: flex; gap: 2px; margin-top: 4px; }
+  .colx span { flex: 1; text-align: center; font-size: 11px; color: var(--muted); min-width: 0; overflow: visible; white-space: nowrap; }
+  .gridline { position: absolute; left: 0; right: 0; border-top: 1px solid var(--grid); pointer-events: none; }
+  .gridline span { position: absolute; right: 100%; transform: translateY(-50%); padding-right: 6px; font-size: 11px; color: var(--muted); }
+  .refline { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--muted); pointer-events: none; z-index: 1; }
+  .refline span { position: absolute; left: 4px; bottom: 3px; font-size: 11px; color: var(--muted); background: var(--panel); padding: 0 4px; }
+  .timeline { padding-left: 26px; }
+  .timeline .colchart { height: 190px; gap: 3px; }
+  .timeline .monthrow { position: relative; height: 16px; margin-top: 4px; }
+  .detail .timeline { padding-left: 0; }
+  .detail .timeline .colchart { height: 90px; }
+  .timeline .monthrow span { position: absolute; font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+  /* tooltip */
+  #tip { position: fixed; z-index: 50; pointer-events: none; background: #0b0c0f; border: 1px solid var(--line); border-radius: 6px;
+         padding: 7px 10px; font-size: 12px; line-height: 1.45; max-width: 280px; display: none; box-shadow: 0 4px 16px #0008; }
+  #tip b { font-weight: 600; } #tip .m { color: var(--muted); }
+
+  /* lists with thumbnails */
+  .mlist { display: flex; flex-direction: column; gap: 8px; }
+  .mitem { display: grid; grid-template-columns: 34px 112px minmax(0, 1fr); gap: 10px; align-items: center; }
+  .mitem .rank { font-size: 20px; font-weight: 600; text-align: center; }
+  .thumb { position: relative; aspect-ratio: 16/9; background: #000; border-radius: 6px; overflow: hidden; }
+  .thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb video { position: absolute; inset: 0; }
+  .thumb .tag { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.72); padding: 1px 7px; border-radius: 4px; font-size: 11px;
+                font-weight: 600; text-transform: uppercase; letter-spacing: .03em; z-index: 1; }
+  .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* tables */
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: -4px 0 12px; }
+  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 7px 12px; font: inherit; cursor: pointer; }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .tabs button .cnt { font-size: 11px; color: var(--muted); margin-left: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line);
+       white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 49px; background: var(--panel); }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th:hover { color: var(--text); }
+  th .arr { font-size: 10px; margin-left: 3px; }
+  td { padding: 6px 8px; border-bottom: 1px solid #22262d; white-space: nowrap; }
+  tbody tr:hover td { background: #1f232a; }
+  tr.open td { background: #1f232a; }
+  tr.detail td { background: #15181d; white-space: normal; padding: 12px 14px; }
+  .share { display: inline-flex; align-items: center; gap: 6px; }
+  .share i { display: inline-block; height: 8px; background: var(--series); border-radius: 0 3px 3px 0; }
+  .spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 18px; vertical-align: middle; }
+  .spark i { display: inline-block; width: 3px; background: var(--series); border-radius: 1px 1px 0 0; }
+  .spark i.z { background: #2c313a; height: 1px !important; }
+  .summary { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+  .summary div { font-size: 13px; color: var(--muted); }
+  .summary b { color: var(--text); font-size: 17px; font-weight: 600; margin-right: 4px; }
+
+  /* records */
+  .records { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .rec { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .rec .thumb { border-radius: 0; }
+  .rec .body { padding: 10px 14px 14px; }
+  .rec .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  .rec .v { font-size: 30px; font-weight: 600; line-height: 1.15; margin: 4px 0 2px; }
+  .rec .v small { font-size: 15px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .rec .s { font-size: 12px; color: var(--muted); }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .gallery .g .cap { font-size: 12px; margin-top: 4px; }
+  .wcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .wcard { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .wcard .body { padding: 8px 12px 10px; }
+  .wcard .nm { font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+  .wcard .nm span { margin-left: auto; font-weight: 400; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .wcard .facts { display: flex; gap: 12px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .wcard .facts b { color: var(--text); font-weight: 600; }
+  .playable { cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="/">bf6-shorts</a><span class="muted">/</span><h1>Stats</h1>
+  <span class="seg" id="layout">
+    <button data-v="a">Dashboard</button><button data-v="b">Tables</button><button data-v="c">Records</button>
+  </span>
+  <span class="spacer"></span>
+  <span class="seg" id="range">
+    <button data-d="0">All time</button><button data-d="90" title="The 90 days up to your latest clip">90 days</button><button data-d="30" title="The 30 days up to your latest clip">30 days</button>
+  </span>
+</header>
+<main id="main"><div class="empty">Loading…</div></main>
+<div id="tip"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const pct = x => `${Math.round(x * 100)}%`;
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const day = s => { if (!s) return ''; const d = new Date(s); return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`; };
+const dayShort = s => { if (!s) return ''; const d = new Date(s); return `${d.getDate()} ${MON[d.getMonth()]}`; };
+const media = p => p ? '/media/' + p.split('/').map(encodeURIComponent).join('/') : '';
+const capLabel = l => l ? l[0].toUpperCase() + l.slice(1) : '';
+
+let S = null;
+const state = { v: 'a', d: 0, tab: 'weapons', sort: { weapons: ['kills', -1], sessions: ['start', -1] }, open: null };
+
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (['a', 'b', 'c'].includes(h.get('v'))) state.v = h.get('v');
+  if (h.get('d')) state.d = +h.get('d') || 0;
+}
+function writeHash() { history.replaceState(null, '', `#v=${state.v}&d=${state.d}`); }
+function markSeg() {
+  document.querySelectorAll('#layout button').forEach(b => b.classList.toggle('on', b.dataset.v === state.v));
+  document.querySelectorAll('#range button').forEach(b => b.classList.toggle('on', +b.dataset.d === state.d));
+}
+document.querySelectorAll('#layout button').forEach(b => b.onclick = () => { state.v = b.dataset.v; writeHash(); markSeg(); render(); });
+document.querySelectorAll('#range button').forEach(b => b.onclick = () => { state.d = +b.dataset.d; writeHash(); markSeg(); load(); });
+
+async function load() {
+  try {
+    const r = await fetch('api/stats' + (state.d ? `?days=${state.d}` : ''));
+    S = await r.json();
+    render();
+  } catch (e) { $('main').innerHTML = '<div class="empty">The tool isn\'t answering. Is its window still open?</div>'; }
+}
+
+// ---------- tooltip
+const tip = $('tip');
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.innerHTML = t.dataset.tip;
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+});
+
+// hover a thumbnail to play its preview
+document.addEventListener('mouseover', e => {
+  const t = e.target.closest('.thumb[data-preview]');
+  if (!t || t.querySelector('video')) return;
+  const v = document.createElement('video');
+  v.src = t.dataset.preview; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
+  t.appendChild(v);
+  t.addEventListener('mouseleave', () => v.remove(), { once: true });
+});
+
+function thumb(m, tag) {
+  if (!m) return '<div class="thumb"></div>';
+  const img = m.thumbnail ? `<img src="${media(m.thumbnail)}" alt="" loading="lazy">` : '';
+  const pv = m.preview ? ` data-preview="${media(m.preview)}" title="Hover to play"` : '';
+  return `<div class="thumb"${pv}>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${img}</div>`;
+}
+
+// ---------- chart pieces
+function weaponTip(w) {
+  return `<b>${esc(w.weapon)}</b><br>${plural(w.kills, 'kill')} · ${pct(w.share)} of all<br>` +
+    `<span class="m">In multi-kills:</span> ${pct(w.multi_rate)}<br>` +
+    `<span class="m">Best moment:</span> ${w.best_moment} kills · <span class="m">best streak:</span> ${w.best_streak || '–'}<br>` +
+    `<span class="m">Used in</span> ${plural(w.sessions, 'session')}, ${dayShort(w.first)} – ${day(w.last)}`;
+}
+function hbars(weapons, top) {
+  const shown = weapons.slice(0, top), rest = weapons.slice(top);
+  const other = rest.reduce((a, w) => a + w.kills, 0);
+  const max = Math.max(1, ...shown.map(w => w.kills), other);
+  let h = shown.map(w => `<span class="hit" data-tip="${esc(weaponTip(w))}"><span class="n">${esc(w.weapon)}</span>` +
+    `<span class="track"><span class="fill" style="width:${w.kills / max * 88}%"></span><span class="val">${w.kills}</span></span></span>`).join('');
+  if (rest.length) h += `<span class="hit" data-tip="${esc(rest.map(w => `${esc(w.weapon)}: ${w.kills}`).join('<br>'))}">` +
+    `<span class="n muted">${rest.length} others</span><span class="track"><span class="fill other" style="width:${other / max * 88}%"></span><span class="val">${other}</span></span></span>`;
+  return `<div class="hbars">${h}</div>`;
+}
+function niceMax(v) { const s = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500]; for (const x of s) if (x * 4 >= v) return x * 4; return Math.ceil(v / 100) * 100; }
+function cols(items, { value, label, tipOf, caps = true, ref = null, grid = false }) {
+  if (!items.length) return '<div class="empty">Nothing yet</div>';
+  const max = grid ? niceMax(Math.max(...items.map(value))) : Math.max(1, ...items.map(value));
+  const ch = 1;   // bars fill the plot height below the 16px top padding
+  let lines = '';
+  if (grid) for (let i = 1; i <= 4; i++) lines += `<div class="gridline" style="bottom:${i / 4 * 100 * (1 - 16 / 190)}%"><span>${max * i / 4}</span></div>`;
+  if (ref) lines += `<div class="refline" style="bottom:${ref.value / max * 100 * (1 - 16 / 190)}%"><span>${esc(ref.name)} ${ref.value.toFixed(1)}</span></div>`;
+  const bars = items.map(it => `<div class="c" data-tip="${esc(tipOf(it))}">${caps ? `<span class="cap">${value(it)}</span>` : ''}` +
+    `<div class="bar" style="height:${value(it) / max * 100 * ch}%"></div></div>`).join('');
+  const xs = label ? `<div class="colx">${items.map(it => `<span>${esc(label(it))}</span>`).join('')}</div>` : '';
+  return `<div class="colchart">${lines}${bars}</div>${xs}`;
+}
+function monthRow(sessions) {
+  let last = '', out = '';
+  sessions.forEach((s, i) => {
+    const d = new Date(s.start), k = `${d.getFullYear()}-${d.getMonth()}`;
+    if (k !== last) { out += `<span style="left:${(i + .5) / sessions.length * 100}%">${MON[d.getMonth()]}${d.getMonth() === 0 || !last ? ' ' + d.getFullYear() : ''}</span>`; last = k; }
+  });
+  return `<div class="monthrow">${out}</div>`;
+}
+function sessionTip(s) {
+  const kd = s.deaths ? (s.kills / s.deaths).toFixed(1) : '–';
+  return `<b>${day(s.start)}</b> <span class="m">${s.start.slice(11, 16)}–${s.end.slice(11, 16)}</span><br>` +
+    `${plural(s.kills, 'kill')} · ${plural(s.deaths, 'death')} · K/D ${kd}<br>` +
+    `<span class="m">Multi-kills:</span> ${s.multis} · <span class="m">best:</span> ${s.best_moment} kills · <span class="m">streak:</span> ${s.best_streak || '–'}<br>` +
+    `<span class="m">${plural(s.clips, 'clip')}, ${s.minutes.toFixed(1)} min</span><br>` +
+    `<span class="m">Weapons:</span> ${s.weapons.map(([w, n]) => `${esc(w)} ${n}`).join(', ')}`;
+}
+const sessionsChart = ss => {
+  const avg = ss.length ? ss.reduce((a, s) => a + s.kills, 0) / ss.length : 0;
+  return `<div class="timeline">${cols(ss, { value: s => s.kills, tipOf: sessionTip, caps: false, grid: true, ref: { name: 'Average', value: avg } })}${monthRow(ss)}</div>`;
+};
+function spark(arr) {
+  const max = Math.max(1, ...arr);
+  return `<span class="spark">${arr.map(v => v ? `<i style="height:${Math.max(2, v / max * 18)}px"></i>` : '<i class="z"></i>').join('')}</span>`;
+}
+const caveat = '<div class="note">Counted in your clips, which are highlights rather than whole matches: kills per death and streaks are what the clips show. A session is clips with no gap of 3 hours.</div>';
+
+// ---------- A: dashboard
+function renderA() {
+  const t = S.totals;
+  const tiles = [
+    ['Kills', t.kills.toLocaleString(), `${plural(t.clips, 'clip')}, ${Math.round(t.minutes)} min of video`],
+    ['Multi-kills', t.multis.toLocaleString(), `${pct(t.kills_in_multis / (t.kills || 1))} of kills were part of one`],
+    ['Longest streak', t.longest_streak, `${t.kills_per_life ?? '–'} kills per life on average`],
+    ['Biggest moment', `${t.best_moment} kills`, `${S.multis.filter(m => m.kills >= 5).reduce((a, m) => a + m.moments, 0)} moments of 5+`],
+    ['Kills per death', t.kpd ?? '–', `${plural(t.deaths, 'death')} in the clips`],
+    ['Sessions', t.sessions, t.first ? `${dayShort(t.first)} – ${day(t.last)}` : ''],
+  ];
+  const streaks = S.streaks.slice(0, 5).map((s, i) => `<div class="mitem"><span class="rank">${s.streak}</span>${thumb(s)}
+      <div><div class="ell">${s.weapons.map(([w, n]) => `${esc(w)} ${n}`).join(', ')}</div>
+      <div class="sub">${day(s.recorded_at)} · best moment ${s.best} kills · ${Math.round(s.end - s.start)} s</div></div></div>`).join('');
+  return `${caveat}
+    <div class="tiles">${tiles.map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>
+    <section class="panel"><h2>Kills per session <span class="right">hover a column for that session</span></h2>${sessionsChart(S.sessions)}</section>
+    <div class="cols2">
+      <section class="panel"><h2>Kills by weapon <span class="right">${plural(S.weapons.length, 'weapon')}</span></h2>${hbars(S.weapons, 20)}</section>
+      <div class="stack">
+        <section class="panel"><h2>Moments by kills</h2>${cols(S.multis, { value: m => m.moments, label: m => m.kills, tipOf: m => `<b>${capLabel(m.label)}</b><br>${plural(m.moments, 'moment')}` })}</section>
+        <section class="panel"><h2>Streak lengths <span class="right">kills in one life</span></h2>${cols(S.streak_lengths, { value: x => x[1], label: x => x[0], tipOf: x => `<b>${x[0]}-kill streak</b><br>${plural(x[1], 'life', )}`.replace('lifes', 'lives') })}</section>
+        <section class="panel"><h2>Longest streaks</h2><div class="mlist">${streaks || '<div class="empty">No streaks yet</div>'}</div></section>
+      </div>
+    </div>`;
+}
+
+// ---------- B: tables
+const WCOLS = [
+  ['weapon', 'Weapon', w => esc(w.weapon), 0],
+  ['kills', 'Kills', w => w.kills, 1],
+  ['share', 'Share', w => `<span class="share"><i style="width:${w.share / S.weapons[0].share * 80}px"></i>${pct(w.share)}</span>`, 0],
+  ['multi_rate', 'In multi-kills', w => pct(w.multi_rate), 1],
+  ['best_moment', 'Best moment', w => w.best_moment, 1],
+  ['best_streak', 'Best streak', w => w.best_streak || '–', 1],
+  ['sessions', 'Sessions', w => w.sessions, 1],
+  ['last', 'Last used', w => day(w.last), 0],
+  ['trend', 'Kills per session', w => spark(w.by_session), 0, true],
+];
+const SCOLS = [
+  ['start', 'Date', s => `${day(s.start)} <span class="sub">${s.start.slice(11, 16)}</span>`, 0],
+  ['clips', 'Clips', s => s.clips, 1],
+  ['minutes', 'Video', s => `${s.minutes.toFixed(1)} min`, 1],
+  ['kills', 'Kills', s => s.kills, 1],
+  ['deaths', 'Deaths', s => s.deaths, 1],
+  ['kd', 'K/D', s => s.deaths ? (s.kills / s.deaths).toFixed(1) : '–', 1],
+  ['multis', 'Multi-kills', s => s.multis, 1],
+  ['best_moment', 'Best moment', s => s.best_moment, 1],
+  ['best_streak', 'Best streak', s => s.best_streak || '–', 1],
+  ['weapons', 'Main weapons', s => esc(s.weapons.map(([w, n]) => `${w} ${n}`).join(', ')), 0, true],
+];
+function sorted(rows, key, dir) {
+  const get = r => key === 'kd' ? (r.deaths ? r.kills / r.deaths : Infinity) : r[key];
+  return [...rows].sort((a, b) => { const x = get(a), y = get(b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+}
+function table(kind, rows, colsDef, detail) {
+  const [key, dir] = state.sort[kind];
+  const head = colsDef.map(([k, name, , num, nosort]) => `<th class="${num ? 'num' : ''}" ${nosort ? 'style="cursor:default"' : `onclick="sortBy('${kind}','${k}')"`}>${name}${k === key ? `<span class="arr">${dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
+  const body = sorted(rows, key, dir).map(r => {
+    const id = kind + ':' + (r.weapon ?? r.n);
+    const open = state.open === id;
+    const tr = `<tr class="${open ? 'open' : ''}" style="cursor:pointer" onclick="toggle('${esc(id).replace(/'/g, "\\'")}')">${colsDef.map(([, , f, num]) => `<td class="${num ? 'num' : ''}">${f(r)}</td>`).join('')}</tr>`;
+    return tr + (open && detail ? `<tr class="detail"><td colspan="${colsDef.length}">${detail(r)}</td></tr>` : '');
+  }).join('');
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+window.sortBy = (kind, k) => { const [key, dir] = state.sort[kind]; state.sort[kind] = [k, key === k ? -dir : (k === 'weapon' ? 1 : -1)]; render(); };
+window.toggle = id => { state.open = state.open === id ? null : id; render(); };
+window.setTab = t => { state.tab = t; state.open = null; render(); };
+function weaponDetail(w) {
+  return `<div style="display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:start">${thumb(w.top, w.top?.label)}
+    <div><div><b>${esc(w.weapon)}</b>: ${plural(w.kills, 'kill')}, ${w.in_multi} of them in multi-kills. Best moment ${w.best_moment} kills${w.top?.clip_name ? ` (${esc(w.top.clip_name)})` : ''}.</div>
+    <div class="sub" style="margin:6px 0 4px">Kills per session, all sessions in the range</div>
+    <div class="timeline">${cols(S.sessions.map((s, i) => ({ s, v: w.by_session[i] })), { value: x => x.v, caps: false, grid: false, tipOf: x => `<b>${day(x.s.start)}</b><br>${plural(x.v, 'kill')} with ${esc(w.weapon)} of ${x.s.kills}` })}${monthRow(S.sessions)}</div></div></div>`;
+}
+function sessionDetail(s) {
+  return `<div style="display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:start">${thumb(s.top, s.top?.label)}
+    <div>${sessionTip(s)}</div></div>`;
+}
+function renderB() {
+  const t = S.totals;
+  const tabs = [['weapons', 'Weapons', S.weapons.length], ['sessions', 'Sessions', S.sessions.length], ['streaks', 'Streaks', S.streaks.length], ['moments', 'Moments', S.multis.length]];
+  let body = '';
+  if (state.tab === 'weapons') body = table('weapons', S.weapons, WCOLS, weaponDetail);
+  else if (state.tab === 'sessions') body = table('sessions', S.sessions.map(s => ({ ...s, kd: 0 })), SCOLS, sessionDetail);
+  else if (state.tab === 'streaks') body = `<table><thead><tr><th class="num">Kills</th><th>Weapons</th><th class="num">Best moment</th><th class="num">Length</th><th>Date</th><th>Clip</th></tr></thead><tbody>` +
+    S.streaks.map(s => `<tr><td class="num"><b>${s.streak}</b></td><td>${esc(s.weapons.map(([w, n]) => `${w} ${n}`).join(', '))}</td><td class="num">${s.best}</td><td class="num">${Math.round(s.end - s.start)} s</td><td>${day(s.recorded_at)}</td><td class="sub ell" style="max-width:280px">${esc(s.clip_name)}</td></tr>`).join('') + '</tbody></table>';
+  else body = `<table><thead><tr><th>Moment</th><th class="num">Count</th><th class="num">Share of moments</th><th class="num">Kills</th></tr></thead><tbody>` +
+    S.multis.map(m => `<tr><td>${capLabel(m.label)}</td><td class="num">${m.moments}</td><td class="num"><span class="share"><i style="width:${m.moments / Math.max(...S.multis.map(x => x.moments)) * 80}px"></i>${pct(m.moments / (t.moments || 1))}</span></td><td class="num">${m.moments * m.kills}</td></tr>`).join('') + '</tbody></table>';
+  return `${caveat}
+    <section class="panel"><div class="summary">
+      <div><b>${t.kills.toLocaleString()}</b>kills</div><div><b>${t.deaths}</b>deaths</div><div><b>${t.kpd ?? '–'}</b>K/D</div>
+      <div><b>${t.multis}</b>multi-kills</div><div><b>${pct(t.kills_in_multis / (t.kills || 1))}</b>of kills in one</div>
+      <div><b>${t.longest_streak}</b>longest streak</div><div><b>${t.kills_per_life ?? '–'}</b>kills per life</div>
+      <div><b>${t.sessions}</b>sessions</div><div><b>${t.kills_per_min ?? '–'}</b>kills per minute of video</div></div></section>
+    <section class="panel"><div class="tabs">${tabs.map(([k, n, c]) => `<button class="${state.tab === k ? 'on' : ''}" onclick="setTab('${k}')">${n}<span class="cnt">${c}</span></button>`).join('')}</div>
+      ${state.tab === 'weapons' || state.tab === 'sessions' ? '<div class="sub" style="margin:-4px 0 8px">Click a column to sort, a row for more.</div>' : ''}${body}</section>`;
+}
+
+// ---------- C: records
+function renderC() {
+  const t = S.totals;
+  const best = S.top_moments[0], streak = S.streaks[0];
+  const bestSess = [...S.sessions].sort((a, b) => b.kills - a.kills)[0];
+  const fav = S.weapons[0];
+  const recs = [
+    best && ['Biggest moment', `${best.kills}<small>kills</small>`, `${esc(best.weapons)} · ${day(best.recorded_at)}`, best, capLabel(best.label)],
+    streak && ['Longest streak', `${streak.streak}<small>kills in one life</small>`, `${esc(streak.weapons.map(([w, n]) => w).join(', '))} · ${day(streak.recorded_at)}`, streak, `${streak.streak} streak`],
+    bestSess && ['Best session', `${bestSess.kills}<small>kills</small>`, `${day(bestSess.start)} · ${bestSess.multis} multi-kills · best streak ${bestSess.best_streak || '–'}`, bestSess.top, bestSess.top?.label],
+    fav && ['Most used weapon', `${esc(fav.weapon)}`, `${plural(fav.kills, 'kill')} · ${pct(fav.multi_rate)} in multi-kills · best streak ${fav.best_streak || '–'}`, fav.top, fav.top?.label],
+  ].filter(Boolean);
+  const gallery = S.top_moments.map(m => `<div class="g">${thumb(m, capLabel(m.label))}<div class="cap ell">${esc(m.weapons)}</div><div class="sub">${day(m.recorded_at)}${m.streak ? ` · streak ${m.streak}` : ''}</div></div>`).join('');
+  const wcards = S.weapons.filter(w => w.kills >= 5).map(w => `<div class="wcard">${thumb(w.top, w.top?.label)}<div class="body">
+      <div class="nm">${esc(w.weapon)}<span>${plural(w.kills, 'kill')}</span></div>
+      <div class="facts"><span>best <b>${w.best_moment}</b></span><span>streak <b>${w.best_streak || '–'}</b></span><span>multi <b>${pct(w.multi_rate)}</b></span></div>
+      <div style="margin-top:6px" data-tip="${esc(`Kills with ${esc(w.weapon)} per session, ${dayShort(S.sessions[0]?.start)} – ${day(S.sessions.at(-1)?.end)}`)}">${spark(w.by_session)}</div></div></div>`).join('');
+  return `${caveat}
+    <div class="records">${recs.map(([k, v, s, m, tag]) => `<div class="rec">${thumb(m, tag)}<div class="body"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div></div>`).join('')}</div>
+    <section class="panel"><h2>Biggest moments <span class="right">hover to play</span></h2><div class="gallery">${gallery}</div></section>
+    <section class="panel"><h2>Weapons <span class="right">${t.weapons_used} used · those with 5+ kills, with their best moment</span></h2><div class="wcards">${wcards}</div></section>
+    <section class="panel"><h2>Kills per session</h2>${sessionsChart(S.sessions)}</section>`;
+}
+
+function render() {
+  if (!S) return;
+  if (!S.totals.kills) { $('main').innerHTML = '<div class="empty">No kills yet. Analyze some clips on the home page first.</div>'; return; }
+  $('main').innerHTML = { a: renderA, b: renderB, c: renderC }[state.v]();
+}
+readHash(); markSeg(); load();
+</script>
+</body>
+</html>

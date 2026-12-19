@@ -117,6 +117,10 @@ The console window prints the same lines, so you can also follow it there.
   page; *Back to New short* returns with what you saved picked.
 - **Recipes and styles**: a page to change them or make new ones with a form (see
   [Recipes](#recipes) and [Styles](#styles)).
+- **Stats** (top of the page): kills by weapon, multi-kills, sessions over time, kills per
+  death and kill streaks, as a dashboard, sortable tables or a page of records with your best
+  moments; for all time or the last 90 or 30 days of clips. Counted in your clips, which are
+  highlights rather than whole matches, so kills per death and streaks are what the clips show.
 - **Update**: a button in the corner when a newer release is out (Windows release).
 
 Analysis and a build can run at the same time; the kill check page can be used while
