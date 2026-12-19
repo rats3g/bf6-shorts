@@ -40,6 +40,7 @@ from . import pipeline as P
 from . import presets as PR
 from . import review as RV
 from . import shorts as R
+from . import stats as ST
 from . import update as U
 from . import upload as UP
 from .moments import NOT_KILLS, load as load_moments
@@ -565,6 +566,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/kills/" + (f"?{u.query}" if u.query else ""))
         if path.startswith("/kills/"):
             return self._kills(method, path[len("/kills"):], q, data)
+        if path == "/stats":
+            return self._redirect("/stats/" + (f"?{u.query}" if u.query else ""))
+        if method == "GET" and path.startswith("/stats/"):
+            return self._stats(path[len("/stats"):], q)
         if path == "/presets":
             return self._redirect("/presets/" + (f"?{u.query}" if u.query else ""))
         if path.startswith("/presets/"):
@@ -663,6 +668,15 @@ class Handler(BaseHTTPRequestHandler):
             st = _kill_states.get(key) or _kill_states.setdefault(key, KR.State(load_config(), *key))
             res = KR.decide_locked(st, data.get("key", ""), data.get("weapon"), bool(data.get("not_a_kill")))
             return self._json(res, 400 if "error" in res else 200)
+        self._json({"error": "not found"}, 404)
+
+    # -- stats
+    def _stats(self, rest, q):
+        if rest in ("/", "/index.html"):
+            return self._file(WEB / "stats.html")
+        if rest == "/api/stats":
+            days = int(q.get("days") or 0) or None
+            return self._json(ST.compute(days=days))
         self._json({"error": "not found"}, 404)
 
     # -- recipes and styles
