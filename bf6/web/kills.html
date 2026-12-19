@@ -80,6 +80,9 @@
 
 <script>
 let D = null, cur = 0, pick = null;
+// Weapon candidates per kill key, fetched when a kill is shown (and the next two ahead of
+// time). Dropped after every decision: a saved or removed icon changes them.
+let C = {}, cgen = 0, picked = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt = t => { const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
@@ -114,7 +117,8 @@ function show(i) {
   if (!D.kills.length) { $('main').innerHTML = '<div class="empty">Nothing to check. Every kill has a weapon name above the confidence threshold.<br><br><a href="/">Back to the home page</a></div>'; return; }
   cur = Math.max(0, Math.min(i, D.kills.length - 1));
   const k = D.kills[cur];
-  pick = k.decision && k.decision !== 'not a kill' ? k.decision : (k.candidates[0]?.weapon ?? k.weapon);
+  picked = false;
+  pick = defaultPick(k);
   document.querySelectorAll('.q').forEach((el, j) => el.classList.toggle('sel', j === cur));
   $('q' + cur)?.scrollIntoView({block: 'nearest'});
   $('main').innerHTML = `
@@ -135,13 +139,9 @@ function show(i) {
         <h3>${k.weapon_text ? "This kill's weapon text" : "This kill's icon"}</h3>
         <div class="icon-me">${k.crop ? `<img src="${k.crop}" alt="">` : '<div class="note">No icon crop.</div>'}</div>
         <h3>${k.weapon_text ? 'Read from the kill feed' : 'Closest saved icons'}</h3>
-        ${k.candidates.map((c, j) => `
-          <div class="cand ${c.weapon === pick ? 'pick' : ''}" onclick="choose('${esc(c.weapon)}')">
-            <span class="k">${j + 1}</span>${c.icon ? `<img src="${c.icon}" alt="">` : `<span class="s">${esc(c.text || '')}</span>`}
-            <div><div class="n">${esc(c.weapon)}</div><div class="s">${c.icon ? 'similarity' : 'match'} ${c.sim.toFixed(2)}</div></div>
-          </div>`).join('') || `<div class="note">${k.weapon_text ? 'The weapon text could not be read.' : 'No saved icons yet.'}</div>`}
+        <div id="cands">${candsHtml(k)}</div>
         <div class="pick-row"><input type="text" id="wpn" list="weapons" value="${esc(pick ?? '')}" placeholder="Weapon name"
-             oninput="pick=this.value; markPick()"></div>
+             oninput="pick=this.value; picked=true; markPick()"></div>
         <div class="actions">
           <button class="ok" onclick="confirmKill()">Confirm weapon<span class="kbd">Enter</span></button>
           <button class="bad" onclick="notAKill()">Not a kill<span class="kbd">N</span></button>
@@ -154,9 +154,39 @@ function show(i) {
         <div class="note" id="msg"></div>
       </div>
     </div>`;
+  candidatesFor(k).then(() => {
+    if (D.kills[cur] !== k) return;          // moved on meanwhile
+    $('cands').innerHTML = candsHtml(k);
+    if (!picked) { pick = defaultPick(k); $('wpn').value = pick ?? ''; }
+    markPick();
+  });
+  D.kills.slice(cur + 1, cur + 3).forEach(candidatesFor);
+}
+// A decided kill shows its decision; otherwise the closest candidate, else its current name.
+function defaultPick(k) {
+  return k.decision && k.decision !== 'not a kill' ? k.decision : (C[k.key]?.[0]?.weapon ?? k.weapon);
+}
+function candidatesFor(k) {
+  if (C[k.key]) return Promise.resolve(C[k.key]);
+  const gen = cgen;
+  return C[k.key] = fetch('api/candidates' + (location.search ? location.search + '&' : '?') + 'key=' + encodeURIComponent(k.key))
+    .then(r => r.json()).then(res => {
+      const list = res.candidates || [];
+      if (gen === cgen) C[k.key] = list;
+      return list;
+    }).catch(() => { if (gen === cgen) delete C[k.key]; return []; });
+}
+function candsHtml(k) {
+  const cands = C[k.key];
+  if (!Array.isArray(cands)) return `<div class="note" id="cands-wait">${k.weapon_text ? 'Reading…' : 'Comparing with your saved icons…'}</div>`;
+  return cands.map((c, j) => `
+          <div class="cand ${c.weapon === pick ? 'pick' : ''}" onclick="choose('${esc(c.weapon)}')">
+            <span class="k">${j + 1}</span>${c.icon ? `<img src="${c.icon}" alt="">` : `<span class="s">${esc(c.text || '')}</span>`}
+            <div><div class="n">${esc(c.weapon)}</div><div class="s">${c.icon ? 'similarity' : 'match'} ${c.sim.toFixed(2)}</div></div>
+          </div>`).join('') || `<div class="note">${k.weapon_text ? 'The weapon text could not be read.' : 'No saved icons yet.'}</div>`;
 }
 function markPick() { document.querySelectorAll('.cand').forEach(el => el.classList.toggle('pick', el.querySelector('.n').textContent === pick)); }
-function choose(w) { pick = w; $('wpn').value = w; markPick(); }
+function choose(w) { pick = w; picked = true; $('wpn').value = w; markPick(); }
 function play() {
   const k = D.kills[cur]; if (!k.preview) return;
   $('media').innerHTML = `<video src="${k.preview}" controls autoplay></video>`;
@@ -169,6 +199,7 @@ async function decide(body) {
   const res = await r.json();
   if (!r.ok) { $('status').textContent = res.error || 'Save failed'; return; }
   k.decision = res.weapon;
+  C = {}; cgen++;   // its icon may have been saved (or an earlier one taken back)
   const byKey = Object.fromEntries(D.kills.map(x => [x.key, x]));
   for (const key of res.reverted || []) { const x = byKey[key]; if (x && !done(x)) { x.auto = false; x.weapon = ''; } }
   for (const a of res.also_named || []) { const x = byKey[a.key]; if (x && !done(x)) { x.auto = true; x.weapon = a.weapon; x.method = 'icon-match'; } }
@@ -196,7 +227,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') show(cur - 1);
   else if (e.key === 'n' || e.key === 'N') notAKill();
   else if (e.key === 'p' || e.key === 'P') play();
-  else if (['1', '2', '3'].includes(e.key)) { const c = D.kills[cur].candidates[+e.key - 1]; if (c) choose(c.weapon); }
+  else if (['1', '2', '3'].includes(e.key)) { const c = (C[D.kills[cur].key] || [])[+e.key - 1]; if (c) choose(c.weapon); }
 });
 load();
 </script>

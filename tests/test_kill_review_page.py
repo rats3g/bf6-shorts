@@ -110,3 +110,94 @@ def test_enter_in_the_weapon_box_or_on_the_page_confirms_the_weapon(page: Page, 
     page.keyboard.press("Enter")
     expect(page.locator("#status")).to_contain_text("Saved: NSW-4")
     assert saved_weapon(tmp_path, 30.0) == ("NSW-4", "true")
+
+
+RIFLES, PISTOLS = {"SCW-10", "M4A1"}, {"ES 5.7", "Mk 24"}
+
+
+def save_icons(root):
+    """Saved icons for two rifles and two pistols in `root`/icons (the page loads them with
+    the list)."""
+    import cv2
+    from test_kill_review import icon
+    (root / "icons").mkdir(exist_ok=True)
+    for name, shape, seed in (("SCW-10", "rifle", 99), ("M4A1", "rifle", 98), ("ES 5.7", "pistol", 96), ("Mk 24", "pistol", 95)):
+        cv2.imwrite(str(root / "icons" / f"{name}.png"), icon(shape, seed=seed))
+
+
+def names(page: Page) -> list[str]:
+    return page.locator(".cand .n").all_text_contents()
+
+
+def test_candidates_come_for_the_kill_shown_and_keys_pick_them(page: Page, kills_page, tmp_path):
+    save_icons(tmp_path)
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    expect(page.locator(".cand")).to_have_count(3)
+    first = names(page)
+    assert first[0] in RIFLES and first[1] in RIFLES
+    expect(page.locator("#wpn")).to_have_value(first[0])
+    expect(page.locator(".cand.pick .n")).to_have_text(first[0])
+    page.keyboard.press("2")
+    expect(page.locator("#wpn")).to_have_value(first[1])
+    expect(page.locator(".cand.pick .n")).to_have_text(first[1])
+    page.keyboard.press("3")
+    expect(page.locator("#wpn")).to_have_value(first[2])
+    page.keyboard.press("1")
+    expect(page.locator("#wpn")).to_have_value(first[0])
+
+    # Moving on shows the next kill's candidates (a pistol's).
+    page.locator(".q").nth(3).click()
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:30.0")
+    expect(page.locator(".cand").first).to_be_visible()
+    assert names(page)[0] in PISTOLS
+    expect(page.locator("#wpn")).to_have_value(names(page)[0])
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:40.0")
+    expect(page.locator("#wpn")).to_have_value(first[0])
+
+    # Enter confirms the default pick: the closest icon.
+    page.locator(".q").first.click()
+    expect(page.locator("#wpn")).to_have_value(first[0])
+    page.keyboard.press("Enter")
+    expect(page.locator("#status")).to_contain_text(f"Saved: {first[0]}")
+    assert saved_weapon(tmp_path, 10.0) == (first[0], "true")
+
+
+def test_what_you_type_before_the_candidates_come_stays(page: Page, kills_page, tmp_path):
+    save_icons(tmp_path)
+    held = []
+    page.route("**/api/candidates*", lambda route: held.append(route))
+
+    def release(t: float):
+        """Let the held candidates request for the kill at `t` seconds through."""
+        route = next(r for r in held if r.request.url.endswith(f"key=c1%40{t:.2f}"))
+        held.remove(route)
+        with page.expect_response(lambda r: r.url == route.request.url):
+            route.continue_()
+
+    page.goto(kills_page)
+    expect(page.locator("#cands-wait")).to_be_visible()
+    expect(page.locator("#wpn")).to_have_value("")
+    page.locator("#wpn").press_sequentially("NSW-4")
+    release(10)
+    expect(page.locator(".cand")).to_have_count(3)
+    assert names(page)[0] in RIFLES
+    expect(page.locator("#wpn")).to_have_value("NSW-4")
+    expect(page.locator(".cand.pick")).to_have_count(0)
+
+    # A kill's candidates that come after you moved on change nothing on the kill shown.
+    page.locator(".q").nth(1).click()
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:20.0")
+    page.locator(".q").nth(3).click()
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:30.0")
+    release(20)
+    expect(page.locator("#cands-wait")).to_be_visible()
+    expect(page.locator("#wpn")).to_have_value("")
+
+    for r in held:
+        r.continue_()
+    page.unroute("**/api/candidates*")
+    expect(page.locator(".cand")).to_have_count(3)
+    assert names(page)[0] in PISTOLS
+    expect(page.locator("#wpn")).to_have_value(names(page)[0])

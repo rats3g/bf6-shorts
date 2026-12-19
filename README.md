@@ -265,7 +265,8 @@ python run.py review-kills --clip KORD_       # every kill in matching clips
 ```
 
 Each kill shows the frame just after it, the enlarged kill-feed line, its icon, and the three
-closest saved icons. You can also play the moment.
+closest saved icons (worked out when the kill is shown, so an icon you confirmed a moment ago
+counts). You can also play the moment.
 
 | Key | Action |
 |---|---|
