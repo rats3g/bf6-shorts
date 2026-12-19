@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from pathlib import Path
 
 import cv2
@@ -247,6 +248,7 @@ def safe_file(name: str) -> str:
 # ---------------------------------------------------------------- templates
 def load_templates() -> list[tuple[str, np.ndarray, float, Path]]:
     """Saved icons. Any named `unknown` are ignored: matching one names nothing."""
+    migrate_icon_names()
     out = []
     for p in _icon_paths():
         w = icon_name(p.stem)[0]
@@ -280,6 +282,7 @@ def best_template_margin(img, templates) -> tuple[str | None, float, float]:
 
 
 _NUMBERED = re.compile(r"(?P<w>.+?)(?: \((?P<k>\d+)\)|~(?P<old>\d+))")
+_ICON_LOCK = threading.Lock()
 
 
 def icon_file(base: str, k: int) -> str:
@@ -307,8 +310,58 @@ def _icon_paths() -> list[Path]:
     return sorted(ICONS.glob("*.png"), key=key)
 
 
+def migrate_icon_names() -> int:
+    """Renames icons/<base>~k.png (releases up to v0.8.0 and icons saved with them) to
+    <base> (k).png, or the weapon's next free number if that name is taken: no icon is ever
+    written over. A file with the same bytes as the icon already there is a copy and is
+    dropped. Returns how many it renamed or dropped; running it again changes nothing.
+
+    Goes by the folder's listing, never by whether a name opens: once USG-90~2.png is renamed,
+    another file may get USG-90~2.PNG as its 8.3 alias, and that name then opens it. Renames
+    in place (os.rename), so NTFS name tunneling can't swap in an old long name: the new
+    names have a space, and a short name never does."""
+    if not ICONS.is_dir():
+        return 0
+    with _ICON_LOCK:
+        listed = {n.lower(): n for n in os.listdir(ICONS)}   # long names only, never aliases
+        old = [n for n in listed.values() if n.lower().endswith(".png") and _legacy(n[:-4])]
+        done = 0
+        for n in sorted(old, key=lambda n: (icon_name(n[:-4]), n)):
+            base, k = icon_name(n[:-4])
+            src = ICONS / n
+            try:
+                data = src.read_bytes()
+                k = max(k, 2)
+                while (there := listed.get(icon_file(base, k).lower())) and (ICONS / there).read_bytes() != data:
+                    k += 1
+                if there:                                   # a copy of the icon already there
+                    os.remove(src)
+                    log(f"  icons/{n} is a copy of icons/{there}: removed")
+                else:
+                    dst = icon_file(base, k)
+                    os.rename(src, ICONS / dst)             # (Windows: raises if dst exists, never writes over it)
+                    listed[dst.lower()] = dst
+                    now = set(os.listdir(ICONS))
+                    if dst not in now or n in now or (ICONS / dst).read_bytes() != data:
+                        log(f"  icons/{n} -> {dst}: the rename didn't come out as expected")
+                        continue
+                del listed[n.lower()]
+                done += 1
+            except OSError as e:                            # (a locked file; another thread got there first)
+                log(f"  could not rename icons/{n}: {e}")
+        if done:
+            log(f"  renamed {done} icon(s) in icons/ from <weapon>~N.png to <weapon> (N).png")
+        return done
+
+
+def _legacy(stem: str) -> bool:
+    m = _NUMBERED.fullmatch(stem)
+    return bool(m and m["old"])
+
+
 def save_template(name: str, img: np.ndarray) -> Path:
     ICONS.mkdir(exist_ok=True)
+    migrate_icon_names()
     base = safe_file(name)
     k = 1
     while (ICONS / icon_file(base, k)).exists():
@@ -568,6 +621,7 @@ def label_leftovers(force: bool = False) -> int:
 def rename_weapon(old: str, new: str) -> tuple[int, int]:
     """Rename a weapon everywhere: kills.csv (manual rows too) and its icons/ templates.
     Its icons take the new weapon's free names (gaps first); no icon is ever written over."""
+    migrate_icon_names()
     src, dst_base = safe_file(old), safe_file(new)
     files = [p for p in _icon_paths() if icon_name(p.stem)[0] == src]
     if src.lower() == dst_base.lower():                 # same weapon (or only its case): same numbers

@@ -168,3 +168,8 @@ def test_renaming_onto_a_weapon_without_icons_keeps_their_order(library):
     assert W.rename_weapon("Y", "X") == (0, 4)
     assert _on_disk() == {"X.png": b"y1", "X (2).png": b"y2", "X (3).png": b"y3", "X (4).png": b"y10"}
 
+
+def test_renaming_a_weapon_with_icons_of_the_old_names(library):
+    _icons({"Y.png": b"y1", "Y~2.png": b"y2", "Y~3.png": b"y3"})
+    assert W.rename_weapon("Y", "X") == (0, 3)
+    assert _on_disk() == {"X.png": b"y1", "X (2).png": b"y2", "X (3).png": b"y3"}

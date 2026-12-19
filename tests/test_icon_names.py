@@ -9,7 +9,7 @@ every new worktree started with three icons missing and three overwritten.
 So icons are named `<weapon>.png`, `<weapon> (2).png`, `<weapon> (3).png` ...: a name without
 "~" can never be an alias, and one with a space is never an 8.3 name either. Installs still
 have `<weapon>~N.png` files (shipped by older releases or saved by the user): they are read
-as before.
+as before and renamed to the new form, never over another icon.
 """
 from __future__ import annotations
 
@@ -113,6 +113,8 @@ def test_load_templates_reads_both_forms(library):
     for n in ("USG-90.png", "USG-90~2.png", "USG-90 (3).png", "SCW-10~2.png"):
         cv2.imwrite(str(icons / n), rifle)
     assert sorted(w for w, _, _, _ in W.load_templates()) == ["SCW-10", "USG-90", "USG-90", "USG-90"]
+    assert sorted(p.name for p in icons.iterdir()) == ["SCW-10 (2).png", "USG-90 (2).png", "USG-90 (3).png",
+                                                       "USG-90.png"]
 
 
 # ---------------------------------------------------------------- old names in installs
@@ -127,6 +129,64 @@ def _icons(files: dict[str, bytes]):
 
 def _on_disk() -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in (ROOT / "icons").iterdir()}
+
+
+def test_old_names_are_renamed_keeping_their_number(library):
+    _icons({"USG-90.png": b"1", "USG-90~2.png": b"2", "USG-90~50.png": b"50", "M4A1~3.png": b"m3",
+            "notes.txt": b"n"})
+    assert W.migrate_icon_names() == 3
+    assert _on_disk() == {"USG-90.png": b"1", "USG-90 (2).png": b"2", "USG-90 (50).png": b"50",
+                          "M4A1 (3).png": b"m3", "notes.txt": b"n"}
+
+
+def test_renaming_old_names_never_writes_over_an_icon(library):
+    """An update can bring USG-90 (2).png next to the user's own USG-90~2.png: theirs takes the
+    next free number (a gap first), and a byte-identical copy is just dropped."""
+    _icons({"USG-90 (2).png": b"shipped2", "USG-90~2.png": b"mine2", "USG-90 (3).png": b"shipped3",
+            "USG-90 (5).png": b"shipped5", "USG-90~3.png": b"mine3", "USG-90~5.png": b"shipped5"})
+    W.migrate_icon_names()
+    assert _on_disk() == {"USG-90 (2).png": b"shipped2", "USG-90 (3).png": b"shipped3", "USG-90 (5).png": b"shipped5",
+                          "USG-90 (4).png": b"mine2", "USG-90 (6).png": b"mine3"}
+
+
+def test_renaming_old_names_treats_names_differing_in_case_as_taken(library):
+    _icons({"usg-90 (2).png": b"a", "USG-90~2.png": b"b"})
+    W.migrate_icon_names()
+    assert _on_disk() == {"usg-90 (2).png": b"a", "USG-90 (3).png": b"b"}
+
+
+def test_renaming_old_names_twice_changes_nothing(library):
+    _icons({"X.png": b"1", "X~2.png": b"2", "X~4.png": b"4"})
+    W.migrate_icon_names()
+    first = _on_disk()
+    assert W.migrate_icon_names() == 0 and _on_disk() == first == {"X.png": b"1", "X (2).png": b"2", "X (4).png": b"4"}
+
+
+def test_saving_an_icon_renames_old_names_first(library):
+    _icons({"X.png": b"1", "X~2.png": b"2"})
+    p = W.save_template("X", ICON)
+    assert p.name == "X (3).png" and sorted(_on_disk()) == ["X (2).png", "X (3).png", "X.png"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 8.3 short names")
+def test_old_names_are_renamed_whole_on_a_drive_with_short_names(tmp_path, monkeypatch):
+    """The renamed files get aliases such as USG-90~2.PNG: the name an old icon just gave up.
+    Opening USG-90~2.png then finds the renamed file, so checks go by the folder's listing."""
+    if not short_names_on(tmp_path):
+        pytest.skip("this drive makes no 8.3 short names")
+    icons = tmp_path / "icons"
+    icons.mkdir()
+    monkeypatch.setattr(W, "ICONS", icons)
+    old = {"USG-90.png": b"1", **{f"USG-90~{i}.png": bytes([i]) * 9 for i in (*range(2, 10), 50, 51, 52, 53)}}
+    for n in sorted(old):
+        (icons / n).write_bytes(old[n])
+    assert W.migrate_icon_names() == 12
+    got = {p.name: p.read_bytes() for p in icons.iterdir()}
+    want = {"USG-90.png": b"1", **{f"USG-90 ({i}).png": bytes([i]) * 9 for i in (*range(2, 10), 50, 51, 52, 53)}}
+    assert got == want
+    assert W.migrate_icon_names() == 0                    # aliases like USG-90~2.PNG aren't old icons
+    W.save_template("USG-90", ICON)
+    assert {p.name for p in icons.iterdir()} == {*want, "USG-90 (10).png"}
 
 
 def short_names_on(folder) -> bool:
