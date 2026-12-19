@@ -653,6 +653,12 @@ class Handler(BaseHTTPRequestHandler):
             if rest == "/api/kills":   # the page (re)loaded: a fresh list
                 st = _kill_states[key] = KR.State(load_config(), *key)
                 return self._json(KR.payload(st))
+            if rest == "/api/candidates":   # one kill's weapons to offer, when the page shows it
+                st = _kill_states.get(key) or _kill_states.setdefault(key, KR.State(load_config(), *key))
+                cands = KR.candidates(st, q.get("key", ""))
+                if cands is None:
+                    return self._json({"error": "unknown kill"}, 404)
+                return self._json({"key": q.get("key", ""), "candidates": cands})
         elif rest == "/api/decide":
             st = _kill_states.get(key) or _kill_states.setdefault(key, KR.State(load_config(), *key))
             res = KR.decide_locked(st, data.get("key", ""), data.get("weapon"), bool(data.get("not_a_kill")))

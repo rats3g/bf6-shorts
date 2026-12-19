@@ -36,7 +36,7 @@ def main():
     known = {e["weapon"] for e in ex}
     old = sorted(ICONS.glob("*.png"))
     for p in old:
-        w, img = p.stem.split("~")[0], imread(p)
+        w, img = W.icon_name(p.stem)[0], imread(p)
         if w not in known and W.icon_quality(img) >= W.ICON_CONTRAST_MIN:
             new.append((w, img))
     per = collections.Counter(w for w, _ in new)

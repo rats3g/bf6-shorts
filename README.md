@@ -223,6 +223,9 @@ python run.py rename "SCW" "SCW-10"                   # rename a weapon in kills
 
 - Naming saves up to 12 example icons per weapon, so later kills match on their own. Only
   kills you named teach `icons/`, and only clear ones (not faint icons over a bright sky).
+- Icons are files in `icons/` named after their weapon: `M4A1.png`, `M4A1 (2).png`, … Icons
+  named `M4A1~2.png` (versions up to 0.8.0) are renamed to that form when the tool next uses
+  `icons/`.
 - A kill is named from `icons/` only when one weapon clearly matches best. Look-alikes
   (similar rifles) that nearly tie, and faint icons, get the best match as a guess with low
   confidence, so the low-confidence review asks you about them.
@@ -265,7 +268,8 @@ python run.py review-kills --clip KORD_       # every kill in matching clips
 ```
 
 Each kill shows the frame just after it, the enlarged kill-feed line, its icon, and the three
-closest saved icons. You can also play the moment.
+closest saved icons (worked out when the kill is shown, so an icon you confirmed a moment ago
+counts). You can also play the moment.
 
 | Key | Action |
 |---|---|
@@ -274,6 +278,11 @@ closest saved icons. You can also play the moment.
 | `N` | not a kill |
 | `←`/`→` | move between kills |
 | `P` | play |
+| `/` | search the list (`Esc` clears it, `Enter` shows the first match) |
+
+The search box above the list finds kills by clip name, weapon, moment (`penta`) or time
+(`0:41`); every word must match. *Not checked* hides kills you have already decided. The
+search stays in the page address, so a reload keeps it.
 
 Every decision is saved as a manual correction and moments are rebuilt. A confirmed icon is
 added to `icons/` when it would help later matching, and unnamed kills on the list that then
