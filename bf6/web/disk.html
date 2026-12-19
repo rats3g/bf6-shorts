@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Disk use</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
+          --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; background: var(--panel);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header a.home { color: var(--muted); text-decoration: none; }
+  header a.home:hover { color: var(--text); }
+  main { max-width: 980px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .panel h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 22px; font-weight: 600; }
+  .muted, .sub { color: var(--muted); } .sub { font-size: 12px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .b { display: inline-flex; align-items: center; gap: 6px; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+       border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; white-space: nowrap; }
+  .b:hover { border-color: #46505e; } .b:disabled { opacity: .4; cursor: default; }
+  .b.accept { background: #1f4d34; border-color: #2c6b48; }
+  .b.danger { background: #5a2020; border-color: #7a2c2c; }
+  .b.small { padding: 3px 9px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; border-top: 0; }
+  td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th.n { text-align: right; }
+  .stack { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--panel2); margin: 10px 0 4px; }
+  .stack i { display: block; height: 100%; }
+  .notice { border-left: 3px solid var(--warn); background: #2a2416; padding: 10px 14px; border-radius: 6px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 20; }
+  .modal.on { display: grid; }
+  .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; max-width: 480px; }
+  .dialog h3 { margin: 0 0 8px; font-size: 17px; }
+  .dialog p { color: var(--muted); margin: 0 0 14px; }
+  .dialog p b { color: var(--text); font-weight: 600; }
+  .dialog .row { justify-content: flex-end; }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="/">&#8592; Home</a>
+  <h1>Disk use</h1>
+</header>
+<main>
+  <div class="notice" id="err" hidden></div>
+  <section class="panel">
+    <h2>Total</h2>
+    <div class="big" id="total">Measuring…</div>
+    <div class="sub" id="totalsub"></div>
+    <div class="stack" id="stack"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="b accept" id="clean" onclick="askClean()" disabled>Clean up</button>
+      <span id="cleansub" class="sub"></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>work/ folder</h2>
+    <table>
+      <thead><tr><th>What</th><th class="n">Size</th><th class="n">Unused</th><th>Comes back</th></tr></thead>
+      <tbody id="groups"></tbody>
+    </table>
+    <p class="sub" id="onlycopy" hidden></p>
+  </section>
+
+  <section class="panel">
+    <h2>Short videos</h2>
+    <p class="sub" style="margin-top:0">A built video can be deleted while the short can be built again: it stays on the home page
+      and its page builds it again when you want it. Delete videos you've uploaded and won't change.</p>
+    <table>
+      <thead><tr><th>Short</th><th class="n">Video</th><th>Built</th><th></th></tr></thead>
+      <tbody id="shorts"></tbody>
+    </table>
+  </section>
+</main>
+
+<div class="modal" id="modal"><div class="dialog">
+  <h3 id="mt"></h3><p id="mp"></p>
+  <div class="row"><button class="b" onclick="closeModal()">Cancel</button><button class="b danger" id="mgo"></button></div>
+</div></div>
+
+<script>
+const COLORS = {previews: '#4f8cff', cuts: '#b07cf0', mixes: '#3cc8cf', upload: '#f0b440', build: '#ef5b5b',
+                kills: '#3ccf7a', backups: '#8a8f98', other: '#5d6470', videos: '#e07b39'};
+let U = null;
+
+function size(n) {
+  if (n == null) return '?';
+  const u = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (Math.abs(n) >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return i < 2 ? `${Math.round(n)} ${u[i]}` : `${n.toFixed(1)} ${u[i]}`;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+async function post(url, body) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function showError(msg) {
+  const e = document.getElementById('err');
+  e.textContent = msg || '';
+  e.hidden = !msg;
+}
+
+async function load() {
+  try {
+    U = await (await fetch('api/usage')).json();
+  } catch (e) {
+    return showError("The tool isn't answering. Is its window still open?");
+  }
+  render();
+}
+
+function render() {
+  document.getElementById('total').textContent = size(U.total);
+  document.getElementById('totalsub').textContent =
+    `work/ ${size(U.work)} · short videos ${size(U.videos)}` + (U.free != null ? ` · ${size(U.free)} free on the drive` : '');
+  const parts = U.groups.filter(g => g.size).map(g => [g.key, g.label, g.size]).concat([['videos', 'Short videos', U.videos]]);
+  document.getElementById('stack').innerHTML = parts.filter(p => p[2] > 0).map(([k, l, s]) =>
+    `<i style="width:${(100 * s / Math.max(1, U.total)).toFixed(2)}%;background:${COLORS[k]}" title="${esc(l)}: ${size(s)}"></i>`).join('');
+
+  const btn = document.getElementById('clean'), sub = document.getElementById('cleansub');
+  btn.disabled = !U.unused || U.busy;
+  btn.textContent = U.unused ? `Clean up ${size(U.unused)}` : 'Clean up';
+  sub.textContent = U.busy ? 'Wait until analysis and builds have finished.'
+    : U.unused ? `${U.unused_files} file${U.unused_files === 1 ? '' : 's'} nothing needs any more`
+    : 'Nothing to clean up.';
+
+  document.getElementById('groups').innerHTML = U.groups.filter(g => g.files).map(g => `
+    <tr data-group="${g.key}"><td><span style="color:${COLORS[g.key]}">&#9632;</span> ${esc(g.label)}<div class="sub">${esc(g.about)}</div></td>
+      <td class="n">${size(g.size)}<div class="sub">${g.files} file${g.files === 1 ? '' : 's'}</div></td>
+      <td class="n">${g.cache ? (g.unused ? size(g.unused) : '<span class="muted">none</span>') : '<span class="muted">kept</span>'}</td>
+      <td class="sub">${esc(g.comes_back)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Empty</td></tr>';
+  const only = U.groups.reduce((a, g) => a + g.only_copy, 0);
+  const oc = document.getElementById('onlycopy');
+  oc.hidden = !only;
+  oc.textContent = `${size(only)} belongs to shorts whose clips are missing: the only copy, so it's always kept.`;
+
+  const vids = U.shorts.filter(s => s.video_size);
+  document.getElementById('shorts').innerHTML = vids.map(s => `
+    <tr data-short="${esc(s.name)}"><td><a href="/short/${encodeURIComponent(s.name)}/" style="color:var(--text)">${esc(s.name)}</a>
+        ${s.rebuildable ? (s.clip_gone ? `<div class="sub">${s.clip_gone} cut${s.clip_gone === 1 ? '' : 's'} from the rendered cuts (clip missing)</div>` : '')
+                        : `<div class="sub warn">Can't be built again: ${esc(s.why)}</div>`}</td>
+      <td class="n">${size(s.video_size)}</td>
+      <td class="sub">${esc((s.built || '').replace('T', ' '))}${s.stale ? '<br>cut list changed since' : ''}</td>
+      <td style="text-align:right"><button class="b small" ${s.rebuildable ? '' : 'disabled'} onclick="askVideo('${esc(s.name).replace(/'/g, "\\'")}')">Delete video</button></td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">No built videos.</td></tr>';
+}
+
+function modal(title, html, go, label) {
+  document.getElementById('mt').textContent = title;
+  document.getElementById('mp').innerHTML = html;
+  const b = document.getElementById('mgo');
+  b.textContent = label;
+  b.disabled = false;
+  b.onclick = async () => { b.disabled = true; try { await go(); closeModal(); } catch (e) { closeModal(); showError(e.message); } load(); };
+  document.getElementById('modal').classList.add('on');
+}
+function closeModal() { document.getElementById('modal').classList.remove('on'); }
+
+function askClean() {
+  const list = U.groups.filter(g => g.unused).map(g => `<b>${esc(g.label)}</b> ${size(g.unused)}`).join(', ');
+  modal(`Clean up ${size(U.unused)}?`,
+    `Deletes ${U.unused_files} file${U.unused_files === 1 ? '' : 's'} nothing uses now: ${list}. ` +
+    `Your clips, kills, shorts and their videos stay, and whatever a short needs again is made again when it's needed.`,
+    async () => { const r = await post('api/clean'); showError(r.failed ? `${r.failed} file(s) could not be deleted (in use?)` : ''); },
+    'Clean up');
+}
+
+function askVideo(name) {
+  const s = U.shorts.find(x => x.name === name);
+  modal(`Delete the video of ${name}?`,
+    `Frees <b>${size(s.video_size)}</b>. The short stays: build it again from its page when you want the video back` +
+    (s.stale ? ' (it will show the cut list as it is now, which changed since this video was built)' : '') + '.',
+    () => post('api/delete-video', {short: name}), 'Delete video');
+}
+
+load();
+</script>
+</body>
+</html>
