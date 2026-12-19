@@ -45,7 +45,7 @@ def state(name: str, order: str | None = None) -> dict:
 
     def view(m):
         a, b = R.default_in_out(recipe, m, clips)
-        return {"id": m["id"], "clip_name": m.get("clip_name", ""), "recorded_at": m["recorded_at"],
+        return {"id": m["id"], "clip": m["clip"], "clip_name": m.get("clip_name", ""), "recorded_at": m["recorded_at"],
                 "kills": int(m["kills"]), "label": m["label"], "weapons": m["weapons"],
                 "streak": int(m["streak"]) if m.get("streak") else None, "streak_id": m.get("streak_id") or "",
                 # Part of a longer streak that can be accepted whole (its moments, or one cut).
@@ -56,7 +56,12 @@ def state(name: str, order: str | None = None) -> dict:
                 "default_in": a, "default_out": b,
                 "thumb": f"/media/{m['thumbnail']}", "preview": f"/media/{m['preview']}"}
 
-    default_audio = A.text(load_config().get("audio_tracks"))
+    cfg = load_config()
+    default_audio = A.text(cfg.get("audio_tracks"))
+    try:     # below it, a candidate warns that its weapon name may be wrong
+        low_confidence = float(cfg.get("low_confidence", 0.7))
+    except (TypeError, ValueError):
+        low_confidence = 0.7
     in_cut = R.taken_ids(short["cutlist"], moments)
     skipped = set(short["skipped"])
     order = order if order in R.ORDERS else R.order_of(recipe)
@@ -79,7 +84,7 @@ def state(name: str, order: str | None = None) -> dict:
             "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
             "skipped": len(skipped), "default_transition": default_tr, "xfade_types": XFADE_TYPES,
             "transition_duration": float(tr.get("duration") or 0.5),   # of an xfade picked without one
-            "default_audio": default_audio, "style": R.style_of(recipe), "styles": R.styles()}
+            "default_audio": default_audio, "low_confidence": low_confidence, "style": R.style_of(recipe), "styles": R.styles()}
 
 
 def mix_audio(moment_id: str, picked: list[int]) -> Path:

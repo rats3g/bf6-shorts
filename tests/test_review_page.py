@@ -48,7 +48,7 @@ def test_candidates_accept_and_skip(page: Page, review):
     expect(cards.first.locator(".badge")).to_have_text("triple")
     expect(cards.first.locator("img")).to_have_js_property("naturalWidth", 480)   # the thumbnail loads
     # Clip A's triple and single are one life (a streak of 4); clip B's quad is a life by itself.
-    expect(cards.first.locator(".sub").last).to_contain_text("3 kills · streak of 4 ·")
+    expect(cards.first.locator(".sub").last).to_have_text("3 kills · streak of 4")
     expect(cards.last.locator(".sub").last).not_to_contain_text("streak")
 
     cards.first.get_by_role("button", name="Accept", exact=True).click()
@@ -605,3 +605,73 @@ def test_preview_player_follows_the_filter_and_accepts_streaks(page: Page, revie
     expect(page.locator("#nl")).to_have_text("(2)")
     expect(page.locator("#modal")).not_to_have_class("modal on")          # nothing shown is left
     expect(page.locator("#toast")).to_contain_text("Accepted 4-kill streak")
+
+
+def set_confidence(review, kills: int, conf: float):
+    """Gives the moment with `kills` kills (and its kills in kills.csv) weapon confidence
+    `conf`, as stage 3 and stage 4 would have written it."""
+    with open(review.root / "moments.csv", newline="", encoding="utf-8") as f:
+        moments = list(csv.DictReader(f))
+    m = next(m for m in moments if int(m["kills"]) == kills)
+    m["min_confidence"] = f"{conf:.2f}"
+    times = {f"{float(t):.2f}" for t in m["kill_times"].split(";")}
+    with open(review.root / "kills.csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        if r["clip"] == m["clip"] and f"{float(r['timestamp']):.2f}" in times:
+            r["confidence"] = f"{conf:.2f}"
+    for path, data in ((review.root / "moments.csv", moments), (review.root / "kills.csv", rows)):
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(data[0]), lineterminator="\n")
+            w.writeheader()
+            w.writerows(data)
+    return m
+
+
+def test_confident_candidates_do_not_show_their_confidence(page: Page, review):
+    page.goto(review.url)                                                 # every synthetic kill: 0.90
+    cards = page.locator(".card")
+    expect(cards).to_have_count(3)
+    for card in cards.all():
+        expect(card.locator(".meta")).not_to_contain_text("confidence")
+        expect(card.locator(".meta")).not_to_contain_text("uncertain")
+    expect(cards.first.locator(".w")).to_have_attribute("title", re.compile("confidence 0.90"))   # still there, on hover
+    cards.first.locator(".media").click()
+    expect(page.locator("#mpos")).to_have_text("1 / 3")
+    expect(page.locator("#minfo")).not_to_contain_text("confidence")
+    expect(page.locator("#minfo")).not_to_contain_text("uncertain")
+
+
+def test_low_confidence_candidate_warns_and_links_to_its_kills(page: Page, review):
+    quad = set_confidence(review, 4, 0.62)
+    page.goto(review.url)
+    card = page.locator(f"#c-{quad['id']}")
+    warn = card.locator("a.lowconf")
+    expect(warn).to_have_text("weapon uncertain (0.62)")
+    expect(warn).to_have_attribute("href", f"/kills/?clip={quad['clip']}")
+    expect(warn).to_have_css("color", "rgb(240, 180, 64)")               # var(--warn)
+    for other in page.locator(".card").all()[:2]:                         # the confident ones: nothing
+        expect(other.locator(".meta")).not_to_contain_text("uncertain")
+    # One line per card either way: the cards line up.
+    heights = page.evaluate("() => [...document.querySelectorAll('.card .meta')].map(e => e.offsetHeight)")
+    assert len(set(heights)) == 1, heights
+
+    card.locator(".media").click()
+    expect(page.locator("#minfo")).to_contain_text("quad")
+    pwarn = page.locator("#minfo a.lowconf")
+    expect(pwarn).to_have_text("weapon uncertain (0.62)")
+    expect(pwarn).to_have_attribute("href", f"/kills/?clip={quad['clip']}")
+    page.keyboard.press("ArrowLeft")                                      # a confident one: gone again
+    expect(page.locator("#minfo")).not_to_contain_text("uncertain")
+    page.keyboard.press("Escape")
+
+    # The kill page the link opens lists that clip's kills.
+    kills = json.load(urllib.request.urlopen(review.url.split("/short/")[0] + f"/kills/api/kills?clip={quad['clip']}"))
+    assert len(kills["kills"]) == 4 and {k["confidence"] for k in kills["kills"]} == {0.62}
+
+    # The threshold is the config's low_confidence.
+    with open(review.root / "config.yaml", "a", encoding="utf-8") as f:
+        f.write("low_confidence: 0.5\n")
+    page.reload()
+    expect(page.locator(".card")).to_have_count(3)
+    expect(page.locator(".card a.lowconf")).to_have_count(0)
