@@ -453,12 +453,77 @@ def test_thumbnail_text(page: Page, review):
     page.get_by_label("Font").select_option("Anton")
     f = review.short / "thumbnail.json"
     wait_until(lambda: f.exists() and json.loads(f.read_text(encoding="utf-8")) == {
-        "text": "M44 is\nINSANE", "font": "Anton", "size": 200, "color": "#7a3b12", "background": "#7a3b12",
+        "text": "M44 is\nINSANE", "font": "Anton", "face": "", "size": 200, "color": "#7a3b12", "background": "#7a3b12",
         "opacity": 0, "position": "bottom"}, 5, "the thumbnail's text")
     page.reload()
     expect(text).to_have_value("M44 is\nINSANE")
     expect(page.get_by_label("Font")).to_have_value("Anton")
     page.wait_for_function("() => document.fonts.check('40px \"T Anton\"')")
+
+
+def with_video(review):
+    """A preview as the built video, so the Video tab shows."""
+    import shutil
+    cut = accept_all(review)
+    shutil.copy(review.root / "work" / "previews" / f"{cut[0]['moment_id']}.mp4", review.short / "demo.mp4")
+
+
+def test_thumbnail_fonts_of_this_pc(page: Page, review):
+    import sys
+    family = "Arial" if sys.platform == "win32" else "DejaVu Sans"
+    with_video(review)
+    page.context.grant_permissions(["local-fonts"])
+    # Not allowed yet when the page loads (granted, it lists them right away: below).
+    page.add_init_script("""if (!sessionStorage.asked) {
+        const q = navigator.permissions.query.bind(navigator.permissions);
+        navigator.permissions.query = d => d.name === 'local-fonts' ? Promise.resolve({state: 'prompt'}) : q(d); }""")
+    page.goto(review.url + "#video")
+    font, note = page.get_by_label("Font"), page.locator("#th-note")
+    expect(font).to_have_value("Roboto")
+    expect(font.locator("optgroup")).to_have_count(1)
+    font.select_option(label="More fonts from this PC…")
+    expect(font.locator("optgroup")).to_have_count(2)
+    expect(font).to_have_value("Roboto")                     # nothing picked yet
+    expect(font.locator("option", has_text="More fonts")).to_have_count(0)
+    look = lambda: "document.getElementById('upthumb').toDataURL()"  # noqa: E731
+    before = page.evaluate(look())
+    font.select_option(family)
+    page.wait_for_function(f"b => {look()} !== b", arg=before)
+    expect(note).to_be_hidden()
+    f = review.short / "thumbnail.json"
+    kept = wait_until(lambda: f.exists() and json.loads(f.read_text(encoding="utf-8")), 5, "the font")
+    assert kept["font"] == family and "Bold" in kept["face"] and "Italic" not in kept["face"]
+
+    # Allowed before: the list and the font are there after a reload.
+    page.evaluate("sessionStorage.asked = 1")
+    page.reload()
+    expect(font).to_have_value(family)
+    expect(font.locator("optgroup")).to_have_count(2)
+    expect(note).to_be_hidden()
+
+    # A font this PC doesn't have: says so, and stays the short's.
+    api(review, "api/thumbnail-text", {"font": "Nope Sans", "face": "NopeSans-Bold"})
+    page.reload()
+    expect(note).to_have_text("Nope Sans isn't on this PC: shown in Roboto.")
+    expect(font).to_have_value("Nope Sans")
+
+
+def test_thumbnail_fonts_refused_or_not_supported(page: Page, review):
+    with_video(review)
+    page.add_init_script("""window.queryLocalFonts = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
+        navigator.permissions.query = () => Promise.resolve({state: window.fontState || 'prompt'});""")
+    page.goto(review.url + "#video")
+    font, note = page.get_by_label("Font"), page.locator("#th-note")
+    font.select_option(label="More fonts from this PC…")
+    expect(note).to_contain_text("hasn't allowed")
+    expect(font).to_have_value("Roboto")
+    page.evaluate("window.fontState = 'denied'")
+    note.get_by_role("button", name="Ask again").click()
+    expect(note).to_contain_text("site settings")
+    page.add_init_script("delete window.queryLocalFonts; window.queryLocalFonts = undefined")   # Firefox
+    page.reload()
+    expect(font).to_have_value("Roboto")
+    expect(font.locator("option")).to_have_count(7)
 
 
 def test_skipped_moments_can_be_restored(page: Page, review):

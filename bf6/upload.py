@@ -41,8 +41,10 @@ FONTS = ["Roboto", "Open Sans", "Montserrat", "Oswald", "Anton", "Bebas Neue", "
 POSITIONS = ["top", "middle", "bottom"]
 TEXT_MAX = 200
 SIZES = (40, 320)        # pixels on a 1080 wide thumbnail
-LOOK = {"font": "Roboto", "size": 130, "color": "#000000", "background": "#ffd92e",
+LOOK = {"font": "Roboto", "face": "", "size": 130, "color": "#000000", "background": "#ffd92e",
         "opacity": 100, "position": "top"}      # opacity: of the background, 0 = none
+# font: one of FONTS, or a font family of the user's PC; then face is the PostScript name of the
+# family's font to use (its bold), which the page finds it by.
 _look_lock = threading.Lock()
 NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -347,8 +349,11 @@ def _look(d) -> dict:
     out = {}
     if not isinstance(d, dict):
         return out
-    if d.get("font") in FONTS:
-        out["font"] = d["font"]
+    font, face = d.get("font"), d.get("face")
+    if font in FONTS:
+        out.update(font=font, face="")
+    elif all(isinstance(v, str) and re.fullmatch(r'[^"\\\x00-\x1f]{1,100}', v) for v in (font, face)):
+        out.update(font=font, face=face)
     if d.get("position") in POSITIONS:
         out["position"] = d["position"]
     for k in ("color", "background"):

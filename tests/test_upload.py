@@ -221,6 +221,16 @@ def test_thumbnail_text_starts_as_the_name_and_is_kept(short):
     assert U.thumbnail_text("s 2")["text"] == ""
     assert U.thumbnail_text("s")["position"] == "top"
 
+    # A font of the PC: with the face to use, or not at all.
+    pc = {"font": "Impact", "face": "Impact-Bold"}
+    U.save_thumbnail_text("s", pc)
+    assert pc.items() <= U.thumbnail_text("s").items()
+    for bad in ({"font": "Arial"}, {"font": "Arial", "face": 'a") x'}, {"font": "", "face": "x"}):
+        U.save_thumbnail_text("s", bad)
+        assert pc.items() <= U.thumbnail_text("s").items()
+    U.save_thumbnail_text("s", {"font": "Anton", "face": "Impact"})
+    assert U.thumbnail_text("s")["face"] == ""
+
     (short / "thumbnail.json").write_text("{", encoding="utf-8")        # broken: the defaults
     assert U.thumbnail_text("s")["text"] == "s"
 

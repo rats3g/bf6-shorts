@@ -176,7 +176,8 @@
   .upload .thumb > div { display: flex; flex-direction: column; gap: 10px; align-items: stretch; flex: 1; min-width: 200px; }
   .upload .thumb a.b { align-self: flex-start; }
   #thopts { display: flex; flex-direction: column; gap: 10px; }
-  #thopts[hidden] { display: none; }
+  #thopts[hidden], #th-note[hidden] { display: none; }
+  #th-note { color: var(--warn); font-size: 12px; }
   #thopts .f { display: grid; grid-template-columns: 82px 1fr; gap: 8px; align-items: center; }
   #thopts select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
                    padding: 4px 6px; font: inherit; font-size: 13px; }
@@ -265,9 +266,10 @@
         <div><b>Thumbnail</b> <span class="sub" id="upthumbsub"></span></div>
         <div class="thumb"><canvas id="upthumb" role="img" aria-label="Thumbnail" hidden></canvas>
           <div>
-            <div id="thopts" hidden oninput="editThumb()">
+            <div id="thopts" hidden oninput="event.target.id === 'th-font' ? pickFont() : editThumb()">
               <div><label for="th-text">Text</label><textarea id="th-text" rows="2" maxlength="200" placeholder="No text"></textarea></div>
               <div class="f"><label for="th-font">Font</label><select id="th-font"></select></div>
+              <div id="th-note" role="status" hidden></div>
               <div class="f"><label for="th-size">Size</label><input type="range" id="th-size" min="40" max="320" step="2"></div>
               <div class="f"><label for="th-color">Text color</label><input type="color" id="th-color"></div>
               <div class="f"><label for="th-background">Background</label><input type="color" id="th-background"></div>
@@ -981,8 +983,11 @@ async function loadUpload() {
   $('upthumb').hidden = $('upsave').hidden = $('thopts').hidden = !UP.thumbnail;
   $('upthumbsub').textContent = UP.thumbnail ? `the biggest moment's last kill, from the ${UP_FROM[UP.thumbnail_from]}` : 'No frame for a thumbnail: the clips are missing.';
   if (!UP.thumbnail) return;
-  $('th-font').innerHTML = UP.fonts.map(f => `<option>${esc(f)}</option>`).join('');
-  for (const k of TH) $('th-' + k).value = UP.thumbnail_text[k];
+  const T = UP.thumbnail_text;
+  if (T.face && !pcFonts[T.font]) pcFonts[T.font] = [T.face];
+  await listPcFonts(false);
+  renderFonts(T.font);
+  for (const k of TH) if (k !== 'font') $('th-' + k).value = T[k];
   const img = new Image();
   img.src = UP.thumbnail;
   try { await img.decode(); } catch (e) { $('upthumbsub').textContent = 'The frame could not be read.'; return; }
@@ -992,7 +997,77 @@ async function loadUpload() {
 // The thumbnail: the frame with the text drawn over it, here on the page, so what you see is
 // the file that Save thumbnail writes. The text and its look are kept with the short.
 const TH = ['text', 'font', 'size', 'color', 'background', 'opacity', 'position'];
-const thumbLook = () => Object.fromEntries(TH.map(k => [k, ['size', 'opacity'].includes(k) ? +$('th-' + k).value : $('th-' + k).value]));
+const thumbLook = () => ({...Object.fromEntries(TH.map(k => [k, ['size', 'opacity'].includes(k) ? +$('th-' + k).value : $('th-' + k).value])),
+                          face: (pcFonts[$('th-font').value] || [''])[0]});
+// Fonts: the included ones (served by the tool), and the PC's once the browser may list them
+// (Chrome and Edge ask once). A PC font is used by the name of one of its faces, the bold when
+// there is one, so it's never a made-up bold, and a font this PC doesn't have is noticed.
+const MORE = '\n';               // the menu entry's value: no font's name
+const pcFonts = {};              // family -> its faces' PostScript names, best first
+const faces = {};                // family -> loading it: the CSS name, or null when it's not on this PC
+let pcListed = false, fontNow = '';
+function thNote(html) { $('th-note').innerHTML = html; $('th-note').hidden = !html; }
+function renderFonts(value) {
+  const opt = f => `<option value="${esc(f)}">${esc(f)}</option>`, pc = Object.keys(pcFonts).sort((a, b) => a.localeCompare(b));
+  $('th-font').innerHTML = `<optgroup label="Included">${UP.fonts.map(opt).join('')}</optgroup>`
+    + (pc.length ? `<optgroup label="On this PC">${pc.map(opt).join('')}</optgroup>` : '')
+    + (window.queryLocalFonts && !pcListed ? `<hr><option value="${MORE}">More fonts from this PC…</option>` : '');
+  $('th-font').value = fontNow = value;
+}
+// Which of a family's faces to use: upright before italic, then bold, near bold, regular.
+function faceRank(style) {
+  const i = ['bold', 'semibold', 'demibold', 'extrabold', 'black', 'heavy', 'medium', 'regular'].indexOf(style.toLowerCase().replace(/[ -]/g, ''));
+  return (/italic|oblique/i.test(style) ? 100 : 0) + (i < 0 ? 50 : i);
+}
+// Fills pcFonts. ask: false only when the browser has allowed it before. Returns whether it could.
+async function listPcFonts(ask) {
+  if (pcListed || !window.queryLocalFonts) return pcListed;
+  const allowed = async () => { try { return (await navigator.permissions.query({name: 'local-fonts'})).state; } catch (e) { return 'prompt'; } };
+  if (!ask && await allowed() !== 'granted') return false;
+  let got = [];
+  try { got = await queryLocalFonts(); } catch (e) { /* refused, or not asked: below */ }
+  if (!got.length) {
+    if (ask) thNote(await allowed() === 'prompt'
+      ? `The browser hasn't allowed listing this PC's fonts. <button class="lnk" onclick="moreFonts()">Ask again</button>`
+      : `The browser doesn't let this page list your fonts. Allow fonts in its site settings (the icon left of the address), then reload.`);
+    return false;
+  }
+  const by = {};
+  for (const f of got) if (!UP.fonts.includes(f.family) && !/["\\]/.test(f.family + f.postscriptName)) (by[f.family] ||= []).push(f);
+  for (const [fam, fs] of Object.entries(by)) {
+    const names = fs.sort((a, b) => faceRank(a.style) - faceRank(b.style)).map(f => f.postscriptName);
+    // The face in use stays first: a saved thumbnail keeps looking the same.
+    pcFonts[fam] = [...new Set([...(pcFonts[fam] || []), ...names])];
+  }
+  return pcListed = true;
+}
+async function moreFonts() {
+  thNote('');
+  if (await listPcFonts(true)) { renderFonts(fontNow); status('Your fonts are in the Font list'); }
+}
+async function pickFont() {
+  const f = $('th-font').value;
+  if (f === MORE) { $('th-font').value = fontNow; return moreFonts(); }
+  fontNow = f;
+  await loadFace(f);       // it may settle on another face, which is kept too
+  if ($('th-font').value === f) editThumb();
+}
+function loadFace(family) {
+  return faces[family] ||= (async () => {
+    if (UP.fonts.includes(family)) {
+      await document.fonts.load(`40px "T ${family}"`).catch(() => {});
+      return `T ${family}`;
+    }
+    for (const name of pcFonts[family] || []) {
+      try {
+        document.fonts.add(await new FontFace(`P ${family}`, `local("${name}")`).load());
+        pcFonts[family] = [name, ...pcFonts[family].filter(n => n !== name)];
+        return `P ${family}`;
+      } catch (e) { /* not on this PC: the next */ }
+    }
+    return null;
+  })();
+}
 function editThumb() {
   drawThumb();
   editThumb.unsent = true;
@@ -1023,10 +1098,10 @@ function wrapText(c, text, max) {
 }
 async function drawThumb() {
   if (!thumbImg) return;
-  const L = thumbLook(), face = `"T ${L.font}"`;
-  await document.fonts.load(`40px ${face}`).catch(() => {});
-  if ($('th-font').value !== L.font) return;   // another font picked while this one loaded: its draw follows
-  Object.assign(L, thumbLook());
+  const font = $('th-font').value, css = await loadFace(font), face = `"${css || await loadFace(UP.fonts[0])}"`;
+  if ($('th-font').value !== font) return;   // another font picked while this one loaded: its draw follows
+  thNote(css ? '' : `${esc(font)} isn't on this PC: shown in ${esc(UP.fonts[0])}.`);
+  const L = thumbLook();
   const cv = $('upthumb'), c = cv.getContext('2d');
   const W = cv.width = 1080, H = cv.height = Math.round(1080 * thumbImg.naturalHeight / thumbImg.naturalWidth);
   c.imageSmoothingQuality = 'high';

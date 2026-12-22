@@ -392,7 +392,8 @@ the thumbnail, and *Open YouTube Studio* to upload. The tool doesn't upload for 
 
 **Thumbnail**: the biggest moment's last kill in the built video, with text over it. The text
 starts as the short's name; change it (Enter starts a new line, long lines wrap), or empty it
-for no text. Pick its font, size, color, background color and opacity (all the way left: no
+for no text. Pick its font (*More fonts from this PC…*, at the end of the list, adds the ones
+installed on your PC, in Edge and Chrome, after the browser asks once), size, color, background color and opacity (all the way left: no
 background), and position: top, middle or bottom. *Save thumbnail* downloads what you see as a
 1080 pixels wide JPEG. The text and look are kept with the short (`thumbnail.json` in its
 folder), and a new short starts with the look you used last. The text is only on the thumbnail,
