@@ -435,6 +435,19 @@ def test_save_the_shorts_style_as_a_new_one(page: Page, review):
     assert "framing: blur" in (review.root / "styles" / "mine.yaml").read_text(encoding="utf-8")
 
 
+def test_renaming_right_after_a_style_change_keeps_it(page: Page, review):
+    accept_all(review)
+    page.goto(review.url + "#cut/0/style")
+    page.wait_for_function("() => own")
+    page.evaluate("""() => { const f = document.getElementById('s-framing');
+        f.value = 'fit'; f.dispatchEvent(new Event('change', {bubbles: true}));
+        askRename(); document.getElementById('renname').value = 'renamed'; renameShort(); }""")
+    page.wait_for_url("**/short/renamed/#cut/0/style")
+    expect(page.locator("#s-framing")).to_have_value("fit")
+    text = (review.short.parent / "renamed" / "style.yaml").read_text(encoding="utf-8")
+    assert yaml.safe_load(text) == {"output": {"framing": "fit"}}
+
+
 def test_upload_help_on_the_video_tab(page: Page, review):
     import re
     import shutil

@@ -185,6 +185,12 @@ def post(name: str, action: str, data: dict) -> dict:
     return {"ok": True}
 
 
+def rename(old: str, new: str) -> str:
+    """shorts.rename, not while a change to a short is being saved."""
+    with _lock:
+        return R.rename(old, new)
+
+
 def serve(name: str, port: int = 8765, open_browser: bool = True):
     """`review <short>`: the home page's server, opened at the short's review page."""
     from urllib.parse import quote

@@ -43,6 +43,10 @@ Pick one per work session; update this file when something is done or decided.
   the cut shows live in the style beside the recording (`web/style.js`, `drawStyled`, which
   mirrors `build.cut_filters`). *Save as new style…* keeps it for other shorts. Not done:
   dragging the texts on the preview, previewing transitions and music, a style per cut.
+- **Rename a short** (2026-12-22): *Rename* on a home page card and at the top of the review
+  page; the folder and built video move together (`shorts.rename`). On the home page the shorts
+  now come first, and *Analyze new clips* became *Check for new clips* (not green): new users
+  took it for the button that starts a short.
 - **Delete a short** (2026-12-18): *Delete* on a home page card, after a dialog that says what
   happens: the folder goes to the Recycle Bin (shell `SHFileOperationW`, no new packages;
   elsewhere than Windows and with `BF6_RECYCLE=0`, the tests, to `shorts/.deleted/`); clips,
