@@ -37,6 +37,22 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
 .venv\Scripts\python packaging\test_update_exe.py build\dist\bf6-shorts   # the built exe updating itself
 ```
 
+## In the cloud (Linux)
+
+When not on the owner's PC (Claude Code on the web, or a Claude chat), this replaces the
+Windows paths and Edge above and below:
+
+- Python: `/opt/bf6-venv/bin/python`, made by the cloud environment's setup script (kept in
+  the environment's settings, not here). If it's missing, make it with Python 3.12 and
+  `requirements-dev.txt`. Don't commit a `.venv` link.
+- Tests: `/opt/bf6-venv/bin/python -m pytest --browser-channel chrome` (no Edge here; Playwright's
+  own Chromium can't play H.264).
+- Expected failures: `test_same_file_matches_a_short_8dot3_path` (Windows only) and, with
+  ffmpeg 6.1, `test_tracks_reads_labels_and_drops_generic_ones` (it drops audio track titles).
+- The owner may be on a phone: show UI changes as screenshots or a short recording of the demo
+  (dev/demo_review.py, driven with Playwright in Chrome), and send built shorts as files.
+- Work on a branch and open a pull request: its CI runs everything on Windows.
+
 ## Sandboxes and tests
 
 - `BF6_ROOT=<folder>` points the tool at another folder for all its data (bf6/util.py).
