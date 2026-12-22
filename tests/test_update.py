@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import sys
 import threading
 import time
 from functools import partial
@@ -343,6 +344,7 @@ def test_update_check_false_in_config_turns_the_notice_off(frozen, tmp_path, cap
     assert capsys.readouterr().out == ""
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 8.3 short names")
 def test_same_file_matches_a_short_8dot3_path(tmp_path):
     import ctypes
     exe = tmp_path / "averylongfoldername" / "bf6-shorts.exe"

@@ -325,7 +325,7 @@ def test_accept_streak_each_moment_or_as_one_cut(page: Page, review):
     triple.get_by_role("button", name="More ways to accept the streak").click()
     expect(triple.locator(".menu")).to_be_visible()
     triple.locator(".menu").get_by_role("button", name="As one cut").click()
-    expect(page.locator("#nl")).to_have_text("(1)")
+    expect(page.locator("#nl")).to_have_text("(1)", timeout=30000)   # makes the preview first
     expect(page.locator("#nc")).to_have_text("(1)")                       # only the quad is left
     (cut,) = cutlist(review)
     assert (cut["moment_id"], cut["in"], cut["out"]) == (api(review, "api/state")["cutlist"][0]["moment_id"], "7.00", "42.00")
@@ -449,7 +449,7 @@ def test_undo_the_last_accept_or_skip(page: Page, review):
     triple = page.locator(".card").first                                  # a whole streak as one cut
     triple.get_by_role("button", name="More ways to accept the streak").click()
     triple.locator(".menu").get_by_role("button", name="As one cut").click()
-    expect(page.locator("#nl")).to_have_text("(1)")
+    expect(page.locator("#nl")).to_have_text("(1)", timeout=30000)   # makes the preview first
     expect(toast).to_contain_text("Accepted 4-kill streak")
     page.keyboard.press("Control+z")
     expect(page.locator("#nl")).to_have_text("(0)")
