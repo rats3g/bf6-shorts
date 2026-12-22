@@ -575,6 +575,8 @@ class Handler(BaseHTTPRequestHandler):
         path = u.path
         if method == "GET" and path in ("/favicon.svg", "/favicon.ico"):   # browsers ask for .ico unprompted
             return self._file(WEB / "favicon.svg", "image/svg+xml")
+        if method == "GET" and re.fullmatch(r"/fonts/[a-z-]+\.woff2", path):
+            return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
         if method == "GET" and path.startswith("/media/"):
             return self._media(unquote(path[len("/media/"):]))
         m = re.fullmatch(r"/short/([^/]+)(/.*)?", path)
@@ -666,6 +668,8 @@ class Handler(BaseHTTPRequestHandler):
             if rest == "/api/build":
                 start_build(name)
                 return self._json(build_status(name))
+            if rest == "/api/thumbnail-text":
+                return self._json(UP.save_thumbnail_text(name, data))
             if rest == "/api/style":
                 job = JOBS.builds.get(name)
                 if job and job.state == "running":   # it read the old style; the video would look current

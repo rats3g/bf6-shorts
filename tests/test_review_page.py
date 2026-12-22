@@ -402,13 +402,63 @@ def test_upload_help_on_the_video_tab(page: Page, review):
     assert page.evaluate("window.copied").startswith("8 kills with the M4A1")
 
     # The thumbnail frame (from the clip: no timeline without a real build), to save; YouTube Studio.
-    expect(page.locator("#upthumb")).to_have_js_property("naturalWidth", 404)
-    save = page.get_by_role("link", name="Save thumbnail")
-    expect(save).to_have_attribute("download", "demo-thumbnail.jpg")
-    expect(save).to_have_attribute("href", re.compile(r"^api/thumbnail\.jpg\?v="))
+    expect(page.locator("#upthumb")).to_have_js_property("width", 1080)
+    with page.expect_download() as d:
+        page.get_by_role("link", name="Save thumbnail").click()
+    assert d.value.suggested_filename == "demo-thumbnail.jpg"
     studio = page.get_by_role("link", name="Open YouTube Studio")
     expect(studio).to_have_attribute("href", "https://studio.youtube.com")
     expect(studio).to_have_attribute("target", "_blank")
+
+
+def test_thumbnail_text(page: Page, review):
+    import shutil
+    import cv2
+    cut = accept_all(review)
+    shutil.copy(review.root / "work" / "previews" / f"{cut[0]['moment_id']}.mp4", review.short / "demo.mp4")
+    page.goto(review.url + "#video")
+    expect(page.locator("#upthumb")).to_have_js_property("width", 1080)
+    text = page.get_by_label("Text", exact=True)
+    expect(text).to_have_value("demo")                       # the short's name
+
+    def pixels(color: str) -> list[int]:
+        """The rows of the saved thumbnail with a lot of a color (bgr)."""
+        with page.expect_download() as d:
+            page.get_by_role("link", name="Save thumbnail").click()
+        img = cv2.imread(str(d.value.path()))
+        assert img.shape == (1925, 1080, 3)                  # the 404x720 frame, at 1080 wide
+        want = [int(color[i:i + 2], 16) for i in (5, 3, 1)]
+        return [y for y, n in enumerate((abs(img.astype(int) - want).max(axis=2) < 12).sum(axis=1)) if n > 250]
+
+    # Each position, in a color the test pattern doesn't have.
+    text.fill("WWWWW")
+    page.locator("#th-background").fill("#7a3b12")
+    for position, lo, hi in (("top", 240, 500), ("middle", 800, 1100), ("bottom", 1400, 1690)):
+        page.get_by_label("Position").select_option(position)
+        rows = pixels("#7a3b12")
+        assert rows and lo < rows[0] and rows[-1] < hi, position
+    short = len(rows)
+
+    # Bigger; the text color; then no background; then no text.
+    page.locator("#th-size").fill("200")
+    assert len(pixels("#7a3b12")) > short * 1.3
+    page.locator("#th-color").fill("#7a3b12")
+    page.locator("#th-opacity").fill("0")
+    assert pixels("#7a3b12")
+    text.fill("")
+    assert not pixels("#7a3b12")
+
+    # Kept with the short.
+    text.fill("M44 is\nINSANE")
+    page.get_by_label("Font").select_option("Anton")
+    f = review.short / "thumbnail.json"
+    wait_until(lambda: f.exists() and json.loads(f.read_text(encoding="utf-8")) == {
+        "text": "M44 is\nINSANE", "font": "Anton", "size": 200, "color": "#7a3b12", "background": "#7a3b12",
+        "opacity": 0, "position": "bottom"}, 5, "the thumbnail's text")
+    page.reload()
+    expect(text).to_have_value("M44 is\nINSANE")
+    expect(page.get_by_label("Font")).to_have_value("Anton")
+    page.wait_for_function("() => document.fonts.check('40px \"T Anton\"')")
 
 
 def test_skipped_moments_can_be_restored(page: Page, review):

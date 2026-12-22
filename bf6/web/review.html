@@ -171,9 +171,24 @@
   .upload .n.over { color: var(--bad); font-weight: 600; }
   .upload textarea { width: 100%; margin-top: 4px; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
                      border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 13px; resize: vertical; }
-  .upload .thumb { display: flex; gap: 12px; align-items: flex-start; }
-  .upload .thumb img { width: 90px; aspect-ratio: 9/16; object-fit: cover; border-radius: 6px; background: #000; }
-  .upload .thumb > div { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .upload .thumb { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .upload .thumb canvas { width: 210px; border-radius: 6px; background: #000; }
+  .upload .thumb > div { display: flex; flex-direction: column; gap: 10px; align-items: stretch; flex: 1; min-width: 200px; }
+  .upload .thumb a.b { align-self: flex-start; }
+  #thopts { display: flex; flex-direction: column; gap: 10px; }
+  #thopts[hidden] { display: none; }
+  #thopts .f { display: grid; grid-template-columns: 82px 1fr; gap: 8px; align-items: center; }
+  #thopts select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
+                   padding: 4px 6px; font: inherit; font-size: 13px; }
+  #thopts input[type=range] { width: 100%; min-width: 0; accent-color: var(--accent); }
+  #thopts input[type=color] { width: 44px; height: 26px; padding: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; }
+  @font-face { font-family: 'T Roboto'; src: url('/fonts/roboto.woff2') format('woff2'); }
+  @font-face { font-family: 'T Open Sans'; src: url('/fonts/open-sans.woff2') format('woff2'); }
+  @font-face { font-family: 'T Montserrat'; src: url('/fonts/montserrat.woff2') format('woff2'); }
+  @font-face { font-family: 'T Oswald'; src: url('/fonts/oswald.woff2') format('woff2'); }
+  @font-face { font-family: 'T Anton'; src: url('/fonts/anton.woff2') format('woff2'); }
+  @font-face { font-family: 'T Bebas Neue'; src: url('/fonts/bebas-neue.woff2') format('woff2'); }
+  @font-face { font-family: 'T Bangers'; src: url('/fonts/bangers.woff2') format('woff2'); }
   .upload a.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
                 padding: 6px 12px; text-decoration: none; font-size: 13px; white-space: nowrap; }
   .upload a.b:hover { border-color: #46505e; }
@@ -246,9 +261,22 @@
         <div><div class="row"><label for="up-tags">Tags</label><span class="n" id="up-tags-n"></span>
           <button class="b small" id="up-tags-copy" onclick="copyField('tags')">Copy</button></div>
           <textarea id="up-tags" rows="3" oninput="countUpload()"></textarea></div>
-        <div class="thumb"><img id="upthumb" alt="Thumbnail frame" hidden>
-          <div><span class="sub" id="upthumbsub"></span><a class="b" id="upsave" hidden>Save thumbnail</a></div></div>
-        <div class="row"><span class="sub">Edits here aren't saved: copy them into YouTube Studio.</span>
+        <div class="sub">Edits to these aren't saved: copy them into YouTube Studio.</div>
+        <div><b>Thumbnail</b> <span class="sub" id="upthumbsub"></span></div>
+        <div class="thumb"><canvas id="upthumb" role="img" aria-label="Thumbnail" hidden></canvas>
+          <div>
+            <div id="thopts" hidden oninput="editThumb()">
+              <div><label for="th-text">Text</label><textarea id="th-text" rows="2" maxlength="200" placeholder="No text"></textarea></div>
+              <div class="f"><label for="th-font">Font</label><select id="th-font"></select></div>
+              <div class="f"><label for="th-size">Size</label><input type="range" id="th-size" min="40" max="320" step="2"></div>
+              <div class="f"><label for="th-color">Text color</label><input type="color" id="th-color"></div>
+              <div class="f"><label for="th-background">Background</label><input type="color" id="th-background"></div>
+              <div class="f"><label for="th-opacity" title="How solid the background is; all the way left: no background">Opacity</label><input type="range" id="th-opacity" min="0" max="100" step="5"></div>
+              <div class="f"><label for="th-position">Position</label><select id="th-position">
+                <option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></div>
+            </div>
+            <a class="b" id="upsave" href="#" onclick="saveThumb(); return false" hidden>Save thumbnail</a></div></div>
+        <div class="row"><span></span>
           <a class="b" href="https://studio.youtube.com" target="_blank" rel="noopener">Open YouTube Studio</a></div>
       </div>
       </div>
@@ -942,16 +970,100 @@ function renderBuild() {
 }
 // Upload help: a title, description, tags and thumbnail frame suggested for YouTube (api/upload).
 // Edits stay on the page; a new build or Suggest again fills in the suggestions again.
-let UP = null;
+let UP = null, thumbImg = null;
 const UP_FROM = {video: 'built video', clip: 'recording', preview: 'preview'};
 async function loadUpload() {
+  await sendThumb();   // an edit not sent yet
   UP = await (await fetch('api/upload')).json();
   for (const [k, v] of [['title', UP.title], ['desc', UP.description], ['tags', UP.tags_text]]) $('up-' + k).value = v;
   countUpload();
   $('upfrom').textContent = `from the ${UP.from_video ? 'built video' : 'cut list'}` + (UP.missing ? ` (${UP.missing} missing left out)` : '');
-  $('upthumb').hidden = $('upsave').hidden = !UP.thumbnail;
-  $('upthumbsub').textContent = UP.thumbnail ? `Thumbnail frame: the biggest moment's last kill, from the ${UP_FROM[UP.thumbnail_from]}.` : 'No frame for a thumbnail: the clips are missing.';
-  if (UP.thumbnail) { $('upthumb').src = UP.thumbnail; $('upsave').href = UP.thumbnail; $('upsave').download = UP.thumbnail_name; }
+  $('upthumb').hidden = $('upsave').hidden = $('thopts').hidden = !UP.thumbnail;
+  $('upthumbsub').textContent = UP.thumbnail ? `the biggest moment's last kill, from the ${UP_FROM[UP.thumbnail_from]}` : 'No frame for a thumbnail: the clips are missing.';
+  if (!UP.thumbnail) return;
+  $('th-font').innerHTML = UP.fonts.map(f => `<option>${esc(f)}</option>`).join('');
+  for (const k of TH) $('th-' + k).value = UP.thumbnail_text[k];
+  const img = new Image();
+  img.src = UP.thumbnail;
+  try { await img.decode(); } catch (e) { $('upthumbsub').textContent = 'The frame could not be read.'; return; }
+  thumbImg = img;
+  await drawThumb();
+}
+// The thumbnail: the frame with the text drawn over it, here on the page, so what you see is
+// the file that Save thumbnail writes. The text and its look are kept with the short.
+const TH = ['text', 'font', 'size', 'color', 'background', 'opacity', 'position'];
+const thumbLook = () => Object.fromEntries(TH.map(k => [k, ['size', 'opacity'].includes(k) ? +$('th-' + k).value : $('th-' + k).value]));
+function editThumb() {
+  drawThumb();
+  editThumb.unsent = true;
+  clearTimeout(editThumb.t); editThumb.t = setTimeout(sendThumb, 400);
+}
+async function sendThumb() {
+  clearTimeout(editThumb.t);
+  if (!editThumb.unsent) return;
+  editThumb.unsent = false;
+  try {
+    const r = await fetch('api/thumbnail-text', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(thumbLook())});
+    if (!r.ok) throw new Error();
+  } catch (e) { status('Could not keep the thumbnail text'); }
+}
+addEventListener('pagehide', sendThumb);
+// The text's lines: its own line breaks, and wrapped between words where it gets too wide.
+function wrapText(c, text, max) {
+  const out = [];
+  for (const line of text.split('\n')) {
+    let cur = '';
+    for (const w of line.split(/\s+/).filter(Boolean)) {
+      const t = cur ? cur + ' ' + w : w;
+      if (cur && c.measureText(t).width > max) { out.push(cur); cur = w; } else cur = t;
+    }
+    if (cur) out.push(cur);
+  }
+  return out;
+}
+async function drawThumb() {
+  if (!thumbImg) return;
+  const L = thumbLook(), face = `"T ${L.font}"`;
+  await document.fonts.load(`40px ${face}`).catch(() => {});
+  if ($('th-font').value !== L.font) return;   // another font picked while this one loaded: its draw follows
+  Object.assign(L, thumbLook());
+  const cv = $('upthumb'), c = cv.getContext('2d');
+  const W = cv.width = 1080, H = cv.height = Math.round(1080 * thumbImg.naturalHeight / thumbImg.naturalWidth);
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(thumbImg, 0, 0, W, H);
+  // Smaller than asked when a word is wider than the frame, or the lines are taller.
+  let size = L.size, lines, pad;
+  for (;; size -= 2) {
+    c.font = `${size}px ${face}, "Segoe UI", sans-serif`;
+    pad = size * 0.26;
+    lines = wrapText(c, L.text, W * 0.94 - 2 * pad);
+    if (size <= 20 || (lines.every(l => c.measureText(l).width <= W * 0.94 - 2 * pad) && lines.length * size * 1.3 <= H * 0.72)) break;
+  }
+  if (!lines.length) return;
+  // Clear of the edges the channel page's grid crops, and of the view count at the bottom.
+  const lh = size * 1.3, h = lines.length * lh;
+  const top = L.position === 'top' ? H * 0.13 : L.position === 'bottom' ? H * 0.87 - h : (H - h) / 2;
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  if (L.opacity > 0) {   // one box per line, filled as one shape: overlaps don't show when see-through
+    const p = new Path2D(), widths = lines.map(l => c.measureText(l).width + 2 * pad), r = size * 0.16;
+    widths.forEach((w, i) => {
+      p.roundRect((W - w) / 2, top + i * lh, w, lh, r);
+      // Where two lines meet, square across the narrower one, so they join into one shape.
+      if (i) { const n = Math.min(w, widths[i - 1]); p.rect((W - n) / 2, top + i * lh - r, n, 2 * r); }
+    });
+    c.globalAlpha = L.opacity / 100; c.fillStyle = L.background; c.fill(p); c.globalAlpha = 1;
+  }
+  // Capitals centered in their box, whatever the font's own line height.
+  const cap = c.measureText('H').actualBoundingBoxAscent;
+  c.fillStyle = L.color;
+  lines.forEach((l, i) => c.fillText(l, W / 2, top + i * lh + (lh + cap) / 2));
+}
+async function saveThumb() {
+  await drawThumb();
+  const blob = await new Promise(done => $('upthumb').toBlob(done, 'image/jpeg', 0.92));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = UP.thumbnail_name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 // Tags as YouTube counts them: commas between, quotes around a tag with a space.
 const tagsLength = s => { const t = s.split(',').map(x => x.trim()).filter(Boolean); return t.reduce((n, x) => n + x.length + (x.includes(' ') ? 2 : 0), 0) + Math.max(0, t.length - 1); };
