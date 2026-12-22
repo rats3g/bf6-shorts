@@ -110,12 +110,14 @@ def test_a_running_analysis_shows_its_stage_and_time_left(page: Page, make_home)
     expect(page.locator("#astate")).to_have_text("Analyzing new clips: Stage 2 of 6: kill detection")
     expect(page.locator("#asub")).to_contain_text("about 3 min left · [2/5] Replay.mp4: 4 kill(s)")
     expect(page.locator("#abar i")).to_have_attribute("style", "width: 40%;")
+    expect(page.locator("#achip")).to_have_text("Analyzing new clips 40%")     # the header: the panel is below the shorts
     for b in ("#a-new", "#a-weapons", "#a-redetect"):
         expect(page.locator(b)).to_be_disabled()
 
     running.update(state="failed", error="Could not find 'Tester' in the kill feed")
     expect(page.locator("#astate")).to_have_text("Analysis stopped: Could not find 'Tester' in the kill feed", timeout=10000)
     expect(page.locator("#a-new")).to_be_enabled()
+    expect(page.locator("#achip")).to_have_text("Analysis stopped")
 
 
 def test_kills_without_a_weapon_name_suggest_the_kill_page(page: Page, make_home):
@@ -404,7 +406,7 @@ def test_delete_a_short(page: Page, make_home):
     # The review page still open says so the next time it asks the server, and after a reload.
     review.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
     expect(review.locator("#gone")).to_be_visible()
-    expect(review.locator("#gone")).to_contain_text("This short was deleted.")
+    expect(review.locator("#gone")).to_contain_text("This short was deleted or renamed.")
     expect(review.locator("#toast")).to_be_hidden()         # no undo for a short that is gone
     for key in ("j", "a", "s", "u", "Control+z", "Space"):   # the keyboard does nothing now
         review.keyboard.press(key)
@@ -415,7 +417,7 @@ def test_delete_a_short(page: Page, make_home):
     expect(review.locator("#view-c")).to_be_hidden()
     assert errors == []
     review.reload()
-    expect(review.locator("#gone")).to_contain_text("This short was deleted.")
+    expect(review.locator("#gone")).to_contain_text("This short was deleted or renamed.")
     review.locator("#gone").get_by_role("link", name="Back to Home").click()
     expect(review).to_have_url(home.url)
 
@@ -509,3 +511,60 @@ def test_the_update_button(page: Page, make_home):
     expect(page.locator("#ubtn")).to_be_hidden()
     expect(page.locator("#a-new")).to_be_disabled()
     assert posted == ["POST"]
+
+
+def test_the_shorts_come_before_checking_for_clips(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    expect(page.locator("#a-new")).to_have_text("Check for new clips")
+    expect(page.locator("#a-new")).not_to_have_class("b accept")       # green is for working on a short
+    assert page.locator("main > section").evaluate_all("s => s.map(x => x.id)") == ["shorts", "analysis", "kills", "presets"]
+    expect(page.locator("#achip")).to_be_hidden()
+
+
+def test_rename_a_short_on_the_home_page(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    (home.root / "shorts" / "demo" / "demo.mp4").write_bytes(b"x" * 2048)
+    page.goto(home.url)
+    page.evaluate("localStorage.setItem('bf6-sort:/short/demo/', 'newest')")
+    card = page.locator(".short")
+    card.get_by_role("button", name="Rename").click()
+    expect(page.locator("#ren-name")).to_have_value("demo")
+    page.fill("#ren-name", "a/b")
+    page.keyboard.press("Enter")
+    expect(page.locator("#ren-err")).to_contain_text("can't be a short's name")
+    page.fill("#ren-name", "Friday night")
+    page.keyboard.press("Enter")
+    expect(page.locator("#rendlg")).not_to_have_class("modal on")
+    expect(card.locator(".n")).to_have_text("Friday night")
+    expect(page.locator("#sstat")).to_have_text("Renamed demo to Friday night")
+    assert (home.root / "shorts" / "Friday night" / "Friday night.mp4").is_file()
+    assert not (home.root / "shorts" / "demo").exists()
+    card.get_by_role("link", name="Review").click()
+    expect(page.locator("#title")).to_have_text("Short: Friday night")
+    expect(page.locator("#sort")).to_have_value("newest")
+
+
+def test_rename_a_short_on_its_review_page(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url + "short/demo/")
+    page.select_option("#sort", "newest")
+    page.locator("#tab-l").click()
+    page.get_by_role("button", name="Rename").click()
+    page.fill("#renname", "nope")
+    page.keyboard.press("Escape")
+    expect(page.locator("#title")).to_have_text("Short: demo")
+    page.get_by_role("button", name="Rename").click()
+    page.fill("#renname", "-")
+    page.keyboard.press("Enter")
+    expect(page.locator("#renerr")).to_contain_text("can't be a short's name")
+    page.fill("#renname", "Friday night")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page).to_have_url(home.url + "short/Friday%20night/#cut")
+    expect(page.locator("#title")).to_have_text("Short: Friday night")
+    expect(page.locator("#sort")).to_have_value("newest")
+    page.goto(home.url + "short/demo/")
+    expect(page.locator("#gone")).to_contain_text("This short was deleted or renamed.")

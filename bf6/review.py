@@ -14,6 +14,7 @@ from . import audio as A
 from . import shorts as R
 from .inventory import load_clips
 from . import previews as P
+from . import upload as UP
 from .moments import load as load_moments
 from .moments import streak_cut_id, with_streaks
 from .util import WORK, find_tool, load_config, log, run
@@ -112,7 +113,7 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
 
 def post(name: str, action: str, data: dict) -> dict:
     """The review page's changes to short `name`: accept, accept_streak, skip, unskip (undo of
-    one skip), unskip_all, cutlist or style."""
+    one skip), unskip_all, cutlist, style or thumbnail-text."""
     with _lock:
         short = R.load_short(name)
         recipe = short["recipe"]
@@ -168,9 +169,17 @@ def post(name: str, action: str, data: dict) -> dict:
             R.save_cutlist(name, data["items"])
         elif action == "style":     # the next build uses it
             return {"ok": True, "style": R.set_style(name, data.get("style") or "")}
+        elif action == "thumbnail-text":
+            return UP.save_thumbnail_text(name, data)
         else:
             return {"error": "not found"}
     return {"ok": True}
+
+
+def rename(old: str, new: str) -> str:
+    """shorts.rename, not while a change to a short is being saved."""
+    with _lock:
+        return R.rename(old, new)
 
 
 def serve(name: str, port: int = 8765, open_browser: bool = True):

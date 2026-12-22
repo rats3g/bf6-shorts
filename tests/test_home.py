@@ -541,6 +541,62 @@ def test_a_short_isnt_deleted_while_it_builds(server, monkeypatch):
     assert call(server + "short/a/api/build")[1]["job"] is None
 
 
+def test_rename_a_short(server, monkeypatch):
+    R.new_short("a", "all", hint=False)
+    R.new_short("b", "all", hint=False)
+    monkeypatch.setattr(H.B, "build_short", lambda name: (R.video(name).write_bytes(b"mp4"), R.video(name))[1])
+    call(server + "short/a/api/build", {})
+    wait_until(lambda: call(server + "short/a/api/build")[1]["job"]["state"] == "done", what="build")
+    before = R.built("a")
+
+    for bad, why in (("", "can't be"), ("../x", "can't be"), (None, "can't be"), ("b", "already a short called 'b'")):
+        st, res = call(server + "api/rename-short", {"short": "a", "name": bad})
+        assert st == 400 and why in res["error"], bad
+    for unknown in ("nope", "..", None, ["a"]):
+        assert call(server + "api/rename-short", {"short": unknown, "name": "c"})[0] == 404
+
+    st, res = call(server + "api/rename-short", {"short": "a", "name": " Friday night "})
+    assert (st, res) == (200, {"ok": True, "name": "Friday night", "url": "/short/Friday%20night/"})
+    after = R.built("Friday night")
+    assert not R.short_dir("a").exists() and not (R.short_dir("Friday night") / "a.mp4").exists()
+    assert (after["mtime"], after["stale"]) == (before["mtime"], before["stale"])
+    job = call(server + "short/Friday%20night/api/build")[1]["job"]           # its last build goes along
+    assert job["state"] == "done" and job["short"] == "Friday night"
+    assert call(server + "short/a/api/state")[0] == 404
+
+    assert call(server + "short/Friday%20night/api/rename", {"name": "friday night"})[1]["name"] == "friday night"
+    assert {p.name for p in (ROOT / "shorts").iterdir()} == {"friday night", "b"}      # only the case changed
+    assert R.video("friday night").name in {p.name for p in R.short_dir("friday night").iterdir()}
+    assert call(server + "short/b/api/rename", {"name": "b"})[0] == 200                # the same name
+
+
+def test_a_short_isnt_renamed_while_it_builds(server, monkeypatch):
+    R.new_short("a", "all", hint=False)
+    go = threading.Event()
+    monkeypatch.setattr(H.B, "build_short", lambda name: go.wait(10))
+    call(server + "short/a/api/build", {})
+    st, res = call(server + "api/rename-short", {"short": "a", "name": "b"})
+    assert st == 409 and res["error"] == "a is building; wait until it's done"
+    go.set()
+
+
+def test_a_rename_that_fails_changes_nothing(data, monkeypatch):
+    R.new_short("a", "all", hint=False)
+    R.video("a").write_bytes(b"mp4")
+    real = os.rename
+
+    def rename(src, dst):
+        if str(src).endswith(".mp4"):
+            raise PermissionError("in use")
+        real(src, dst)
+
+    monkeypatch.setattr(R.os, "rename", rename)
+    monkeypatch.setattr(R._move, "__defaults__", (0.0,))
+    with pytest.raises(SystemExit, match="open in another program"):
+        R.rename("a", "b")
+    assert R.video("a").read_bytes() == b"mp4" and not R.short_dir("b").exists()
+
+
 def test_deleting_uses_the_recycle_bin_on_windows(data, monkeypatch):
     R.new_short("a", "all", hint=False)
     binned = []

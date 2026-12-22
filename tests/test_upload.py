@@ -235,6 +235,16 @@ def test_thumbnail_text_starts_as_the_name_and_is_kept(short):
     assert U.thumbnail_text("s")["text"] == "s"
 
 
+def test_thumbnail_text_after_a_rename(short):
+    U.save_thumbnail_text("s", {"text": "s", "position": "middle"})       # still the name: follows it
+    R.rename("s", "t")
+    look = U.thumbnail_text("t")
+    assert (look["text"], look["position"]) == ("t", "middle")
+    U.save_thumbnail_text("t", {"text": "my own"})
+    R.rename("t", "s")
+    assert U.thumbnail_text("s")["text"] == "my own"
+
+
 def test_every_font_is_shipped_with_its_license():
     for f in U.FONTS:
         stem = f.lower().replace(" ", "-")

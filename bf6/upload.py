@@ -17,7 +17,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import threading
 from pathlib import Path
 
 from . import shorts as R
@@ -45,7 +44,6 @@ LOOK = {"font": "Roboto", "face": "", "size": 130, "color": "#000000", "backgrou
         "opacity": 100, "position": "top"}      # opacity: of the background, 0 = none
 # font: one of FONTS, or a font family of the user's PC; then face is the PostScript name of the
 # family's font to use (its bold), which the page finds it by.
-_look_lock = threading.Lock()
 NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
@@ -381,13 +379,13 @@ def thumbnail_text(name: str) -> dict:
 
 
 def save_thumbnail_text(name: str, data: dict) -> dict:
-    """Keeps the thumbnail's text and look for the short, and the look for new ones."""
-    with _look_lock:
-        look = {**thumbnail_text(name), **_look(data)}
-        if isinstance(data.get("text"), str):
-            look["text"] = data["text"][:TEXT_MAX]
-        atomic_write_json(R.short_dir(name) / "thumbnail.json", look)
-        atomic_write_json(LAST_LOOK, {k: look[k] for k in LOOK})
+    """Keeps the thumbnail's text and look for the short, and the look for new ones. Text that is
+    the short's name isn't written down, so it follows a rename."""
+    look = {**thumbnail_text(name), **_look(data)}
+    if isinstance(data.get("text"), str):
+        look["text"] = data["text"][:TEXT_MAX]
+    atomic_write_json(R.short_dir(name) / "thumbnail.json", {k: v for k, v in look.items() if k != "text" or v != name})
+    atomic_write_json(LAST_LOOK, {k: look[k] for k in LOOK})
     return look
 
 
