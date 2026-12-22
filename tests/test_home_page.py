@@ -110,12 +110,14 @@ def test_a_running_analysis_shows_its_stage_and_time_left(page: Page, make_home)
     expect(page.locator("#astate")).to_have_text("Analyzing new clips: Stage 2 of 6: kill detection")
     expect(page.locator("#asub")).to_contain_text("about 3 min left · [2/5] Replay.mp4: 4 kill(s)")
     expect(page.locator("#abar i")).to_have_attribute("style", "width: 40%;")
+    expect(page.locator("#achip")).to_have_text("Analyzing new clips 40%")     # the header: the panel is below the shorts
     for b in ("#a-new", "#a-weapons", "#a-redetect"):
         expect(page.locator(b)).to_be_disabled()
 
     running.update(state="failed", error="Could not find 'Tester' in the kill feed")
     expect(page.locator("#astate")).to_have_text("Analysis stopped: Could not find 'Tester' in the kill feed", timeout=10000)
     expect(page.locator("#a-new")).to_be_enabled()
+    expect(page.locator("#achip")).to_have_text("Analysis stopped")
 
 
 def test_kills_without_a_weapon_name_suggest_the_kill_page(page: Page, make_home):

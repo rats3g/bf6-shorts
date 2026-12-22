@@ -17,6 +17,8 @@
   .chip { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
   .spacer { flex: 1; }
   a.chip { text-decoration: none; } a.chip:hover { color: var(--text); border-color: #46505e; }
+  #achip.bad { color: var(--bad); border-color: #5a2a2a; }
+  #analysis { scroll-margin-top: 64px; }
   #ustat { font-size: 12px; color: var(--muted); }
   #ustat.bad { color: var(--bad); }
   main { max-width: 1180px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
@@ -109,6 +111,7 @@
   <h1>bf6-shorts</h1>
   <span class="chip" id="version"></span>
   <a class="b small" href="/stats/">Stats</a>
+  <a class="chip" id="achip" href="#analysis" hidden></a>
   <span class="spacer"></span>
   <a class="chip" id="disk" href="/disk/" title="What the tool's files take on disk, and cleaning up">Disk use</a>
   <span id="ustat"></span>
@@ -123,21 +126,8 @@
     <a class="b accept" href="/kills/" id="sg-go">Name them</a>
   </div>
 
-  <section class="panel" id="analysis">
-    <h2>Analysis</h2>
-    <div id="astate">Loading…</div>
-    <div class="bar" id="abar" hidden><i></i></div>
-    <div class="sub" id="asub"></div>
-    <div class="row abuttons">
-      <button class="b accept" id="a-new" onclick="analyse('new')" title="Find kills in clips that are new since the last analysis">Analyze new clips</button>
-      <button class="b" id="a-weapons" onclick="analyse('weapons')" title="Match every kill's icon against your saved icons again">Re-identify weapons</button>
-      <button class="b" id="a-redetect" onclick="analyse('redetect')" title="Find the kills in every clip again (as long as the first analysis)">Re-detect all kills</button>
-    </div>
-    <details id="logbox"><summary>Log</summary><pre id="log"></pre></details>
-  </section>
-
   <section class="panel" id="shorts">
-    <h2>Shorts <span class="right"><button class="b accept small" id="newbtn" onclick="toggleNew()">New short</button></span></h2>
+    <h2>Shorts <span class="right"><button class="b accept" id="newbtn" onclick="toggleNew()">New short</button></span></h2>
     <div class="form" id="newform" hidden>
       <label for="nrecipe">Recipe</label>
       <div><select id="nrecipe" onchange="formChanged()"></select><a class="ed" id="nrecipe-edit" title="Change this recipe">Edit</a><a class="ed" id="nrecipe-new" title="Make a new recipe, starting from this one">New</a><span class="hint" id="nrecipe-about"></span></div>
@@ -176,6 +166,20 @@
     </div>
     <div class="sub" id="sstat" hidden></div>
     <div class="grid" id="grid"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="panel" id="analysis">
+    <h2>Clips</h2>
+    <div id="astate">Loading…</div>
+    <div class="bar" id="abar" hidden><i></i></div>
+    <div class="sub" id="asub"></div>
+    <div class="row abuttons">
+      <button class="b" id="a-new" onclick="analyse('new')" title="Look in your clip folders for new recordings and find the kills in them">Check for new clips</button>
+      <button class="b" id="a-weapons" onclick="analyse('weapons')" title="Match every kill's icon against your saved icons again">Re-identify weapons</button>
+      <button class="b" id="a-redetect" onclick="analyse('redetect')" title="Find the kills in every clip again (as long as the first analysis)">Re-detect all kills</button>
+    </div>
+    <div class="sub" style="margin-top:8px">New clips are also checked for each time the tool starts.</div>
+    <details id="logbox"><summary>Log</summary><pre id="log"></pre></details>
   </section>
 
   <section class="panel" id="kills">
@@ -330,7 +334,7 @@ function renderAnalysis() {
   } else {
     $('astate').textContent = c.clips ? 'Up to date' : 'No clips analyzed yet';
     const last = H.last_analysis ? ` · last analyzed ${when(H.last_analysis.finished)}` : '';
-    const extra = c.no_preview ? ` · ${plural(c.no_preview, 'moment')} without a preview (Analyze new clips makes them)` : '';
+    const extra = c.no_preview ? ` · ${plural(c.no_preview, 'moment')} without a preview (Check for new clips makes them)` : '';
     $('asub').textContent = summary + last + (c.missing ? ` · ${plural(c.missing, 'clip')} no longer found` : '') + extra;
     $('asub').title = '';
   }
@@ -346,6 +350,11 @@ async function analyse(mode) {
   if (mode === 'weapons' && !confirm("Match every kill's weapon icon against your saved icons again? Weapon names you corrected are kept.")) return;
   const {ok, res} = await postJSON('/api/analyse', {mode});
   if (!ok) { alert(res.error || 'Could not start'); return; }
+  // The panel is below the shorts, so the header says it too.
+  const chip = $('achip'), failed = !busy && j && j.state === 'failed';
+  chip.hidden = !busy && !failed;
+  chip.className = failed ? 'chip bad' : 'chip';
+  chip.textContent = failed ? 'Analysis stopped' : busy ? j.title + (j.progress != null ? ` ${Math.floor(j.progress * 100)}%` : '…') : '';
   $('logbox').open = $('logbox').open || mode !== 'new';
   poll();
 }

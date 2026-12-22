@@ -14,7 +14,7 @@ from the ones you pick.
 2. Double-click `bf6-shorts.exe`. It opens the [home page](#home-page) in your browser and
    creates `config.yaml` next to it. Open that in Notepad and set `clip_sources` (your clip
    folders) and `player_name` (your name as the kill feed shows it), then press
-   *Analyze new clips* on the page.
+   *Check for new clips* on the page.
 3. Everything else is on the home page: naming kills, starting a short, picking its moments,
    building it. Keep the console window open while you use the page; it shows the same
    progress.
@@ -100,7 +100,7 @@ it again while it runs just opens the page). It analyzes new clips as soon as it
 shows how far it is: the stage, a progress bar and the time left, with the log underneath.
 The console window prints the same lines, so you can also follow it there.
 
-- **Analysis**: *Analyze new clips* (also makes previews that are missing),
+- **Clips** (below the shorts): *Check for new clips* (also makes previews that are missing),
   *Re-identify weapons* (stage 3 for every clip, then moments and previews) and
   *Re-detect all kills* (as long as the first analysis). Weapon names you corrected are kept.
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
@@ -293,7 +293,7 @@ search stays in the page address, so a reload keeps it.
 Every decision is saved as a manual correction and moments are rebuilt. A confirmed icon is
 added to `icons/` when it would help later matching, and unnamed kills on the list that then
 match it are named right away (an open green dot; they stay on the list to look at, and
-changing the confirmed kill's weapon unnames them again). *Analyze new clips* on the home page
+changing the confirmed kill's weapon unnames them again). *Check for new clips* on the home page
 (or `python run.py`) afterward refreshes previews.
 
 From the command line, `python run.py fix <clip> <time> --weapon NAME | --not-a-kill` does

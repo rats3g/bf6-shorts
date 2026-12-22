@@ -289,7 +289,7 @@ def config_problem() -> str:
         return f"config.yaml can't be read: {e}"
     if not str(cfg.get("player_name") or "").strip():
         return (f"Set player_name (your name as the kill feed shows it) and clip_sources (your clip folders) "
-                f"in {CONFIG}, then press Analyze.")
+                f"in {CONFIG}, then press Check for new clips.")
     return ""
 
 
