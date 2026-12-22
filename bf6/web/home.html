@@ -227,6 +227,18 @@
   </div>
 </div>
 
+<div class="modal" id="rendlg" onclick="if (event.target === this) closeRename()">
+  <form class="dialog" role="dialog" aria-labelledby="ren-t" onsubmit="event.preventDefault(); renameShort()">
+    <h3 id="ren-t"></h3>
+    <p><input type="text" id="ren-name" aria-label="Name" maxlength="80" style="width:100%" spellcheck="false" autocomplete="off"></p>
+    <p class="bad" id="ren-err" hidden></p>
+    <div class="row">
+      <button type="button" class="b" onclick="closeRename()">Cancel</button>
+      <button class="b accept" id="ren-go">Rename</button>
+    </div>
+  </form>
+</div>
+
 <script>
 let H = null, L = null, logSeq = 0, seen = {}, pollT = null, restarting = null, nameTouched = false, matchT = null, picked = [];
 const $ = id => document.getElementById(id);
@@ -338,6 +350,11 @@ function renderAnalysis() {
     $('asub').textContent = summary + last + (c.missing ? ` · ${plural(c.missing, 'clip')} no longer found` : '') + extra;
     $('asub').title = '';
   }
+  // The panel is below the shorts, so the header says it too.
+  const chip = $('achip'), failed = !busy && j && j.state === 'failed';
+  chip.hidden = !busy && !failed;
+  chip.className = failed ? 'chip bad' : 'chip';
+  chip.textContent = failed ? 'Analysis stopped' : busy ? j.title + (j.progress != null ? ` ${Math.floor(j.progress * 100)}%` : '…') : '';
   bar.hidden = !busy;
   bar.classList.toggle('busy', busy && j.progress == null);
   bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(1) + '%' : '';
@@ -350,11 +367,6 @@ async function analyse(mode) {
   if (mode === 'weapons' && !confirm("Match every kill's weapon icon against your saved icons again? Weapon names you corrected are kept.")) return;
   const {ok, res} = await postJSON('/api/analyse', {mode});
   if (!ok) { alert(res.error || 'Could not start'); return; }
-  // The panel is below the shorts, so the header says it too.
-  const chip = $('achip'), failed = !busy && j && j.state === 'failed';
-  chip.hidden = !busy && !failed;
-  chip.className = failed ? 'chip bad' : 'chip';
-  chip.textContent = failed ? 'Analysis stopped' : busy ? j.title + (j.progress != null ? ` ${Math.floor(j.progress * 100)}%` : '…') : '';
   $('logbox').open = $('logbox').open || mode !== 'new';
   poll();
 }
@@ -427,6 +439,7 @@ function renderShorts() {
         <button class="b small" data-act="build" onclick="buildShort(this)" ${s.cuts ? '' : 'disabled title="Accept moments on the review page first"'}>${b ? 'Build again' : 'Build'}</button>
         ${s.video ? '<button class="b small" onclick="playShort(this)">Play</button>' : ''}
         <button class="b small" onclick="openFolder(this)" title="Show the short's folder">Folder</button>
+        <button class="b small" data-act="rename" onclick="askRename(this)" title="Rename this short, its folder and its video">Rename</button>
         <button class="b small del" data-act="delete" onclick="askDelete(this)" title="Move this short's folder to ${esc(L.deletes_to)}">Delete</button>
       </div>
     </div>`;
@@ -447,6 +460,9 @@ function renderBuilds() {
     const del = el.querySelector('[data-act=delete]');
     del.disabled = busy;
     del.title = busy ? 'Wait until the build has finished' : `Move this short's folder to ${L.deletes_to}`;
+    const ren = el.querySelector('[data-act=rename]');
+    ren.disabled = busy;
+    ren.title = busy ? 'Wait until the build has finished' : 'Rename this short, its folder and its video';
     st.className = 'sub st';
     if (busy) st.textContent = 'Building… ' + (j.left || '');
     else if (mine && j.state === 'failed') { st.className = 'sub st bad'; st.textContent = 'Build failed: ' + j.error; }
@@ -484,6 +500,35 @@ async function deleteShort() {
   closeDelete();
   $('sstat').hidden = false;
   $('sstat').textContent = `Deleted ${res.name} (in ${res.where})`;
+  await loadLibrary();
+}
+// Renaming: the short's folder and built video get the new name; everything in it stays.
+let renaming = null;
+function askRename(el) {
+  renaming = shortOf(el).name;
+  $('ren-t').textContent = `Rename “${renaming}”`;
+  $('ren-name').value = renaming;
+  $('ren-err').hidden = true;
+  $('ren-go').disabled = false;
+  $('rendlg').classList.add('on');
+  $('ren-name').focus(); $('ren-name').select();
+}
+function closeRename() { $('rendlg').classList.remove('on'); renaming = null; }
+async function renameShort() {
+  const old = renaming, name = $('ren-name').value.trim();
+  if (name === old) { closeRename(); return; }
+  $('ren-go').disabled = true;
+  const v = $('mvideo'); v.removeAttribute('src'); v.load();   // Windows can't rename a folder with an open file
+  const {ok, res} = await postJSON('/api/rename-short', {short: old, name});
+  if (!ok) { $('ren-err').hidden = false; $('ren-err').textContent = res.error || 'Could not rename it'; $('ren-go').disabled = false; return; }
+  for (const k of ['bf6-sort:', 'bf6-filter:']) {   // the review page's Sort and filters go along
+    const was = localStorage.getItem(k + shortUrl(old));
+    localStorage.removeItem(k + shortUrl(old));
+    if (was === null) localStorage.removeItem(k + shortUrl(res.name)); else localStorage.setItem(k + shortUrl(res.name), was);
+  }
+  closeRename();
+  $('sstat').hidden = false;
+  $('sstat').textContent = `Renamed ${old} to ${res.name}`;
   await loadLibrary();
 }
 function playShort(el) { const v = $('mvideo'); v.src = shortOf(el).video; $('vmodal').classList.add('on'); v.play().catch(() => {}); }
@@ -596,7 +641,7 @@ function fmtSize(n) {
 window.addEventListener('pageshow', e => { if (e.persisted && L) { loadLibrary(); loadDisk(); } });   // back from another page
 window.addEventListener('hashchange', () => { if (L) openFromHash(); });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); }
+  if (e.key === 'Escape') { $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename(); }
 });
 poll();
 setTimeout(loadDisk, 1500);

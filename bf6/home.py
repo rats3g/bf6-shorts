@@ -441,6 +441,25 @@ def delete_short(name) -> dict:
     return {"ok": True, "name": name, "where": where}
 
 
+def rename_short(name, new) -> dict:
+    """Renames a short (shorts.rename), not while it builds. Its last build stays its own."""
+    if not isinstance(name, str) or name not in {s["name"] for s in R.list_shorts()}:
+        raise LookupError(f"no short {name!r}")
+    with JOBS.lock:    # a build can't start meanwhile
+        job = JOBS.builds.get(name)
+        if job and job.state == "running":
+            raise Refused(f"{name} is building; wait until it's done")
+        new = RV.rename(name, new if isinstance(new, str) else "")
+        if new != name:
+            JOBS.builds.pop(name, None)
+            JOBS.builds.pop(new, None)
+            if job:
+                job.short = new
+                JOBS.builds[new] = job
+            log(f"Renamed short {name} to {new}")
+    return {"ok": True, "name": new, "url": f"/short/{quote(new)}/"}
+
+
 def clean_disk() -> dict:
     """Deletes unused cache files (disk.clean). Not while analysis or a build runs: they make
     and use those files. Holding the jobs' lock, so none starts meanwhile."""
@@ -633,6 +652,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(delete_short(data.get("short")))
                 except LookupError as e:
                     return self._json({"error": str(e)}, 404)
+            if path == "/api/rename-short":
+                try:
+                    return self._json(rename_short(data.get("short"), data.get("name")))
+                except LookupError as e:
+                    return self._json({"error": str(e)}, 404)
             if path == "/api/open":
                 name = data.get("short", "")
                 if not short_known(name):
@@ -666,6 +690,8 @@ class Handler(BaseHTTPRequestHandler):
             if rest == "/api/build":
                 start_build(name)
                 return self._json(build_status(name))
+            if rest == "/api/rename":
+                return self._json(rename_short(name, data.get("name")))
             if rest == "/api/style":
                 job = JOBS.builds.get(name)
                 if job and job.state == "running":   # it read the old style; the video would look current

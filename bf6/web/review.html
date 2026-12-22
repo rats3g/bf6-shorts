@@ -16,6 +16,9 @@
   header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel);
            border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
   header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+  .name, .name form { display: flex; align-items: center; gap: 6px; }
+  .name input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; width: 240px; }
+  .name .bad { color: var(--bad); font-size: 12px; }
   .tabs button { background: none; border: 0; color: var(--muted); padding: 8px 12px; font: inherit; cursor: pointer;
                  border-bottom: 2px solid transparent; }
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
@@ -183,7 +186,13 @@
 <body>
 <header>
   <a class="home" href="/" title="Home page">&#8592; Home</a>
-  <h1 id="title">Short</h1>
+  <div class="name" id="namebox"><h1 id="title">Short</h1>
+    <button class="b small" id="renbtn" onclick="askRename()" title="Rename this short, its folder and its video">Rename</button>
+    <form id="renform" onsubmit="event.preventDefault(); renameShort()" hidden>
+      <input id="renname" aria-label="Name" maxlength="80" spellcheck="false" autocomplete="off" onkeydown="if (event.key === 'Escape') closeRename()">
+      <button class="b small accept" id="rengo">Save</button>
+      <button type="button" class="b small" onclick="closeRename()">Cancel</button>
+      <span class="bad" id="renerr"></span></form></div>
   <div class="tabs">
     <button id="tab-c" class="on" onclick="show('c')">Candidates <span id="nc"></span></button>
     <button id="tab-l" onclick="show('l')">Cut list <span id="nl"></span></button>
@@ -200,7 +209,7 @@
   </div>
 </header>
 <main>
-  <div id="gone" hidden>This short was deleted. <a href="/">Back to Home</a></div>
+  <div id="gone" hidden>This short was deleted or renamed. <a href="/">Back to Home</a></div>
   <section id="view-c">
     <div class="toolbar"><label for="sort">Sort</label><select id="sort" onchange="setSort(this.value)"></select>
       <span class="sep"></span><span class="chips" id="sizes" role="group" aria-label="Size"></span>
@@ -316,7 +325,7 @@ async function load() {
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
 }
-// Every request: a short deleted meanwhile (the home page, perhaps in another tab) answers
+// Every request: a short deleted or renamed meanwhile (the home page, perhaps in another tab) answers
 // no_short; then the page says so, and the request never returns (nothing half-done follows).
 async function req(url, opts) {
   const r = await fetch(url, opts);
@@ -328,12 +337,41 @@ function gone() {
   deleted = true;
   tab = null;          // the keyboard does nothing now
   offerUndo(null);
-  document.title = 'Short deleted';
+  document.title = 'Short not found';
   $('gone').hidden = false;
   for (const v of ['c', 'l', 'v']) $('view-' + v).hidden = true;
   document.querySelectorAll('header > :not(.home)').forEach(e => e.hidden = true);
   document.querySelectorAll('video, audio').forEach(m => m.pause());
   $('modal').classList.remove('on');
+}
+// Renaming: the short's folder and video get the new name, so this page moves to its new address
+// (same tab and cut), taking the Sort and filters kept for it along.
+function askRename() {
+  $('title').hidden = $('renbtn').hidden = true;
+  $('renform').hidden = false;
+  $('renerr').textContent = '';
+  $('renname').value = S.short; $('renname').focus(); $('renname').select();
+}
+function closeRename() { $('renform').hidden = true; $('title').hidden = $('renbtn').hidden = false; }
+async function renameShort() {
+  const name = $('renname').value.trim();
+  if (name === S.short) { closeRename(); return; }
+  $('rengo').disabled = true;
+  const v = $('bv'); v.pause(); v.removeAttribute('src'); v.load();   // Windows can't rename a folder with an open file
+  const r = await req('api/rename', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
+  const res = await r.json();
+  if (!r.ok) {
+    $('renerr').textContent = res.error || 'Could not rename it';
+    $('rengo').disabled = false;
+    if (S.video) v.src = S.video;
+    return;
+  }
+  for (const k of [SORT_KEY, FILTER_KEY]) {
+    const to = k.slice(0, k.indexOf(':') + 1) + res.url, was = localStorage.getItem(k);
+    localStorage.removeItem(k);
+    if (was === null) localStorage.removeItem(to); else localStorage.setItem(to, was);
+  }
+  location.replace(res.url + location.hash);
 }
 // Back to this tab: is the short still there?
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !deleted) req('api/build'); });
@@ -921,6 +959,7 @@ function renderBuild() {
   btn.disabled = running || !S.cutlist.length;
   btn.textContent = running ? 'Building…' : (S.built ? 'Build again' : 'Build');
   $('rebuild').disabled = running;
+  $('renbtn').disabled = $('rengo').disabled = running;
   $('bstyle').disabled = running;
   bar.hidden = !running;
   bar.classList.toggle('busy', running && j.progress == null);

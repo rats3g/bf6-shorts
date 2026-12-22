@@ -110,6 +110,8 @@ The console window prints the same lines, so you can also follow it there.
   a recipe, a time range, weapons and a style (each but the recipe defaulting to the
   recipe's), shows how many moments match, and opens the new
   short's review page. Review, build, play the video or open its folder from its card.
+  *Rename* changes a short's name, its folder's and its video's (also at the top of its review
+  page); not while that short builds.
   *Delete* (after asking) moves the short's folder (cut list, built video) to the Recycle
   Bin, where you can restore it; your clips, kills and moments stay, and a new short can pick
   the same moments again. Not while that short builds.

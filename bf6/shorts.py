@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -50,6 +51,46 @@ def trash(folder: Path) -> str:
     DELETED.mkdir(parents=True, exist_ok=True)
     shutil.move(str(folder), str(dest))
     return f"shorts/.deleted/{dest.name}"
+
+
+def _move(src: Path, dst: Path, wait: float = 2.0):
+    """Renames src, trying for a moment: Windows refuses while a file in it is open, such as a
+    video the page has only just let go of."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return os.rename(src, dst)
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.1)
+
+
+def rename(old: str, new: str) -> str:
+    """Renames a short: its folder and the built video in it (named after the short). Times stay,
+    so the video is as current as it was. Returns the new name."""
+    new = check_name(new)
+    src, dst = short_dir(old), short_dir(new)
+    if new == old:
+        return new
+    # Only the case changed: on Windows the new name is the same folder.
+    if dst.exists() and not dst.samefile(src):
+        raise SystemExit(f"There is already a short called {new!r}")
+    vid, to = src / f"{old}.mp4", src / f"{new}.mp4"
+    if to.exists() and not (vid.exists() and to.samefile(vid)):
+        raise SystemExit(f"The short's folder already has a file called {to.name}")
+    try:
+        _move(src, dst)
+        if (dst / vid.name).exists():
+            try:
+                _move(dst / vid.name, dst / to.name)
+            except OSError:
+                _move(dst, src)     # all or nothing
+                raise
+    except PermissionError:
+        raise SystemExit(f"Can't rename {old!r}: a file in its folder is open in another program. "
+                         "Close it and try again.")
+    return new
 
 
 def load_yaml(path: Path) -> dict:
