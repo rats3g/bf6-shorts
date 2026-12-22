@@ -47,8 +47,8 @@ Windows paths and Edge above and below:
   `requirements-dev.txt`. Don't commit a `.venv` link.
 - Tests: `/opt/bf6-venv/bin/python -m pytest --browser-channel chrome` (no Edge here; Playwright's
   own Chromium can't play H.264).
-- Expected failures: `test_same_file_matches_a_short_8dot3_path` (Windows only) and, with
-  ffmpeg 6.1, `test_tracks_reads_labels_and_drops_generic_ones` (it drops audio track titles).
+- No test should fail here; Windows-only ones are skipped. The setup script installs ffmpeg 9.1
+  (as the Windows app ships): Ubuntu's 6.1 drops audio track titles, which fails three tests.
 - The owner may be on a phone: show UI changes as screenshots or a short recording of the demo
   (dev/demo_review.py, driven with Playwright in Chrome), and send built shorts as files.
 - Work on a branch and push it (no need to ask for that). The owner doesn't use pull requests.
