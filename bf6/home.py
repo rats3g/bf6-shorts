@@ -561,6 +561,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._route(method, u, q, data)
             except Refused as e:
                 self._json({"error": str(e)}, 409)
+            except PR.Invalid as e:
+                self._json({"error": str(e)}, 400)
             except SystemExit as e:
                 self._json({"error": e.code if isinstance(e.code, str) else "failed"}, 400)
             except (ConnectionError, BrokenPipeError):
@@ -575,6 +577,8 @@ class Handler(BaseHTTPRequestHandler):
         path = u.path
         if method == "GET" and path in ("/favicon.svg", "/favicon.ico"):   # browsers ask for .ico unprompted
             return self._file(WEB / "favicon.svg", "image/svg+xml")
+        if method == "GET" and path == "/style.js":   # the style form, on the presets and review pages
+            return self._file(WEB / "style.js", "text/javascript; charset=utf-8")
         if method == "GET" and path.startswith("/media/"):
             return self._media(unquote(path[len("/media/"):]))
         m = re.fullmatch(r"/short/([^/]+)(/.*)?", path)
@@ -602,10 +606,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/presets":
             return self._redirect("/presets/" + (f"?{u.query}" if u.query else ""))
         if path.startswith("/presets/"):
-            try:
-                return self._presets(method, path[len("/presets"):], q, data)
-            except PR.Invalid as e:
-                return self._json({"error": str(e)}, 400)
+            return self._presets(method, path[len("/presets"):], q, data)
         return self._home(method, path, q, data)
 
     # -- home
@@ -666,7 +667,7 @@ class Handler(BaseHTTPRequestHandler):
             if rest == "/api/build":
                 start_build(name)
                 return self._json(build_status(name))
-            if rest == "/api/style":
+            if rest in ("/api/style", "/api/style_changes", "/api/style_save_as"):
                 job = JOBS.builds.get(name)
                 if job and job.state == "running":   # it read the old style; the video would look current
                     raise Refused("Wait until the build has finished")

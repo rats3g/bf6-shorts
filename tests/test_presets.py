@@ -267,3 +267,82 @@ def test_a_retired_style_stands_for_its_replacement(lib):
     assert "old" not in P.users("vertical-1080p")["shorts"]
     with pytest.raises(SystemExit, match="No style 'nope'"):
         R.find_style("nope")
+
+
+# ---------------------------------------------------------------- one short's own changes
+@pytest.fixture
+def short(lib):
+    d = R.short_dir("s")
+    d.mkdir(parents=True)
+    (d / "recipe.yaml").write_text("style: vertical-1080p\n", encoding="utf-8")
+    return "s"
+
+
+def recipe(name):
+    return R.load_short(name)["recipe"]
+
+
+def test_a_shorts_changes_go_on_top_of_its_style(short):
+    before = (STYLES / "vertical-1080p.yaml").read_text(encoding="utf-8")
+    assert R.short_style(short, recipe(short)) == R.find_style("vertical-1080p")    # same cuts as other shorts
+    own = P.save_for_short(short, recipe(short), {
+        "output": {"framing": "blur", "crf": 18}, "title_cards": {"enabled": True, "margin": {"x": 48, "y": 300}},
+        "overlays": {"watermark": {"text": "me"}}})
+    # Only what differs is written (crf is the style's), and a watermark is complete.
+    assert own == {"output": {"framing": "blur"}, "title_cards": {"enabled": True, "margin": {"x": 48, "y": 300}},
+                   "overlays": {"watermark": {**P.WATERMARK_DEFAULTS, "text": "me"}}}
+    assert yaml.safe_load(R.style_file(short).read_text(encoding="utf-8")) == own
+    assert (STYLES / "vertical-1080p.yaml").read_text(encoding="utf-8") == before
+
+    # Another style keeps the changes, and what the short doesn't change follows it.
+    R.set_style(short, "vertical-4k")
+    st = R.short_style(short, recipe(short))
+    assert (st["output"]["width"], st["output"]["framing"], st["title_cards"]["size"]) == (2160, "blur", 48)
+
+    assert P.save_for_short(short, recipe(short), {}) == {}
+    assert R.short_style(short, recipe(short)) == R.find_style("vertical-4k")
+
+
+def test_the_build_plans_with_the_shorts_changes(short, monkeypatch):
+    monkeypatch.setattr(B, "load_moments", lambda: [])
+    P.save_for_short(short, recipe(short), {"audio": {"game_volume": 0.5}})
+    assert B.plan_short(short)["style"]["audio"]["game_volume"] == 0.5
+
+
+def test_a_shorts_invalid_change_is_refused_and_the_last_ones_stay(short):
+    P.save_for_short(short, recipe(short), {"output": {"fps": 30}})
+    with pytest.raises(P.Invalid, match="Frames per second must be a number"):
+        P.save_for_short(short, recipe(short), {"output": {"fps": ""}})
+    assert R.style_changes(short) == {"output": {"fps": 30}}
+
+
+def test_saving_no_changes_writes_nothing(short):
+    P.save_for_short(short, recipe(short), {"output": {"crf": 18}})
+    assert not R.style_file(short).exists()
+
+
+def test_a_shorts_change_can_remove_the_styles_watermark(short):
+    P.save("style", "marked", {"overlays": {"watermark": {"text": "me"}}}, new=True, base="vertical-1080p")
+    R.set_style(short, "marked")
+    assert P.save_for_short(short, recipe(short), {"overlays": {"watermark": None}}) == {"overlays": {"watermark": None}}
+    assert R.short_style(short, recipe(short))["overlays"]["watermark"] is None
+
+
+def test_an_unreadable_style_yaml_stops_the_build_but_not_the_page(short):
+    R.style_file(short).write_text("output: [", encoding="utf-8")
+    with pytest.raises(SystemExit, match="can't be read"):
+        R.short_style(short, recipe(short))
+    got = P.for_short(short, recipe(short))
+    assert "can't be read" in got["problem"] and got["data"] == got["base"]
+    P.save_for_short(short, recipe(short), {"output": {"crf": 20}})
+    assert R.style_changes(short) == {"output": {"crf": 20}}
+
+
+def test_save_a_shorts_style_as_a_new_one(short):
+    P.save_for_short(short, recipe(short), {"output": {"framing": "fit"}})
+    with pytest.raises(P.Invalid, match="already a style"):
+        P.save_short_as(short, recipe(short), "vertical-2k")
+    built = R.short_style(short, recipe(short))
+    assert P.save_short_as(short, recipe(short), "mine") == "mine"
+    assert recipe(short)["style"] == "mine" and R.style_changes(short) == {}
+    assert R.short_style(short, recipe(short)) == P.normalized("style", P.merged(P.defaults("style"), built))

@@ -37,6 +37,12 @@ Pick one per work session; update this file when something is done or decided.
 - **Change a short's style** (2026-12-18): a Style menu beside *Build* on the review page
   rewrites the short's `recipe.yaml` style line (comments kept); not while that short builds.
   A short with a retired style shows the style it builds with.
+- **A style of its own for a short** (2026-12-22): *Customize* on the review page, a Style panel
+  over the cut list. The short's `style.yaml` holds only what differs from its style
+  (`presets.save_for_short`, `shorts.short_style`); the form is shared with the presets page and
+  the cut shows live in the style beside the recording (`web/style.js`, `drawStyled`, which
+  mirrors `build.cut_filters`). *Save as new style…* keeps it for other shorts. Not done:
+  dragging the texts on the preview, previewing transitions and music, a style per cut.
 - **Delete a short** (2026-12-18): *Delete* on a home page card, after a dialog that says what
   happens: the folder goes to the Recycle Bin (shell `SHFileOperationW`, no new packages;
   elsewhere than Windows and with `BF6_RECYCLE=0`, the tests, to `shorts/.deleted/`); clips,

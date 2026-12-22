@@ -1,0 +1,287 @@
+// A style's settings as a form, for the two pages that edit them: the recipes and styles page
+// (a style file) and a short's review page (that short's own changes to its style). And
+// drawStyled, the review page's live picture of a cut in a style.
+'use strict';
+const getPath = (o, p) => p.split('.').reduce((a, k) => a == null ? undefined : a[k], o);
+function putPath(o, p, v) {
+  const ks = p.split('.'); let a = o;
+  for (const k of ks.slice(0, -1)) { if (a[k] == null || typeof a[k] !== 'object') a[k] = {}; a = a[k]; }
+  a[ks[ks.length - 1]] = v;
+}
+
+const StyleForm = {
+  // Fields: data-k is the setting's path in the style, data-w its path in overlays.watermark
+  // (null when there is none, so not a plain path).
+  html: String.raw`
+<fieldset>
+  <legend>Video</legend>
+  <div class="f">
+    <label for="s-size">Size</label>
+    <div class="inl">
+      <select id="s-size" onchange="StyleForm.size()">
+        <option value="1080x1920">Vertical for Shorts, 1080×1920</option>
+        <option value="1440x2560">Vertical 2K, 1440×2560</option>
+        <option value="2160x3840">Vertical 4K, 2160×3840</option>
+        <option value="1920x1080">16:9, 1920×1080</option>
+        <option value="2560x1440">16:9, 2560×1440</option>
+        <option value="1280x720">16:9, 1280×720</option>
+        <option value="1080x1080">Square, 1080×1080</option>
+        <option value="custom">Other…</option>
+      </select>
+      <span id="s-custom" class="inl"><input type="number" id="s-w" data-k="output.width" min="16" step="2"> × <input type="number" id="s-h" data-k="output.height" min="16" step="2"></span>
+    </div>
+    <label for="s-framing" class="frm">Framing</label>
+    <div class="frm"><select id="s-framing" data-k="output.framing">
+      <option value="crop">Crop: fill the frame (HUD corners cut off)</option>
+      <option value="crop-feed">Crop, with the kill feed pasted back in</option>
+      <option value="blur">Whole frame over a blurred copy</option>
+      <option value="fit">Whole frame with black bars</option>
+    </select></div>
+    <label for="s-fw" class="feed">Kill feed width</label>
+    <div class="feed"><input type="number" id="s-fw" data-k="output.feed_width" min="0.1" max="1" step="0.05"><span class="hint">fraction of the frame width</span></div>
+    <label for="s-ft" class="feed">Kill feed top</label>
+    <div class="feed"><input type="number" id="s-ft" data-k="output.feed_top" min="0" max="0.9" step="0.01"><span class="hint">fraction of the frame height from the top</span></div>
+    <label for="s-fps">Frames per second</label>
+    <div><input type="number" id="s-fps" data-k="output.fps" min="1" max="240" step="1"></div>
+    <label for="s-crf">Quality (crf)</label>
+    <div><input type="number" id="s-crf" data-k="output.crf" min="0" max="51" step="1"><span class="hint">lower is better quality and a bigger file; 18 looks like the recording</span></div>
+    <label for="s-preset">Encoder preset</label>
+    <div><select id="s-preset" data-k="output.preset"></select><span class="hint">slower makes smaller files at the same quality</span></div>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Transitions</legend>
+  <div class="f">
+    <label for="s-tr">Between cuts</label>
+    <div><select id="s-tr" data-k="transition.type"></select></div>
+    <label for="s-trd" class="trd">Length</label>
+    <div class="trd"><input type="number" id="s-trd" data-k="transition.duration" min="0" max="5" step="0.05"> s</div>
+    <div class="full sub">A cut on the review page can choose its own transition.</div>
+  </div>
+</fieldset>
+<fieldset>
+  <legend><label><input type="checkbox" id="s-tc" data-k="title_cards.enabled"> Title cards</label></legend>
+  <div class="f" id="s-tc-f">
+    <label for="s-tct">Text</label>
+    <div><input type="text" id="s-tct" data-k="title_cards.text" class="wide"><div class="sub">{label} is the kind of moment (Triple), {kills} the number of kills, {weapons} the weapons</div></div>
+    <label for="s-tcp">Position</label>
+    <div><select id="s-tcp" data-k="title_cards.position" class="pos"></select></div>
+    <label for="s-tcx">Margin</label>
+    <div class="inl">x <input type="number" id="s-tcx" data-k="title_cards.margin.x" min="0" step="4"> y <input type="number" id="s-tcy" data-k="title_cards.margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
+    <label for="s-tcs">Text size</label>
+    <div><input type="number" id="s-tcs" data-k="title_cards.size" min="8" max="400" step="2"></div>
+    <label for="s-tcd">Shown for</label>
+    <div><input type="number" id="s-tcd" data-k="title_cards.duration" min="0.1" max="60" step="0.5"> s<span class="hint">from the start of each cut</span></div>
+  </div>
+</fieldset>
+<fieldset>
+  <legend><label><input type="checkbox" id="s-kc" data-k="overlays.kill_counter.enabled"> Kill counter</label></legend>
+  <div class="f" id="s-kc-f">
+    <label for="s-kcm">Counts</label>
+    <div><select id="s-kcm" data-k="overlays.kill_counter.mode"><option value="cut">within each cut (x1, x2, x3, then again from x1)</option><option value="short">across the whole short</option></select></div>
+    <label for="s-kcp">Position</label>
+    <div><select id="s-kcp" data-k="overlays.kill_counter.position" class="pos"></select></div>
+    <label for="s-kcx">Margin</label>
+    <div class="inl">x <input type="number" id="s-kcx" data-k="overlays.kill_counter.margin.x" min="0" step="4"> y <input type="number" id="s-kcy" data-k="overlays.kill_counter.margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
+    <label for="s-kcs">Size</label>
+    <div><input type="number" id="s-kcs" data-k="overlays.kill_counter.size" min="8" max="400" step="2"></div>
+  </div>
+</fieldset>
+<fieldset>
+  <legend><label><input type="checkbox" id="s-wm"> Watermark</label></legend>
+  <div class="f" id="s-wm-f">
+    <label for="s-wmt">Text</label>
+    <div><input type="text" id="s-wmt" data-w="text" placeholder="your channel name"></div>
+    <label for="s-wmp">Position</label>
+    <div><select id="s-wmp" data-w="position" class="pos"></select></div>
+    <label for="s-wmx">Margin</label>
+    <div class="inl">x <input type="number" id="s-wmx" data-w="margin.x" min="0" step="4"> y <input type="number" id="s-wmy" data-w="margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
+    <label for="s-wms">Size</label>
+    <div><input type="number" id="s-wms" data-w="size" min="8" max="400" step="2"></div>
+    <label for="s-wmo">Opacity</label>
+    <div><input type="number" id="s-wmo" data-w="opacity" min="0" max="1" step="0.05"></div>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Audio</legend>
+  <div class="f">
+    <label for="s-gv">Game volume</label>
+    <div><input type="number" id="s-gv" data-k="audio.game_volume" min="0" max="4" step="0.05"><span class="hint">1 is as recorded</span></div>
+    <label for="s-mu">Music</label>
+    <div><input type="text" id="s-mu" data-k="audio.music" class="wide" placeholder="none, or a music file: C:\Music\track.mp3" spellcheck="false"></div>
+    <label for="s-mv" class="mus">Music volume</label>
+    <div class="mus"><input type="number" id="s-mv" data-k="audio.music_volume" min="0" max="4" step="0.05"></div>
+    <label for="s-du" class="mus">Game under music</label>
+    <div class="mus"><input type="number" id="s-du" data-k="audio.duck" min="0" max="1" step="0.05"><span class="hint">game audio level while music plays (0 to 1)</span></div>
+    <label for="s-ln">Loudness</label>
+    <div class="inl"><label><input type="checkbox" id="s-ln" data-k="audio.loudnorm"> normalize to</label>
+      <input type="number" id="s-lu" data-k="audio.target_lufs" min="-40" max="-5" step="1"> LUFS<span class="hint">YouTube plays everything at about -14</span></div>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Intro and outro</legend>
+  <div class="f">
+    <label for="s-in">Intro clip</label>
+    <div><input type="text" id="s-in" data-k="intro" class="wide" placeholder="none, or a video file played first" spellcheck="false"></div>
+    <label for="s-out">Outro clip</label>
+    <div><input type="text" id="s-out" data-k="outro" class="wide" placeholder="none, or a video file played last" spellcheck="false"></div>
+    <div class="full sub">A full path, or a path inside the bf6-shorts folder.</div>
+  </div>
+</fieldset>`,
+  root: null, choices: null, wmark: null,
+  // choices: presets.CHOICES; watermark: the settings a new watermark starts with
+  mount(root, choices, watermark) {
+    this.root = root; this.choices = choices; this.wmark = watermark;
+    root.innerHTML = this.html;
+    this.$('s-preset').innerHTML = choices.presets.map(p => `<option>${p}</option>`).join('');
+    root.querySelectorAll('select.pos').forEach(s => s.innerHTML = choices.positions.map(p => `<option>${p}</option>`).join(''));
+  },
+  $: id => document.getElementById(id),
+  fields(attr) { return this.root.querySelectorAll(`[data-${attr}]`); },
+  fill(d) {
+    this.fields('k').forEach(el => {
+      const v = getPath(d, el.dataset.k);
+      if (el.type === 'checkbox') el.checked = !!v; else el.value = v == null ? '' : v;
+    });
+    const tr = this.$('s-tr'), t = String(d.transition.type || 'cut');
+    tr.replaceChildren(...this.choices.transitions.concat(this.choices.transitions.includes(t) ? [] : [t])
+      .map(x => new Option(x === 'cut' ? 'Hard cut' : x, x)));
+    tr.value = t;
+    const size = `${d.output.width}x${d.output.height}`, ss = this.$('s-size');
+    ss.value = [...ss.options].some(o => o.value === size) ? size : 'custom';
+    const wm = d.overlays.watermark;
+    this.$('s-wm').checked = !!wm;
+    this.fields('w').forEach(el => { const v = getPath(wm || this.wmark, el.dataset.w); el.value = v == null ? '' : v; });
+  },
+  // The form's settings on a copy of d (which may have settings the form doesn't show).
+  collect(d) {
+    d = JSON.parse(JSON.stringify(d));
+    const num = el => el.value === '' ? '' : Number(el.value);
+    this.fields('k').forEach(el => {
+      let v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? num(el) : el.value;
+      if (['intro', 'outro', 'audio.music'].includes(el.dataset.k)) v = v.trim() || null;
+      putPath(d, el.dataset.k, v);
+    });
+    if (this.$('s-wm').checked) {
+      const w = {...(d.overlays.watermark || {})};
+      this.fields('w').forEach(el => putPath(w, el.dataset.w, el.type === 'number' ? num(el) : el.value));
+      d.overlays.watermark = w;
+    } else d.overlays.watermark = null;
+    return d;
+  },
+  size() {
+    const v = this.$('s-size').value;
+    if (v !== 'custom') { const [w, h] = v.split('x'); this.$('s-w').value = w; this.$('s-h').value = h; }
+  },
+  // Shows only the settings that do something with the others as they are.
+  refresh(d) {
+    const show = (sel, on) => this.root.querySelectorAll(sel).forEach(el => el.hidden = !on);
+    const other = Math.abs(d.output.width / d.output.height - 16 / 9) > 0.01;
+    this.$('s-custom').hidden = this.$('s-size').value !== 'custom';
+    show('.frm', other);
+    show('.feed', other && d.output.framing === 'crop-feed');
+    show('.trd', d.transition.type !== 'cut');
+    this.$('s-tc-f').hidden = !d.title_cards.enabled;
+    this.$('s-kc-f').hidden = !d.overlays.kill_counter.enabled;
+    this.$('s-wm-f').hidden = !this.$('s-wm').checked;
+    show('.mus', !!d.audio.music);
+    this.$('s-lu').disabled = !d.audio.loudnorm;
+  },
+  // Marks the settings that differ from the short's style, each with a button back to it.
+  // paths: from styleDiff; onReset(paths) gets the settings to put back.
+  mark(paths, onReset) {
+    this.root.querySelectorAll('.rst').forEach(b => b.remove());
+    this.root.querySelectorAll('.chg').forEach(l => l.classList.remove('chg'));
+    const at = new Map(), SHARED = {'output.width': 's-size', 'output.height': 's-size', 'audio.target_lufs': 's-ln'};
+    for (const p of paths) {      // the field whose label carries the mark
+      const wm = 'overlays.watermark', el = p === wm ? this.$('s-wm') : SHARED[p] ? this.$(SHARED[p])
+        : p.startsWith(wm + '.') ? this.root.querySelector(`[data-w^="${p.slice(wm.length + 1)}"]`)
+        : this.root.querySelector(`[data-k="${p}"], [data-k="${p}.x"]`);
+      const lab = el && (this.root.querySelector(`label[for="${el.id}"]`) || el.closest('label'));
+      if (lab) at.set(lab, (at.get(lab) || []).concat(p));
+    }
+    for (const [lab, ps] of at) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'rst'; b.innerHTML = '&#8634;';
+      b.title = 'Changed for this short: click to go back to the style\'s setting';
+      b.setAttribute('aria-label', 'Reset ' + lab.textContent.trim().toLowerCase());
+      b.onclick = e => { e.preventDefault(); e.stopPropagation(); onReset(ps); };
+      lab.classList.add('chg'); lab.append(b);
+    }
+  },
+};
+
+// What data changes from base: {changes: the settings, nested as in a style, paths: ['output.crf', ...]}.
+// A margin is one setting (as in shorts.merged).
+function styleDiff(base, data) {
+  const changes = {}, paths = [], map = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const same = (a, b) => map(a) && map(b) ? Object.keys({...a, ...b}).every(k => same(a[k], b[k])) : JSON.stringify(a) === JSON.stringify(b);
+  (function walk(b, d, pre) {
+    for (const k of Object.keys(d)) {
+      if (map(d[k]) && map(b[k]) && k !== 'margin') walk(b[k], d[k], pre + k + '.');
+      else if (!same(b[k], d[k])) { putPath(changes, pre + k, d[k]); paths.push(pre + k); }
+    }
+  })(base, data, '');
+  return {changes, paths};
+}
+
+// Draws the video's current frame on the canvas as build.py would render it: framing_filters'
+// framing, then cut_filters' title card, kill counter and watermark, in output pixels.
+// cut: {in, out, kill_times, label, kills, weapons, offset: kills counted before this cut}, t: the
+// time in the clip. Returns which timed texts show: {title, counter}.
+const FEED_BOX = [0.72, 0.035, 0.995, 0.19];     // build.FEED_BOX
+const STYLE_FONT = '"Segoe UI", "DejaVu Sans", Arial, sans-serif';     // build.FONT_CANDIDATES, bold
+function drawStyled(canvas, video, d, cut, t) {
+  const out = d.output, W = +out.width || 1080, H = +out.height || 1920, s = Math.min(W, H) / 1080;
+  const cw = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))), ch = Math.max(1, Math.round(cw * H / W));
+  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  const g = canvas.getContext('2d'), k = cw / W, vw = video.videoWidth, vh = video.videoHeight, shown = {title: false, counter: false};
+  g.setTransform(k, 0, 0, k, 0, 0); g.filter = 'none'; g.globalAlpha = 1;
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  if (!vw || video.readyState < 2) return shown;
+  const place = f => { const w = vw * f, h = vh * f; g.drawImage(video, (W - w) / 2, (H - h) / 2, w, h); };
+  const cover = Math.max(W / vw, H / vh), contain = Math.min(W / vw, H / vh);
+  if (out.framing === 'fit') place(contain);
+  else if (out.framing === 'blur') {
+    place(cover);       // under the blur, whose edges fade out
+    g.filter = `blur(${20 * k}px) brightness(.8)`; place(cover);      // boxblur=24:2 is about a 20 px Gaussian
+    g.filter = 'none'; place(contain);
+  } else place(cover);
+  if (out.framing === 'crop-feed') {
+    const [x0, y0, x1, y1] = FEED_BOX, sw = vw * (x1 - x0), sh = vh * (y1 - y0), fw = W * (+out.feed_width || 0.9);
+    g.drawImage(video, vw * x0, vh * y0, sw, sh, (W - fw) / 2, H * (+out.feed_top || 0), fw, fw * sh / sw);
+  }
+  // Like drawtext: placed by the glyphs' own bounds, not the line's.
+  const text = (str, cfg, dsize, dmargin, o) => {
+    const size = Math.trunc((+cfg.size || dsize) * s), m = cfg.margin || {}, pos = cfg.position, tail = pos.split('-').pop();
+    const mx = (m.x === undefined ? dmargin : +m.x) * s, my = (m.y === undefined ? dmargin : +m.y) * s;
+    g.font = `bold ${size}px ${STYLE_FONT}`; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const b = g.measureText(str), w = b.width, h = b.actualBoundingBoxAscent + b.actualBoundingBoxDescent;
+    const x = tail === 'left' ? mx : tail === 'right' ? W - w - mx : (W - w) / 2;
+    const y = pos.startsWith('top') ? my : pos.startsWith('bottom') ? H - h - my : (H - h) / 2;
+    g.globalAlpha = o.alpha ?? 1;
+    if (o.box) { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - o.box, y - o.box, w + 2 * o.box, h + 2 * o.box); }
+    if (o.border) { g.lineWidth = 2 * o.border; g.lineJoin = 'round'; g.strokeStyle = o.stroke; g.strokeText(str, x, y + b.actualBoundingBoxAscent); }
+    g.fillStyle = o.fill || '#fff'; g.fillText(str, x, y + b.actualBoundingBoxAscent);
+    g.globalAlpha = 1;
+  };
+  const tc = d.title_cards, kc = d.overlays.kill_counter, wm = d.overlays.watermark, rel = t - cut.in;
+  const td = Math.min(+tc.duration || 2, cut.out - cut.in);
+  if (tc.enabled && rel > -0.05 && rel < td) {      // the video may stop a frame before In
+    const label = cut.label.charAt(0).toUpperCase() + cut.label.slice(1).toLowerCase();
+    const vals = {label, kills: cut.kills, weapons: cut.weapons.replace(/;/g, ',')};
+    const str = String(tc.text || '').replace(/\{\{|\}\}|\{(label|kills|weapons)\}/g, (m, f) => f ? vals[f] : m[0]);
+    text(str, tc, 48, 48, {box: Math.trunc(14 * s), alpha: rel < td - 0.3 ? 1 : Math.max(0, (td - rel) / 0.3)});
+    shown.title = true;
+  }
+  const n = cut.kill_times.filter(x => x <= t).length;
+  if (kc.enabled && n && rel > -0.05) {
+    text('x' + (cut.offset + n), kc, 64, 48, {border: Math.max(2, Math.trunc(3 * s)), stroke: 'rgba(0,0,0,.8)'});
+    shown.counter = true;
+  }
+  if (wm && String(wm.text || '').trim()) {
+    const a = wm.opacity === undefined || wm.opacity === '' ? 0.6 : +wm.opacity;
+    text(String(wm.text).trim(), wm, 32, 36, {border: 2, stroke: 'rgba(0,0,0,.4)', fill: `rgba(255,255,255,${a})`});
+  }
+  return shown;
+}

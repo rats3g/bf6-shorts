@@ -1,6 +1,7 @@
 """Recipes (selection templates) and short folders."""
 from __future__ import annotations
 
+import copy
 import os
 import re
 import shutil
@@ -80,6 +81,49 @@ def find_style(name: str) -> dict:
     if p is None:
         raise SystemExit(f"No style {name!r} in styles/")
     return load_yaml(p)
+
+
+# Settings that are one value though they're written as a mapping: taken whole, never merged.
+FLOW = {"recorded", "margin"}
+
+
+def merged(base: dict, over: dict) -> dict:
+    """base with over's values on top, mapping by mapping (over's own keys come after base's)."""
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in FLOW:
+            out[k] = merged(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+# A short's own style.yaml: the settings it changes from its style, and nothing else (the
+# review page's Style panel writes it, presets.save_for_short). styles/ stays as it is, and what
+# the short doesn't change keeps following its style.
+def style_file(name: str) -> Path:
+    return short_dir(name) / "style.yaml"
+
+
+def style_changes(name: str) -> dict:
+    f = style_file(name)
+    if not f.is_file():
+        return {}
+    try:
+        got = load_yaml(f)
+    except Exception as e:
+        raise SystemExit(f"{f} can't be read: {str(e).splitlines()[0]}") from None
+    if not isinstance(got, dict):
+        raise SystemExit(f"{f} can't be read: not a list of settings")
+    return got
+
+
+def short_style(name: str, recipe: dict) -> dict:
+    """The style a short builds with: its recipe's, with the short's own changes on top.
+    Without changes exactly the style file's settings, so rendered cuts stay shared."""
+    style = find_style(recipe.get("style", DEFAULT_STYLE))
+    changes = style_changes(name)
+    return merged(style, changes) if changes else style
 
 
 def style_of(recipe: dict) -> str:
@@ -369,14 +413,14 @@ def video(name: str) -> Path:
 
 
 def built(name: str) -> dict | None:
-    """The built video: {"file", "size", "built" (time), "stale": the cut list or recipe
-    changed since}; None before the first build."""
+    """The built video: {"file", "size", "built" (time), "stale": the cut list, recipe
+    or the short's own style changes are newer}; None before the first build."""
     v = video(name)
     if not v.is_file():
         return None
     st = v.stat()
     d = short_dir(name)
-    changed = max((p.stat().st_mtime for p in (d / "cutlist.csv", d / "recipe.yaml") if p.exists()), default=0)
+    changed = max((p.stat().st_mtime for p in (d / "cutlist.csv", d / "recipe.yaml", style_file(name)) if p.exists()), default=0)
     return {"file": str(v), "size": st.st_size, "built": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
             "mtime": st.st_mtime, "stale": changed > st.st_mtime}
 
