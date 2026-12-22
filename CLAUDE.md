@@ -51,7 +51,11 @@ Windows paths and Edge above and below:
   ffmpeg 6.1, `test_tracks_reads_labels_and_drops_generic_ones` (it drops audio track titles).
 - The owner may be on a phone: show UI changes as screenshots or a short recording of the demo
   (dev/demo_review.py, driven with Playwright in Chrome), and send built shorts as files.
-- Work on a branch and open a pull request: its CI runs everything on Windows.
+- Work on a branch and push it (no need to ask for that). The owner doesn't use pull requests.
+- When the tests pass here, run the Tests workflow on the branch (`workflow_dispatch`: everything
+  on Windows). If it can't be started from the session, ask the owner to run it.
+- Once that is green, ask the owner to approve the merge into `main`, with a short summary of
+  what changed. Never merge into or push to `main` without their yes.
 
 ## Sandboxes and tests
 
