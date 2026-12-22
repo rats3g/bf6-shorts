@@ -484,6 +484,9 @@ def test_thumbnail_fonts_of_this_pc(page: Page, review):
     font.select_option(label="More fonts from this PC…")
     expect(font.locator("optgroup")).to_have_count(2)
     expect(font).to_have_value("Roboto")                     # nothing picked yet
+    # A long font name doesn't push the menu out of the panel.
+    font.evaluate("s => s.add(new Option('A font with a very long name '.repeat(5)))")
+    assert font.evaluate("s => s.getBoundingClientRect().right <= document.getElementById('thopts').getBoundingClientRect().right")
     expect(font.locator("option", has_text="More fonts")).to_have_count(0)
     look = lambda: "document.getElementById('upthumb').toDataURL()"  # noqa: E731
     before = page.evaluate(look())
