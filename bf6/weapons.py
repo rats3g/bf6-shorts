@@ -572,6 +572,8 @@ def apply_group_name(group_id: str, name: str) -> int:
     if not g:
         raise SystemExit(f"No group {group_id}. Run `{CMD} name --list`.")
     name = name.strip()          # names you give are used exactly as typed
+    if not name:                 # "group_01= M4A1": the space makes two of it
+        raise SystemExit(f'No weapon name for {group_id}. Run e.g. `{CMD} name "{group_id}=M250"`.')
     rows = K.load()
     by_key = {K.key(r): r for r in rows}
     # A kill corrected since (`fix` leaves the groups) shows another weapon: no icon of it for this one.
