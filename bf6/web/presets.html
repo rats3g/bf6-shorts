@@ -5,6 +5,7 @@
 <title>Recipes and styles</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts.css">
 <style>
   :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
           --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b; }
@@ -45,6 +46,7 @@
   select, input[type=text], input[type=number], input[type=datetime-local] { background: var(--bg); color: var(--text); border: 1px solid var(--line);
           border-radius: 6px; padding: 5px 8px; font: inherit; }
   input[type=number] { width: 90px; }
+  input[type=color] { width: 48px; height: 28px; padding: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
   input.wide { width: 100%; max-width: 560px; }
   .muted, .sub { color: var(--muted); } .sub { font-size: 12px; }
   .bad { color: var(--bad); } .warn { color: var(--warn); } .ok { color: var(--ok); }
@@ -341,14 +343,18 @@ function preview(d) {
     return css.join(';');
   };
   const tc = d.title_cards, kc = d.overlays.kill_counter, wm = d.overlays.watermark;
+  const look = (cfg, text) => { const f = textFont(cfg, text); return `color:${esc(cfg.color)}` + (f ? `;font-family:'T ${f}'` : ''); };
   if (tc.enabled) {
     const text = String(tc.text || '').replace(/\{label\}/g, 'Triple').replace(/\{kills\}/g, '3').replace(/\{weapons\}/g, 'M4A1');
     const pad = px(14 * s);
-    html += `<div class="ov tc" style="${place(tc.position, tc.margin)};font-size:${px((+tc.size || 48) * s)};box-shadow:0 0 0 ${pad} rgba(0,0,0,.55)">${esc(text)}</div>`;
+    html += `<div class="ov tc" style="${place(tc.position, tc.margin)};font-size:${px((+tc.size || 48) * s)};${look(tc, text)};box-shadow:0 0 0 ${pad} rgba(0,0,0,.55)">${esc(text)}</div>`;
   }
-  if (kc.enabled) html += `<div class="ov kc" style="${place(kc.position, kc.margin)};font-size:${px((+kc.size || 64) * s)}">x3</div>`;
-  if (wm && String(wm.text || '').trim())
-    html += `<div class="ov" style="${place(wm.position, wm.margin)};font-size:${px((+wm.size || 32) * s)};opacity:${+wm.opacity}">${esc(wm.text)}</div>`;
+  if (kc.enabled) html += `<div class="ov kc" style="${place(kc.position, kc.margin)};font-size:${px((+kc.size || 64) * s)};${look(kc, 'x3')}">x3</div>`;
+  const pic = wm && wm.picture && pictureUrl(wm.picture);
+  if (pic)
+    html += `<img class="ov" alt="" src="${esc(pic)}" style="${place(wm.position, wm.margin)};height:${px((+wm.picture_size || 120) * s)};opacity:${+wm.opacity}">`;
+  else if (wm && !wm.picture && String(wm.text || '').trim())
+    html += `<div class="ov" style="${place(wm.position, wm.margin)};font-size:${px((+wm.size || 32) * s)};${look(wm, wm.text)};opacity:${+wm.opacity}">${esc(wm.text)}</div>`;
   pv.innerHTML = html;
 }
 

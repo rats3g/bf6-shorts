@@ -1,0 +1,8 @@
+/* The fonts for a short's texts and its thumbnail (looks.FONTS). "T ": not mixed up with the PC's own. */
+@font-face { font-family: 'T Roboto'; src: url('/fonts/roboto.woff2') format('woff2'); }
+@font-face { font-family: 'T Open Sans'; src: url('/fonts/open-sans.woff2') format('woff2'); }
+@font-face { font-family: 'T Montserrat'; src: url('/fonts/montserrat.woff2') format('woff2'); }
+@font-face { font-family: 'T Oswald'; src: url('/fonts/oswald.woff2') format('woff2'); }
+@font-face { font-family: 'T Anton'; src: url('/fonts/anton.woff2') format('woff2'); }
+@font-face { font-family: 'T Bebas Neue'; src: url('/fonts/bebas-neue.woff2') format('woff2'); }
+@font-face { font-family: 'T Bangers'; src: url('/fonts/bangers.woff2') format('woff2'); }

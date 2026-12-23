@@ -25,6 +25,7 @@ intro: null             # path to a clip played first (relative to the bf6-short
 outro: null             # path to a clip played last
 # Positions: top-left | top | top-right | center | bottom-left | bottom | bottom-right.
 # Margins are in pixels at 1080p (scaled with the short side): a number, or {x: .., y: ..}.
+# Fonts: Standard (Segoe UI Bold) | Roboto | Open Sans | Montserrat | Oswald | Anton | Bebas Neue | Bangers. Colors: '#rrggbb'.
 title_cards:
   enabled: false
   text: '{label}'       # {label}, {kills}, {weapons}
@@ -32,6 +33,8 @@ title_cards:
   margin: {x: 48, y: 48}
   duration: 2           # seconds from the start of each cut
   size: 48
+  font: Standard
+  color: '#ffffff'
 overlays:
   kill_counter:
     enabled: false
@@ -39,6 +42,8 @@ overlays:
     position: top-right
     margin: {x: 48, y: 48}
     size: 64
+    font: Standard
+    color: '#ffffff'
   watermark: null       # e.g. {text: rats3g, position: bottom-right, margin: 36, size: 32, opacity: 0.6}
 audio:
   game_volume: 1

@@ -24,6 +24,7 @@ from pathlib import Path
 
 from . import shorts as R
 from .inventory import load_clips
+from .looks import FONTS
 from .moments import LABELS, NOT_KILLS, with_streaks
 from .util import ROOT, WORK, atomic_write_json, find_tool, log, parse_dt, read_json, run
 
@@ -40,7 +41,6 @@ NO_WEAPON = {"", "?", "unknown"} | NOT_KILLS
 AFTER_KILL = 0.3         # the frame: this long after the kill (the kill feed and counter show it)
 THUMBS = WORK / "upload"
 LAST_LOOK = WORK / "thumbnail-look.json"
-FONTS = ["Roboto", "Open Sans", "Montserrat", "Oswald", "Anton", "Bebas Neue", "Bangers"]   # web/fonts/
 POSITIONS = ["top", "middle", "bottom"]
 TEXT_MAX = 200
 SIZES = (40, 320)        # pixels on a 1080 wide thumbnail

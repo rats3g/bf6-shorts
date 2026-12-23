@@ -594,7 +594,12 @@ Settings:
   keep text clear of the YouTube overlay (top bar, and caption and channel at the bottom).
   A cut's own text, typed on the review page, uses these settings too, also with `enabled: false`.
 - **overlays**: `kill_counter` (`mode: cut` counts within each cut, `mode: short` keeps
-  counting across the whole short), and a text `watermark`.
+  counting across the whole short), and a `watermark`: a text, or a `picture` in its place (a PNG,
+  JPG, WebP or BMP file; transparent parts stay transparent) that is `picture_size` pixels high at 1080p.
+- **font** and **color**, for the title cards, the kill counter and a text watermark each: `Standard`
+  (Segoe UI Bold) or one of the thumbnail's fonts (Roboto, Open Sans, Montserrat, Oswald, Anton, Bebas
+  Neue, Bangers), and a color like `'#ffd54a'` (with the quotes). Those fonts have the Latin letters
+  of Western Europe; a text with other characters (Привет, Łódź) is drawn in the standard font.
 - **audio**: `game_volume`; an optional `music` track, which lowers the game audio to
   `duck` while it plays; and `loudnorm` to `target_lufs`.
 
