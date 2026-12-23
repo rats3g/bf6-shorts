@@ -146,6 +146,23 @@ def test_tab_and_selected_cut_survive_a_reload(page: Page, review):
     expect(page.locator("#view-l")).to_be_visible()
     expect(page.locator("#cutlist .item").nth(2)).to_have_class(re.compile(r"\bsel\b"))
 
+
+@pytest.mark.parametrize("button, hash_", [("#tab-l", "#cut"), ("#bchg", "#cut/0/style")])
+def test_a_click_before_the_page_has_loaded_counts(page: Page, review, button, hash_):
+    """Cut list or Customize, clicked while the short's data is still on its way: the page went
+    back to Candidates."""
+    accept_all(review)
+    held = []
+    page.route("**/api/state*", held.append)
+    page.goto(review.url)
+    wait_until(lambda: page.evaluate("1") and held, what="the page asking for its data")
+    page.locator(button).click()
+    held[0].continue_()
+    expect(page).to_have_url(review.url + hash_)
+    expect(page.locator("#view-l")).to_be_visible()
+    expect(page.locator("#cutlist .item")).to_have_count(3)
+
+
 def test_transition_length_only_for_a_transition_with_a_length(page: Page, review):
     accept_all(review)
     page.goto(review.url + "#cut")
