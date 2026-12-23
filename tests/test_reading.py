@@ -59,6 +59,22 @@ def test_a_line_without_brackets_is_an_icon_line(reads):
     assert reads(["M4A1"], [], [])["weapon"] == "M4A1"
 
 
+def test_a_new_weapon_close_to_a_listed_one_is_kept_as_written(reads):
+    got = reads(*[["AK-203"]] * 6)                                       # AK-205 is on the list
+    assert (got["weapon"], got["text"], got["conf"], got["clear"]) == ("AK-203", "AK-203", 0.5, True)
+
+
+@pytest.mark.parametrize("groups", [
+    [["CZ73A1"], ["CZ3A1X"]],                       # errors that differ: OCR
+    [["ez3ar"], ["EZ3A1"]],                         # one read is the listed name but for look-alike characters
+    [["CZ73A1"], ["CZ73A1"], ["CZ3A1"]],                  # one read is the listed name
+    [["CZ73A1"]],                                   # read once: could be anything
+])
+def test_an_ocr_error_is_still_the_listed_weapon(reads, groups):
+    got = reads(*groups)
+    assert got["weapon"] == "CZ3A1" and got["conf"] >= 0.7 and "clear" not in got
+
+
 # ---------------------------------------------------------------- what a line is
 @pytest.mark.parametrize("text, wipe", [("Echo SQUAD", True), ("Echo SQUAR", True), ("SoUAD", True), ("CREEP SQUAD 194", False),
                                         ("Squadron42", False), ("", False), (None, False)])

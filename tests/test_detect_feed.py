@@ -11,6 +11,7 @@ import pytest
 
 from bf6 import detect as D
 from bf6 import names as N
+from bf6 import weapon_text as WT
 from bf6 import weapons as W
 from bf6.util import read_json
 from conftest import REPO
@@ -109,6 +110,16 @@ def test_weapons_written_as_text(feed, templates):
     got = found(feed("text", lines, 24))
     assert times(got["kills"]) == [2, 6, 13]
     assert [k["wtext"]["weapon"] for k in got["kills"]] == ["M67", "SCW-10", "M4A1"]
+
+
+def test_a_new_weapon_written_as_text_is_flagged_then_known(feed, templates, monkeypatch):
+    """[SCW-12] was silently taken for the SCW-10 on the list."""
+    lines = [(2, "kill", "[SCW-12]", "Waspinator"), (6, "kill", "[SCW-10]", "Colinw"), (13, "kill", "[SCW-12]", "Hopper")]
+    N.ensure(CFG, {"a": info(feed("steady1080"))}, ["a"])
+    read = lambda: [(k["wtext"]["weapon"], k["wtext"]["conf"] < 0.7) for k in found(feed("new", lines, 24))["kills"]]  # noqa: E731
+    assert read() == [("SCW-12", True), ("SCW-10", False), ("SCW-12", True)]
+    monkeypatch.setattr(WT, "known", lambda: WT.Known([{"weapon": "SCW-12", "weapon_text": "SCW-12", "manual": "true"}]))
+    assert read() == [("SCW-12", False), ("SCW-10", False), ("SCW-12", False)]
 
 
 def test_the_name_template_is_made_once(feed, templates, monkeypatch):
