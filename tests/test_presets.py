@@ -171,6 +171,8 @@ def test_an_unreadable_file_opens_with_defaults_and_saving_replaces_it(lib):
     ("style", "output.framing", "stretch", "Framing must be one of: crop, blur, crop-feed, fit"),
     ("style", "output.preset", "turbo", "Encoder preset must be one of"),
     ("style", "transition.type", "fade; rm", "Transition: an ffmpeg xfade name, or cut"),
+    ("style", "punch_in.zoom", 0, "Punch-in zoom must be between 1 and 100"),
+    ("style", "punch_in.duration", "", "Punch-in length must be a number"),
     ("style", "title_cards.text", "{label} {streak}", "Title card text: unknown {streak}"),
     ("style", "title_cards.text", "{", "Title card text: write { and } only around"),
     ("style", "title_cards.position", "left", "Title card position must be one of: top-left"),
@@ -258,7 +260,7 @@ def test_the_shipped_recipes_and_styles(lib):
         d = P.read("style", s["name"])["data"]
         sizes[s["name"]] = (d["output"]["width"], d["output"]["height"])
         assert d["transition"]["type"] == "cut" and d["intro"] is None and d["outro"] is None
-        assert not d["title_cards"]["enabled"] and not d["overlays"]["kill_counter"]["enabled"]
+        assert not d["punch_in"]["enabled"] and not d["title_cards"]["enabled"] and not d["overlays"]["kill_counter"]["enabled"]
         assert d["overlays"]["watermark"] is None and d["audio"]["music"] is None
     assert sizes == {"vertical-1080p": (1080, 1920), "vertical-2k": (1440, 2560), "vertical-4k": (2160, 3840)}
     out = P.STYLE_DEFAULTS["output"]

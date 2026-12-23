@@ -392,10 +392,16 @@ straight to the short folder.
     parts ("1 of 2", "2 of 2") are cuts like any other, with their own trims, transition and
     audio, and can be split again; the timeline shows the other parts and what is left out.
     Next to each other they still count as one: one title card, a kill counter that counts on.
+  - **Your own text** on a cut ("wait for the grenade") shows at its start, in place of the title
+    card there, and also when the short has no title cards. It has the title card's position, size
+    and time: set them under *Title cards* in the *Style* tab. The picture beside the recording
+    shows it as you type, and the page says so when it's too wide. Each part of a split cut can
+    have its own; splitting a cut leaves its text on the first part. No emoji: the build can't
+    draw them.
   - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.
   - Per cut, you can override the transition into it or remove the cut. **Undo** (`U`, in the
     note that shows, until the next change) puts a removed cut back where it was, with its
-    trims, transition and audio pick.
+    trims, transition, audio pick and text.
   - Audio, for a recording with several audio tracks: check the tracks to mix for this cut.
     Solo plays the cut with one track only, Default goes back to `audio_tracks` from
     `config.yaml`, and Play cut plays the chosen mix.
@@ -430,12 +436,12 @@ style of your own), at any time after the short was made. It's written to the sh
 `recipe.yaml`; the page then says the video is out of date until you build again.
 
 **Customize**, beside it (or the *Style* tab over the cut list), changes that style for this
-short only: framing, size, title cards, kill counter, watermark, transitions, music and the
+short only: framing, size, punch-in on kills, title cards, kill counter, watermark, transitions, music and the
 rest, with the same form as the *Recipes and styles* page.
 
-- Beside the recording, the cut editor shows the cut in the short's style, live: framing, title
-  card, kill counter and watermark change as you edit, also while it plays. Editing a title card
-  or the kill counter while paused jumps to where it shows; ◀ ▶ go to another cut. Transitions,
+- Beside the recording, the cut editor shows the cut in the short's style, live: framing, punch-in,
+  title card, kill counter and watermark change as you edit, also while it plays. Editing the
+  punch-in, a title card or the kill counter while paused jumps to where it shows; ◀ ▶ go to another cut. Transitions,
   sound settings, intro and outro are only in the build.
 - Changes are saved as you make them. Changed settings are blue, with ↺ to go back to the
   style's; *Reset all* drops every change (*Undo* brings them back).
@@ -522,7 +528,7 @@ vertical at 60 fps with hard cuts, center-cropped, and nothing added on top of t
 - `vertical-2k`: 1440×2560.
 - `vertical-4k`: 2160×3840.
 
-Title cards, a kill counter, a watermark, transitions or music: make a style of your own on
+A punch-in on kills, title cards, a kill counter, a watermark, transitions or music: make a style of your own on
 the *Recipes and styles* page, starting from one of these. Shorts made with the styles of
 earlier versions (`shorts`, `shorts-plain`, `montage`, `clean`) build with `vertical-1080p`
 once an update has removed them; one of those you edited is kept and still used.
@@ -539,10 +545,13 @@ Settings:
   - `fit`: the whole frame with black bars.
 - **transition**: any ffmpeg xfade type (`fade`, `wipeleft`, `slideup`, `circleopen`, …)
   with a duration, or `cut`.
+- **punch_in**: a quick zoom at every kill (`zoom: 12` is 12% closer) that eases back within
+  `duration` seconds. Off unless you turn it on; texts on top don't zoom.
 - **intro / outro**: optional clips added at the start and end.
 - **title_cards**: text using `{label}`, `{kills}` and `{weapons}`, plus position, size,
   duration and `margin` (a number or `{x, y}`, in pixels at 1080p). On a vertical short,
   keep text clear of the YouTube overlay (top bar, and caption and channel at the bottom).
+  A cut's own text, typed on the review page, uses these settings too, also with `enabled: false`.
 - **overlays**: `kill_counter` (`mode: cut` counts within each cut, `mode: short` keeps
   counting across the whole short), and a text `watermark`.
 - **audio**: `game_volume`; an optional `music` track, which lowers the game audio to

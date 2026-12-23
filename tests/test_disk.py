@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 import shutil
+import threading
+import time
 
 import pytest
 
@@ -11,6 +13,7 @@ from bf6 import audio as A
 from bf6 import build as B
 from bf6 import disk as D
 from bf6 import home as H
+from bf6 import review as RV
 from bf6 import shorts as R
 from bf6 import util
 from bf6.kills import FIELDS as KILL_FIELDS
@@ -261,6 +264,67 @@ def test_a_split_cuts_next_part_goes_on(lib, monkeypatch):
     apart = B.plan_short("s", quiet=True)["segs"][2]["file"]
     cut("s", [("here_4000", 37, 41), ("here_4000", 41.5, 44)])
     assert B.plan_short("s", quiet=True)["segs"][1]["file"] == apart
+
+
+def test_a_cuts_own_text_takes_the_place_of_its_title_card(lib, monkeypatch):
+    """Also with title cards off, and on a split cut's next part, which gets no title card."""
+    monkeypatch.setattr(B, "font_path", lambda: "font.ttf")
+    rows = [{"moment_id": "here_4000", "in": 37, "out": 41}, {"moment_id": "here_4000", "in": 41.5, "out": 44},
+            {"moment_id": "here_1000", "in": 7, "out": 12}]
+
+    def plan(*texts) -> dict:
+        R.save_cutlist("s", [{**r, "text": t} for r, t in zip(rows, texts)])
+        return B.plan_short("s", quiet=True)
+
+    def files(p: dict) -> list:
+        return [s["file"].name for s in p["segs"]]
+    plain, typed = plan("", "", ""), plan("", "wait for {it}: 100%", "")
+    assert counted(plain) == [] and counted(typed) == ["wait for {it}: 100%"]          # as typed
+    assert [a == b for a, b in zip(files(plain), files(typed))] == [True, False, True]  # the others are reused
+    assert files(plan("", "something else", ""))[1] != files(typed)[1]
+
+    (R.short_dir("s") / "style.yaml").write_text("title_cards: {enabled: true, text: '{label}'}\n", encoding="utf-8")
+    assert counted(plan("", "", "")) == ["Double", "Single"]
+    assert counted(plan("first", "", "")) == ["first", "Single"]
+    assert counted(plan("first", "then", "")) == ["first", "then", "Single"]
+    assert counted(plan("", "then", "last")) == ["Double", "then", "last"]
+
+
+def test_the_review_page_waits_for_a_change_being_saved(lib, monkeypatch):
+    """A reload right after typing a text read the cut list while it was being replaced: Windows
+    refuses that, and the page stayed empty."""
+    saving, save = threading.Event(), R.save_cutlist
+
+    def slow(name, items):
+        f = R.short_dir(name) / "cutlist.csv"
+        f.unlink()                      # can't be read meanwhile
+        saving.set()
+        time.sleep(0.3)
+        save(name, items)
+    monkeypatch.setattr(R, "save_cutlist", slow)
+    t = threading.Thread(target=RV.post, args=("s", "cutlist", {"items": [
+        {"moment_id": "here_1000", "in": 7, "out": 12, "text": "last"}]}))
+    t.start()
+    assert saving.wait(5)
+    got = RV.state("s")["cutlist"]
+    t.join()
+    assert [c["text"] for c in got] == ["last"]
+
+
+def test_rendered_cuts_keep_their_file_names():
+    """The names v0.12 gave: they can be the only copy of a clip that's gone, so a new setting must
+    not change them while it isn't used."""
+    seg = {"src_id": "clip", "in": 7.0, "out": 12.0, "label": "double", "weapons": "M4A1", "kill_times": [10.0, 11.0],
+           "counter_offset": 0, "audio": [1], "text": ""}
+    drawn = {"title_cards": {"enabled": True, "text": "{label}"}, "overlays": {"kill_counter": {"enabled": True}}}
+    assert B.cut_file(seg, {}).stem == "d19d42c1620574a9"
+    assert B.cut_file(seg, drawn).stem == "ca238516e154a6f8"
+    assert B.cut_file({**seg, "in": 10.5, "continues": True}, drawn).stem == "d7dc33fc3fcafd1f"
+    punch = {"enabled": True, "zoom": 12, "duration": 0.35}
+    assert B.cut_file(seg, {"punch_in": {**punch, "enabled": False}}).stem == "d19d42c1620574a9"
+    assert B.cut_file({**seg, "in": 7.0}, {"punch_in": punch}).stem != "d19d42c1620574a9"
+    no_kill = {**seg, "in": 11.5}                                          # nothing to zoom in on
+    assert B.cut_file(no_kill, {"punch_in": punch}) == B.cut_file(no_kill, {})
 
 
 def test_a_missing_clips_trimmed_cut_keeps_its_rendered_file(lib):

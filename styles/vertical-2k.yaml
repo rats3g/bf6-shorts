@@ -16,6 +16,11 @@ output:
 transition:
   type: cut             # any ffmpeg xfade type (fade, wipeleft, slideup, circleopen, ...) or "cut"
   duration: 0.5
+# A quick zoom at every kill that eases back.
+punch_in:
+  enabled: false
+  zoom: 12              # how much closer at the kill, in percent
+  duration: 0.35        # seconds until it's back
 intro: null             # path to a clip played first (relative to the bf6-shorts folder)
 outro: null             # path to a clip played last
 # Positions: top-left | top | top-right | center | bottom-left | bottom | bottom-right.
