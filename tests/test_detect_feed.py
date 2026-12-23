@@ -62,6 +62,14 @@ def templates(monkeypatch, tmp_path):
     return tmp_path / "names"
 
 
+@pytest.fixture
+def sways(monkeypatch) -> list[bool]:
+    """What detection took each clip's HUD for."""
+    chosen, real = [], D.hud_sways
+    monkeypatch.setattr(D, "hud_sways", lambda steps: chosen.append(real(steps)) or chosen[-1])
+    return chosen
+
+
 def found(path, height: int = 1080, cfg=CFG, **options) -> dict:
     clip = info(path, height)
     assert N.ensure(cfg, {"a": clip}, ["a"])
@@ -75,10 +83,10 @@ def times(rows: list[dict]) -> list[int]:
 
 
 @pytest.mark.parametrize("height", [1080, 720])
-def test_kills_deaths_and_spawns(feed, templates, height):
+def test_kills_deaths_and_spawns(feed, templates, height, sways):
     got = found(feed(f"steady{height}", height=height), height)
     assert times(got["kills"]) == KILLS                       # not the ping, the teammate's or the first one
-    assert got["preexisting"] == 1
+    assert got["preexisting"] == 1 and sways == [False]
     assert all(k["detect_conf"] >= 0.9 and k["icon"].shape == (30, 150, 3) and not k["wtext"] for k in got["kills"])
     assert times(got["deaths"]) == [23]
     assert got["spawns"] == [pytest.approx(27, abs=0.35)] == [got["deaths"][0]["respawn"]]
@@ -89,20 +97,15 @@ def test_deaths_only_for_a_clip_analyzed_before_they_were(feed, templates):
     assert got["kills"] == [] and times(got["deaths"]) == [23] and len(got["spawns"]) == 1
 
 
-def test_a_hud_that_sways(feed, templates, monkeypatch):
-    chosen = []
-    real = D.hud_sways
-    monkeypatch.setattr(D, "hud_sways", lambda steps: chosen.append(real(steps)) or chosen[-1])
+def test_a_hud_that_sways(feed, templates, sways):
     got = found(feed("swaying", sway=5))
-    assert chosen == [True]
+    assert sways == [True]
     assert times(got["kills"]) == KILLS and times(got["deaths"]) == [23]
-    found(feed("steady1080"))
-    assert chosen == [True, False]
 
 
 def test_weapons_written_as_text(feed, templates):
     lines = [(2, "kill", "[M67]", "Waspinator"), (6, "kill", "[SCW-10]", "Colinw"), (13, "kill", "[M4A1]", "Hopper")]
-    found(feed("steady1080"))                                 # finds the name: too few lines here for that
+    N.ensure(CFG, {"a": info(feed("steady1080"))}, ["a"])     # finds the name: too few lines here for that
     got = found(feed("text", lines, 24))
     assert times(got["kills"]) == [2, 6, 13]
     assert [k["wtext"]["weapon"] for k in got["kills"]] == ["M67", "SCW-10", "M4A1"]

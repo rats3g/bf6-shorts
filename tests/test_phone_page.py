@@ -301,7 +301,7 @@ def test_build_cancel_watch_save_and_copy(tool, phone: Page):
     assert not list(tool.short.glob("*.mp4")) and not (tool.root / "work" / "build" / "demo").exists()
     m.locator("#b-go").tap()
     expect(m.locator("#b-text")).to_contain_text("Building")
-    expect(m.locator("#built")).to_be_visible(timeout=90_000)
+    expect(m.locator("#built")).to_be_visible(timeout=180_000)      # with other tests running on every core
     m.evaluate("$('built').play()")
     wait_until(lambda: m.evaluate("$('built').currentTime > 0.3"), what="the video to play")
     assert m.evaluate("$('built').playsInline && !document.fullscreenElement && !document.webkitFullscreenElement")
