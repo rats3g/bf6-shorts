@@ -20,7 +20,7 @@ import numpy as np
 from rapidfuzz import fuzz
 
 from .ocr import ocr_words, prep_text
-from .util import ASSETS, CMD, WORK, atomic_imwrite, atomic_write_json, log, read_json
+from .util import ASSETS, CMD, WORK, atomic_imwrite, atomic_write_json, imread, log, read_json
 
 BUILT = WORK / "names"
 BUILT_JSON = BUILT / "names.json"
@@ -61,7 +61,7 @@ def _scaled(img: np.ndarray, ref: int, height: int) -> np.ndarray:
 
 def marker_template(height: int) -> np.ndarray:
     ref = min(MARKERS, key=lambda h: abs(h - height))
-    return _scaled(cv2.imread(str(ASSETS / MARKERS[ref]), cv2.IMREAD_GRAYSCALE), ref, height)
+    return _scaled(imread(ASSETS / MARKERS[ref], cv2.IMREAD_GRAYSCALE), ref, height)
 
 
 def available(player: str) -> dict[int, "Path"]:
@@ -80,7 +80,7 @@ def template_for(player: str, height: int) -> np.ndarray:
     if not have:
         raise RuntimeError(f"no name template for {player!r}: run `{CMD} find-name`")
     ref = min(have, key=lambda h: abs(h - height))
-    return _scaled(cv2.imread(str(have[ref]), cv2.IMREAD_GRAYSCALE), ref, height)
+    return _scaled(imread(have[ref], cv2.IMREAD_GRAYSCALE), ref, height)
 
 
 def _key(entry: dict) -> int:

@@ -145,7 +145,7 @@ def shows_my_name(img) -> bool:
         for p in BUILT.glob("*_*.png"):
             h = p.stem.rsplit("_", 1)[1]
             if h.isdigit():
-                t = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+                t = imread(p, cv2.IMREAD_GRAYSCALE)
                 if t is not None:
                     t = _scaled(t, int(h), 1080)
                     _NAME_TPLS += [(t, 0.75), (t[:, t.shape[1] // 3:], 0.75)]
