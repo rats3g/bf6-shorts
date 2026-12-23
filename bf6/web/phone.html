@@ -111,7 +111,11 @@
   .chips button { min-height: 44px; padding: 8px 14px; border-radius: 22px; }
   #w-when button { padding: 8px 10px; }
   .chips button[aria-pressed=true] { background: #1d3b6e; border-color: var(--accent); }
-  #w-from { margin: -2px 0 10px; }
+  .pill { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding-left: 14px; border: 1px solid var(--accent); border-radius: 22px; background: #1d3b6e; overflow-wrap: anywhere; }
+  .chips .pill button { min-width: 44px; padding: 0; background: none; border: 0; font-size: 20px; line-height: 1; }
+  #w-weapons:not(:empty) { margin-bottom: 10px; } #w-panel { scroll-margin-top: calc(60px + env(safe-area-inset-top)); }
+  #w-add { width: 100%; } #w-list { margin-top: 6px; } #w-list button:last-child { border-bottom: 0 !important; } #w-list button { display: block; width: 100%; min-height: 44px; padding: 8px 12px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  #v-new.adding { padding-bottom: 50vh; }      /* room to scroll the list above the keyboard */
   .panel .chips + .sub, .panel select + .sub { margin: 10px 0 0; } .panel .sub:empty { display: none; }
   .split { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .split h2 { margin: 0; }
   .step { display: flex; align-items: center; gap: 4px; }
@@ -169,7 +173,11 @@
     <div class="panel"><h2>When</h2><div class="chips" id="w-when" role="group" aria-label="When"></div><p class="sub" id="w-time"></p></div>
     <div class="panel split"><h2 id="w-kl">Kills at least</h2>
       <div class="step"><button id="w-less" aria-label="Fewer kills">&#8722;</button><output id="w-kills" aria-labelledby="w-kl"></output><button id="w-more" aria-label="More kills">+</button></div></div>
-    <div class="panel"><h2>Weapons</h2><p class="sub" id="w-from">The weapons in your clips, most used first. Tap one or more.</p><div class="chips" id="w-weapons" role="group" aria-label="Weapons" aria-describedby="w-from"></div></div>
+    <div class="panel" id="w-panel"><h2><label for="w-add">Weapons</label></h2>
+      <div class="chips" id="w-weapons" role="group" aria-label="Only these weapons"></div>
+      <input type="text" id="w-add" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <div id="w-list" role="group" aria-label="Weapons in your clips" hidden></div>
+      <p class="sub" id="w-none" role="status"></p></div>
     <p class="sub" id="w-bad"></p>
   </section>
 

@@ -5,7 +5,7 @@
 const copyOf = o => JSON.parse(JSON.stringify(o));
 
 // ------------------------------------------------------------ what to pick
-let draft = null;       // the new short: {opts: what there is, recipe, when, kills, weapons, all: every weapon shown, name, named, style, found}
+let draft = null;       // the new short: {opts: what there is, recipe, when, kills, weapons, name, named, style, found}
 async function startNew() {
   draft = null; render();
   let opts;
@@ -13,7 +13,7 @@ async function startNew() {
   if (shown !== NEW) return;
   $('w-bad').textContent = opts.unreadable.length ? `Can't be read, see the PC: ${opts.unreadable.join(', ')}` : '';
   if (!opts.recipes.length) { problem({said: true, message: 'There is no recipe on the PC to start from.'}); return; }
-  draft = {opts, all: false, named: false, name: ''};
+  draft = {opts, named: false, name: ''};
   $('w-recipe').innerHTML = opts.recipes.map(r => `<option>${esc(r.name)}</option>`).join('');
   takeRecipe();
   if (tab === 'look') go('#/new'); else render();       // the page was loaded again there: what was chosen is gone
@@ -28,6 +28,7 @@ function takeRecipe() {
   const r = recipeNow();
   Object.assign(draft, {when: r.own_time ? 'recipe' : 'all', kills: Math.min(99, Math.max(1, r.kills)), weapons: [...r.weapons], style: r.style});
   if (!draft.named) draft.name = r.suggest;
+  adding = false; $('w-add').value = '';
   picksShown();
 }
 function picksShown() {
@@ -39,17 +40,50 @@ function picksShown() {
   $('w-time').textContent = draft.when !== 'session' ? '' : day(s.from) === day(s.to) ? `${day(s.from)}, ${hour(s.from)} to ${hour(s.to)}` : `${when(s.from)} to ${when(s.to)}`;
   $('w-kills').textContent = draft.kills;
   $('w-less').disabled = draft.kills <= 1; $('w-more').disabled = draft.kills >= 99;
-  // The most used ones, and those that are chosen; a recipe may name one that no clip has.
-  const has = (list, w) => list.some(x => x.toLowerCase() === w.toLowerCase());
-  const every = [...o.weapons, ...[...r.weapons, ...draft.weapons].filter((w, i, a) => !has(o.weapons, w) && !has(a.slice(0, i), w))];
-  const list = draft.all ? every : every.filter((w, i) => i < 10 || has(draft.weapons, w) || has(r.weapons, w));
-  chips($('w-weapons'), [{text: 'Any weapon', on: !draft.weapons.length, tap: () => { draft.weapons = []; picksShown(); }},
-    ...list.map(w => ({text: w, on: has(draft.weapons, w), tap: () => {
-      draft.weapons = has(draft.weapons, w) ? draft.weapons.filter(x => x.toLowerCase() !== w.toLowerCase()) : [...draft.weapons, w];
-      picksShown();
-    }})), ...(list.length < every.length ? [{text: `Show all ${every.length}`, tap: () => { draft.all = true; picksShown(); }}] : [])]);
+  $('w-weapons').innerHTML = draft.weapons.map(w => `<span class="pill">${esc(w)}<button aria-label="Remove ${esc(w)}">&#10005;</button></span>`).join('');
+  [...$('w-weapons').children].forEach((el, i) => { el.lastChild.onclick = () => { draft.weapons.splice(i, 1); picksShown(); }; });
+  $('w-add').placeholder = draft.weapons.length ? 'Add another weapon' : 'Any weapon. Type to pick';
+  offerWeapons();
   count();
 }
+// The weapon field: the weapons in the clips that match what's typed, the most used first, in a list of the page's own
+// (a <datalist> works differently on iPhone and Android).
+const plainName = w => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), same = (a, b) => a.toLowerCase() === b.toLowerCase();
+function weaponsLike(text) {       // a recipe may name one that no clip has
+  const t = plainName(text), left = [...draft.opts.weapons, ...recipeNow().weapons]
+    .filter((w, i, a) => a.findIndex(x => same(x, w)) === i && !draft.weapons.some(x => same(x, w)));
+  return [...left.filter(w => plainName(w).startsWith(t)), ...left.filter(w => plainName(w).indexOf(t) > 0)];
+}
+let adding = false;       // the list is open
+function offerWeapons() {
+  const text = $('w-add').value.trim(), list = adding ? weaponsLike(text) : [];
+  $('v-new').classList.toggle('adding', adding);
+  $('w-list').hidden = !list.length;
+  $('w-list').replaceChildren(...list.map(w => {
+    const b = document.createElement('button');
+    b.textContent = w; b.onclick = () => addWeapon(w);
+    return b;
+  }));
+  $('w-none').textContent = !adding || list.length ? '' : text ? `No other weapon in your clips matches “${text}”` : 'No other weapons in your clips';
+}
+function addWeapon(w) {
+  adding = false; $('w-add').value = '';
+  if (w) draft.weapons.push(w);
+  $('w-add').blur();           // the keyboard goes, and the count shows
+  if (w) picksShown(); else offerWeapons();
+}
+const typedWeapon = () => { const t = plainName($('w-add').value); return t ? weaponsLike(t).find(w => plainName(w) === t) : null; };
+$('w-add').onfocus = () => { if (!draft || adding) return; adding = true; offerWeapons(); $('w-panel').scrollIntoView({block: 'start'}); };
+$('w-add').oninput = () => { if (draft) { adding = true; offerWeapons(); } };
+$('w-add').onkeydown = e => {
+  if (!draft) return;
+  if (e.key === 'Escape') addWeapon(null);
+  if (e.key !== 'Enter') return;
+  const text = $('w-add').value.trim(), w = typedWeapon() || (text && weaponsLike(text)[0]);
+  if (w || !text) addWeapon(w);        // else it stays, with the line that nothing matches
+};
+// A tap elsewhere: a name typed in full counts, half a name goes, so what's in the pills is what's picked.
+document.addEventListener('click', e => { if (adding && draft && !$('w-panel').contains(e.target)) addWeapon(typedWeapon()); }, true);
 function chips(box, list) {
   const at = [...box.children].indexOf(document.activeElement);
   box.replaceChildren(...list.map(c => {

@@ -408,8 +408,9 @@ def test_a_new_short_from_the_phone(tool, page: Page, phone: Page):
     expect(m.locator("#bar-go")).to_be_disabled()
     m.locator("#w-recipe").select_option("my-m4")
     expect(m.locator("#w-about")).to_have_text("My M4A1.")
-    expect(m.get_by_role("button", name="M4A1")).to_have_attribute("aria-pressed", "true")
+    expect(m.locator(".pill")).to_have_text(re.compile("^M4A1"))
     expect(m.locator("#bar-text")).to_have_text("2 moments match")
+    m.locator("#w-add").fill("scw")
     m.get_by_role("button", name="SCW-10").tap()
     expect(m.locator("#bar-text")).to_have_text("3 moments match")
     m.get_by_role("button", name="Last session").tap()
@@ -459,24 +460,46 @@ def test_a_new_short_from_the_phone(tool, page: Page, phone: Page):
     expect(m.locator(".short")).to_have_count(2)                               # not to the two screens
 
 
-def test_the_weapons_of_a_big_library(tool, phone: Page):
-    """The ten most used and those chosen at first, then all of them; the page says where they come from."""
+def test_weapons_are_added_by_name_and_taken_out_again(tool, phone: Page):
     m, f = phone, tool.root / "kills.csv"
     lines = f.read_text(encoding="utf-8").splitlines()
     row = next(r for r in lines if ",M4A1," in r)
-    lines += [row.replace(",M4A1,", f",Gun {i:02},") for i in range(1, 21) for _ in range(40 - i)]
+    lines += [row.replace(",M4A1,", f",Gun-{i:02},") for i in range(1, 21) for _ in range(40 - i)]
     f.write_text("\n".join(lines) + "\n", encoding="utf-8")
     m.locator("#new").tap()
-    expect(m.locator("#w-from")).to_contain_text("weapons in your clips")
-    chips = m.locator("#w-weapons button")
-    expect(chips).to_have_count(12)                                            # Any weapon, ten, Show all
-    assert chips.all_text_contents()[:3] == ["Any weapon", "Gun 01", "Gun 02"]
-    m.get_by_role("button", name=re.compile("Show all")).tap()
-    expect(m.get_by_role("button", name="Gun 20")).to_be_visible()
-    m.get_by_role("button", name="SCW-10").tap()
-    expect(m.get_by_role("button", name="SCW-10")).to_have_attribute("aria-pressed", "true")
-    expect(m.locator("#bar-text")).to_have_text("1 moment matches")
+    field, offered, pills, count = m.locator("#w-add"), m.locator("#w-list button"), m.locator(".pill"), m.locator("#bar-text")
+    expect(count).to_have_text("3 moments match")
+    expect(offered).to_have_count(0)                                           # no wall of buttons
+    field.tap()
+    expect(offered.first).to_have_text("Gun-01")                               # all of them, the most used first
     assert m.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    field.press_sequentially("gun1")                                           # without the dash
+    expect(offered).to_have_count(10)
+    assert offered.first.text_content() == "Gun-10"
+    field.fill("scw 10")
+    expect(offered).to_have_text(["SCW-10"])
+    offered.first.tap()
+    expect(pills).to_have_text([re.compile("^SCW-10")])
+    expect(field).to_have_value("")
+    expect(offered).to_have_count(0)
+    expect(count).to_have_text("1 moment matches")
+    field.fill("m4")
+    field.press("Enter")                                                       # the first that matches
+    expect(pills).to_have_text([re.compile("^SCW-10"), re.compile("^M4A1")])
+    expect(count).to_have_text("3 moments match")
+    field.fill("m4a1")                                                         # chosen already
+    expect(m.locator("#w-none")).to_contain_text("matches “m4a1”")
+    m.locator("#w-about").tap()                                                # half a name, and a tap elsewhere
+    expect(field).to_have_value("")
+    expect(pills).to_have_count(2)
+    m.get_by_role("button", name="Remove M4A1").tap()
+    expect(pills).to_have_text([re.compile("^SCW-10")])
+    expect(count).to_have_text("1 moment matches")
+    m.get_by_role("button", name="Remove SCW-10").tap()
+    expect(count).to_have_text("3 moments match")                              # none chosen: any weapon
+    field.fill("M67")
+    m.locator("#w-about").tap()                                                # a whole name counts
+    expect(pills).to_have_text([re.compile("^M67")])
 
 
 def test_changing_how_a_short_looks_later(tool, phone: Page):

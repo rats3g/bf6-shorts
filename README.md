@@ -160,8 +160,9 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 2. Point the phone's camera at the code and open the link.
 
 - **New short**: first what to pick: one of your recipes, from when, how many kills at least and which
-  weapons, with a live count of the moments that match. Then how it looks: one of your styles, with a preview,
-  switches for the title card, kill counter and punch-in, and every other setting under *All options*.
+  weapons (type to add one, ✕ takes it out), with a live count of the moments that match. Then how it looks:
+  one of your styles, with a preview, switches for the title card, kill counter and punch-in, and every other
+  setting under *All options*.
   Change the name if you like; then you go straight to picking.
 - **Pick**: watch a moment (tap it), then *Accept* or *Skip*, or swipe right or left.
 - **Cuts**: tap a cut to watch it, drag it by ≡ (or use *Move up* and *Move down*), remove it with ✕.
