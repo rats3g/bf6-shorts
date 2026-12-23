@@ -35,6 +35,7 @@ MIXES = WORK / "mix"
 
 _phone_changes: dict[str, int] = {}
 _phone_stars = 0
+_phone_texts: dict[str, int] = {}
 
 
 def changed_by_phone(name: str):
@@ -57,6 +58,16 @@ def starred_by_phone():
 
 def phone_stars() -> int:
     return _phone_stars
+
+
+def text_by_phone(name: str):
+    """Counts a title or description changed on the phone: an open review page shows it, as with a star. That page
+    saves only what is typed there, so nothing is refused."""
+    _phone_texts[name] = phone_texts(name) + 1
+
+
+def phone_texts(name: str) -> int:
+    return _phone_texts.get(name, 0)
 
 
 def all_phone_changes() -> int:

@@ -2,6 +2,7 @@
 code on the home page, picking by button and swipe, the cut list, building, saving and copying."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -16,6 +17,7 @@ from playwright.sync_api import Page, expect
 from bf6.home import WEB
 from bf6.util import read_csv
 from conftest import REPO, free_port, wait_until
+from test_home import call
 from test_phone import read_code
 
 pytestmark = pytest.mark.browser
@@ -390,6 +392,69 @@ def test_build_cancel_watch_save_and_copy(tool, phone: Page):
         m.keyboard.press("ControlOrMeta+v")
         assert m.locator("#paste").input_value() == m.locator(f"#t-{what}").input_value() != ""
         m.evaluate("$('paste').remove()")
+
+
+def with_video(tool):
+    """A short with a cut and a film, without the wait for a build."""
+    from dev.synthetic import make_clip
+    call(tool.url + "short/demo/api/accept", {"id": call(tool.url + "short/demo/api/state")[1]["candidates"][0]["id"]})
+    make_clip(tool.short / "demo.mp4", 1, ["demo"])
+
+
+def test_changing_the_title_and_description(tool, page: Page, phone: Page):
+    m, f = phone, tool.short / "upload.json"
+    with_video(tool)
+    kept = lambda: json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}  # noqa: E731
+    page.goto(tool.url + "short/demo/#video")
+    title, desc = m.locator("#t-title"), m.locator("#t-desc")
+    open_short(m, "video")
+    expect(title).to_have_value(re.compile("Battlefield 6"))
+    expect(m.locator("#t-title-n")).to_have_text(re.compile(r"^\d+ / 100$"))
+    expect(m.locator("#t-title-again")).to_be_hidden()
+    suggested = title.input_value()
+
+    title.tap()
+    title.fill("My title")
+    expect(m.locator("#t-title-n")).to_have_text("Saved · 8 / 100")
+    assert kept() == {"title": "My title"}
+    title.press("Enter")                                      # done, not a second line
+    expect(title).to_have_value("My title")
+    expect(title).not_to_be_focused()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")                # the PC's page, left open, follows
+    expect(page.locator("#up-title")).to_have_value("My title")
+
+    desc.fill("Line one\nLine two")                           # and at once to another page: saved all the same
+    m.locator("[data-tab=cuts]").tap()
+    wait_until(lambda: kept() == {"title": "My title", "description": "Line one\nLine two"}, what="the description")
+    m.reload()
+    m.locator("[data-tab=video]").tap()
+    expect(title).to_have_value("My title")
+    expect(desc).to_have_value("Line one\nLine two")
+
+    title.fill("x" * 101)
+    expect(m.locator("#t-title-n")).to_have_text(re.compile("101 / 100: too long"))
+    m.once("dialog", lambda d: d.accept())
+    m.locator("#t-title-again").tap()
+    expect(title).to_have_value(suggested)
+    expect(m.locator("#t-title-again")).to_be_hidden()
+    expect(desc).to_have_value("Line one\nLine two")
+    wait_until(lambda: kept() == {"description": "Line one\nLine two"}, what="the suggested title")
+
+
+def test_what_is_typed_while_the_pc_does_not_answer_is_saved_later(tool, phone: Page):
+    m = phone
+    with_video(tool)
+    open_short(m, "video")
+    title = m.locator("#t-title")
+    expect(title).to_have_value(re.compile("Battlefield 6"))
+    m.route("**/api/**", lambda r: r.abort())
+    title.fill("Typed on the stairs")
+    expect(m.locator("#t-title-n")).to_contain_text("Not saved yet")
+    expect(m.locator("#offline")).to_be_visible()
+    m.unroute("**/api/**")
+    expect(m.locator("#t-title-n")).to_contain_text("Saved ·", timeout=15_000)
+    expect(title).to_have_value("Typed on the stairs")
+    assert json.loads((tool.short / "upload.json").read_text(encoding="utf-8")) == {"title": "Typed on the stairs"}
 
 
 # What the browser shows of the page, its own bars taken off. The two phones above are 393x659 and 412x839.

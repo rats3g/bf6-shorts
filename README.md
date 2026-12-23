@@ -171,7 +171,8 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 - **Cuts**: tap a cut to watch it, drag it by ≡ (or use *Move up* and *Move down*), remove it with ✕.
 - *Undo* takes back what you did on that phone, one step at a time.
 - **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
-  to tap on yours) and copy the title and description. *Change how it looks* opens the look of this short again.
+  to tap on yours) and copy the title and description. Tap either to change it: that is kept with the short, also
+  after a new build, and *Use the suggested title* (or *description*) goes back. *Change how it looks* opens the look of this short again.
 
 What you choose on the phone is saved with that short only: your recipes and styles stay as they are. Music, an
 intro, an outro and a watermark picture are files on the PC, so they're picked there. If the style has one, the
@@ -216,7 +217,7 @@ the PC itself, phone access on or not. Without a code, a visitor sees a page tha
 It uses plain http, as a page on a home network can't easily have https. So use it at home, not on Wi-Fi you share with
 strangers. Someone on your Wi-Fi who knows how to listen in on other devices could see what your phone
 sees, and with more effort pose as your phone while access is on: look at your shorts and moments, accept, skip,
-star, reorder, remove cuts, build, start new shorts and change how a short looks. They could not delete shorts, change
+star, reorder, remove cuts, build, start new shorts, change a title or description and how a short looks. They could not delete shorts, change
 your recipes and styles, point the tool at a file, or reach your other files, settings or the rest of the tool. *Turn off* ends it for everyone.
 
 ## Setup
