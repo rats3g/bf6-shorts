@@ -320,7 +320,7 @@
 <script src="/keys.js"></script>
 <script>
 Keys.list([{title: 'Home page', keys: [['Esc', 'close the video or dialog that is open'], ['Enter', 'save (Rename, Mark as posted); in Add a weapon: add it']]}]);
-let H = null, L = null, logSeq = 0, seen = {}, pollT = null, restarting = null, nameTouched = false, matchT = null, picked = [];
+let H = null, L = null, logSeq = 0, seen = {}, pollT = null, restarting = false, nameTouched = false, matchT = null, picked = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const plural = (n, w, ws) => `${n.toLocaleString()} ${n === 1 ? w : (ws || w + 's')}`;
@@ -339,16 +339,20 @@ async function postJSON(url, body) {
 // ------------------------------------------------------------ polling
 async function poll() {
   clearTimeout(pollT);
+  const was = H && H.version;
   try {
     H = await (await fetch('/api/home?log=' + logSeq)).json();
   } catch (e) {
+    // The tool stops as soon as an update is installed: often before this page has seen it done.
+    if (H && running(H.jobs.update)) restarting = true;
     $('offline').classList.add('on');
     $('offline').textContent = restarting ? 'Restarting with the new version…' : "The tool isn't answering. Is its window still open?";
     pollT = setTimeout(poll, 1500);
     return;
   }
   $('offline').classList.remove('on');
-  if (restarting && H.version !== restarting) { location.reload(); return; }
+  if (was && H.version !== was) { location.reload(); return; }      // updated: this page is the old version's
+  restarting = !!H.jobs.update && H.jobs.update.state === 'done';
   addLog(H.log); logSeq = H.log_seq;
   const done = finished();
   render();
@@ -356,7 +360,6 @@ async function poll() {
   seen.phones = H.phone_changes;
   if (done.analyse || done.build || !L || phones) loadLibrary();
   if (done.analyse || seen.first === undefined) { seen.first = true; suggestNaming(); }
-  if (done.update && H.jobs.update.state === 'done') restarting = H.version;
   const busy = Object.values(H.jobs).some(running) || restarting;
   pollT = setTimeout(poll, busy ? 800 : 4000);
 }

@@ -1034,3 +1034,42 @@ def test_the_first_start_says_what_to_set_before_analyzing(page: Page, tmp_path)
     finally:
         proc.terminate()
         proc.wait(10)
+
+
+@pytest.mark.parametrize("sees_done", [True, False])
+def test_the_page_loads_again_after_an_update(page: Page, make_home, sees_done):
+    """Also when the tool stopped before the page saw the update finish, which is usual: it stops at once."""
+    home = make_home()
+    state = {"phase": "before"}
+
+    def fake(route):
+        if state["phase"] == "stopped":
+            return route.abort()
+        s = route.fetch().json()
+        new = state["phase"] == "new"
+        s.update(version="v0.6.0" if new else "v0.5.0")
+        s["update"] = {"current": s["version"], "available": None if new else "v0.6.0", "page": "", "note": ""}
+        if state["phase"] in ("running", "done"):
+            s["jobs"]["update"] = {"id": 7, "lane": "update", "title": "Updating to v0.6.0", "state": state["phase"],
+                                   "last": "Installing ...", "error": "", "progress": None, "result": None}
+        route.fulfill(json=s)
+
+    def start(route):
+        state["phase"] = "running"
+        route.fulfill(json={"state": "running"})
+
+    page.route("**/api/home*", fake)
+    page.route("**/api/update", start)
+    page.on("dialog", lambda d: d.accept())
+    page.goto(home.url)
+    page.evaluate("window.oldPage = true")
+    page.click("#ubtn")
+    expect(page.locator("#ustat")).to_contain_text("Installing ...")
+    if sees_done:
+        state["phase"] = "done"
+        expect(page.locator("#ustat")).to_have_text("Restarting with the new version…")
+    state["phase"] = "stopped"
+    expect(page.locator("#offline")).to_have_text("Restarting with the new version…")
+    state["phase"] = "new"
+    page.wait_for_function("!window.oldPage")
+    expect(page.locator("#version")).to_have_text("v0.6.0")
