@@ -318,12 +318,12 @@ _counts: dict = {"key": None, "value": {}}
 
 
 def counts() -> dict:
-    """Numbers for the home page, recomputed only when a data file changed."""
+    """Numbers for the home page, recomputed only when a data file or the previews changed."""
     try:
         low = float(load_config().get("low_confidence", 0.7))
     except Exception:
         low = 0.7
-    files = (KILLS_CSV, MOMENTS_CSV, CLIPS_JSON, KR.W.GROUPS_JSON)
+    files = (KILLS_CSV, MOMENTS_CSV, CLIPS_JSON, KR.W.GROUPS_JSON, ROOT / "work" / "previews")
     key = tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in files) + (low,)
     if key == _counts["key"]:
         return _counts["value"]

@@ -863,3 +863,11 @@ def test_a_setting_that_makes_no_sense_leaves_out_that_file_only(data):
     names = [r["name"] for r in lib["recipes"]]
     assert "all" in names and "typo" not in names
     assert [s["name"] for s in lib["shorts"]] == ["good"]
+
+
+def test_the_missing_previews_count_follows_the_files(data):
+    """Previews are the last thing an analysis makes: no data file changes after them."""
+    assert H.counts()["no_preview"] == 2
+    time.sleep(0.02)
+    (ROOT / "work" / "previews" / "c1_4000.mp4").write_bytes(b"mp4")
+    assert H.counts()["no_preview"] == 1
