@@ -2,6 +2,7 @@
 checked, written back with comments, without changing what a short gets or how it is built."""
 from __future__ import annotations
 
+import json
 import re
 import shutil
 
@@ -53,6 +54,15 @@ def test_saving_a_shipped_file_unchanged_keeps_every_setting(lib, kind, folder):
         for path, v in leaves(before):
             assert get(after, path) == v, f"{f.name}: {path}"
         assert after == item["data"]                          # and nothing else but the defaults
+
+
+def test_a_recipe_with_plain_dates_can_be_edited(lib):
+    want = {"from": "2026-12-01", "to": "2026-12-02"}
+    (RECIPES / "dated.yaml").write_text("recorded: {from: 2026-12-01, to: 2026-12-02}\nkills_min: 2\n", encoding="utf-8")
+    item = json.loads(json.dumps(P.read("recipe", "dated")))              # as the page gets it
+    assert (item["problem"], item["data"]["recorded"]) == ("", want)
+    P.save("recipe", "dated", {**item["data"], "kills_min": 3})
+    assert P.read("recipe", "dated")["data"]["recorded"] == want
 
 
 def test_a_saved_file_says_what_each_setting_does(lib):

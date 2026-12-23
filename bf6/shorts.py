@@ -95,8 +95,21 @@ def rename(old: str, new: str) -> str:
     return new
 
 
+class _Loader(yaml.SafeLoader):
+    """Keeps dates as the text they are: YAML would make a date of 2026-12-02, which the pages'
+    JSON can't hold (util.parse_dt reads the text)."""
+
+
+_Loader.yaml_implicit_resolvers = {c: [(tag, rx) for tag, rx in rs if tag != "tag:yaml.org,2002:timestamp"]
+                                   for c, rs in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+
+
+def parse_yaml(text: str) -> dict:
+    return yaml.load(text, _Loader) or {}
+
+
 def load_yaml(path: Path) -> dict:
-    return yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    return parse_yaml(Path(path).read_text(encoding="utf-8"))
 
 
 def find_recipe(template: str) -> Path:
@@ -190,8 +203,8 @@ def set_style(name: str, style: str) -> str:
     new, n = _STYLE_LINE.subn(lambda m: f"style: {style}" + (m.group(1) or ""), text, count=1)
     if not n:
         new = text + ("" if text.endswith("\n") or not text else "\n") + f"style: {style}\n"
-    if (yaml.safe_load(new) or {}).get("style") != style:    # a style written some other way
-        recipe = yaml.safe_load(text) or {}
+    if parse_yaml(new).get("style") != style:    # a style written some other way
+        recipe = parse_yaml(text)
         recipe["style"] = style
         new = yaml.safe_dump(recipe, sort_keys=False, allow_unicode=True)
     if new != text:
@@ -265,7 +278,7 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
     weapons = weapons_arg(weapons)
     src = find_recipe(template)
     text = src.read_text(encoding="utf-8")
-    recipe = yaml.safe_load(text) or {}
+    recipe = parse_yaml(text)
     rec = dict(recipe.get("recorded") or {})
     note = ""
     if since:

@@ -135,6 +135,21 @@ def test_unskip_brings_back_one_skipped_moment(library):
     assert R.load_short(n)["skipped"] == ["c1_004000"]
 
 
+@pytest.mark.parametrize("recorded, picked", [
+    ("{from: 2026-12-01T18:00, to: 2026-12-16}", 3),                       # as in the README
+    ("{from: 2026-12-16}", 0),
+    ("{from: 2026-12-15 20:00:00, to: 2026-12-15 22:00:00}", 3),
+])
+def test_a_recipe_with_plain_dates_shows_on_the_pages(library, recorded, picked):
+    """YAML makes dates of these, which the pages' JSON can't hold: neither page loaded."""
+    n = short("dates", f"recorded: {recorded}\nkills_min: 1\n")
+    st = json.loads(json.dumps(RV.state(n)))
+    assert len(st["candidates"]) == picked
+    want = dict(p.split(": ", 1) for p in recorded.strip("{}").split(", "))
+    assert st["recipe"]["recorded"] == want                                # as written
+    assert json.loads(json.dumps(R.list_shorts()))[0]["recipe"]["recorded"] == want
+
+
 # ---------------------------------------------------------------- used in other shorts
 def test_candidates_say_which_other_shorts_use_them(library):
     a, b, c = short("friday"), short("saturday"), short("new")
