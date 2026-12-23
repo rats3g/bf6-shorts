@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from . import looks as L
 from . import shorts as R
 from .shorts import FLOW, merged
 from .util import RECIPES, ROOT, SHORTS, STYLES, atomic_write_text, parse_dt
@@ -41,16 +42,17 @@ STYLE_DEFAULTS = {
     "intro": None,
     "outro": None,
     "title_cards": {"enabled": False, "text": "{label}", "position": "top-left",
-                    "margin": {"x": 48, "y": 48}, "duration": 2.0, "size": 48},
+                    "margin": {"x": 48, "y": 48}, "duration": 2.0, "size": 48, "font": L.STANDARD, "color": L.WHITE},
     "overlays": {
         "kill_counter": {"enabled": False, "mode": "cut", "position": "top-right", "margin": {"x": 48, "y": 48},
-                         "size": 64},
+                         "size": 64, "font": L.STANDARD, "color": L.WHITE},
         "watermark": None,
     },
     "audio": {"game_volume": 1.0, "music": None, "music_volume": 0.8, "duck": 0.35, "loudnorm": True,
               "target_lufs": -14},
 }
-WATERMARK_DEFAULTS = {"text": "", "position": "bottom-right", "margin": {"x": 36, "y": 36}, "size": 32, "opacity": 0.6}
+WATERMARK_DEFAULTS = {"text": "", "picture": None, "position": "bottom-right", "margin": {"x": 36, "y": 36}, "size": 32,
+                      "font": L.STANDARD, "color": L.WHITE, "picture_size": L.PICTURE_SIZE, "opacity": 0.6}
 
 POSITIONS = ("top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right")
 FRAMINGS = ("crop", "blur", "crop-feed", "fit")       # build.FRAMINGS (build imports ffmpeg helpers)
@@ -62,7 +64,8 @@ TRANSITIONS = ("cut", "fade", "fadeblack", "fadewhite", "fadegrays", "dissolve",
                "vertopen", "vertclose", "horzopen", "horzclose", "radial", "pixelize", "distance", "hblur",
                "zoomin", "squeezeh", "squeezev", "diagtl", "diagtr", "diagbl", "diagbr", "hlslice", "hrslice",
                "vuslice", "vdslice")
-CHOICES = {"positions": POSITIONS, "framings": FRAMINGS, "presets": PRESETS, "transitions": TRANSITIONS}   # for the form
+CHOICES = {"positions": POSITIONS, "framings": FRAMINGS, "presets": PRESETS, "transitions": TRANSITIONS,   # for the form
+           "fonts": [L.STANDARD, *L.FONTS], "font_chars": L.FONT_CHARS, "pictures": L.PICTURES}
 PLACEHOLDERS = {"label": "Triple", "kills": 3, "weapons": "M4A1"}
 
 # Comments written with each setting: (lines above it, comment after it).
@@ -95,12 +98,15 @@ COMMENTS = {
         "intro": ([], "path to a clip played first (relative to the bf6-shorts folder)"),
         "outro": ([], "path to a clip played last"),
         "title_cards": (["Positions: top-left | top | top-right | center | bottom-left | bottom | bottom-right.",
-                         "Margins are in pixels at 1080p (scaled with the short side): a number, or {x: .., y: ..}."],
+                         "Margins are in pixels at 1080p (scaled with the short side): a number, or {x: .., y: ..}.",
+                         f"Fonts: {L.STANDARD} (Segoe UI Bold) | {' | '.join(L.FONTS)}. Colors: '#rrggbb'."],
                         ""),
         "title_cards.text": ([], "{label}, {kills}, {weapons}"),
         "title_cards.duration": ([], "seconds from the start of each cut"),
         "overlays.kill_counter.mode": ([], "cut: counts within each cut; short: keeps counting across the short"),
         "overlays.watermark": ([], "e.g. {text: rats3g, position: bottom-right, margin: 36, size: 32, opacity: 0.6}"),
+        "overlays.watermark.picture": ([], "path to a PNG, JPG, WebP or BMP, shown in place of the text"),
+        "overlays.watermark.picture_size": ([], "the picture's height"),
         "audio.music": ([], "path to a music track; game audio is lowered under it"),
         "audio.duck": ([], "game audio level while music plays (0-1)"),
         "audio.loudnorm": ([], "EBU R128 loudness normalization"),
@@ -134,9 +140,14 @@ def normalized(kind: str, data: dict) -> dict:
     if isinstance(ov.get("watermark"), dict):
         ov["watermark"] = merged(WATERMARK_DEFAULTS, ov["watermark"])
     for d in (data["title_cards"], ov["kill_counter"], ov.get("watermark")):
-        if isinstance(d, dict) and not isinstance(d.get("margin"), dict):
+        if not isinstance(d, dict):
+            continue
+        if not isinstance(d.get("margin"), dict):
             m = d.get("margin", 48)
             d["margin"] = {"x": m, "y": m}
+        for k in ("font", "color"):       # none, or a color written without quotes: a comment to YAML
+            d[k] = d.get(k) or L.ADDED[k]
+        d["color"] = str(d["color"]).lower()
     if ov["kill_counter"].get("mode") == "reel":
         ov["kill_counter"]["mode"] = "short"
     return data
@@ -259,6 +270,28 @@ def _clip(v, what: str):
     return v
 
 
+def _look(d: dict, what: str):
+    _choice(d, "font", f"{what} font", [L.STANDARD, *L.FONTS])
+    try:
+        d["color"] = L.color(d)
+    except SystemExit:
+        raise Invalid(f"{what} color must be written like #ffd54a") from None
+
+
+def _picture(v):
+    """The watermark's picture: None, or a file that can be read."""
+    v = str(v or "").strip().strip('"')
+    try:
+        return L.picture(v) is not None and v if v else None
+    except L.NoPicture as e:
+        raise Invalid(f"Watermark picture: {e}") from None
+
+
+def _shows(wm) -> bool:
+    """A watermark with something to show."""
+    return isinstance(wm, dict) and any(str(wm.get(k) or "").strip() for k in ("text", "picture"))
+
+
 def check_recipe(r: dict) -> dict:
     rec = r.get("recorded") or {}
     if not isinstance(rec, dict):
@@ -334,6 +367,7 @@ def check_style(s: dict) -> dict:
     _margin(tc, "Title card")
     _num(tc, "duration", "Title card duration", 0.1, 60)
     _num(tc, "size", "Title card text size", 8, 400, integer=True)
+    _look(tc, "Title card")
     ov = s["overlays"]
     kc = ov["kill_counter"]
     _flag(kc, "enabled")
@@ -341,16 +375,20 @@ def check_style(s: dict) -> dict:
     _choice(kc, "position", "Kill counter position", POSITIONS)
     _margin(kc, "Kill counter")
     _num(kc, "size", "Kill counter size", 8, 400, integer=True)
+    _look(kc, "Kill counter")
     wm = ov.get("watermark")
     if wm is not None:
-        if not isinstance(wm, dict) or not str(wm.get("text") or "").strip():
+        if not _shows(wm):
             ov["watermark"] = None
         else:
             wm = ov["watermark"] = merged(WATERMARK_DEFAULTS, wm)
-            wm["text"] = str(wm["text"]).strip()
+            wm["text"] = str(wm["text"] or "").strip()
+            wm["picture"] = _picture(wm["picture"])
             _choice(wm, "position", "Watermark position", POSITIONS)
             _margin(wm, "Watermark")
             _num(wm, "size", "Watermark size", 8, 400, integer=True)
+            _num(wm, "picture_size", "Watermark picture height", 8, 2000, integer=True)
+            _look(wm, "Watermark")
             _num(wm, "opacity", "Watermark opacity", 0, 1)
     au = s["audio"]
     _num(au, "game_volume", "Game volume", 0, 4)
@@ -456,11 +494,10 @@ def diff(base: dict, full: dict) -> dict:
 
 
 def _complete(raw: dict) -> dict:
-    """A style with every setting. A watermark without a text is none: the build draws nothing
+    """A style with every setting. A watermark without a text or picture is none: the build draws nothing
     (a short's change to the size of a watermark that its style has since dropped, say)."""
     s = normalized("style", merged(defaults("style"), raw))
-    wm = s["overlays"].get("watermark")
-    if not (isinstance(wm, dict) and str(wm.get("text") or "").strip()):
+    if not _shows(s["overlays"].get("watermark")):
         s["overlays"]["watermark"] = None
     return s
 
@@ -473,7 +510,10 @@ def build_settings(style: dict) -> str:
         if isinstance(v, dict):
             return {str(k): plain(x) for k, x in v.items()}
         return float(v) if isinstance(v, int) and not isinstance(v, bool) else v
-    return json.dumps(plain(diff(_complete({}), _complete(style))), sort_keys=True, default=str)
+    own = diff(_complete({}), _complete(style))
+    if (own.get("overlays") or {}).get("watermark"):       # new as a whole, so with its own defaults
+        own["overlays"]["watermark"] = L.as_before(own["overlays"]["watermark"])
+    return json.dumps(plain(own), sort_keys=True, default=str)
 
 
 def _base_of(recipe: dict) -> dict:

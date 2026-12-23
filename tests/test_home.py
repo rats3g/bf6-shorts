@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -462,6 +463,23 @@ def test_upload_help_routes(server):
     r = raw_get(server, "/fonts/roboto.woff2")
     assert r.status == 200 and r.getheader("Content-Type") == "font/woff2" and r.read(4) == b"wOF2"
     assert raw_get(server, "/fonts/../home.html").status == 404
+    r = raw_get(server, "/fonts.css")
+    assert r.status == 200 and r.getheader("Content-Type").startswith("text/css") and b"T Roboto" in r.read()
+
+
+def test_a_watermarks_picture_for_the_preview(server, tmp_path):
+    import cv2
+    import numpy as np
+    f = tmp_path / "my logo.jpg"
+    f.write_bytes(cv2.imencode(".jpg", np.zeros((6, 9, 3), np.uint8))[1].tobytes())
+    path = "/api/picture?path=" + urllib.parse.quote(f'"{f}"')           # as Windows' Copy as path gives it
+    r = raw_get(server, path)
+    assert r.status == 200 and r.getheader("Content-Type") == "image/png"
+    assert cv2.imdecode(np.frombuffer(r.read(), np.uint8), cv2.IMREAD_UNCHANGED).shape == (6, 9, 4)
+    assert raw_get(server, path, {"Sec-Fetch-Site": "same-origin"}).status == 200
+    assert raw_get(server, path, {"Sec-Fetch-Site": "cross-site"}).status == 403     # a web page elsewhere
+    assert raw_get(server, "/api/picture?path=" + urllib.parse.quote(str(tmp_path / "no.png"))).status == 404
+    assert raw_get(server, "/api/picture?path=config.yaml").status == 404
 
 
 def test_build_from_the_review_page(server, monkeypatch):

@@ -207,7 +207,7 @@ line isn't saved: closing the tool forgets it.
 `cutlist.csv`), shown live and built in place of the title card, also with title cards off, with the
 title card's position, size and time (*Title cards* in the *Style* tab shows them once a cut has a text).
 On a split cut the text stays on the first part, and every part can have its own. Not done: text on more
-than one line (the page says when one is too wide), other fonts and colors (P27).
+than one line (the page says when one is too wide), other fonts and colors (since then: P27).
 
 ![A text field on the cut, shown in the preview](docs/ideas/text-on-a-cut.jpg)
 
@@ -308,10 +308,15 @@ later on, is still tried again by every analysis.
   seconds after the last kill (`deaths.csv` has the times). In the regression clips that is 13 of
   105 moments with the usual 2 s. Where: `shorts.default_in_out`, recipe form. Size S to M,
   complexity low, risk low while off. Value medium.
-- **P27. Fonts, colors and a logo for the texts.** Title card, counter and watermark are white in one
-  font; the thumbnail fonts are already shipped. A picture as a watermark. Where: `build.cut_filters`,
-  `font_path`, `drawStyled`, `presets.py`. Size M, complexity medium (preview must match the build),
-  risk low. Value medium: a look of your own.
+- ~~**P27. Fonts, colors and a logo for the texts.**~~ Done 2026-12-23 (`bf6/looks.py`): a font (the
+  thumbnail's seven, or the standard one) and a color for the title card, the kill counter and the
+  watermark each, and a picture as the watermark, in the style form, the live preview and the build. A
+  text with a character the font lacks is drawn in the standard font, and the page says so. Cuts of styles
+  without these settings keep their names. Not done: the PC's own fonts, picking the picture with a dialog
+  (it's a path, like music), a color for the title card's box.
+
+  ![Font, color and a logo in the Style panel and the preview](docs/ideas/fonts-colors-and-a-logo.jpg)
+
 - **P28. Filter candidates by session, and star the good ones.** Where: `review.html` `renderFilters`,
   `review.state`; stars in a file of their own, by moment id. Size M, complexity low, risk low
   (ids can change with re-detection). Value medium for big libraries.

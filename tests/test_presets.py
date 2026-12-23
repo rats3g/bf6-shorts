@@ -6,6 +6,8 @@ import json
 import re
 import shutil
 
+import cv2
+import numpy as np
 import pytest
 import yaml
 
@@ -126,8 +128,8 @@ def test_a_new_style_from_another_keeps_its_settings(lib):
     P.save("style", "shorts-mark", data, "With my name.", new=True, base="vertical-1080p")
     s = R.find_style("shorts-mark")
     assert s["future"] == {"glow": 2} and s["output"]["framing"] == "crop" and s["transition"]["type"] == "fade"
-    assert s["overlays"]["watermark"] == {"text": "rats3g", "position": "top-left", "margin": {"x": 48, "y": 200},
-                                          "size": 36, "opacity": 0.6}
+    assert s["overlays"]["watermark"] == {**P.WATERMARK_DEFAULTS, "text": "rats3g", "position": "top-left",
+                                          "margin": {"x": 48, "y": 200}, "size": 36, "opacity": 0.6}
     assert R.find_style("vertical-1080p")["transition"]["type"] == "cut"  # the original as it was
     data["overlays"]["watermark"] = None
     P.save("style", "shorts-mark", data)
@@ -143,6 +145,21 @@ def test_hand_written_shorthands_read_as_the_page_shows_them(lib):
     assert d["title_cards"]["margin"] == {"x": 20, "y": 20}
     assert d["overlays"]["kill_counter"]["mode"] == "short"
     assert d["overlays"]["watermark"] == {**P.WATERMARK_DEFAULTS, "text": "me", "margin": {"x": 10, "y": 10}}
+
+
+def test_a_font_a_color_and_a_picture_are_saved(lib):
+    cv2.imwrite(str(ROOT / "logo.png"), np.zeros((4, 4, 3), np.uint8))
+    data = P.read("style", "vertical-1080p")["data"]
+    data["title_cards"].update(font="Bebas Neue", color="#FFD54A")
+    data["overlays"]["kill_counter"]["color"] = None           # as '#fff' without quotes is read
+    data["overlays"]["watermark"] = {"text": "", "picture": ' "logo.png" ', "picture_size": 90}
+    P.save("style", "mine", data, new=True)
+    s = R.find_style("mine")
+    assert (s["title_cards"]["font"], s["title_cards"]["color"]) == ("Bebas Neue", "#ffd54a")
+    assert s["overlays"]["kill_counter"]["color"] == "#ffffff"
+    assert s["overlays"]["watermark"] == {**P.WATERMARK_DEFAULTS, "picture": "logo.png", "picture_size": 90}
+    assert P.read("style", "mine")["data"] == s
+    (ROOT / "logo.png").unlink()
 
 
 def test_an_unreadable_file_opens_with_defaults_and_saving_replaces_it(lib):
@@ -181,6 +198,12 @@ def test_an_unreadable_file_opens_with_defaults_and_saving_replaces_it(lib):
     ("style", "audio.target_lufs", 0, "Loudness must be between -40 and -5"),
     ("style", "audio.music", "music/none.mp3", "Music: no file music/none.mp3"),
     ("style", "intro", "C:/nope/intro.mp4", "Intro: no file C:/nope/intro.mp4"),
+    ("style", "title_cards.font", "Comic Sans", "Title card font must be one of: Standard, Roboto"),
+    ("style", "title_cards.color", "red", "Title card color must be written like #ffd54a"),
+    ("style", "overlays.kill_counter.color", "#fff", "Kill counter color must be written like #ffd54a"),
+    ("style", "overlays.watermark", {"picture": "C:/nope/logo.png"}, "Watermark picture: no file C:/nope/logo.png"),
+    ("style", "overlays.watermark", {"picture": "logo.svg"}, "Watermark picture: logo.svg isn't a PNG, JPG, WebP or BMP picture"),
+    ("style", "overlays.watermark", {"text": "me", "color": "blue"}, "Watermark color must be written like #ffd54a"),
 ])
 def test_settings_that_cant_be_saved_say_why(lib, kind, path, value, error):
     name = "all" if kind == "recipe" else "vertical-1080p"

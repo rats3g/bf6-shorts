@@ -5,6 +5,7 @@
 <title>Short review</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts.css">
 <style>
   :root {
     --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
@@ -220,13 +221,6 @@
                    padding: 4px 6px; font: inherit; font-size: 13px; }
   #thopts input[type=range] { width: 100%; min-width: 0; accent-color: var(--accent); }
   #thopts input[type=color] { width: 44px; height: 26px; padding: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; }
-  @font-face { font-family: 'T Roboto'; src: url('/fonts/roboto.woff2') format('woff2'); }
-  @font-face { font-family: 'T Open Sans'; src: url('/fonts/open-sans.woff2') format('woff2'); }
-  @font-face { font-family: 'T Montserrat'; src: url('/fonts/montserrat.woff2') format('woff2'); }
-  @font-face { font-family: 'T Oswald'; src: url('/fonts/oswald.woff2') format('woff2'); }
-  @font-face { font-family: 'T Anton'; src: url('/fonts/anton.woff2') format('woff2'); }
-  @font-face { font-family: 'T Bebas Neue'; src: url('/fonts/bebas-neue.woff2') format('woff2'); }
-  @font-face { font-family: 'T Bangers'; src: url('/fonts/bangers.woff2') format('woff2'); }
   .upload a.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
                 padding: 6px 12px; text-decoration: none; font-size: 13px; white-space: nowrap; }
   .upload a.b:hover { border-color: #46505e; }
@@ -259,6 +253,7 @@
           border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font: inherit; font-size: 13px; max-width: 100%; }
   #f-style input[type=number] { width: 72px; }
   #f-style input[type=text] { width: 100%; }
+  #f-style input[type=color] { width: 44px; height: 26px; padding: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; }
   #f-style label.chg { color: var(--accent); }
   .rst { background: none; border: 0; color: var(--accent); font: inherit; font-size: 15px; line-height: 1; padding: 0 5px; cursor: pointer; }
   .rst:hover { color: var(--text); }
@@ -1067,10 +1062,12 @@ function drawStage() {
   // What the picture beside it can't show, or could be missed: said while the text shows.
   if (shown.title || !c.text) $('twarn').textContent = !shown.title ? ''
     : /\p{Emoji_Presentation}|\uFE0F/u.test(c.text || '') ? "Emoji don't show in the built video."
+    : shown.standIn && c.text ? `${own.data.title_cards.font} doesn't have every character of this text: it's drawn in the standard font.`
     : shown.wide ? 'The text is wider than the picture: shorten it, or make it smaller under Title cards in the Style tab.' : '';
   return shown;
 }
 window.addEventListener('resize', drawStage);
+drawStyled.again = drawStage;       // a font or picture it needed has loaded
 // The In and Out handles on the timeline drag with mouse, pen or touch: the video follows the
 // handle so you see the frame, and the cut is saved once, on release (clamped like Set In/Out).
 let dragged = false;
@@ -1690,7 +1687,7 @@ function stepCut(d) {
   if (S.cutlist[i]) select(i);
 }
 function setOwn(data) {
-  const wm = data.overlays.watermark, blank = wm && !String(wm.text || '').trim();   // no text yet: no watermark
+  const wm = data.overlays.watermark, blank = wm && !String(wm.text || '').trim() && !wm.picture;   // nothing to show yet: no watermark
   own = {base: S.own_style.base, data,
          ...styleDiff(S.own_style.base, blank ? {...data, overlays: {...data.overlays, watermark: null}} : data)};
 }

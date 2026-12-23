@@ -91,7 +91,10 @@ Windows paths and Edge above and below:
   (tests/test_keys_page.py compares them).
 - `web/style.js` (the style form of the presets and review pages) also draws the review page's
   live preview: `drawStyled` mirrors build.py's `framing_filters` and `cut_filters`. Change them
-  together, and compare the preview with a built frame.
+  together, and compare the preview with a built frame. Fonts, colors and the watermark's picture:
+  `bf6/looks.py`, for both.
+- A setting added to the title card, counter or watermark goes in `looks.ADDED` with its default, or every
+  cut rendered in a style that has it written out gets another name (tests/test_looks.py pins the names).
 - A short builds with `shorts.short_style` (its style plus its own `style.yaml`), not `find_style`.
 - A rendered cut (`work/cuts/`) can be the only copy of a clip that's gone, and is found by its name:
   raising `RENDER_VERSION` or changing what `build.cut_file` hashes loses it, unless `plan_short` also
