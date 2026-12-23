@@ -31,6 +31,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python -m pytest                    # all tests (~1 min)
 .venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
 .venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)
+.venv\Scripts\python dev\record_demo.py --list     # captioned videos of a feature (record-demo skill)
 .venv\Scripts\python dev\eval_detection.py        # detection on 24 regression clips (eval-detection skill)
 .venv\Scripts\python dev\eval_weapons.py          # weapon naming on kills with a known weapon (tests/eval/weapons)
 pwsh packaging/build.ps1                          # Windows build -> build/dist/bf6-shorts
@@ -50,7 +51,8 @@ Windows paths and Edge above and below:
 - No test should fail here; Windows-only ones are skipped. The setup script installs ffmpeg 9.1
   (as the Windows app ships): Ubuntu's 6.1 drops audio track titles, which fails three tests.
 - The owner may be on a phone: show UI changes as screenshots or a short recording of the demo
-  (dev/demo_review.py, driven with Playwright in Chrome), and send built shorts as files.
+  (the record-demo skill; or dev/demo_review.py driven with Playwright
+  in Chrome), and send built shorts as files.
 - Work on a branch and push it (no need to ask for that). The owner doesn't use pull requests.
 - When the tests pass here, run the Tests workflow on the branch (`workflow_dispatch`: everything
   on Windows). If it can't be started from the session, ask the owner to run it.
