@@ -581,7 +581,8 @@ def test_sequel_from_the_card_and_the_review_page(page: Page, make_home):
     page.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
     expect(page.locator("#nc")).to_have_text("(2)")
     page.click("#buildbtn")
-    expect(page.locator("#sequelbtn")).to_be_enabled(timeout=60000)
+    expect(page.locator("#sequelbtn")).to_be_visible(timeout=60000)      # once it's built
+    expect(page.locator("#sequelbtn")).to_be_enabled()
 
     page.goto(home.url)
     page.locator('.short[data-name="demo"]').get_by_role("button", name="Sequel").click()
@@ -591,7 +592,8 @@ def test_sequel_from_the_card_and_the_review_page(page: Page, make_home):
     page.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
     expect(page.locator("#nc")).to_have_text("(1)")
     page.click("#buildbtn")
-    expect(page.locator("#sequelbtn")).to_be_enabled(timeout=60000)
+    expect(page.locator("#sequelbtn")).to_be_visible(timeout=60000)      # once it's built
+    expect(page.locator("#sequelbtn")).to_be_enabled()
 
     page.click("#sequelbtn")
     expect(page.locator("#title")).to_have_text("Short: demo 3")
