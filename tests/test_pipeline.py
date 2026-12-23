@@ -57,6 +57,13 @@ def test_plan_redo_weapons_only_by_name():
     assert (p["detect"], sorted(p["weapons"]), p["redo"]) == (["c"], ["a", "b", "c"], ["a"])
 
 
+def test_plan_redo_of_a_clips_exact_name_leaves_others_alone():
+    """"a.mp4" is part of "banana.mp4" too."""
+    cs = {**clips(), "d": {"name": "banana.mp4", "path": "/banana.mp4", "stages": dict(clips()["a"]["stages"])}}
+    for redo, ids in (("a.mp4", ["a"]), ("/a.mp4", ["a"]), ("a", ["a"]), ("ANA", ["d"]), (".mp4", ["a", "b", "c", "d"])):
+        assert plan(cs, list(cs), redo, 2)["redo"] == ids, redo
+
+
 def test_plan_searches_clips_analysed_before_deaths_and_spawns_were_once():
     cs = {"old": {"name": "old.mp4", "path": "/old.mp4", "stages": {"detect": {"done": "x", "kills": 3}}},
           "none": {"name": "none.mp4", "path": "/none.mp4", "stages": {"detect": {"done": "x", "kills": 0}}},

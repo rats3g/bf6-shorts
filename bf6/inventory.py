@@ -205,6 +205,14 @@ def load_clips() -> dict:
     return read_json(CLIPS_JSON, {}) or {}
 
 
+def matching(clips: dict, what: str) -> list[str]:
+    """The clips `what` (as typed on the command line) means: the one with that id, file name or path, and
+    only when none has it, every clip whose id starts with it or whose name has it as a part."""
+    low = what.lower()
+    return [c for c, e in clips.items() if what in (c, e["path"]) or low == e["name"].lower()] \
+        or [c for c, e in clips.items() if c.startswith(what) or low in e["name"].lower()]
+
+
 def save_clips(clips: dict):
     atomic_write_json(CLIPS_JSON, dict(sorted(clips.items(), key=lambda kv: kv[1].get("recorded_at", ""))))
 

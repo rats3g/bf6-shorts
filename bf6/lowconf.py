@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from . import kills as K
-from .inventory import load_clips
+from .inventory import load_clips, matching
 from .util import CMD, WORK, log, write_csv
 
 LOWCONF_CSV = WORK / "lowconf" / "lowconf.csv"
@@ -38,8 +38,7 @@ def run_lowconf(cfg: dict):
 
 def fix_kill(clip: str, t: float, weapon: str | None, not_a_kill: bool):
     clips = load_clips()
-    ids = [c for c in clips if c == clip or c.startswith(clip) or clips[c]["name"] == clip
-           or clip.lower() in clips[c]["name"].lower()]
+    ids = matching(clips, clip)
     if not ids:
         raise SystemExit(f"No clip matches {clip!r}")
     rows = K.load()

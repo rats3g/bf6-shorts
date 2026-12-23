@@ -405,3 +405,19 @@ def test_naming_a_group_makes_no_icon_of_a_kill_corrected_since(lib):
     saved = [f for name, f, *_ in W.load_templates() if name == "M4A1"]
     assert saved and all(W.similarity(f, rifle) > W.similarity(f, pistol) for f in saved)
     assert all(float(r["confidence"]) >= 0.85 for r in K.load() if r["weapon"] == "M4A1" and r["method"] == "icon-group")
+
+
+def test_correcting_a_kill_by_its_clips_exact_name(lib):
+    """"Clip.mp4" is part of "Best Clip.mp4" too: the kill nearest in either was corrected."""
+    from bf6.lowconf import fix_kill
+    atomic_write_json(ROOT / "clips.json", {"c1": {"name": "Clip.mp4", "path": "/x/Clip.mp4"},
+                                            "c2": {"name": "Best Clip.mp4", "path": "/x/Best Clip.mp4"}})
+    rows = K.load()
+    K.save(rows + [dict(rows[0], clip="c2", timestamp="5.30", weapon="M4A1")])
+    fix_kill("Clip.mp4", 5.2, "NSW-4", False)
+    assert {K.key(r): r["weapon"] for r in K.load() if float(r["timestamp"]) < 6} == {"c1@5.00": "NSW-4", "c2@5.30": "M4A1"}
+    fix_kill("best clip", 5.2, None, True)
+    assert next(r["weapon"] for r in K.load() if r["clip"] == "c2") == "not a kill"
+    for clip, t, why in (("other", 5.2, "No clip matches 'other'"), ("Clip.mp4", 7.0, "No kill within 0.6 s of 7.0")):
+        with pytest.raises(SystemExit, match=why):
+            fix_kill(clip, t, "NSW-4", False)
