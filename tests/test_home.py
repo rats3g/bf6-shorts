@@ -888,6 +888,13 @@ def test_only_this_computers_pages_can_use_it(server):
     assert raw_get(server, "/api/ping", {"Host": f"localhost:{port}"}).status == 200
 
 
+def test_a_refused_post_gets_its_answer_whatever_it_sent(server):
+    host, port = server.split("//")[1].rstrip("/").split(":")
+    c = http.client.HTTPConnection(host, int(port), timeout=10)     # unread, this much resets the connection anywhere
+    c.request("POST", "/api/analyse", body=b"x" * 20_000_000, headers={"Content-Type": "text/plain"})
+    assert c.getresponse().status == 415
+
+
 def test_every_page_has_the_favicon(server):
     for path in ("/favicon.svg", "/favicon.ico"):   # the pages link the .svg; browsers ask for .ico unprompted
         r = raw_get(server, path)

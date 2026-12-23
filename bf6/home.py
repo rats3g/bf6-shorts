@@ -674,10 +674,12 @@ class Handler(BaseHTTPRequestHandler):
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             data = {}
             if method == "POST":
+                # Read what was sent before refusing it: closing a connection with unread data resets
+                # it on Windows, and the browser may not get the answer.
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
                     return self._json({"error": "send JSON"}, 415)
-                n = int(self.headers.get("Content-Length") or 0)
-                data = json.loads(self.rfile.read(n) or b"{}")
+                data = json.loads(body or b"{}")
             try:
                 self._route(method, u, q, data)
             except Refused as e:
