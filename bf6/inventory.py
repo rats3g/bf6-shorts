@@ -1,18 +1,28 @@
-"""Stage 1: find clips from the configured sources and build clips.json."""
+"""Stage 1: find clips from the configured sources and build clips.json.
+
+A clip's id is the fingerprint of its file when it was first seen. A recording found again after it
+grew (it was still being written) stays the same clip: it keeps its id, so also its kills, corrections
+and place in cut lists, gets "fingerprint" (the file as it is now), and is analyzed again.
+"""
 from __future__ import annotations
 
+import ctypes
 import fnmatch
 import glob
 import hashlib
 import json
 import os
 import re
+import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .util import CLIPS_JSON, ROOT, atomic_write_json, find_tool, locked, log, read_json, run
 
 FINGERPRINT_BYTES = 4 * 1024 * 1024
+HEADER_BYTES = 64 * 1024     # a finished recording's header is filled in; what follows stays as it was
+SETTLED = 60                 # seconds without a change before a file counts as finished
 GLOB_CHARS = set("*?[")
 
 
@@ -68,6 +78,49 @@ def fingerprint(path: Path) -> str:
     with open(path, "rb") as f:
         h.update(f.read(FINGERPRINT_BYTES))
     return h.hexdigest()[:12]
+
+
+def sample(path: Path, size: int) -> str:
+    """Hash of what the first 4 MB of a file of `size` bytes hold after its header, which a recording
+    keeps while it grows and once it's finished; '' when it has no more than a header."""
+    with open(path, "rb") as f:
+        f.seek(HEADER_BYTES)
+        got = f.read(max(0, min(size, FINGERPRINT_BYTES) - HEADER_BYTES))
+    return hashlib.sha1(got).hexdigest()[:12] if got else ""
+
+
+def grown(path: Path, size: int, entry: dict, info: dict) -> bool:
+    """Is the file at a clip's path (its size and probe_info) the recording it was, now longer? If not,
+    another took its place."""
+    if size < (entry.get("size") or 0) or entry.get("unreadable"):
+        return False
+    if entry.get("sample"):
+        return sample(path, entry["size"]) == entry["sample"]
+    # Seen before samples were kept: a name with the time to the second belongs to one recording.
+    return info["recorded_at_source"] == "filename" and info["duration"] > (entry.get("duration") or 0)
+
+
+def being_written(path: Path, mtime: float) -> bool:
+    """Changed in the last minute, or open for writing in another program (Windows only: there the
+    time of a file isn't kept up to date while it's written)."""
+    return 0 <= time.time() - mtime < SETTLED or _open_for_writing(path)
+
+
+def _open_for_writing(path: Path) -> bool:
+    if sys.platform != "win32":
+        return False
+    GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, SHARING_VIOLATION = 0x80000000, 1, 3, 32
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32,
+                                ctypes.c_uint32, ctypes.c_void_p]
+    k32.CreateFileW.restype = ctypes.c_void_p
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    # Refused while anyone has the file open for writing, as this doesn't share that.
+    h = k32.CreateFileW(str(path), GENERIC_READ, FILE_SHARE_READ, None, OPEN_EXISTING, 0, None)
+    if h == ctypes.c_void_p(-1).value:
+        return ctypes.get_last_error() == SHARING_VIOLATION
+    k32.CloseHandle(h)
+    return False
 
 
 # Matches e.g. "Battlefield 6 2026.01.07 - 20.30.11.07.DVR" or "2026-01-07_20-30-11"
@@ -156,23 +209,47 @@ def save_clips(clips: dict):
 @locked
 def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
     """Stage 1. Returns {"clips": dict, "active": [ids found this run], "new": [ids],
-    "unreadable": [ids]}. Clips that can't be read are only in the last: they're left alone until
-    their file's size or time changes."""
+    "unreadable": [ids], "writing": [names]}. Clips that can't be read are only in "unreadable":
+    they're left alone until their file's size or time changes. Files still being written are only in
+    "writing": they're left for the next run, and what an earlier one found in them stays."""
     srcs = sources or cfg["clip_sources"]
     log(f"Stage 1: inventory ({len(srcs)} source{'s' if len(srcs) != 1 else ''})")
     clips = load_clips()
-    by_path = {v.get("path"): k for k, v in clips.items()}
+    by_path: dict[str, str] = {}
+    for k, v in clips.items():
+        if v.get("path") not in by_path or not v.get("missing"):
+            by_path[v.get("path")] = k
+    by_print = {v.get("fingerprint") or k: k for k, v in clips.items()}
     found = discover(srcs, cfg.get("exclude", []), cfg.get("extensions", []))
-    active, new, unreadable, dupes = [], [], [], 0
+    active, new, unreadable, writing, longer, dupes = [], [], [], [], [], 0
     seen: set[str] = set()
     for path, src in found:
         st = path.stat()
-        known = by_path.get(str(path))
+        known, info = by_path.get(str(path)), None
         # Re-hash unless the cached entry for this path has the same size and mtime.
         if known and clips[known].get("size") == st.st_size and clips[known].get("mtime") == int(st.st_mtime):
             cid = known
+        elif being_written(path, st.st_mtime):
+            writing.append(path.name)
+            if known:
+                seen.add(known)
+            continue
         else:
-            cid = fingerprint(path)
+            now = fingerprint(path)
+            cid = by_print.get(now, now)
+            if cid == now and clips.get(cid, {}).get("fingerprint", cid) != cid:
+                dupes += 1             # a copy of a clip from before it grew
+                continue
+            if cid not in clips and known and known not in seen:
+                info = probe_info(path)
+                if grown(path, st.st_size, clips[known], info):
+                    if not info["codec"]:
+                        log(f"  {path.name} has grown but can't be read now: left for the next run")
+                        seen.add(known)
+                        continue
+                    cid = known
+                    clips[cid].update({**info, "fingerprint": now, "sample": sample(path, st.st_size), "stages": {}})
+                    longer.append(path.name)
         if cid in seen:
             dupes += 1
             continue
@@ -182,8 +259,8 @@ def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
         entry = clips.get(cid)
         if entry is None:
             entry = {"name": path.name, "size": st.st_size, "mtime": int(st.st_mtime)}
-            entry.update(probe_info(path))
-            entry["stages"] = {}
+            entry.update(info or probe_info(path))
+            entry.update(sample=sample(path, st.st_size), stages={})
             if not entry.get("unreadable"):
                 new.append(cid)
         elif not entry.get("codec") and not (entry.get("stages") or {}).get("detect") \
@@ -191,7 +268,7 @@ def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
                      or (entry.get("size"), entry.get("mtime")) != (st.st_size, int(st.st_mtime))):
             # Changed since it couldn't be read, or the reason isn't known (earlier versions didn't keep it).
             entry.pop("unreadable", None)
-            entry.update(probe_info(path))
+            entry.update(probe_info(path), sample=sample(path, st.st_size))
         entry.update({"path": str(path), "name": path.name, "source": src, "missing": False,
                       "size": st.st_size, "mtime": int(st.st_mtime)})
         clips[cid] = entry
@@ -206,8 +283,12 @@ def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
     save_clips(clips)
     log(f"  {len(active)} clips found ({len(new)} new, {dupes} duplicate paths ignored, "
         f"{sum(1 for e in clips.values() if e.get('missing'))} missing)")
+    if longer:
+        log(f"  longer than when they were analyzed, so analyzed again: {', '.join(longer)}")
+    if writing:
+        log(f"  still being written (or changed less than a minute ago), left for the next run: {', '.join(writing)}")
     if unreadable:
         log(f"  {len(unreadable)} clip{'s' if len(unreadable) != 1 else ''} can't be read, left alone until the file changes:")
         for cid in unreadable:
             log(f"    {clips[cid]['name']}: {clips[cid]['unreadable']}")
-    return {"clips": clips, "active": active, "new": new, "unreadable": unreadable}
+    return {"clips": clips, "active": active, "new": new, "unreadable": unreadable, "writing": writing}

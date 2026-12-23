@@ -196,6 +196,17 @@ def test_go_back_after_a_mistake(lib):
     assert R.load_short("s")["cutlist"] == [] and (R.short_dir("s") / "style.yaml").is_file()
 
 
+def test_a_clip_that_has_grown_since_is_analyzed_again(lib):
+    then = BK.make("x")
+    clips = load_clips()
+    clips["c1"]["size"] = 2000
+    atomic_write_json(ROOT / "clips.json", clips)
+    K.save(K.load() + [kill("c1", 40, "P90")])
+    BK.restore(then)
+    assert weapons() == {"c1@10.00": "M4A1", "c2@10.00": "P90"}
+    assert load_clips()["c1"]["stages"] == {} and load_clips()["c2"]["stages"]["detect"]
+
+
 def test_clips_analysed_since_keep_their_kills(lib):
     then = BK.make("x")
     clips = {**load_clips(), "c3": clip("c3")}

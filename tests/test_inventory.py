@@ -3,14 +3,19 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
+import time
 
+import numpy as np
 import pytest
 
 from bf6 import home as H
 from bf6 import inventory as I
+from bf6 import kills as K
 from bf6 import pipeline as P
 from bf6 import stats as ST
-from bf6.util import ROOT, atomic_write_json
+from bf6.moments import load as load_moments
+from bf6.util import ROOT, WORK, atomic_write_json
 from dev.synthetic import make_clip
 
 
@@ -47,6 +52,9 @@ def folder(tmp_path):
 
 def look(folder) -> dict:
     """Stage 1 on the folder: {"active": names, "unreadable": {name: why}, "probed": names}."""
+    for f in folder.iterdir():                       # finished a while ago, unless a test says when
+        if 0 <= time.time() - f.stat().st_mtime < I.SETTLED:
+            os.utime(f, (int(time.time()) - 600,) * 2)
     probed, real = [], I.ffprobe
     I.ffprobe = lambda path: (probed.append(path.name), real(path))[1]
     try:
@@ -151,3 +159,164 @@ def test_redoing_a_clip_that_cant_be_read_says_so():
         P.plan(clips, [], "bad", None)
     with pytest.raises(SystemExit, match="no clip matches"):
         P.plan(clips, [], "other", None)
+
+
+# ---------------------------------------------------------------- recordings that grow
+@pytest.fixture
+def analysis(folder, monkeypatch):
+    """analysis(): stages 1-4 on the folder, where a clip's kills are at `analysis.kills` (seconds),
+    those its file is long enough for (100 kB a second). Returns {clip: [(time, weapon)]}."""
+    data = [ROOT / n for n in ("kills.csv", "deaths.csv", "moments.csv")]
+
+    def clean():
+        for f in data:
+            f.unlink(missing_ok=True)
+        shutil.rmtree(WORK, ignore_errors=True)
+
+    clean()
+    line = np.zeros((30, 150, 3), np.uint8)
+
+    def detect(path, entry, cfg, save, kills_too=True):
+        kills = [{"timestamp": t, "detect_conf": 0.9, "victim": "x", "icon": None, "line": line}
+                 for t in run.kills if t * 100_000 <= os.path.getsize(path)]
+        for k in kills:
+            save(k)
+        return {"kills": kills, "deaths": [], "spawns": [], "preexisting": 0}
+
+    monkeypatch.setattr(P, "detect_clip", detect)
+    monkeypatch.setattr(P, "snapshot", lambda *a: True)
+    monkeypatch.setattr("bf6.names.ensure", lambda *a: True)
+
+    def run() -> dict:
+        cfg = {"clip_sources": [str(folder)], "extensions": ["mp4", "mkv"]}
+        for stage in (2, 3, 4):
+            P.run_all(cfg, stage=stage)
+        out = {c: [] for c in I.load_clips()}
+        for r in K.load():
+            out[r["clip"]].append((float(r["timestamp"]), r["weapon"]))
+        return out
+
+    run.kills = [1.0, 5.0, 9.0]
+    yield run
+    clean()
+
+
+@pytest.fixture(scope="module")
+def recording(tmp_path_factory) -> bytes:
+    f = tmp_path_factory.mktemp("rec") / "r.mkv"
+    make_clip(f, 12, [None], crf=18)
+    data = f.read_bytes()
+    assert len(data) > 1_000_000
+    return data
+
+
+def written(f, data: bytes, size: int | None = None, ago: float = 600):
+    """The .mkv as it is once `size` bytes are written (None: finished). Its length and
+    duration are only filled in when a recording ends, so its first bytes change then."""
+    if size:
+        at = data.index(b"\x18\x53\x80\x67") + 4                  # the segment's size: unknown until then
+        data = data[:at] + b"\x01" + b"\xff" * 7 + data[at + 8:]
+        at = data.index(b"\x44\x89\x88")                          # the duration: left empty
+        data = (data[:at] + b"\xec\x89" + b"\0" * 9 + data[at + 11:])[:size]
+    f.write_bytes(data)
+    os.utime(f, (time.time() - ago,) * 2)
+
+
+def name(clip: str, t: float, weapon: str):
+    rows = K.load()
+    next(r for r in rows if r["clip"] == clip and float(r["timestamp"]) == t).update(
+        weapon=weapon, method="manual", manual="true")
+    K.save(rows)
+
+
+@pytest.mark.media
+@pytest.mark.parametrize("file", ["my clip.mkv", "2026-12-01 20-00-00.mkv"])
+def test_a_recording_that_grew_stays_one_clip(folder, analysis, recording, file):
+    """Analyzed three times while it grew, it became three clips with the same kill three times."""
+    f = folder / file
+    written(f, recording, 200_000)
+    (cid, kills), = analysis().items()
+    assert kills == [(1.0, "unknown")]
+    name(cid, 1.0, "M4A1")
+    moment = load_moments()[0]["id"]
+
+    written(f, recording, 600_000)
+    assert analysis() == {cid: [(1.0, "M4A1"), (5.0, "unknown")]}
+    written(f, recording)
+    assert analysis() == {cid: [(1.0, "M4A1"), (5.0, "unknown"), (9.0, "unknown")]}
+    e = I.load_clips()[cid]
+    assert (e["size"], round(e["duration"]), e["missing"]) == (len(recording), 12, False)
+    assert load_moments()[0]["id"] == moment                    # what cut lists know it by
+    copy = folder / "0.mkv"                                     # one made while it was being recorded ...
+    written(copy, recording, 200_000)
+    assert set(analysis()) == {cid}
+    copy.unlink()
+    f.rename(folder / "renamed.mkv")                            # ... and the clip is known by what it is now
+    assert set(analysis()) == {cid} and I.load_clips()[cid]["name"] == "renamed.mkv"
+
+
+@pytest.mark.media
+def test_a_kill_named_by_hand_stays_when_a_longer_recording_doesnt_show_it(folder, analysis, recording):
+    f = folder / "a.mkv"
+    written(f, recording, 600_000)
+    (cid, _), = analysis().items()
+    name(cid, 1.0, "M4A1")
+    name(cid, 5.0, "not a kill")
+    analysis.kills = [9.0]
+    written(f, recording)
+    assert analysis() == {cid: [(1.0, "M4A1"), (9.0, "unknown")]}
+
+
+@pytest.mark.media
+def test_a_clip_analyzed_while_it_grew_before_samples_were_kept(folder, analysis, recording):
+    f = folder / "2026-12-01 20-00-00.mkv"                      # its name says which recording it is
+    written(f, recording, 200_000)
+    (cid, _), = analysis().items()
+    clips = I.load_clips()
+    del clips[cid]["sample"]
+    atomic_write_json(ROOT / "clips.json", clips)
+    written(f, recording)
+    assert set(analysis()) == {cid}
+
+
+@pytest.mark.media
+def test_another_recording_in_a_clips_place_is_a_clip_of_its_own(folder, analysis, recording):
+    """A recorder that uses one name over and over: the first clip and its kills aren't lost."""
+    f = folder / "Replay.mkv"
+    written(f, recording, 200_000)
+    (cid, _), = analysis().items()
+    name(cid, 1.0, "M4A1")
+    make_clip(f, 15, [None, None], crf=16)
+    assert f.stat().st_size > len(recording)
+    got = analysis()
+    assert len(got) == 2 and got[cid] == [(1.0, "M4A1")]
+    assert {i for i, c in I.load_clips().items() if c["missing"]} == {cid}
+
+
+@pytest.mark.media
+def test_a_recording_still_being_written_waits_for_the_next_run(folder, analysis, recording, capsys):
+    f = folder / "a.mkv"
+    written(f, recording, 200_000, ago=20)
+    assert analysis() == {} and "still being written" in capsys.readouterr().out
+    assert P.run_all({"clip_sources": [str(folder)], "extensions": ["mkv"]}, stage=2) == ["a.mkv"]
+    written(f, recording, 200_000)                              # paused, say: analyzed ...
+    before = analysis()
+    (cid, kills), = before.items()
+    assert kills == [(1.0, "unknown")]
+    written(f, recording, 600_000, ago=20)                      # ... and it goes on: what was found stays
+    assert analysis() == before and not I.load_clips()[cid]["missing"]
+    written(f, recording)
+    assert list(analysis()) == [cid]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows says who has a file open")
+def test_a_file_another_program_writes_to_is_still_being_written(tmp_path):
+    """However long ago it says it changed: Windows doesn't keep that up to date while it's open."""
+    f = tmp_path / "a.mkv"
+    f.write_bytes(b"x")
+    old = time.time() - 600
+    with open(f, "ab"):
+        assert I.being_written(f, old)
+    with open(f, "rb"):                                         # a player, say
+        assert not I.being_written(f, old)
+    assert not I.being_written(f, old)

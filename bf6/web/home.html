@@ -194,6 +194,7 @@
     <div id="astate">Loading…</div>
     <div class="bar" id="abar" hidden><i></i></div>
     <div class="sub" id="asub"></div>
+    <div class="unread" id="writing" hidden></div>
     <div class="unread" id="unread" hidden></div>
     <div class="row abuttons">
       <button class="b" id="a-new" onclick="analyse('new')" title="Look in your clip folders for new recordings and find the kills in them">Check for new clips</button>
@@ -413,6 +414,7 @@ function renderAnalysis() {
     $('asub').textContent = summary + last + (c.missing ? ` · ${plural(c.missing, 'clip')} no longer found` : '') + extra;
     $('asub').title = '';
   }
+  renderWriting(!busy && j && j.result && j.result.writing || []);
   renderUnreadable();
   // The panel is below the shorts, so the header says it too.
   const chip = $('achip'), failed = !busy && j && j.state === 'failed';
@@ -423,6 +425,13 @@ function renderAnalysis() {
   bar.classList.toggle('busy', busy && j.progress == null);
   bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(1) + '%' : '';
   for (const id of ['a-new', 'a-weapons', 'a-redetect']) $(id).disabled = busy || !!H.config.problem || running(H.jobs.update);
+}
+// Recordings the last analysis left for the next one.
+function renderWriting(names) {
+  $('writing').hidden = !names.length;
+  $('writing').innerHTML = `<div><b>${plural(names.length, 'recording is', 'recordings are')} still being written</b>
+    <span class="muted">or changed less than a minute ago: <i>Check for new clips</i> again when ${names.length === 1 ? "it's" : "they're"} finished</span></div>`
+    + names.map(n => `<div>${esc(n)}</div>`).join('');
 }
 // Clips the analysis leaves alone until their file changes: which, and why.
 let unreadShown = '[]';

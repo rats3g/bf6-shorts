@@ -203,7 +203,8 @@ def _restore_kills(then: dict):
     for cid, e in then["clips"].items():
         if cid in clips:       # where the file is now stays; what was found in it goes back
             if cid in old:
-                clips[cid]["stages"] = e.get("stages") or {}
+                # (Not in a recording that has grown since: that is analyzed again.)
+                clips[cid]["stages"] = (e.get("stages") or {}) if e.get("size") == clips[cid].get("size") else {}
         else:
             clips[cid] = e
     if kills is None:          # clips analysed since have lost their kills: analysed again next time

@@ -297,10 +297,12 @@ later on, is still tried again by every analysis.
   (the only copies of gone clips). Value low: some seconds per cut.
 - **P24. The kill page's "low" color** uses 0.7 whatever `low_confidence` is. Where: `kills.html`
   `show`, `kill_review.payload`. Size S, complexity low, risk none. Value low.
-- **P25. Recordings still being written.** A clip found while it is being written gets an id from its
-  size, so once it's complete it counts as another clip (read in the code, not seen). Leave files
-  changed in the last minute for the next run. Where: `inventory.run_inventory`. Size S, complexity low,
-  risk low. Value low now, needed for item 4 (automatic analysis).
+- ~~**P25. Recordings still being written.**~~ Done 2026-12-23 (`inventory.being_written`, `grown`): a
+  growing .mkv analyzed three times became three clips with the same kill three times. Files changed in
+  the last minute, or open for writing in another program (Windows), are left for the next run; the
+  Clips panel names them. A clip that has grown since it was analyzed keeps its id, corrections and
+  cuts, and is analyzed again. Another recording under the same file name is still a clip of its own.
+  Not done: joining clips that were counted double before this.
 
 ### More features
 

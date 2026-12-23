@@ -208,6 +208,11 @@ def _combine(samples: list[np.ndarray]) -> np.ndarray:
     return np.median(stack, axis=0).clip(0, 255).astype(np.uint8)
 
 
+def _file_id(clip: tuple[str, dict]) -> str:
+    """A clip as it is now: one that has grown since it was tried is worth another try."""
+    return clip[1].get("fingerprint") or clip[0]
+
+
 def build(player: str, key: int, entries: list[tuple[str, dict]], hwaccel: str = "auto") -> dict:
     """Build the template for one height from these clips. Returns a status record."""
     samples, colour, used = [], [], []
@@ -227,7 +232,7 @@ def build(player: str, key: int, entries: list[tuple[str, dict]], hwaccel: str =
         if len(samples) >= WANT and len(used) >= 3:
             break
     rec = {"player": player, "height": key, "samples": len(samples), "clips": used,
-           "tried": [cid for cid, _ in entries[:MAX_CLIPS]], "built": datetime.now().isoformat(timespec="seconds")}
+           "tried": [_file_id(ce) for ce in entries[:MAX_CLIPS]], "built": datetime.now().isoformat(timespec="seconds")}
     if len(samples) < MIN_SAMPLES:
         rec["ok"] = False
         return rec
@@ -270,7 +275,7 @@ def ensure(cfg: dict, clips: dict, todo: list[str], rebuild: bool = False) -> bo
         pool = sorted(((c, e) for c, e in clips.items() if _key(e) == key and not e.get("missing")),
                       key=lambda ce: ce[1].get("recorded_at") or "", reverse=True)
         if not rebuild and prev and not prev.get("ok"):
-            pool = [ce for ce in pool if ce[0] not in set(prev.get("tried", []))]
+            pool = [ce for ce in pool if _file_id(ce) not in set(prev.get("tried", []))]
             if not pool:
                 continue
         log(f"Finding '{player}' in the kill feed of {key}p clips ...")

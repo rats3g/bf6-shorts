@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 from datetime import date
 from types import SimpleNamespace
@@ -645,9 +646,16 @@ def test_clips_that_cant_be_read(page: Page, make_home):
     page.goto(home.url)
     expect(page.locator("#asub")).to_contain_text("2 clips")
     expect(page.locator("#unread")).to_be_hidden()
-    (home.root / "clips" / "Replay (new).mp4").write_bytes(b"")
-    page.locator("#a-new").click()
+    f = home.root / "clips" / "Replay (new).mp4"
+    f.write_bytes(b"")
+    page.locator("#a-new").click()                                  # perhaps it's only just being recorded
+    expect(page.locator("#writing")).to_contain_text("1 recording is still being written")
+    expect(page.locator("#writing")).to_contain_text("Replay (new).mp4")
     bad = page.locator("#unread")
+    expect(bad).to_be_hidden()
+    os.utime(f, (time.time() - 600,) * 2)
+    page.locator("#a-new").click()
+    expect(page.locator("#writing")).to_be_hidden()
     expect(bad).to_contain_text("1 clip can't be read")
     expect(bad).to_contain_text("Replay (new).mp4 · empty file")
     expect(bad.get_by_role("button", name="Show in folder")).to_have_count(1)

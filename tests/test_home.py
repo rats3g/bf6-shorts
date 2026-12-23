@@ -190,12 +190,12 @@ def test_analysis_waits_for_player_name(data, jobs):
 
 def test_analysis_modes(data, jobs, monkeypatch):
     calls = []
-    monkeypatch.setattr(H.P, "run_all", lambda cfg, **kw: calls.append(kw))
+    monkeypatch.setattr(H.P, "run_all", lambda cfg, **kw: (calls.append(kw), ["a.mkv"])[1])
     monkeypatch.setattr(H.P, "unnamed_kills", lambda: 4)
     for mode in ("new", "weapons", "redetect"):
         job = H.start_analysis(mode)
         wait_until(lambda: job.state != "running", what=mode)
-        assert job.result == {"unnamed": 4}
+        assert job.result == {"unnamed": 4, "writing": ["a.mkv"]}
     hint = H.base_url() + "kills/"
     assert calls == [{"redo": None, "hint": hint},
                      {"stage": 3, "redo": "all", "hint": hint}, {"redo": None, "hint": hint},

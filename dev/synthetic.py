@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -40,18 +41,19 @@ def ffmpeg() -> str:
     return find_tool("ffmpeg")
 
 
-def make_clip(path: Path, seconds: float, labels: list[str | None]):
+def make_clip(path: Path, seconds: float, labels: list[str | None], crf: int = 35):
     """A test-pattern video with one sine-tone audio track per label (None: no title)."""
     cmd = [ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=size=1280x720:rate=30:duration={seconds}"]
     for i, _ in enumerate(labels):
         cmd += ["-f", "lavfi", "-i", f"sine=frequency={330 + 110 * i}:sample_rate=48000:duration={seconds}"]
     cmd += ["-map", "0:v"] + [x for i in range(len(labels)) for x in ("-map", f"{i + 1}:a")]
-    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "35", "-pix_fmt", "yuv420p",
+    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf), "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "64k"]
     for i, label in enumerate(labels):
         if label:
             cmd += [f"-metadata:s:a:{i}", f"title={label}"]
     subprocess.run(cmd + [str(path)], check=True)
+    os.utime(path, (time.time() - 3600,) * 2)      # a file changed just now counts as still being written
 
 
 def tool(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:

@@ -105,6 +105,7 @@ The console window prints the same lines, so you can also follow it there.
   *Re-detect all kills* (as long as the first analysis). Weapon names you corrected are kept.
   Recordings that can't be read (empty, cut off before they finished, damaged) are listed with the
   reason and a link to the file, and left alone until the file's size or time changes.
+  Recordings still being written are named too, and left for the next check.
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
   the page offers the kill check page. *Later* waits until there are more. The Kills panel
   opens it any time, or lists every kill of one weapon.
@@ -201,7 +202,10 @@ This runs the analysis stages and only does slow work for clips it hasn't finish
 
 1. **Inventory**: `clips.json`. Each clip is identified by a fingerprint (size + hash of
    its first 4 MB), so renamed or moved clips aren't reprocessed. Clips that vanish are
-   marked `missing`, and their data is kept.
+   marked `missing`, and their data is kept. A recording that is still being written (open in
+   another program, or changed less than a minute ago) is left for the next run. One that has
+   grown since it was analyzed stays the same clip and is analyzed again: weapon names you
+   corrected, and its cuts in your shorts, are kept.
 2. **Kill detection**: samples the kill feed 3 times a second and records each new feed
    line that starts with "▸ " plus your `player_name` (you as the killer). Squad-wipe
    notices are ignored. Lines that end in your name are your deaths (`deaths.csv`). Spawning

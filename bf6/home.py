@@ -356,11 +356,11 @@ def analyse(mode: str) -> dict:
     hint = base_url() + "kills/"
     if mode == "weapons":   # stage 3 for every clip, then moments, review list and previews
         P.run_all(cfg, stage=3, redo="all", hint=hint)
-    P.run_all(cfg, redo="all" if mode == "redetect" else None, hint=hint)
+    writing = P.run_all(cfg, redo="all" if mode == "redetect" else None, hint=hint)
     unnamed = P.unnamed_kills()
     atomic_write_json(STATE_JSON, {"finished": datetime.now().isoformat(timespec="seconds"), "mode": mode})
     log(f"Done. Home page: {base_url()}\n")
-    return {"unnamed": unnamed}
+    return {"unnamed": unnamed, "writing": writing}
 
 
 _counts: dict = {"key": None, "value": {}}

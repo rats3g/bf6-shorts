@@ -11,6 +11,7 @@ from . import deaths as DT
 from . import kills as K
 from .detect import detect_clip, snapshot
 from .inventory import run_inventory, save_clips
+from .moments import NOT_KILLS
 from .util import CMD, DATA_LOCK, WORK, Progress, atomic_imwrite, log
 
 
@@ -58,8 +59,9 @@ def detect_one(cid: str, entry: dict, cfg: dict, kills_too: bool = True) -> dict
             "secs": round(time.time() - t0, 1)}
 
 
-def keep_manual(old: list[dict], new: list[dict]) -> list[dict]:
-    """When redoing, carry over weapon names you corrected (manual=true) to kills within ±1 s."""
+def keep_manual(old: list[dict], new: list[dict], keep_all: bool = False) -> list[dict]:
+    """When redoing, carry over weapon names you corrected (manual=true) to kills within ±1 s.
+    keep_all: kills you named that weren't found again stay too (those that are no kill needn't)."""
     manual = [r for r in old if K.is_true(r.get("manual"))]
     # Closest pairs first, so each correction goes to the kill nearest to it. Where an old
     # duplicate was marked "not a kill" next to the real kill (same moment, a tenth of a
@@ -77,6 +79,9 @@ def keep_manual(old: list[dict], new: list[dict]) -> list[dict]:
         used_new.add(i)
         used_old.add(j)
         new[i].update(weapon=manual[j]["weapon"], method="manual", confidence="1.00", manual="true")
+    if keep_all:
+        new = new + [m for j, m in enumerate(manual)
+                     if j not in used_old and m["weapon"].strip().lower() not in NOT_KILLS]
     return new
 
 
@@ -115,7 +120,8 @@ def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2, dea
                     st["detect"].update(deaths=len(res["deaths"]), spawns=res["spawns"])
                 else:
                     old = [r for r in K.load() if r["clip"] == cid]
-                    rows = keep_manual(old, res["rows"])
+                    # Not asked to be redone, but it has kills: the clip has grown (inventory).
+                    rows = keep_manual(old, res["rows"], keep_all=not st.get("detect"))
                     K.replace_clip_rows(cid, rows)
                     st.pop("weapons", None)
                     st["detect"] = {"done": datetime.now().isoformat(timespec="seconds"), "kills": len(rows),
@@ -185,7 +191,8 @@ def unnamed_kills() -> int:
 
 def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None = None, workers: int = 2,
             hint: str | None = None):
-    """hint: where to name kills that need a weapon name (default: the review-kills command)."""
+    """hint: where to name kills that need a weapon name (default: the review-kills command).
+    Returns the names of recordings left for the next run: they're still being written."""
     from .weapons import run_weapons
 
     inv = run_inventory(cfg, sources)
@@ -225,3 +232,4 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
         log(f"\n{unnamed} kill(s) still need a weapon name: {hint or f'{CMD} review-kills'}")
     log(f"\nClips: {len(p['new'])} new, {len(p['skipped'])} skipped, {len(p['redo'])} redone"
         f" ({len(active)} in sources, {sum(1 for e in clips.values() if e.get('missing'))} missing)")
+    return inv["writing"]

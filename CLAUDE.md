@@ -101,6 +101,9 @@ Windows paths and Edge above and below:
   `edCut` tells the parts apart, which share a player.
 - Backups (`bf6/backup.py`) hold what was done by hand. A new file of that kind in a short's folder
   goes in its `SHORT_HAND`, or going back won't restore it.
+- A clip id is the fingerprint its file had when first seen; a clip that grew keeps it and has its
+  file's own in `clips.json` as `fingerprint` (bf6/inventory.py). Files changed in the last minute are
+  left for the next run: a test or script that makes clips sets their time back (`make_clip` does).
 - Moment ids are `<clip>_<first kill in centiseconds>`: re-detection that moves a first
   kill changes the id, and cut lists that use it show "missing moment".
 - detect.py runs two trackers side by side (steady and swaying HUD) and picks per clip.

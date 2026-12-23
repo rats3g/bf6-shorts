@@ -34,6 +34,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -75,6 +76,8 @@ def fetch() -> Path:
             sys.exit(f"{z.name}: SHA-256 doesn't match tests/eval/data.json")
     with zipfile.ZipFile(z) as zf:
         zf.extractall(CACHE)
+    for clip in root.glob("*/clips/*"):      # changed just now, they'd count as still being written
+        os.utime(clip, (time.time() - 3600,) * 2)
     return root
 
 
