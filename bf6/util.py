@@ -266,14 +266,19 @@ def parse_since(s: str) -> timedelta:
 
 def parse_dt(s) -> datetime:
     if isinstance(s, datetime):
-        return s
+        return _local(s)
     s = str(s).strip().replace("/", "-")
     for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
         try:
             return datetime.strptime(s, fmt)
         except ValueError:
             pass
-    return datetime.fromisoformat(s)
+    return _local(datetime.fromisoformat(s))
+
+
+def _local(t: datetime) -> datetime:
+    """t in local time without a zone, as the clips' times are: Python compares no others with those."""
+    return t.astimezone().replace(tzinfo=None) if t.tzinfo else t
 
 
 class Progress:

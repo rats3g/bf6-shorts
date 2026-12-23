@@ -272,3 +272,14 @@ def test_a_cuts_own_text_is_saved_on_one_line_and_old_cut_lists_still_load(tmp_p
     assert not R.load_short("s")["cutlist"][0].get("text")
     R.save_cutlist("s", [{**old, "text": '  wait, "for"\n the   grenade '}, old, {**old, "text": "x" * 150}])
     assert [r["text"] for r in R.load_short("s")["cutlist"]] == ['wait, "for" the grenade', "", "x" * R.CUT_TEXT_MAX]
+
+
+@pytest.mark.parametrize("quote", ["", '"'])
+def test_a_date_with_a_time_zone_is_read_as_local_time(quote):
+    """Clips' times are local ones without a zone: comparing them with such a date failed."""
+    from datetime import datetime, timedelta, timezone
+    at = datetime(2026, 12, 15, 20, 30, tzinfo=timezone.utc)
+    recipe = R.check_recipe(R.parse_yaml(f"recorded: {{from: {quote}2026-12-15T20:30:00Z{quote}}}"))
+    for minutes, ok in ((-1, False), (0, True), (1, True)):
+        when = (at + timedelta(minutes=minutes)).astimezone().replace(tzinfo=None)
+        assert R.matches(recipe, {**M, "recorded_at": when.isoformat()}) is ok
