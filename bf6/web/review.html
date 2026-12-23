@@ -387,7 +387,7 @@ async function renameShort() {
   const name = $('renname').value.trim();
   if (name === S.short) { closeRename(); return; }
   $('rengo').disabled = true;
-  await sendThumb();   // a thumbnail edit not sent yet
+  await saving; await sendThumb();   // changes not sent yet
   const v = $('bv'); v.pause(); v.removeAttribute('src'); v.load();   // Windows can't rename a folder with an open file
   const r = await req('api/rename', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
   const res = await r.json();
@@ -407,8 +407,14 @@ async function renameShort() {
 // Back to this tab: is the short still there?
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !deleted) req('api/build'); });
 function status(t) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', 1500); }
+// Changes are sent one at a time, in order: each cut list save is the whole list, so one that
+// overtook a newer one would undo it.
+let saving = Promise.resolve();
 async function post(url, body) {
-  const r = await req(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const opts = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+  const sent = saving.then(() => req(url, opts));
+  saving = sent.catch(() => {});       // one that fails doesn't hold up the next
+  const r = await sent;
   offerUndo(null);   // any other change ends the undo
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"

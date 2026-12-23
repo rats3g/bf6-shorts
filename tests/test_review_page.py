@@ -113,6 +113,22 @@ def test_trim_reorder_and_transition_are_saved(page: Page, review):
     wait_until(lambda: len(cutlist(review)) == 2, what="the removal")
 
 
+def test_quick_changes_are_saved_in_order(page: Page, review):
+    first = accept_all(review)[0]
+    open_cut(page, review, 0)
+    # The first save is slow to reach the server: the next one mustn't overtake it.
+    page.evaluate("""() => { const f = window.fetch; let n = 0; window.done = 0;
+      window.fetch = async (u, o) => {
+        if (!String(u).endsWith('api/cutlist')) return f(u, o);
+        if (!n++) await new Promise(r => setTimeout(r, 700));
+        const res = await f(u, o); window.done++; return res; }; }""")
+    page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()
+    page.locator(".item").nth(0).get_by_title("Move down").click()
+    page.wait_for_function("window.done === 2")
+    assert cutlist(review)[1]["moment_id"] == first["moment_id"]
+    assert cutlist(review)[1]["in"] == f"{first['in'] + 0.5:.2f}"
+
+
 def test_tab_and_selected_cut_survive_a_reload(page: Page, review):
     accept_all(review)
     page.goto(review.url)
