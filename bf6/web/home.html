@@ -463,9 +463,9 @@ async function analyse(mode) {
 function suggestNaming() {
   // Once analysis is done, offer the kill page when kills it couldn't name are waiting
   // (again only when there are more than when you last said "Later").
-  const c = H.counts;
-  if (!c.unnamed || running(H.jobs.analyse)) return;
-  if (c.unnamed <= +(localStorage.getItem('bf6.namingLater') || 0)) return;
+  const c = H.counts, later = +(localStorage.getItem('bf6.namingLater') || 0);
+  if (c.unnamed < later) localStorage.setItem('bf6.namingLater', c.unnamed);    // some got a name: ask about the next ones
+  if (!c.unnamed || c.unnamed <= later || running(H.jobs.analyse)) return;
   $('dlg-t').textContent = `${plural(c.unnamed, 'kill needs', 'kills need')} a weapon name`;
   $('dlg-p').textContent = (c.groups ? `The analysis found ${plural(c.groups, 'weapon icon')} it hasn't seen before. ` : "Some kills' weapon icons don't match your saved icons. ")
     + 'Name them now? Naming one icon names its look-alikes, and every icon you name is recognized next time.';

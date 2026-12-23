@@ -5,6 +5,7 @@ builds a short from its review page and plays it."""
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import re
@@ -19,7 +20,7 @@ from types import SimpleNamespace
 import pytest
 from playwright.sync_api import Page, expect
 
-from bf6.util import find_tool
+from bf6.util import find_tool, write_csv
 from conftest import REPO, free_port, wait_until
 
 pytestmark = pytest.mark.browser
@@ -150,6 +151,30 @@ def test_kills_without_a_weapon_name_suggest_the_kill_page(page: Page, make_home
     expect(page).to_have_url(home.url)
     expect(page.locator("#suggest")).to_be_hidden()
     expect(page.locator("#ksum")).to_have_text("Every kill has a weapon name. 8 kills in all.")
+
+
+def test_kills_found_after_the_others_were_named_are_suggested_again(page: Page, make_home):
+    """"Later" at five kills kept the page from asking about any fewer, for good."""
+    home = make_home(unnamed=5)
+    wait_analysed(home)
+    page.goto(home.url)
+    dialog = page.locator("#dlg")
+    expect(page.locator("#dlg-t")).to_have_text("5 kills need a weapon name")
+    page.get_by_role("button", name="Later").click()
+
+    def name(kills: int):          # names the first ones, leaves the rest of the five
+        rows = list(csv.DictReader(io.StringIO((home.root / "kills.csv").read_text(encoding="utf-8"))))
+        for i, r in enumerate(rows):
+            r["weapon"] = "M4A1" if i < kills or i >= 5 else ""
+        write_csv(home.root / "kills.csv", rows, list(rows[0]))
+
+    name(5)
+    page.reload()
+    expect(page.locator("#ksum")).to_contain_text("Every kill has a weapon name")
+    name(3)                        # as two kills of a clip analyzed since
+    page.reload()
+    expect(page.locator("#dlg-t")).to_have_text("2 kills need a weapon name")
+    expect(dialog).to_be_visible()
 
 
 def test_every_kill_of_a_weapon(page: Page, make_home):
