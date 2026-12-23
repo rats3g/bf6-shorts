@@ -272,12 +272,15 @@ def test_drag_the_in_and_out_points_on_the_timeline(page: Page, review):
     assert page.evaluate("() => [S.cutlist[0].in, S.cutlist[0].out]") == [round(pe - 0.5, 2), round(pe, 2)]
 
     page.get_by_role("button", name="Reset").click()
+    wait_until(lambda: cutlist(review)[0]["in"] == f"{c['in']:.2f}", what="the In point after Reset")
+    saves = page.evaluate("window.saves")
     page.locator("#tl .kill").first.click()                                # a kill marker: 1 s before the kill
     page.wait_for_function(f"() => Math.abs(document.getElementById('ev').currentTime - {c['kill_times'][0] - 1 - ps}) < 0.1")
     box = page.locator("#tl").bounding_box()                               # elsewhere: seeks there
     page.mouse.click(box["x"] + box["width"] * 0.9, box["y"] + 4)
     page.wait_for_function(f"() => Math.abs(document.getElementById('ev').currentTime - {0.9 * (pe - ps)}) < 0.2")
-    assert cutlist(review)[0]["in"] == f"{c['in']:.2f}"                    # clicks don't move In or Out
+    assert page.evaluate("() => [S.cutlist[0].in, S.cutlist[0].out]") == [c["in"], c["out"]]     # clicks don't move In or Out
+    assert page.evaluate("window.saves") == saves
 
 
 def playhead(page: Page) -> float:
