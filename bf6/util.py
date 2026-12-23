@@ -247,9 +247,62 @@ class CommandFailed(RuntimeError):
         self.cmd, self.code, self.stderr = cmd, code, stderr
 
 
+class Stopped(Exception):
+    """The work this thread did was stopped (Stop)."""
+
+
+class Stop:
+    """Lets another thread stop the work of the one that set `working.stop` to this: ends the program
+    `run` waits for, and no other starts."""
+
+    def __init__(self):
+        self.asked, self.too_late, self.program = False, False, None
+        self.lock = threading.Lock()
+
+    def ask(self) -> bool:
+        """False when it's too late: the work is as good as done (`finishing`)."""
+        with self.lock:
+            if self.too_late:
+                return False
+            self.asked = True
+            if self.program:
+                self.program.kill()
+        return True
+
+
+working = threading.local()      # .stop: the Stop of what this thread does, if it can be stopped
+
+
+def finishing():
+    """From here on the thread's work can't be stopped; Stopped if it was before."""
+    stop = getattr(working, "stop", None)
+    if stop:
+        with stop.lock:
+            if stop.asked:
+                raise Stopped
+            stop.too_late = True
+
+
+def _run_stoppable(stop: Stop, cmd: list[str], capture: bool, kw: dict) -> subprocess.CompletedProcess:
+    pipe = subprocess.PIPE if capture else None
+    with stop.lock:
+        if stop.asked:
+            raise Stopped
+        p = stop.program = subprocess.Popen(cmd, stdout=pipe, stderr=pipe, **kw)
+    try:
+        out, err = p.communicate()
+    finally:
+        with stop.lock:
+            stop.program = None
+    if stop.asked:
+        raise Stopped
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def run(cmd: list, check=True, capture=True, **kw) -> subprocess.CompletedProcess:
     cmd = [str(c) for c in cmd]
-    p = subprocess.run(cmd, capture_output=capture, **kw)
+    stop = getattr(working, "stop", None)
+    p = _run_stoppable(stop, cmd, capture, kw) if stop else subprocess.run(cmd, capture_output=capture, **kw)
     if check and p.returncode != 0:
         raise CommandFailed(cmd, p.returncode, p.stderr.decode("utf-8", "replace") if capture and p.stderr else "")
     return p

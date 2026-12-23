@@ -968,7 +968,7 @@ def test_every_page_has_the_favicon(server):
     assert call(server + "api/new", {"name": "fav", "recipe": "all"})[0] == 200
     pages = {"/": "home.html", "/short/fav/": "review.html", "/kills/": "kills.html", "/presets/": "presets.html",
              "/stats/": "stats.html", "/disk/": "disk.html", "/weapons/": "weapons.html"}
-    assert sorted(pages.values()) == sorted(f.name for f in H.WEB.glob("*.html"))   # a new page: add it here
+    assert sorted(pages.values()) == sorted(f.name for f in H.WEB.glob("*.html") if not f.name.startswith("phone"))   # a new page: add it here
     for path in pages:
         r = raw_get(server, path)
         html = r.read()
@@ -1236,3 +1236,36 @@ def test_a_burst_of_requests_is_not_refused():
             s.close()
         srv.server_close()
     assert len(waiting) == 60
+
+
+def test_a_cancelled_build_never_was(server, monkeypatch):
+    """Jobs.stop_build (the phone's Cancel): the build before it is the latest again, and the next one starts."""
+    fail, clear = [True], []
+
+    def build(name):
+        if fail:
+            fail.clear()
+            raise RuntimeError("no such font")
+        util.run([sys.executable, "-c", "import time; time.sleep(60)"])
+    monkeypatch.setattr(H.B, "build_short", build)
+    monkeypatch.setattr(H.B, "clear_unfinished", clear.append)
+    for n in ("a", "b"):
+        R.new_short(n, "all", hint=False)
+    first = H.start_build("a")
+    wait_until(lambda: first.state == "failed", what="the first build")
+    job = H.start_build("a")
+    H.start_build("b")
+    wait_until(lambda: job.stop.program, what="its program")
+    H.JOBS.stop_build("a")
+    assert job.state == "stopped" and clear == ["a"]
+    assert H.JOBS.builds["a"] is first and builds(server) == {"a": ("failed", 0), "b": ("running", 0)}
+    H.JOBS.stop_build("b")
+    assert builds(server) == {"a": ("failed", 0)} and not H.JOBS.running()
+    H.JOBS.stop_build("b")                  # nothing to cancel
+    done = H.start_build("a")
+    wait_until(lambda: done.stop.program, what="its program")
+    done.stop.too_late = True
+    with pytest.raises(H.Refused, match="too late"):
+        H.JOBS.stop_build("a")
+    done.stop.too_late = False
+    H.JOBS.stop_build("a")
