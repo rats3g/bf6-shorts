@@ -104,6 +104,81 @@ def sandbox(root: Path, short: str = SHORT, recipe: str = "all") -> Path:
     return root
 
 
+# ---------------------------------------------------------------- a kill feed that detection reads
+WHITE, RED, BLUE = (245, 245, 245), (60, 80, 240), (235, 170, 60)      # BGR: my name, enemies, teammates
+FEED_LIFE = 9.5         # s a line stays; a new one enters at the bottom and pushes the others up
+
+
+def feed_clip(path: Path, seconds: float, lines: list[tuple], player: str = "Tester", dark: list[float] = (),
+              height: int = 1080, fps: int = 3, sway: float = 0):
+    """A video with a kill feed as the game draws it, over a moving background. `lines`: (time, kind,
+    what, who), kind "kill" (what: the weapon, drawn as its shipped icon, or "[M67]" as text; who: the
+    victim), "death" (who: the killer), "team" (a teammate's kill) or "say" (what: text after my name).
+    `dark`: when the screen is black for half a second, as at a spawn. `sway`: px the HUD moves about."""
+    import math
+
+    import cv2
+    import numpy as np
+
+    def text(img, s, x, y, color):
+        cv2.putText(img, s, (x, y + 15), cv2.FONT_HERSHEY_DUPLEX, 0.55, color, 1, cv2.LINE_AA)
+        return x + cv2.getTextSize(s, cv2.FONT_HERSHEY_DUPLEX, 0.55, 1)[0][0]
+
+    def me(img, x, y):
+        cv2.fillConvexPoly(img, np.array([(x, y + 4), (x, y + 14), (x + 8, y + 9)]), WHITE, cv2.LINE_AA)
+        return text(img, player, x + 19, y, WHITE) + 3
+
+    def weapon(img, name, x, y):       # returns where the victim's name starts
+        if name.startswith("["):
+            return text(img, name, x + 8, y, WHITE) + 12
+        icon = cv2.imread(str(REPO / "icons" / f"{name}.png"))
+        n = 28 if name == "Grenade" else 60          # what follows in it is another victim's name
+        shape = cv2.morphologyEx(cv2.cvtColor(icon, cv2.COLOR_BGR2GRAY), cv2.MORPH_TOPHAT, np.ones((25, 25), np.uint8))
+        alpha = np.clip(shape[:, :n, None] / 90 - 0.3, 0, 1)            # without the picture behind it
+        at = img[y - 5:y + 25, x:x + n]
+        at[:] = at * (1 - alpha) + np.array((205, 250, 220)) * alpha
+        return x + n + 12
+
+    def draw(img, line, y):
+        _, kind, what, who = line
+        if kind == "death":
+            end = 1896 - 19 - cv2.getTextSize(player, cv2.FONT_HERSHEY_DUPLEX, 0.55, 1)[0][0]      # ends at the edge
+            me(img, end, y)
+            wide = cv2.getTextSize(who, cv2.FONT_HERSHEY_DUPLEX, 0.55, 1)[0][0]
+            weapon(img, what, end - 80, y)
+            text(img, who, end - 92 - wide, y, RED)
+        elif kind == "say":
+            text(img, what, me(img, 1500, y) + 8, y, WHITE)
+        else:
+            x = me(img, 1500, y) if kind == "kill" else text(img, who, 1500, y, BLUE) + 3
+            text(img, who if kind == "kill" else "Another1", weapon(img, what, x, y), y, RED)
+
+    noise = cv2.resize(np.random.default_rng(1).integers(40, 100, (30, 60, 1), np.uint8), (2400, 1200),
+                       interpolation=cv2.INTER_CUBIC)[..., None].repeat(3, 2)
+    out_w = height * 16 // 9
+    p = subprocess.Popen([ffmpeg(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{out_w}x{height}",
+                          "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12",
+                          "-pix_fmt", "yuv420p", str(path)], stdin=subprocess.PIPE)
+    for i in range(int(seconds * fps)):
+        t = i / fps
+        x = int(t * 8) % 400
+        img = noise[60:1140, x:x + 1920].copy()
+        shown = [n for n in lines if n[0] <= t < n[0] + FEED_LIFE]
+        hud = img.copy() if sway else img
+        for k, line in enumerate(reversed(shown)):
+            draw(hud, line, 240 - 30 * k)
+        if sway:            # the lines are drawn apart, then moved by parts of a pixel
+            dx, dy = sway * math.sin(t * 2.1), sway / 2 * math.sin(t * 1.3)
+            img = cv2.warpAffine(hud, np.float32([[1, 0, dx], [0, 1, dy]]), (1920, 1080), borderMode=cv2.BORDER_REPLICATE)
+        if any(d <= t < d + 0.5 for d in dark):
+            img[:] = 0
+        p.stdin.write((img if height == 1080 else cv2.resize(img, (out_w, height), interpolation=cv2.INTER_AREA)).tobytes())
+    p.stdin.close()
+    if p.wait():
+        raise RuntimeError("ffmpeg could not write the clip")
+    os.utime(path, (time.time() - 3600,) * 2)
+
+
 # The kills unnamed_kills() leaves without a name: the shipped icon each shows, by weapon.
 UNNAMED = {"B36A4": ["B36A4 (3).png", "B36A4 (2).png", "B36A4 (4).png"], "M4A1": ["M4A1.png", "M4A1 (2).png", "M4A1 (3).png"],
            "M67": ["Grenade.png"], "SCW-10": ["SCW-10 (2).png"]}
