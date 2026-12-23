@@ -620,6 +620,25 @@ def test_the_shorts_come_before_checking_for_clips(page: Page, make_home):
     expect(page.locator("#achip")).to_be_hidden()
 
 
+def test_a_cards_length_and_the_shorts_limit(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    ids = [m["id"] for m in json.load(urllib.request.urlopen(home.url + "short/demo/api/state"))["candidates"]]
+    cuts = lambda secs, tr="": post(home, "short/demo/api/cutlist", {"items": [  # noqa: E731
+        {"moment_id": i, "in": 0, "out": secs, "transition": tr, "audio": ""} for i in ids]})
+    line = page.locator('.short[data-name="demo"] .meta .sub').nth(1)
+    for secs, tr, text in ((10, "", "3 cuts · 30 s · "), (10, "fade:1.00", "3 cuts · 28 s · "), (25, "", "3 cuts · 1:15 · "),
+                           (60, "", "3 cuts · 3:00 · "), (60.1, "", "3 cuts · 3:01, over the 3:00 Shorts limit · "),
+                           (60.5, "fade:1.00", "3 cuts · 3:00 · ")):
+        cuts(secs, tr)
+        page.goto(home.url)
+        expect(line).to_contain_text(text)
+        page.goto(home.url + "short/demo/#cut")                         # the review page agrees
+        total = page.locator("#cuttotal")
+        expect(total).to_contain_text("3 cuts · ")
+        assert ("over the 3:00 Shorts limit" in total.text_content()) == ("over" in text)
+
+
 def test_mark_a_short_as_posted(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

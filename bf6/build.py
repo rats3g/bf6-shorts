@@ -22,6 +22,7 @@ from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
+from .shorts import parse_transition, timeline
 from .util import (CMD, ROOT, WORK, Progress, atomic_write_json, find_tool, load_config, log, read_json, replace_file,
                    run)
 
@@ -77,19 +78,6 @@ def text_file(text: str) -> str:
     if not p.exists():
         p.write_text(text, encoding="utf-8")
     return p.relative_to(ROOT).as_posix()          # relative: no drive colon to escape
-
-
-def parse_transition(spec: str, style: dict) -> tuple[str, float]:
-    st = style.get("transition") or {}
-    default_type = st.get("type") or "cut"
-    default_dur = float(st.get("duration") or 0.5)
-    spec = (spec or "").strip()
-    if not spec:
-        return (default_type, 0.0 if default_type == "cut" else default_dur)
-    if spec == "cut":
-        return ("cut", 0.0)
-    typ, _, dur = spec.partition(":")
-    return (typ, float(dur) if dur else default_dur)
 
 
 # ---------------------------------------------------------------- step 1: cuts
@@ -285,21 +273,6 @@ def join_all(files: list[Path], trans: list[tuple[str, float]], dst: Path, style
         i += len(chunk)
     if len(files) == 1:
         shutil.copyfile(files[0], dst)
-
-
-def timeline(durs: list[float], trans: list[tuple[str, float]]) -> list[float]:
-    """Where each joined file starts in the result (seconds), as join_batch overlaps them: a
-    transition starts the next file before the one before ends."""
-    starts, acc = [0.0], float(durs[0]) if durs else 0.0
-    for i, (typ, d) in enumerate(trans, start=1):
-        if typ == "cut" or d <= 0:
-            starts.append(acc)
-            acc += durs[i]
-        else:
-            d = min(d, acc - 0.05, durs[i] - 0.05)
-            starts.append(acc - d)
-            acc += durs[i] - d
-    return [round(t, 3) for t in starts]
 
 
 # What a cut was rendered with that a correction on the kill page can change (cut_file covers them).

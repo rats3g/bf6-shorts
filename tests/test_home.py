@@ -361,7 +361,7 @@ def test_library_lists_shorts_with_their_built_video(server):
     assert lib["recipes"][0]["about"] == "Every kill, oldest first."
     assert {s["name"] for s in lib["styles"]} == {"vertical-1080p", "vertical-2k", "vertical-4k"}
     newer = next(s for s in lib["shorts"] if s["name"] == "newer")
-    assert (newer["cuts"], newer["length"], newer["missing"], newer["candidates"]) == (2, 14.0, 1, 1)
+    assert (newer["cuts"], newer["length"], newer["missing"], newer["candidates"]) == (2, 13.0, 1, 1)     # the build skips the gone one
     assert newer["thumb"] == "/media/work/previews/c2_1000.jpg"
     assert newer["video"].startswith("/media/shorts/newer/newer.mp4?v=") and not newer["built"]["stale"]
     older = next(s for s in lib["shorts"] if s["name"] == "older")

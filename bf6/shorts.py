@@ -629,6 +629,45 @@ def built(name: str) -> dict | None:
             "mtime": st.st_mtime, "stale": stale}
 
 
+def parse_transition(spec: str, style: dict) -> tuple[str, float]:
+    """A cut's transition ("" for the style's) as (type, seconds)."""
+    st = style.get("transition") or {}
+    default_type = st.get("type") or "cut"
+    default_dur = float(st.get("duration") or 0.5)
+    spec = (spec or "").strip()
+    if not spec:
+        return (default_type, 0.0 if default_type == "cut" else default_dur)
+    if spec == "cut":
+        return ("cut", 0.0)
+    typ, _, dur = spec.partition(":")
+    return (typ, float(dur) if dur else default_dur)
+
+
+def timeline(durs: list[float], trans: list[tuple[str, float]]) -> list[float]:
+    """Where each joined file starts in the result (seconds), as build.join_batch overlaps them:
+    a transition starts the next file before the one before ends."""
+    starts, acc = [0.0], float(durs[0]) if durs else 0.0
+    for i, (typ, d) in enumerate(trans, start=1):
+        if typ == "cut" or d <= 0:
+            starts.append(acc)
+            acc += durs[i]
+        else:
+            d = min(d, acc - 0.05, durs[i] - 0.05)
+            starts.append(acc - d)
+            acc += durs[i] - d
+    return [round(t, 3) for t in starts]
+
+
+def length(cutlist: list[dict], style: dict, by_id: dict) -> float:
+    """How long the short will be, as the review page says it (renderTotal): its cuts minus what
+    the transitions overlap; without intro and outro, and cuts of moments that are gone."""
+    cuts = [r for r in cutlist if r["moment_id"] in by_id]
+    if not cuts:
+        return 0.0
+    durs = [max(0.0, float(r["out"]) - float(r["in"])) for r in cuts]
+    return timeline(durs, [parse_transition(r.get("transition"), style) for r in cuts[1:]])[-1] + durs[-1]
+
+
 def list_shorts(moments: list[dict] | None = None) -> list[dict]:
     """Every short folder, newest first: name, recipe, cut list size, candidates left, built video."""
     moments = load_moments() if moments is None else moments
@@ -646,9 +685,12 @@ def list_shorts(moments: list[dict] | None = None) -> list[dict]:
             continue
         cut_ids = [r["moment_id"] for r in s["cutlist"]]
         first = next((by_id[i] for i in cut_ids if i in by_id), None)
-        length = sum(max(0.0, float(r["out"]) - float(r["in"])) for r in s["cutlist"])
+        try:
+            secs = length(s["cutlist"], short_style(d.name, s["recipe"]), by_id)
+        except (Exception, SystemExit):      # a style that can't be read: counted as plain cuts
+            secs = length(s["cutlist"], {}, by_id)
         out.append({"name": d.name, "recipe": s["recipe"], "cuts": len(cut_ids), "candidates": cands,
-                    "length": round(length, 1), "missing": sum(1 for i in cut_ids if i not in by_id),
+                    "length": round(secs, 1), "missing": sum(1 for i in cut_ids if i not in by_id),
                     "thumb": f"/media/{first['thumbnail']}" if first and first.get("thumbnail") else None,
                     "built": built(d.name), "posted": posted(d.name), "changed": (d / "recipe.yaml").stat().st_mtime})
     out.sort(key=lambda s: -max(s["changed"], (s["built"] or {}).get("mtime", 0)))

@@ -476,6 +476,13 @@ function recipeSummary(r) {
   f.push('style ' + (r.style || 'vertical-1080p'));
   return f.join(' · ');
 }
+// "26 s", "1:05": the length as it will be built, and a warning when YouTube won't take it as a Short.
+function lengthText(t) {
+  const over = t > 180, s = over ? Math.ceil(t) : Math.round(t);    // build.SHORTS_MAX
+  const text = s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  return over ? `<span class="warn" title="YouTube Shorts can be at most 3:00 long: longer ones are posted as regular videos">${text}, over the 3:00 Shorts limit</span>`
+              : `<span title="Length of the short (without intro and outro)">${text}</span>`;
+}
 const shortUrl = n => '/short/' + encodeURIComponent(n) + '/';
 // To do and Posted: once a short is marked as posted, the list is split. The choice stays in this
 // browser; the posted ones come latest first.
@@ -506,7 +513,7 @@ function renderShorts() {
       <div class="meta">
         <div class="n">${esc(s.name)}</div>
         <div class="sub">${esc(recipeSummary(s.recipe))}</div>
-        <div class="sub">${plural(s.cuts, 'cut')}${s.cuts ? ` · ${s.length.toFixed(0)} s` : ''} · ${plural(s.candidates, 'candidate')} to look at${s.missing ? ` · <span class="warn">${s.missing} missing</span>` : ''}</div>
+        <div class="sub">${plural(s.cuts, 'cut')}${s.length ? ` · ${lengthText(s.length)}` : ''} · ${plural(s.candidates, 'candidate')} to look at${s.missing ? ` · <span class="warn">${s.missing} missing</span>` : ''}</div>
         ${s.posted ? `<div class="sub pst">${postedText(s.posted)}</div>` : ''}
         <div class="sub st"></div>
         <div class="bar" hidden><i></i></div>

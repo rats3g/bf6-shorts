@@ -278,9 +278,9 @@ later on, is still tried again by every analysis.
   names Windows can't use as a folder (`aux`, `con`, `nul`; `aux` was accepted on Linux). Where:
   `home.range_args`, `shorts.check_name`, `home.html` `countMatches`. Size S, complexity low, risk
   none. Value low to medium.
-- **P18. The card's length as it will be.** The home card adds up the cuts, without the time that
-  transitions take off, and doesn't warn over 3:00 as the review page does. Where:
-  `shorts.list_shorts`, `renderShorts`. Size S, complexity low, risk none. Value low.
+- ~~**P18. The card's length as it will be.**~~ Done 2026-12-23 (`shorts.length`): the home card takes
+  off what transitions overlap, leaves out moments that are gone, and warns over 3:00, as the review
+  page does. Intro and outro aren't counted, there or here.
 - **P19. `?` lists the keys of the page.** Each page has its own keys, shown in different places or
   only on buttons. Where: a shared `web/keys.js`. Size S, complexity low, risk low. Value low to medium.
 - **P20. Keyboard in the cut list.** Space plays the cut even when a button has the focus (so Tab

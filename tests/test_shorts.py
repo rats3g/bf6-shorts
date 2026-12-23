@@ -170,3 +170,37 @@ def test_a_posted_json_edited_by_hand_still_counts(text, got):
         make_short("by-hand")
     R.posted_file("by-hand").write_text(text, encoding="utf-8")
     assert R.posted("by-hand") == got
+
+
+FADE = {"transition": {"type": "fade", "duration": 0.5}}
+
+
+@pytest.mark.parametrize("style, transitions, secs", [
+    ({}, ["", ""], 15),                         # hard cuts
+    (FADE, ["", ""], 14),                       # each overlaps the cut before it
+    (FADE, ["", "cut"], 14.5),
+    ({}, ["fade:2.00", "wipeleft"], 12.5),      # a cut's own; without a length, the style's
+    (FADE, ["fade:9", ""], 9.55),               # never longer than the shorter of the two
+])
+def test_a_shorts_length_is_what_the_build_makes(style, transitions, secs):
+    cuts = [{"moment_id": "a", "in": "10.00", "out": "15.00", "transition": tr} for tr in ["fade:3", *transitions]]
+    gone = {"moment_id": "gone", "in": "0.00", "out": "60.00", "transition": ""}
+    assert R.length(cuts, style, {"a": {}}) == pytest.approx(secs)
+    assert R.length([gone, *cuts], style, {"a": {}}) == pytest.approx(secs)      # the build skips it
+    assert R.length([gone], style, {"a": {}}) == 0
+
+
+def test_the_cards_length_follows_the_shorts_style():
+    d = make_short("faded")
+    (d / "style.yaml").write_text("transition: {type: fade, duration: 1}\n", encoding="utf-8")
+    R.STYLES.mkdir(exist_ok=True)
+    plain = R.STYLES / "vertical-1080p.yaml"
+    plain.write_text("transition: {type: cut}\n", encoding="utf-8")
+    try:
+        R.save_cutlist("faded", [{"moment_id": m, "in": 1, "out": 6} for m in ("a", "a", "a")])
+        card = lambda: next(s for s in R.list_shorts([{**M, "id": "a"}]) if s["name"] == "faded")  # noqa: E731
+        assert card()["length"] == 13
+        plain.unlink()                              # it can't build: still listed, as plain cuts
+        assert card()["length"] == 15
+    finally:
+        plain.unlink(missing_ok=True)

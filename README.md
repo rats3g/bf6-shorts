@@ -108,7 +108,8 @@ The console window prints the same lines, so you can also follow it there.
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
   the page offers the kill check page. *Later* waits until there are more. The Kills panel
   opens it any time, or lists every kill of one weapon.
-- **Shorts**: each short with its recipe, cut list length and build state. *New short* picks
+- **Shorts**: each short with its recipe, its length as it will be built (in yellow over 3:00, the
+  YouTube Shorts limit) and build state. *New short* picks
   a recipe, a time range, weapons and a style (each but the recipe defaulting to the
   recipe's), shows how many moments match, and opens the new
   short's review page. Review, build, play the video or open its folder from its card.
