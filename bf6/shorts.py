@@ -262,6 +262,43 @@ def new_short(name: str, template: str, since=None, from_date=None, to_date=None
     return n
 
 
+def sequel_name(name: str, numbered: bool) -> str:
+    """The first free name for a sequel: "x 2", "x 3"... numbered: `name` is a sequel itself,
+    so "x 2" goes on with "x 3" (another short's own number, "top 10", is part of its name)."""
+    base, n = name, 2
+    m = re.fullmatch(r"(.*\S) (\d+)", name) if numbered else None
+    if m:
+        base, n = m[1], int(m[2]) + 1
+    while True:
+        new = f"{base[:80 - len(f' {n}')].rstrip()} {n}"
+        if not short_dir(new).exists():
+            return new
+        n += 1
+
+
+def sequel(name: str) -> tuple[str, int]:
+    """A new short from the moments short `name` left over: its recipe (time range, weapons and
+    style as they are now), without the moments in its cut list or in those it is itself a sequel
+    of (used.txt). What was skipped stays skipped, and can be restored there. Returns the new
+    short's name and how many candidates it has."""
+    s, moments = load_short(name), load_moments()
+    by_id = with_streaks(moments)
+    n = len(remaining(s, moments, by_id))
+    if not n:
+        raise SystemExit(f"No moments left for a sequel: {name!r} used or skipped all that match its recipe")
+    used = set(s["used"]) | {i for i in taken_ids(s["cutlist"], by_id) if "moments" not in by_id.get(i, {})}
+    new = sequel_name(name, numbered=bool(s["used"]))
+    d = short_dir(new)
+    d.mkdir(parents=True)
+    write_csv(d / "cutlist.csv", [], CUT_FIELDS)
+    save_skipped(new, s["skipped"])
+    atomic_write_text(d / "used.txt", f"# Moments used before this sequel of {name}: never candidates here\n"
+                      + "".join(f"{i}\n" for i in sorted(used)))
+    atomic_write_text(d / "recipe.yaml", (s["dir"] / "recipe.yaml").read_text(encoding="utf-8"))
+    log(f"Created {d}, a sequel of {name}: {n} moment(s) left.")
+    return new, n
+
+
 def resolve_recorded(rec: dict) -> tuple[datetime | None, datetime | None]:
     rec = rec or {}
     lo = hi = None
@@ -364,6 +401,13 @@ def taken_ids(cutlist: list[dict], by_id: dict) -> set[str]:
     return out
 
 
+def remaining(short: dict, moments: list[dict], by_id: dict, order: str | None = None) -> list[dict]:
+    """A short's candidates: what its recipe matches, neither in its cut list, skipped nor used
+    before (a sequel). by_id: with_streaks(moments)."""
+    gone = taken_ids(short["cutlist"], by_id) | set(short["skipped"]) | set(short["used"])
+    return [m for m in select(short["recipe"], moments, order) if m["id"] not in gone]
+
+
 def join_overlap(prev: dict | None, item: dict, by_id: dict) -> dict:
     """A new cut that starts inside the cut before it (same clip, later on) starts where that
     one ends instead, without a transition, so no second is shown twice and the two play as
@@ -385,11 +429,15 @@ def load_short(name: str) -> dict:
     d = short_dir(name)
     if not (d / "recipe.yaml").exists():
         raise SystemExit(f"No short {name!r}. Create it with: {CMD} new {name} --from <recipe>")
-    skipped = [s.strip() for s in (d / "skipped.txt").read_text(encoding="utf-8").splitlines() if s.strip()] \
-        if (d / "skipped.txt").exists() else []
+
+    def ids(file: str) -> list[str]:
+        lines = (d / file).read_text(encoding="utf-8").splitlines() if (d / file).exists() else []
+        return [s.strip() for s in lines if s.strip() and not s.startswith("#")]
+
     cut = read_csv(d / "cutlist.csv")
     cut.sort(key=lambda r: int(r.get("order") or 0))
-    return {"dir": d, "recipe": load_yaml(d / "recipe.yaml"), "cutlist": cut, "skipped": skipped}
+    return {"dir": d, "recipe": load_yaml(d / "recipe.yaml"), "cutlist": cut,
+            "skipped": ids("skipped.txt"), "used": ids("used.txt")}
 
 
 def save_cutlist(name: str, items: list[dict]):
@@ -437,8 +485,7 @@ def list_shorts(moments: list[dict] | None = None) -> list[dict]:
         except Exception:
             continue
         cut_ids = [r["moment_id"] for r in s["cutlist"]]
-        taken = set(cut_ids) | set(s["skipped"])
-        cands = sum(1 for m in select(s["recipe"], moments) if m["id"] not in taken)
+        cands = len(remaining(s, moments, by_id))
         first = next((by_id[i] for i in cut_ids if i in by_id), None)
         length = sum(max(0.0, float(r["out"]) - float(r["in"])) for r in s["cutlist"])
         out.append({"name": d.name, "recipe": s["recipe"], "cuts": len(cut_ids), "candidates": cands,

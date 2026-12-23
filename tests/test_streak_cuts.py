@@ -123,3 +123,51 @@ def test_unskip_brings_back_one_skipped_moment(library):
     assert [c["id"] for c in RV.state(n)["candidates"]] == ["c1_001000", "c1_009000"]
     RV.post(n, "unskip", {"id": "c1_001000"})        # not skipped (any more): nothing changes
     assert R.load_short(n)["skipped"] == ["c1_004000"]
+
+
+# ---------------------------------------------------------------- sequels
+def test_a_sequel_offers_what_the_short_left_over(library):
+    a = short("top 10", "# mine\nkills_min: 1\nstyle: vertical-2k\n")
+    RV.post(a, "accept", {"id": "c1_001000"})
+    RV.post(a, "skip", {"id": "c1_009000"})
+    assert R.sequel(a) == ("top 10 2", 1)
+    s = R.load_short("top 10 2")
+    assert (s["cutlist"], s["skipped"], s["used"]) == ([], ["c1_009000"], ["c1_001000"])
+    assert (s["dir"] / "recipe.yaml").read_text() == (R.short_dir(a) / "recipe.yaml").read_text()
+    state = RV.state("top 10 2")
+    assert [c["id"] for c in state["candidates"]] == ["c1_004000"] and state["used"] == 1
+    assert not state["candidates"][0]["whole_streak"]       # one cut would show the triple again
+    assert {x["name"]: x["candidates"] for x in R.list_shorts()} == {"top 10": 1, "top 10 2": 1}
+
+    # Restoring what was skipped brings back only that; accepting a streak adds nothing used.
+    RV.post("top 10 2", "unskip_all", {})
+    assert [c["id"] for c in RV.state("top 10 2")["candidates"]] == ["c1_004000", "c1_009000"]
+    RV.post("top 10 2", "accept_streak", {"streak_id": STREAK})
+    assert [c[0] for c in cuts("top 10 2")] == ["c1_004000"]
+
+    # The next one leaves out what both used, and counts on.
+    assert R.sequel("top 10 2") == ("top 10 3", 1)
+    assert R.load_short("top 10 3")["used"] == ["c1_001000", "c1_004000"]
+    assert R.sequel(a)[0] == "top 10 4"          # never over an existing short
+
+
+def test_a_sequel_leaves_out_the_moments_of_a_streak_used_as_one_cut(library, monkeypatch):
+    monkeypatch.setattr(RV.P, "ensure", lambda *a: None)
+    a = short("a")
+    RV.post(a, "accept_streak", {"streak_id": STREAK, "as_one": True})
+    assert R.list_shorts()[0]["candidates"] == 1
+    assert R.sequel(a) == ("a 2", 1)
+    assert R.load_short("a 2")["used"] == ["c1_001000", "c1_004000"]
+
+
+def test_no_sequel_when_nothing_is_left(library):
+    a = short("a")
+    for m in RV.state(a)["candidates"]:
+        RV.post(a, "accept", {"id": m["id"]})
+    with pytest.raises(SystemExit, match="No moments left"):
+        R.sequel(a)
+    assert not R.short_dir("a 2").exists()
+
+
+def test_a_sequels_name_fits(library):
+    assert R.check_name(R.sequel_name("x" * 80, False)) == "x" * 78 + " 2"

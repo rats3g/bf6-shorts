@@ -43,13 +43,17 @@ def state(name: str, order: str | None = None) -> dict:
         pass
     tr = style.get("transition") or {}
 
+    used = set(short["used"])          # a sequel: in the shorts before it
+
     def view(m):
         a, b = R.default_in_out(recipe, m, clips)
         return {"id": m["id"], "clip": m["clip"], "clip_name": m.get("clip_name", ""), "recorded_at": m["recorded_at"],
                 "kills": int(m["kills"]), "label": m["label"], "weapons": m["weapons"],
                 "streak": int(m["streak"]) if m.get("streak") else None, "streak_id": m.get("streak_id") or "",
                 # Part of a longer streak that can be accepted whole (its moments, or one cut).
-                "whole_streak": "moments" not in m and streak_cut_id(m.get("streak_id") or "") in moments,
+                # Not when a short before this sequel used some of it: one cut would repeat that.
+                "whole_streak": "moments" not in m and streak_cut_id(m.get("streak_id") or "") in moments
+                and not used & set(moments[streak_cut_id(m["streak_id"])]["moments"]),
                 "min_confidence": float(m["min_confidence"] or 0),
                 "kill_times": [float(t) for t in m["kill_times"].split(";")],
                 "preview_start": float(m["preview_start"]), "preview_end": float(m["preview_end"]),
@@ -62,10 +66,8 @@ def state(name: str, order: str | None = None) -> dict:
         low_confidence = float(cfg.get("low_confidence", 0.7))
     except (TypeError, ValueError):
         low_confidence = 0.7
-    in_cut = R.taken_ids(short["cutlist"], moments)
-    skipped = set(short["skipped"])
     order = order if order in R.ORDERS else R.order_of(recipe)
-    cands = [view(m) for m in R.select(recipe, plain, order) if m["id"] not in in_cut and m["id"] not in skipped]
+    cands = [view(m) for m in R.remaining(short, plain, moments, order)]
     cut = []
     for r in short["cutlist"]:
         m = moments.get(r["moment_id"])
@@ -82,7 +84,7 @@ def state(name: str, order: str | None = None) -> dict:
     return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
             "order": order, "recipe_order": R.order_of(recipe),
             "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
-            "skipped": len(skipped), "default_transition": default_tr, "xfade_types": XFADE_TYPES,
+            "skipped": len(set(short["skipped"])), "used": len(used), "default_transition": default_tr, "xfade_types": XFADE_TYPES,
             "transition_duration": float(tr.get("duration") or 0.5),   # of an xfade picked without one
             "default_audio": default_audio, "low_confidence": low_confidence, "style": R.style_of(recipe), "styles": R.styles()}
 
@@ -150,8 +152,8 @@ def post(name: str, action: str, data: dict) -> dict:
             else:
                 # All its moments, in order, also those the recipe leaves out (fewer kills than
                 # kills_min, say): the streak is what was asked for, as with one cut. Not those
-                # already in the cut list or skipped for this short.
-                taken = R.taken_ids(items, by_id) | set(short["skipped"])
+                # already in the cut list, skipped for this short or used before it.
+                taken = R.taken_ids(items, by_id) | set(short["skipped"]) | set(short["used"])
                 for m in sorted((m for m in plain if m["id"] in whole["moments"] and m["id"] not in taken),
                                 key=lambda m: float(m["start"])):
                     items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
@@ -177,6 +179,12 @@ def rename(old: str, new: str) -> str:
     """shorts.rename, not while a change to a short is being saved."""
     with _lock:
         return R.rename(old, new)
+
+
+def sequel(name: str) -> tuple[str, int]:
+    """shorts.sequel, not while a change to a short is being saved."""
+    with _lock:
+        return R.sequel(name)
 
 
 def serve(name: str, port: int = 8765, open_browser: bool = True):

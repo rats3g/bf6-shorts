@@ -206,6 +206,7 @@
     <label for="bstyle">Style</label>
     <select id="bstyle" onchange="setStyle(this.value)"></select>
     <button class="b accept" id="buildbtn" onclick="build()" title="Render the cut list into a video">Build</button>
+    <button class="b" id="sequelbtn" onclick="sequel()" hidden>Sequel</button>
   </div>
 </header>
 <main>
@@ -316,6 +317,8 @@ async function load() {
   if (rec.to) f.push('to ' + rec.to);
   $('filter').innerHTML = esc(f.join(' · ')) + (S.skipped ? (f.length ? ' · ' : '') +
     `<button class="lnk" onclick="unskipAll()" title="Show the skipped moments as candidates again">Restore ${S.skipped} skipped</button>` : '');
+  if (S.used) $('filter').insertAdjacentHTML('beforeend', (f.length || S.skipped ? ' · ' : '') +
+    `<span id="used" title="This is a sequel: moments in the shorts before it are not offered again">${S.used} used before</span>`);
   $('nc').textContent = `(${S.candidates.length})`;
   $('nl').textContent = `(${S.cutlist.length})`;
   if (!load.done) {
@@ -451,7 +454,7 @@ function renderGrid() {
   const g = $('grid');
   V = S.candidates.filter(m => bySize(m) && byWeapon(m));
   renderFilters(); syncPlayer();
-  if (!S.candidates.length) { kf = -1; g.innerHTML = '<div class="empty">No candidates left. Everything matching this short is accepted or skipped.</div>'; return; }
+  if (!S.candidates.length) { kf = -1; g.innerHTML = `<div class="empty">No candidates left. Everything matching this short is accepted${S.used ? ', used before' : ''} or skipped.</div>`; return; }
   if (!V.length) { kf = -1; g.innerHTML = '<div class="empty">No candidates match the filter. <button class="lnk" onclick="clearFilter()">Show all</button></div>'; return; }
   g.innerHTML = V.map(m => `
     <div class="card" id="c-${m.id}">
@@ -947,6 +950,14 @@ async function build() {
   if (!r.ok) { $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not start the build'; return; }
   applyBuild(res); pollBuild();
 }
+// A new short with this one's recipe and style, from the moments it left over.
+async function sequel() {
+  $('sequelbtn').disabled = true;
+  const r = await req('api/sequel', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+  const res = await r.json();
+  if (!r.ok) { $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not make a sequel'; $('sequelbtn').disabled = false; return; }
+  location.href = res.url;
+}
 async function pollBuild() {
   clearTimeout(pollBuild.t);
   const was = S.job && S.job.state;
@@ -959,6 +970,11 @@ function renderBuild() {
   btn.disabled = running || !S.cutlist.length;
   btn.textContent = running ? 'Building…' : (S.built ? 'Build again' : 'Build');
   $('rebuild').disabled = running;
+  const sq = $('sequelbtn'), left = S.candidates.length;
+  sq.hidden = !S.built;
+  sq.disabled = running || !left;
+  sq.title = left ? `New short with the same recipe and style, from the ${left} moment${left > 1 ? 's' : ''} this one left over`
+    : 'No moments left: this short used or skipped all that match its recipe';
   $('renbtn').disabled = $('rengo').disabled = running;
   $('bstyle').disabled = running;
   bar.hidden = !running;
