@@ -31,6 +31,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python -m pytest -n 4 --dist worksteal   # all tests, in parallel; without -n: one by one
 .venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
 .venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)
+.venv\Scripts\python dev\phone_here.py          # home page whose phone page stays on this PC (BF6_ROOT=<sandbox>)
 .venv\Scripts\python dev\record_demo.py --list     # captioned videos of a feature (record-demo skill)
 .venv\Scripts\python dev\eval_detection.py        # detection on 24 regression clips (eval-detection skill)
 .venv\Scripts\python dev\eval_weapons.py          # weapon naming on kills with a known weapon (tests/eval/weapons)
@@ -88,6 +89,14 @@ Windows paths and Edge above and below:
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).
+- The phone page is another server (bf6/phone.py), on a home network address, plain http. It has only the
+  actions in its `Handler.GET` and `Handler.POST` and gets three functions of home.py (`H.PHONE`): never hand it
+  home's `Handler` or `/media/`. Everything but the sign-in page needs the cookie; tests/test_phone.py tries every
+  address of both servers. No clipboard, share or other https-only functions in `web/phone.js`; no inline
+  handlers (CSP). Tests and tries use `dev/phone_here.py` (127.0.0.1): a server on the real address
+  makes Windows ask about its firewall.
+- The review page saves its whole cut list: a change made to it elsewhere (the phone) must call
+  `RV.changed_by_phone`, or an open page undoes it.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
   (tests/test_keys_page.py compares them).
 - `web/style.js` (the style form of the presets and review pages) also draws the review page's
