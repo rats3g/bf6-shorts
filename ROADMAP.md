@@ -246,10 +246,11 @@ later on, is still tried again by every analysis.
 
   ![Now and proposed](docs/ideas/plain-build-errors.jpg)
 
-- **P13. Tab titles that say what's in them.** Every short's tab is called "Short review". The short's
-  name, the build's percentage, a check mark when it's done, the number of kills to name. Where:
-  `document.title` in `review.html`, `home.html`, `kills.html`. Size S, complexity low, risk none.
-  Value medium: a build is followed from another tab.
+- ~~**P13. Tab titles that say what's in them.**~~ Done 2026-12-23 (`renderTitle` in each page): "45% ·
+  demo", then "✓ demo built" (or "✗ demo not built"), "Waiting · demo", else the short's name; the home
+  page says the same of the build or analysis that runs, and how a build ended until you look at that
+  tab; the kill page "12 kills to name", then "to check". Not for all kills of a weapon or clip: there
+  it's the list's name.
 
   ![Tab titles](docs/ideas/tab-titles.jpg)
 

@@ -149,8 +149,15 @@ function setFilter() {
   history.replaceState(null, '', location.pathname + location.search + (p.size ? '#' + p : ''));
   renderQueue(); $('queue').scrollTop = 0;
 }
+// The tab's title: how many are left. Every kill of a weapon or clip isn't a list to get through.
+function renderTitle() {
+  const left = D.kills.filter(k => !settled(k)), unnamed = left.filter(k => !k.weapon).length;
+  const n = unnamed || left.length;
+  document.title = location.search ? D.title : n ? `${n} kill${n === 1 ? '' : 's'} to ${unnamed ? 'name' : 'check'}` : '✓ Kills checked';
+}
 function renderQueue() {
   const n = D.kills.filter(done).length, a = D.kills.filter(k => !done(k) && k.auto).length;
+  renderTitle();
   $('progress').textContent = `${n} of ${D.kills.length} checked` + (a ? `, ${a} named from your icons` : '');
   vis = D.kills.flatMap((k, i) => matches(k) ? [i] : []);
   const shown = new Set(vis); let prev = null;

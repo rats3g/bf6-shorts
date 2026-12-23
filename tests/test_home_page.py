@@ -352,8 +352,22 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     single.get_by_role("button", name="Accept", exact=True).click()
     expect(page.locator("#nl")).to_have_text("(1)")
 
+    expect(page).to_have_title("demo")
+    home_page = page.context.new_page()
+    home_page.goto(home.url)
+    expect(home_page).to_have_title("bf6-shorts")
+    home_page.evaluate("Object.defineProperty(document, 'hidden', {value: true, configurable: true})")    # another tab is in front
     page.locator("#buildbtn").click()
+    expect(page.locator("#buildbtn")).to_have_text("Building…")
+    home_page.evaluate("poll()")                                         # it asks every 4 s
+    for p in (page, home_page):                                          # both tabs say how far it is
+        expect(p).to_have_title(re.compile(r"^(\d+%|Building|Working) · demo$"))
     expect(page.locator("#tab-v")).to_have_class("on", timeout=120000)  # the finished video opens
+    expect(page).to_have_title("✓ demo built")
+    expect(home_page).to_have_title("✓ demo built")
+    home_page.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))")   # until you look
+    expect(home_page).to_have_title("bf6-shorts")
+    home_page.close()
     page.wait_for_function("() => { const v = document.getElementById('bv'); return v.readyState >= 1; }", timeout=15000)
     assert 4.5 < page.evaluate("document.getElementById('bv').duration") < 5.5
     expect(page.locator("#vname")).to_have_text("demo.mp4")
@@ -366,6 +380,7 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     page.locator(".item").first.click(position={"x": 60, "y": 8})      # no button there
     page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()
     expect(page.locator("#bstat")).to_have_text("Changed since the last build")
+    expect(page).to_have_title("demo")
 
     page.get_by_role("link", name="Home").click()
     card = page.locator(".short", has_text="demo")
@@ -401,6 +416,7 @@ def test_a_failed_build_says_which_cut_and_why(page: Page, make_home):
     expect(page.locator("#bfail")).to_be_visible(timeout=60000)
     expect(page.locator("#bftext")).to_have_text(re.compile(
         r"^Cut 2 \(quad · B36A4.*\) couldn't be made: its recording is cut off at 0:1\d\.\d\. Remove that cut or trim it\.$"))
+    expect(page).to_have_title("✗ demo not built")
     expect(page.locator("#bfwhy")).to_be_hidden()
     page.get_by_role("button", name="Details").click()
     expect(page.locator("#bfwhy")).to_contain_text("ffmpeg")
@@ -456,6 +472,7 @@ def test_builds_wait_in_line(page: Page, make_home):
     review.goto(home.url + "short/three/")
     expect(review.locator("#bstat")).to_have_text("Waiting (2nd in line)")
     expect(review.locator("#buildbtn")).to_have_text("Don't build")
+    expect(review).to_have_title("Waiting · three")
     build["two"].click()                                     # Don't build
     expect(build["two"]).to_have_text("Build")
     expect(card["two"].locator(".st")).to_have_text("Not built yet")

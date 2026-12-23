@@ -324,7 +324,10 @@ function finished() {
   // Builds by short: with some in line, the next one runs by the time the page asks again.
   for (const [name, j] of Object.entries(H.builds)) {
     const before = (seen.builds || {})[name];
-    if (!running(j) && !waiting(j) && seen.builds && !(before && before.id === j.id && before.state === j.state)) out.build = true;
+    if (!running(j) && !waiting(j) && seen.builds && !(before && before.id === j.id && before.state === j.state)) {
+      out.build = true;
+      if (document.hidden) news = j.state === 'done' ? `✓ ${name} built` : `✗ ${name} not built`;
+    }
   }
   seen.builds = Object.fromEntries(Object.entries(H.builds).map(([name, j]) => [name, {id: j.id, state: j.state}]));
   for (const [lane, j] of Object.entries(H.jobs)) {
@@ -335,6 +338,13 @@ function finished() {
   }
   return out;
 }
+// The tab's title: what runs and how far it is, then how the last build ended, until you look.
+let news = '';
+function renderTitle() {
+  const j = [H.jobs.build, H.jobs.analyse].find(running);
+  document.title = j ? `${j.progress != null ? Math.floor(j.progress * 100) + '%' : 'Working'} · ${j.short || j.title}` : news || 'bf6-shorts';
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { news = ''; if (H) renderTitle(); } });
 function addLog(lines) {
   if (!lines.length) return;
   const pre = $('log'), atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 30;
@@ -379,6 +389,7 @@ function render() {
     : `Every kill has a weapon name. ${plural(c.kills, 'kill')} in all.`;
   renderAnalysis();
   renderBuilds();
+  renderTitle();
 }
 
 // ------------------------------------------------------------ analysis

@@ -50,6 +50,7 @@ def test_confirming_an_icon_names_its_look_alikes(page: Page, kills_page):
     expect(page.locator("#status")).to_contain_text("named 2 look-alike kills too")
     expect(page.locator("#progress")).to_have_text("1 of 6 checked, 2 named from your icons")
     expect(page.locator(".dot.auto")).to_have_count(2)
+    expect(page).to_have_title("2 kills to name")
     # The next kill shown is the first pistol (group 02), not a rifle that was just named.
     expect(page.locator(".q.sel .t")).to_contain_text("? · c1 @ 0:30.0")
 
@@ -420,3 +421,14 @@ def test_an_undo_that_cant_reach_the_tool_can_be_tried_again(page: Page, kills_p
     page.keyboard.press("u")
     expect(page.locator(".q.sel .t")).to_have_text("? · c1 @ 0:10.0")
     assert saved_weapon(tmp_path, 10.0) == ("", "false")
+
+
+def test_the_tab_says_what_is_left(page: Page, kills_page):
+    page.goto(kills_page)
+    expect(page).to_have_title("5 kills to name")
+    page.evaluate("for (const k of D.kills) if (!k.weapon) k.decision = 'not a kill'; renderQueue()")
+    expect(page).to_have_title("1 kill to check")                   # its name is there, with low confidence
+    page.evaluate("for (const k of D.kills) k.decision = 'M4A1'; renderQueue()")
+    expect(page).to_have_title("✓ Kills checked")
+    page.goto(kills_page + "?weapon=M4A1")                          # to look through, not to get done
+    expect(page).to_have_title("All M4A1 kills")

@@ -1358,6 +1358,14 @@ function renderFailed() {
   $('bfmore').hidden = !d; $('bfmore').setAttribute('aria-expanded', !$('bfwhy').hidden);
   set($('bfwhy'), d);
 }
+// The tab's title: the short, and how its build is doing, to follow it from another tab.
+function renderTitle() {
+  const j = S.job, st = j && j.state;
+  document.title = st === 'running' ? `${j.progress != null ? Math.floor(j.progress * 100) + '%' : 'Building'} · ${S.short}`
+    : st === 'waiting' ? `Waiting · ${S.short}`
+    : failed() ? `✗ ${S.short} not built`
+    : st === 'done' && S.built && !S.built.stale ? `✓ ${S.short} built` : S.short;
+}
 function renderBuild() {
   const j = S.job, running = j && j.state === 'running', wait = j && j.state === 'waiting', btn = $('buildbtn'), st = $('bstat'), bar = $('bbar');
   btn.disabled = running || (!wait && !S.cutlist.length);
@@ -1384,7 +1392,7 @@ function renderBuild() {
   else if (S.built && S.built.stale) { st.className = 'warn'; st.textContent = 'Changed since the last build'; st.title = ''; }
   else if (S.built) { st.textContent = 'Built ' + when(S.built.built); st.title = S.built.file; }
   else st.textContent = '';
-  renderFailed();
+  renderFailed(); renderTitle();
   $('tab-v').hidden = !S.video;
   if (S.video) {
     const v = $('bv');
