@@ -5,6 +5,7 @@ builds a short from its review page and plays it."""
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import re
@@ -19,7 +20,7 @@ from types import SimpleNamespace
 import pytest
 from playwright.sync_api import Page, expect
 
-from bf6.util import find_tool
+from bf6.util import find_tool, write_csv
 from conftest import REPO, free_port, wait_until
 
 pytestmark = pytest.mark.browser
@@ -152,6 +153,30 @@ def test_kills_without_a_weapon_name_suggest_the_kill_page(page: Page, make_home
     expect(page.locator("#ksum")).to_have_text("Every kill has a weapon name. 8 kills in all.")
 
 
+def test_kills_found_after_the_others_were_named_are_suggested_again(page: Page, make_home):
+    """"Later" at five kills kept the page from asking about any fewer, for good."""
+    home = make_home(unnamed=5)
+    wait_analysed(home)
+    page.goto(home.url)
+    dialog = page.locator("#dlg")
+    expect(page.locator("#dlg-t")).to_have_text("5 kills need a weapon name")
+    page.get_by_role("button", name="Later").click()
+
+    def name(kills: int):          # names the first ones, leaves the rest of the five
+        rows = list(csv.DictReader(io.StringIO((home.root / "kills.csv").read_text(encoding="utf-8"))))
+        for i, r in enumerate(rows):
+            r["weapon"] = "M4A1" if i < kills or i >= 5 else ""
+        write_csv(home.root / "kills.csv", rows, list(rows[0]))
+
+    name(5)
+    page.reload()
+    expect(page.locator("#ksum")).to_contain_text("Every kill has a weapon name")
+    name(3)                        # as two kills of a clip analyzed since
+    page.reload()
+    expect(page.locator("#dlg-t")).to_have_text("2 kills need a weapon name")
+    expect(dialog).to_be_visible()
+
+
 def test_every_kill_of_a_weapon(page: Page, make_home):
     home = make_home()
     page.goto(home.url)
@@ -237,6 +262,27 @@ def test_new_short_with_other_weapons_than_the_recipe(page: Page, make_home):
     page.fill("#nname", "none")
     page.get_by_role("button", name="Create and review").click()
     expect(page.locator("#nerr")).to_have_text("Pick at least one weapon")
+
+
+def test_new_short_with_a_recipe_that_has_weapons(page: Page, make_home):
+    """Its weapons are there to start from. Removing the last of them brought them all back."""
+    home = make_home()
+    post(home, "presets/api/save", {"kind": "recipe", "name": "rifles", "new": True, "data": {"weapons": ["M4A1", "SCW-10"]}})
+    page.goto(home.url)
+    page.get_by_role("button", name="New short").click()
+    page.select_option("#nrecipe", "rifles")
+    expect(page.locator("#nweapons option").first).to_have_text("the recipe's weapons (M4A1, SCW-10)")
+    page.select_option("#nweapons", "pick")
+    expect(page.locator(".wchip")).to_have_text(["M4A1×", "SCW-10×"])
+    page.get_by_role("button", name="Remove M4A1").click()
+    page.get_by_role("button", name="Remove SCW-10").click()
+    expect(page.locator("#nmatch")).to_have_text("Pick at least one weapon")
+    expect(page.locator(".wchip")).to_have_count(0)
+    page.fill("#nwpn", "m4a1")
+    page.keyboard.press("Enter")
+    page.fill("#nwpn", "M4A1")                                            # twice is once
+    page.keyboard.press("Enter")
+    expect(page.locator(".wchip")).to_have_text(["M4A1×"])
 
 
 def test_edit_a_recipe_from_new_short(page: Page, make_home):
@@ -933,3 +979,24 @@ def test_escape_closes_the_naming_dialog(page: Page, make_home):
     page.reload()                                          # as "Later" does: not asked again for these
     expect(page.locator("#suggest")).to_be_visible()
     expect(dialog).to_be_hidden()
+
+
+def test_the_first_start_says_what_to_set_before_analyzing(page: Page, tmp_path):
+    """An empty folder: config.yaml is made, and the page says what goes in it until it's there."""
+    shutil.copy(REPO / "config.example.yaml", tmp_path / "config.example.yaml")
+    proc, url = start_home(tmp_path)
+    try:
+        page.goto(url)
+        expect(page.locator("#config")).to_contain_text("Before the first analysis: Set player_name")
+        expect(page.locator("#a-new")).to_be_disabled()
+        expect(page.locator("#astate")).to_have_text("No clips analyzed yet")
+        expect(page.locator("#grid")).to_contain_text("No shorts yet")
+        config = tmp_path / "config.yaml"
+        config.write_text(config.read_text(encoding="utf-8").replace('player_name: ""', "player_name: Tester"), encoding="utf-8")
+        expect(page.locator("#config")).to_be_hidden(timeout=10000)        # noticed without a reload
+        expect(page.locator("#a-new")).to_be_enabled()
+        page.goto(url + "stats/")
+        expect(page.locator(".empty")).to_contain_text("No kills yet")
+    finally:
+        proc.terminate()
+        proc.wait(10)

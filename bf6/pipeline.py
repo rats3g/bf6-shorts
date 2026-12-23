@@ -1,16 +1,16 @@
 """Analysis stages 1-6 with incremental, resumable bookkeeping."""
 from __future__ import annotations
 
-import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from datetime import datetime, timedelta
 
 from . import backup as BK
 from . import deaths as DT
 from . import kills as K
 from .detect import detect_clip, snapshot
-from .inventory import run_inventory, save_clips
+from .inventory import matching, run_inventory, save_clips
 from .moments import NOT_KILLS
 from .util import CMD, DATA_LOCK, WORK, Progress, atomic_imwrite, log
 
@@ -27,11 +27,10 @@ def detect_one(cid: str, entry: dict, cfg: dict, kills_too: bool = True) -> dict
     saved). kills_too=False only looks for deaths and spawns, leaving the clip's kills and
     crops alone."""
     path = entry["path"]
-    if kills_too:
-        for sub in ("crops", "lines", "snaps"):
-            shutil.rmtree(WORK / sub / cid, ignore_errors=True)
+    saved = set()
 
     def save_media(k):
+        saved.update(f(cid, k["timestamp"]) for f in (K.crop_path, K.line_path, K.snap_path))
         if k.get("icon") is not None and k["icon"].size:
             atomic_imwrite(K.crop_path(cid, k["timestamp"]), k["icon"])
         atomic_imwrite(K.line_path(cid, k["timestamp"]), k["line"])
@@ -39,6 +38,12 @@ def detect_one(cid: str, entry: dict, cfg: dict, kills_too: bool = True) -> dict
 
     t0 = time.time()
     res = detect_clip(path, entry, cfg, save_media, kills_too=kills_too)
+    if kills_too:       # only now: had it failed, the kills found before would stay, and need theirs
+        for sub in ("crops", "lines", "snaps"):
+            for p in (WORK / sub / cid).glob("*"):
+                if p not in saved:
+                    with suppress(OSError):         # Windows: a page has it open
+                        p.unlink()
     deaths = [{"clip": cid, "timestamp": f"{d['timestamp']:.2f}",
                "recorded_at": _rec_plus(entry.get("recorded_at"), d["timestamp"]),
                "respawn": "" if d["respawn"] is None else f"{d['respawn']:.2f}",
@@ -72,9 +77,7 @@ def keep_manual(old: list[dict], new: list[dict], keep_all: bool = False) -> lis
                    for i, r in enumerate(new) for j, m in enumerate(manual))
     used_new, used_old = set(), set()
     for _, _, d, i, j in pairs:
-        if d > 1.0:
-            break
-        if i in used_new or j in used_old:
+        if d > 1.0 or i in used_new or j in used_old:
             continue
         used_new.add(i)
         used_old.add(j)
@@ -142,9 +145,7 @@ def plan(clips: dict, active: list[str], redo: str | None, stage: int | None) ->
         if redo == "all":
             redo_ids = set(active)
         else:
-            redo_ids = {c for c in active if c == redo or c.startswith(redo)
-                        or clips[c]["name"] == redo or clips[c]["path"] == redo
-                        or redo.lower() in clips[c]["name"].lower()}
+            redo_ids = set(matching({c: clips[c] for c in active}, redo))
             if not redo_ids:
                 bad = next((e for c, e in clips.items() if e.get("unreadable")
                             and (redo in (c, e["path"]) or redo.lower() in e["name"].lower())), None)
@@ -200,11 +201,12 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
     p = plan(clips, active, redo, stage)
     BK.before_analysis(what_changes(p, redo, stage))
     if stage == 3 and redo:
-        # Redoing weapon labels only: clear automatic labels (manual ones are kept).
+        # Redoing weapon labels only: clear automatic labels (manual ones are kept, and those the
+        # kill feed gave as text, which only finding the kills reads).
         with DATA_LOCK:
             rows = K.load()
             for r in rows:
-                if r["clip"] in p["redo"] and not K.is_true(r["manual"]):
+                if r["clip"] in p["redo"] and not K.is_true(r["manual"]) and not K.is_text(r):
                     r.update(weapon="", method="", confidence=r.get("detect_conf", r["confidence"]))
             K.save(rows)
     if stage in (None, 2) and (p["detect"] or p["deaths"]):

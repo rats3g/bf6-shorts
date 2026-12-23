@@ -439,3 +439,13 @@ def test_a_corrected_weapon_keeps_a_missing_clips_rendered_cut(lib):
     assert (WORK / f).exists()
     B.R.set_style("s", "vertical-2k")              # another picture: that file isn't it
     assert B.plan_short("s", quiet=True)["skipped"] == [("gone_1000", "its clip is missing")]
+
+
+def test_a_cut_whose_clip_isnt_known_any_more_is_skipped(lib):
+    """clips.json was deleted or lost the clip: building stopped with KeyError 'path'."""
+    clips = util.read_json(util.CLIPS_JSON)
+    del clips["gone"]
+    atomic_write_json(util.CLIPS_JSON, clips)
+    plan = B.plan_short("s", quiet=True)
+    assert [s["id"] for s in plan["segs"]] == ["here_1000"]
+    assert plan["skipped"] == [("gone_1000", "its clip is missing")]

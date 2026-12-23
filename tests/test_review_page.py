@@ -17,8 +17,9 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
+from bf6 import audio as A
 from conftest import wait_until
-from dev.synthetic import ffmpeg
+from dev.synthetic import CLIPS, ffmpeg, make_clip
 
 pytestmark = pytest.mark.browser
 BLANK = {"x": 60, "y": 8}         # on a cut in the list: above its picture, where no button is
@@ -605,6 +606,67 @@ def test_audio_tracks_pick_save_and_reset(page: Page, review):
     page.get_by_role("button", name="Default").click()
     wait_until(lambda: cutlist(review)[0]["audio"] == "", what="the default again")
     expect(page.locator(".item").nth(0)).to_contain_text("Audio: default · Battlefield")
+
+
+def test_audio_tracks_whose_labels_dont_tell_them_apart(page: Page, review):
+    """The cut list joins labels with "+": a track called "Game + Mic" was read back as the tracks Game and
+    Mic, a second Mic as the first, one called 1 as track 1, and the config's "Game + Mic" the same way."""
+    path = str(review.root / "clips" / "odd.mp4")
+    make_clip(path, 60, ["Mic", "Game + Mic", "Mic", "1"])
+    known = json.loads((review.root / "clips.json").read_text(encoding="utf-8"))
+    next(c for c in known.values() if c["name"] == CLIPS[0][0])["path"] = path
+    (review.root / "clips.json").write_text(json.dumps(known), encoding="utf-8")
+    config = review.root / "config.yaml"
+    config.write_text(config.read_text().replace("audio_tracks: [Battlefield]", 'audio_tracks: ["Game + Mic"]'))
+    accept_all(review)
+    open_cut(page, review, 0)
+    boxes = page.locator("#aud input[type=checkbox]")
+    ticked = lambda: [i + 1 for i in range(4) if boxes.nth(i).is_checked()]      # noqa: E731
+    expect(boxes).to_have_count(4)
+    assert ticked() == [2]
+    expect(page.locator("#aud .note")).to_have_text("default (config: Game + Mic)")
+    for n, on, want in ((3, True, [2, 3]), (2, False, [3]), (4, True, [3, 4]), (3, False, [4])):
+        boxes.nth(n - 1).set_checked(on)
+        wait_until(lambda: A.resolve(path, cutlist(review)[0]["audio"]) == (want, []), what=f"tracks {want}")
+        assert ticked() == want
+        page.wait_for_function("t => document.getElementById('ea').dataset.tracks.endsWith(':' + t)", arg=",".join(map(str, want)))
+
+
+def test_solo_plays_one_track_and_saves_nothing(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 0)
+    tracks = lambda t: page.wait_for_function(f"() => document.getElementById('ea').dataset.tracks.endsWith(':{t}')")   # noqa: E731
+    solo = page.locator("#aud").get_by_role("button", name="Solo")
+    tracks(2)
+    solo.nth(2).click()                               # Discord, which this cut doesn't use
+    tracks(3)
+    expect(page.locator("#aud .trk").nth(2)).to_have_class("trk solo")
+    page.wait_for_function("() => !document.getElementById('ev').paused")
+    solo.nth(2).click()                               # again: back to the cut's own mix
+    tracks(2)
+    solo.nth(3).click()
+    tracks(4)
+    page.get_by_role("button", name="Play cut").click()
+    tracks(2)
+    assert cutlist(review)[0]["audio"] == ""
+
+
+def test_an_in_after_the_out_moves_the_out_along(page: Page, review):
+    first = accept_all(review)[0]                     # 7.00 to 17.00, the preview from 0.00 to 27.00
+    open_cut(page, review, 0)
+    to = lambda t: page.evaluate("t => { vid.pause(); vid.currentTime = t - S.cutlist[0].preview_start; }", t)          # noqa: E731
+    saved = lambda: tuple(float(cutlist(review)[0][k]) for k in ("in", "out"))   # noqa: E731
+    to(20)
+    page.keyboard.press("i")
+    wait_until(lambda: saved() == (20, 22), what="In at 20, Out along")
+    to(5)
+    page.keyboard.press("o")
+    wait_until(lambda: saved() == (3, 5), what="Out at 5, In along")
+    to(first["preview_end"])                          # no room after it: half a second at least
+    page.keyboard.press("i")
+    wait_until(lambda: saved() == (first["preview_end"] - 0.5, first["preview_end"]), what="the last half second")
+    page.get_by_role("button", name="Reset").click()
+    wait_until(lambda: saved() == (first["in"], first["out"]), what="the cut as it was accepted")
 
 
 def test_volume_and_mute_follow_the_video_controls(page: Page, review):

@@ -41,7 +41,9 @@ ICON_H = 30               # height of the saved icon window (1080p reference)
 SQUAD_WIPE_RED_X = 30
 SQUAD_WIPE_MAX_PALE = 25   # a weapon icon has ~50+ pale columns; squad-wipe marks ~12
 NO_VICTIM_RED = 15        # min red columns (1080p px) for a line to have a victim name ("+5" has ~21)
-NOT_A_KILL_TEXT = re.compile(r"ping|cancel", re.I)   # "Pinged a location", "Canceled ping"
+# "Pinged a location", "Canceled ping", as roughly as they're read; not "ping" alone, which is in players'
+# names ("Shopping_Cart").
+NOT_A_KILL_TEXT = re.compile(r"\bping[a-z]{0,4}\s*a?\s*loc|cancel\w*\s*pin", re.I)
 # Spawning fades the screen to black for 0.5-0.75 s (seen in 24 clips: after every death
 # that wasn't revived, after the loadout menu before a match); being revived doesn't. The
 # feed corner is never this dark in play (it always has HUD text over it).

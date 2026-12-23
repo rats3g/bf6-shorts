@@ -145,7 +145,7 @@ def shows_my_name(img) -> bool:
         for p in BUILT.glob("*_*.png"):
             h = p.stem.rsplit("_", 1)[1]
             if h.isdigit():
-                t = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+                t = imread(p, cv2.IMREAD_GRAYSCALE)
                 if t is not None:
                     t = _scaled(t, int(h), 1080)
                     _NAME_TPLS += [(t, 0.75), (t[:, t.shape[1] // 3:], 0.75)]
@@ -420,6 +420,8 @@ def run_weapons(clips: dict, todo: list[str], hint: str | None = None) -> dict:
             log(f"  {len(pending)} kill(s) in {len(groups)} group(s) of look-alike icons need a weapon name:")
             where = f"at {hint}" if hint else f"with {CMD} review-kills"
             log(f"  name them {where} (naming one names the look-alikes)")
+    else:            # the groups of an earlier run may hold kills named since
+        _save_groups(read_json(GROUPS_JSON, []) or [], {K.key(r): r for r in rows})
     mark_weapon_stage(clips, todo)
     return {"matched": matched, "pending": len(pending)}
 
@@ -570,13 +572,19 @@ def apply_group_name(group_id: str, name: str) -> int:
     if not g:
         raise SystemExit(f"No group {group_id}. Run `{CMD} name --list`.")
     name = name.strip()          # names you give are used exactly as typed
+    if not name:                 # "group_01= M4A1": the space makes two of it
+        raise SystemExit(f'No weapon name for {group_id}. Run e.g. `{CMD} name "{group_id}=M250"`.')
     rows = K.load()
     by_key = {K.key(r): r for r in rows}
+    # A kill corrected since (`fix` leaves the groups) shows another weapon: no icon of it for this one.
+    members = [r for k in g["members"] if (r := by_key.get(k)) and not K.is_true(r["manual"])]
     rep = by_key.get(g["rep"])
+    if rep not in members:
+        rep = members[0] if members else None
     if name.lower() != "skip":
         # Save the representative plus up to four varied members (e.g. on bright backgrounds)
         # so later kills of this weapon match without asking.
-        imgs = [imread(K.crop_path(by_key[k]["clip"], by_key[k]["timestamp"])) for k in g["members"] if k in by_key]
+        imgs = [imread(K.crop_path(r["clip"], r["timestamp"])) for r in members]
         rep_img = imread(K.crop_path(rep["clip"], rep["timestamp"])) if rep else None
         if rep_img is not None:
             keep = [rep_img]
@@ -590,19 +598,14 @@ def apply_group_name(group_id: str, name: str) -> int:
     if rep:
         ri = imread(K.crop_path(rep["clip"], rep["timestamp"]))
         rf, ra = feature(ri), aspect(ri)
-    n = 0
-    for k in g["members"]:
-        r = by_key.get(k)
-        if not r or K.is_true(r["manual"]):
-            continue
+    for r in members:
         img = imread(K.crop_path(r["clip"], r["timestamp"]))
         sim = similarity(feature(img), rf, aspect(img), ra) if img is not None else 0.0
         _set_weapon(r, "unknown" if name.lower() == "skip" else name, "icon-group", max(sim, 0.85))
-        n += 1
     K.save(rows)
     groups = [x for x in groups if x["id"] != group_id]
     atomic_write_json(GROUPS_JSON, groups)
-    return n
+    return len(members)
 
 
 def label_leftovers(force: bool = False) -> int:

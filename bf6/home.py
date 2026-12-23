@@ -780,7 +780,12 @@ class Handler(Replies):
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
                     return self._json({"error": "send JSON"}, 415)
-                data = json.loads(body or b"{}")
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    data = None
+                if not isinstance(data, dict):
+                    return self._json({"error": "send a JSON object"}, 400)
             try:
                 self._route(method, u, q, data)
             except Refused as e:

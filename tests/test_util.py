@@ -1,4 +1,5 @@
 import os
+import sys
 import threading
 from datetime import datetime, timedelta
 
@@ -32,7 +33,7 @@ def test_fmt_time():
 
 
 @pytest.mark.parametrize("secs, text", [(0, "1 s"), (30, "30 s"), (90, "2 min"), (125, "2 min"),
-                                        (3600, "1 h"), (5400, "1 h 30 min")])
+                                        (3569, "59 min"), (3570, "1 h"), (3599, "1 h"), (3600, "1 h"), (5400, "1 h 30 min")])
 def test_fmt_duration(secs, text):
     assert fmt_duration(secs) == text
 
@@ -116,3 +117,50 @@ def test_waiting_for_a_file_that_is_just_being_replaced():
     with pytest.raises(AssertionError, match="timed out waiting for the file") as e:
         wait_until(refused, 0.2, "the file")
     assert isinstance(e.value.__cause__, PermissionError)
+
+
+@pytest.mark.parametrize("text, name", [("12345678", "12345678"), ("007", "007"), ("No", "No"), ("1_000", "1_000"),
+                                        ("'  x '", "  x "), ("rats3g", "rats3g"), ("", ""), ("~", "")])
+def test_a_player_name_that_yaml_reads_as_something_else(monkeypatch, tmp_path, text, name):
+    """A name of digits only came as a number, and No as false: finding it in the kill feed crashed."""
+    monkeypatch.setattr(util, "CONFIG", tmp_path / "config.yaml")
+    util.CONFIG.write_text(f"clip_sources: [clips/]\nplayer_name: {text}\n", encoding="utf-8")
+    assert util.load_config()["player_name"] == name
+
+
+def test_a_name_the_console_cant_show_is_logged_all_the_same(monkeypatch):
+    """A Windows console with an old code page; the home page's log gets the whole name."""
+    import io
+    raw, seen = io.BytesIO(), []
+    monkeypatch.setattr(util.sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    monkeypatch.setattr(util, "LOG_SINKS", [seen.append])
+    util.log("Finding 'Жук42' in", 3, "clips")
+    assert raw.getvalue().split(b"\n")[-2].strip() == b"Finding '???42' in 3 clips"
+    assert seen == ["Finding 'Жук42' in 3 clips"]
+
+
+def test_csv_files_come_back_as_they_were_saved(tmp_path):
+    rows = [{"clip": "a", "victim": 'He said "hi", twice'}, {"clip": "Жук", "victim": " +5\n"}]
+    util.write_csv(tmp_path / "k.csv", [{**r, "left out": 1} for r in rows], ["clip", "victim"])
+    assert util.read_csv(tmp_path / "k.csv") == rows
+    (tmp_path / "excel.csv").write_bytes("\ufeffclip,victim\r\na,b\r\n".encode())         # saved by Excel
+    assert util.read_csv(tmp_path / "excel.csv") == [{"clip": "a", "victim": "b"}]
+    assert util.read_csv(tmp_path / "none.csv") == []
+
+
+def test_a_program_that_fails_says_what_it_said():
+    with pytest.raises(util.CommandFailed) as e:
+        util.run([sys.executable, "-c", "import sys; print('no such codec', file=sys.stderr); sys.exit(3)"])
+    assert "no such codec" in str(e.value) and "3" in str(e.value)
+    assert util.run([sys.executable, "-c", "raise SystemExit(3)"], check=False).returncode == 3
+
+
+def test_a_missing_tool_is_named(monkeypatch, tmp_path):
+    monkeypatch.setattr(util, "_TOOL_CACHE", {})
+    monkeypatch.setattr(util, "TOOLS", tmp_path)
+    monkeypatch.setattr(util.shutil, "which", lambda name: None)
+    with pytest.raises(SystemExit, match="Could not find some-tool"):
+        util.find_tool("some-tool")
+    (tmp_path / "ffmpeg").mkdir()
+    (tmp_path / "ffmpeg" / "ffprobe.exe").write_text("")
+    assert util.find_tool("ffprobe") == str(tmp_path / "ffmpeg" / "ffprobe.exe")            # the release's own first

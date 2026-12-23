@@ -578,7 +578,7 @@ def default_in_out(recipe: dict, m: dict, clips: dict | None = None,
     """The In and Out a moment gets when it's accepted. clips, deaths (deaths.by_clip()): read when
     not given."""
     pad = recipe.get("padding") or {}
-    before, after = float(pad.get("before", 3)), float(pad.get("after", 2))
+    before, after = (float(usual if pad.get(k) in (None, "") else pad[k]) for k, usual in (("before", 3), ("after", 2)))
     ts = [float(t) for t in m["kill_times"].split(";")]
     clips = load_clips() if clips is None else clips
     dur = float(clips.get(m["clip"], {}).get("duration") or 0) or None
@@ -781,11 +781,17 @@ def built(name: str) -> dict | None:
             "mtime": st.st_mtime, "stale": stale}
 
 
+def transition_length(style: dict) -> float:
+    """Seconds of a transition that doesn't say: the style's (0 is a length too), or 0.5."""
+    d = (style.get("transition") or {}).get("duration")
+    return 0.5 if d in (None, "") else float(d)
+
+
 def parse_transition(spec: str, style: dict) -> tuple[str, float]:
     """A cut's transition ("" for the style's) as (type, seconds)."""
     st = style.get("transition") or {}
     default_type = st.get("type") or "cut"
-    default_dur = float(st.get("duration") or 0.5)
+    default_dur = transition_length(style)
     spec = (spec or "").strip()
     if not spec:
         return (default_type, 0.0 if default_type == "cut" else default_dur)

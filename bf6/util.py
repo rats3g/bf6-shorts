@@ -99,9 +99,12 @@ def load_config() -> dict:
         else:
             atomic_write_text(CONFIG, "clip_sources: [clips/]\n")
             log(f"Created {CONFIG.name} with clip_sources: [clips/]")
-    data = yaml.safe_load(CONFIG.read_text(encoding="utf-8")) or {}
+    text = CONFIG.read_text(encoding="utf-8")
+    data = yaml.safe_load(text) or {}
     cfg = dict(DEFAULTS)
     cfg.update({k: v for k, v in data.items() if v is not None})
+    if not isinstance(cfg["player_name"], str):     # 12345 is a number to YAML, 007 is 7 and No is false
+        cfg["player_name"] = yaml.load(text, Loader=yaml.BaseLoader)["player_name"]     # as it is written
     for k in ("clip_sources", "exclude", "extensions"):     # one, written without a list
         if isinstance(cfg.get(k), str):
             cfg[k] = [cfg[k]]
@@ -316,14 +319,19 @@ def parse_since(s: str) -> timedelta:
 
 def parse_dt(s) -> datetime:
     if isinstance(s, datetime):
-        return s
+        return _local(s)
     s = str(s).strip().replace("/", "-")
     for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
         try:
             return datetime.strptime(s, fmt)
         except ValueError:
             pass
-    return datetime.fromisoformat(s)
+    return _local(datetime.fromisoformat(s))
+
+
+def _local(t: datetime) -> datetime:
+    """t in local time without a zone, as the clips' times are: Python compares no others with those."""
+    return t.astimezone().replace(tzinfo=None) if t.tzinfo else t
 
 
 class Progress:
@@ -350,7 +358,7 @@ def fmt_duration(s: float) -> str:
     s = max(0, int(round(s)))
     if s < 60:
         return f"{max(s, 1)} s"
-    if s < 3600:
+    if s < 3570:            # from here on it rounds to an hour
         return f"{round(s / 60)} min"
     h, m = divmod(round(s / 60), 60)
     return f"{h} h {m} min" if m else f"{h} h"

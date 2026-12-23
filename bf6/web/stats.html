@@ -335,7 +335,7 @@ function table(kind, rows, colsDef, detail) {
   const body = sorted(rows, key, dir).map(r => {
     const id = kind + ':' + (r.weapon ?? r.n);
     const open = state.open === id;
-    const tr = `<tr class="${open ? 'open' : ''}" style="cursor:pointer" onclick="toggle('${esc(id).replace(/'/g, "\\'")}')">${colsDef.map(([, , f, num]) => `<td class="${num ? 'num' : ''}">${f(r)}</td>`).join('')}</tr>`;
+    const tr = `<tr class="${open ? 'open' : ''}" style="cursor:pointer" data-row="${esc(id)}" onclick="toggle(this.dataset.row)">${colsDef.map(([, , f, num]) => `<td class="${num ? 'num' : ''}">${f(r)}</td>`).join('')}</tr>`;
     return tr + (open && detail ? `<tr class="detail"><td colspan="${colsDef.length}">${detail(r)}</td></tr>` : '');
   }).join('');
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
@@ -411,7 +411,10 @@ function renderC() {
 
 function render() {
   if (!S) return;
-  if (!S.totals.kills) { $('main').innerHTML = '<div class="empty">No kills yet. Analyze some clips on the home page first.</div>'; return; }
+  if (!S.totals.kills) {
+    $('main').innerHTML = `<div class="empty">${state.d ? `No kills in these ${state.d} days.` : 'No kills yet. Analyze some clips on the home page first.'}</div>`;
+    return;
+  }
   $('main').innerHTML = { a: renderA, b: renderB, c: renderC }[state.v]();
 }
 readHash(); markSeg(); load();

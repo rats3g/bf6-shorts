@@ -65,7 +65,9 @@ def _excluded(path: Path, patterns: list[str]) -> bool:
         rel = None
     for pat in patterns or []:
         pat = _expand(pat).replace("\\", "/").lower()
-        if fnmatch.fnmatch(full, pat) or (rel and fnmatch.fnmatch(rel, pat)) or fnmatch.fnmatch(path.name.lower(), pat):
+        # A path as it is counts too: a real "Clips [BF6]" is no pattern (nor is it for clip_sources).
+        if pat in (full, rel, path.name.lower()) or fnmatch.fnmatch(full, pat) or (rel and fnmatch.fnmatch(rel, pat)) \
+                or fnmatch.fnmatch(path.name.lower(), pat):
             return True
     return False
 
@@ -201,6 +203,14 @@ def probe_info(path: Path) -> dict:
 
 def load_clips() -> dict:
     return read_json(CLIPS_JSON, {}) or {}
+
+
+def matching(clips: dict, what: str) -> list[str]:
+    """The clips `what` (as typed on the command line) means: the one with that id, file name or path, and
+    only when none has it, every clip whose id starts with it or whose name has it as a part."""
+    low = what.lower()
+    return [c for c, e in clips.items() if what in (c, e["path"]) or low == e["name"].lower()] \
+        or [c for c, e in clips.items() if c.startswith(what) or low in e["name"].lower()]
 
 
 def save_clips(clips: dict):

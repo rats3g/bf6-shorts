@@ -45,6 +45,13 @@ def test_default_in_out_pads_and_clamps_to_the_clip():
     assert R.default_in_out({"padding": {"before": 20, "after": 2}}, M, {"c1": {"duration": 16}}) == (0.0, 16.0)
 
 
+def test_a_padding_left_empty_is_the_usual_one():
+    """`padding: {before: , after: 1}`: accepting a moment failed."""
+    recipe = R.check_recipe(R.parse_yaml("padding: {before: , after: 1}"))
+    assert R.default_in_out(recipe, M, {}, {}) == (7.0, 16.0)
+    assert R.default_in_out({"padding": {"before": 0, "after": None}}, M, {}, {}) == (10.0, 17.0)
+
+
 @pytest.mark.parametrize("deaths, out", [
     ([], 17.0),
     ([16.5], 16.3),                       # just before it
@@ -247,6 +254,18 @@ def test_a_shorts_length_is_what_the_build_makes(style, transitions, secs):
     assert R.length([gone], style, {"a": {}}) == 0
 
 
+def test_a_transition_of_no_length_is_a_cut():
+    """The review page counted 0 s as the style says, the build and the home page made 0.5 s of it."""
+    from bf6.review import default_transition
+    style = {"transition": {"type": "fade", "duration": 0}}
+    assert R.parse_transition("", style) == R.parse_transition("fade", style) == ("fade", 0.0)
+    assert default_transition(style)["transition_duration"] == 0
+    cuts = [{"moment_id": "a", "in": "10.00", "out": "15.00", "transition": ""}] * 3
+    assert R.length(cuts, style, {"a": {}}) == 15
+    for unset in ({"type": "fade"}, {"type": "fade", "duration": None}):
+        assert R.parse_transition("", {"transition": unset}) == ("fade", 0.5)
+
+
 def test_the_cards_length_follows_the_shorts_style():
     d = make_short("faded")
     (d / "style.yaml").write_text("transition: {type: fade, duration: 1}\n", encoding="utf-8")
@@ -272,3 +291,14 @@ def test_a_cuts_own_text_is_saved_on_one_line_and_old_cut_lists_still_load(tmp_p
     assert not R.load_short("s")["cutlist"][0].get("text")
     R.save_cutlist("s", [{**old, "text": '  wait, "for"\n the   grenade '}, old, {**old, "text": "x" * 150}])
     assert [r["text"] for r in R.load_short("s")["cutlist"]] == ['wait, "for" the grenade', "", "x" * R.CUT_TEXT_MAX]
+
+
+@pytest.mark.parametrize("quote", ["", '"'])
+def test_a_date_with_a_time_zone_is_read_as_local_time(quote):
+    """Clips' times are local ones without a zone: comparing them with such a date failed."""
+    from datetime import datetime, timedelta, timezone
+    at = datetime(2026, 12, 15, 20, 30, tzinfo=timezone.utc)
+    recipe = R.check_recipe(R.parse_yaml(f"recorded: {{from: {quote}2026-12-15T20:30:00Z{quote}}}"))
+    for minutes, ok in ((-1, False), (0, True), (1, True)):
+        when = (at + timedelta(minutes=minutes)).astimezone().replace(tzinfo=None)
+        assert R.matches(recipe, {**M, "recorded_at": when.isoformat()}) is ok

@@ -446,3 +446,24 @@ def test_the_tab_says_what_is_left(page: Page, kills_page):
     expect(page).to_have_title("✓ Kills checked")
     page.goto(kills_page + "?weapon=M4A1")                          # to look through, not to get done
     expect(page).to_have_title("All M4A1 kills")
+
+
+def test_only_the_kills_left_to_check(page: Page, kills_page):
+    page.goto(kills_page)
+    page.fill("#wpn", "PW7A2")
+    page.keyboard.press("Enter")                              # one rifle by hand, its two look-alikes by its icon
+    expect(page.locator("#progress")).to_have_text("1 of 6 checked, 2 named from your icons")
+    page.check("#todo")
+    expect(page.locator("#count")).to_have_text("5 of 6")
+    expect(page.locator(".q:visible")).to_have_count(5)
+    page.reload()                                             # kept in the address; the list starts afresh
+    expect(page.locator("#todo")).to_be_checked()
+
+
+def test_play_shows_the_kill_in_the_moments_preview(page: Page, review):
+    url = review.url.split("short/")[0]
+    page.goto(url + "kills/?weapon=SCW-10")                   # at 0:40, on its own
+    page.get_by_role("button", name="Play").click()
+    page.wait_for_function("() => document.querySelector('#media video')?.currentTime > 0", timeout=15000)
+    start, at = page.evaluate("() => [D.kills[cur].preview_start, document.querySelector('#media video').currentTime]")
+    assert 38 <= start + at < 40                              # from two seconds before it

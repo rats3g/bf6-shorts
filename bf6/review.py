@@ -110,7 +110,7 @@ def _state(name: str, order: str | None) -> dict:
             item["clip_gone"] = bool(clips.get(m["clip"], {}).get("missing")) or not Path(path).is_file()
             # The clip's audio tracks, and which of them the config default picks for it.
             item["tracks"] = A.tracks(path)
-            item["default_tracks"] = A.resolve(path, default_audio)[0]
+            item["default_tracks"] = A.resolve(path, cfg.get("audio_tracks"))[0]      # (not from its text: a label can hold a "+")
         cut.append(item)
     return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
             "matching": len(cands) or len(R.select(recipe, plain)),       # 0: nothing matches the recipe
@@ -129,10 +129,9 @@ def _state(name: str, order: str | None) -> dict:
 
 def default_transition(style: dict) -> dict:
     """How the page says what a cut without its own transition gets."""
-    tr = style.get("transition") or {}
-    typ, dur = tr.get("type") or "cut", tr.get("duration", 0.5)
-    return {"default_transition": "cut" if typ == "cut" else f"{typ}:{dur}",
-            "transition_duration": float(dur or 0.5)}      # of an xfade picked without one
+    typ, dur = (style.get("transition") or {}).get("type") or "cut", R.transition_length(style)
+    return {"default_transition": "cut" if typ == "cut" else f"{typ}:{dur:g}",
+            "transition_duration": dur}      # of an xfade picked without one
 
 
 def mix_audio(moment_id: str, picked: list[int]) -> Path:

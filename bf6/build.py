@@ -153,6 +153,13 @@ def has_picture(path) -> bool:
         return False
 
 
+def picture_length(path) -> float:
+    """How long a rendered file's picture is: its sound can end a little before or after."""
+    p = run([find_tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration",
+             "-of", "csv=p=0", path])
+    return float(p.stdout.decode().strip())
+
+
 def has_audio(path) -> bool:
     p = run([find_tool("ffprobe"), "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
              "-of", "csv=p=0", path], check=False)
@@ -428,12 +435,15 @@ def concat_copy(files: list[Path], dst: Path):
 
 
 def join_batch(files: list[Path], durs: list[float], trans: list[tuple[str, float]], dst: Path, style: dict):
-    """Join files[0..n] where trans[i] is the transition from files[i] into files[i+1]."""
+    """Join files[0..n] where trans[i] is the transition from files[i] into files[i+1]. durs: how long
+    their pictures are. The sound of each is held to that, and a transition to whole frames: a few ms
+    more or less at every cut would add up, and the sound run ahead of the picture."""
     out = style.get("output") or {}
     fps = int(out.get("fps", 60))
     parts = []
     for i in range(len(files)):
-        parts.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps}[v{i}];[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
+        parts.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps}[v{i}];"
+                     f"[{i}:a]asetpts=PTS-STARTPTS,apad,atrim=0:{durs[i]:.6f}[a{i}]")
     v, a, acc = "v0", "a0", durs[0]
     for i, (typ, d) in enumerate(trans, start=1):
         nv, na = f"vx{i}", f"ax{i}"
@@ -442,9 +452,9 @@ def join_batch(files: list[Path], durs: list[float], trans: list[tuple[str, floa
             parts.append(f"[{nv}c]settb=AVTB,fps={fps}[{nv}]")      # xfade needs a matching timebase
             acc += durs[i]
         else:
-            d = min(d, acc - 0.05, durs[i] - 0.05)
-            parts.append(f"[{v}][v{i}]xfade=transition={typ}:duration={d:.3f}:offset={acc - d:.3f},settb=AVTB,fps={fps}[{nv}]")
-            parts.append(f"[{a}][a{i}]acrossfade=d={d:.3f}[{na}]")
+            d = max(1, round(min(d, acc - 0.05, durs[i] - 0.05) * fps)) / fps
+            parts.append(f"[{v}][v{i}]xfade=transition={typ}:duration={d:.6f}:offset={acc - d:.6f},settb=AVTB,fps={fps}[{nv}]")
+            parts.append(f"[{a}][a{i}]acrossfade=d={d:.6f}[{na}]")
             acc += durs[i] - d
         v, a = nv, na
     cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin"]
@@ -461,7 +471,7 @@ def join_all(files: list[Path], trans: list[tuple[str, float]], dst: Path, style
     if all(t == "cut" or d <= 0 for t, d in trans):
         concat_copy(files, dst)
         return
-    durs = [probe_duration(f) for f in files]
+    durs = [picture_length(f) for f in files]
     cur, cur_d = files[0], durs[0]
     i, n = 1, 0
     while i < len(files):
@@ -473,7 +483,7 @@ def join_all(files: list[Path], trans: list[tuple[str, float]], dst: Path, style
         out = dst if last else tmpdir / f"join_{n:03d}.mp4"
         log(f"  joining segments {i + 1}-{i + len(chunk)} of {len(files)}")
         join_batch([cur] + chunk, [cur_d] + cd, tr, out, style)
-        cur, cur_d = out, probe_duration(out)
+        cur, cur_d = out, picture_length(out)
         i += len(chunk)
     if len(files) == 1:
         shutil.copyfile(files[0], dst)
@@ -618,7 +628,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
             skipped.append((r["moment_id"], "the moment no longer exists"))
             continue
         info = clips.get(m["clip"], {})
-        gone = bool(info.get("missing")) or not Path(info.get("path", "")).exists()
+        gone = bool(info.get("missing")) or not Path(info.get("path") or "").is_file()     # "" is this folder
         kt = [float(t) for t in m["kill_times"].split(";")]
         a, b = float(r["in"]), float(r["out"])
         if gone:
@@ -733,8 +743,7 @@ def build_short(name: str) -> Path:
             + (f", {left}" if left else ""))
         files.append(f)
 
-    st = style.get("transition") or {}
-    dtr = (st.get("type") or "cut", 0.0 if (st.get("type") or "cut") == "cut" else float(st.get("duration") or 0.5))
+    dtr = parse_transition("", style)
     durs = [sg["out"] - sg["in"] for sg in segs]
     first = 0          # files before the first cut (an intro)
     for ex in plan["extras"]:

@@ -155,7 +155,7 @@
     <h2>Shorts <span class="right"><button class="b accept" id="newbtn" onclick="toggleNew()">New short</button></span></h2>
     <div class="form" id="newform" hidden>
       <label for="nrecipe">Recipe</label>
-      <div><select id="nrecipe" onchange="formChanged()"></select><a class="ed" id="nrecipe-edit" title="Change this recipe">Edit</a><a class="ed" id="nrecipe-new" title="Make a new recipe, starting from this one">New</a><span class="hint" id="nrecipe-about"></span></div>
+      <div><select id="nrecipe" onchange="startPick(); formChanged()"></select><a class="ed" id="nrecipe-edit" title="Change this recipe">Edit</a><a class="ed" id="nrecipe-new" title="Make a new recipe, starting from this one">New</a><span class="hint" id="nrecipe-about"></span></div>
       <label for="nrange">Recorded</label>
       <div>
         <select id="nrange" onchange="formChanged()">
@@ -170,7 +170,7 @@
       </div>
       <label for="nweapons">Weapons</label>
       <div>
-        <select id="nweapons" onchange="formChanged()">
+        <select id="nweapons" onchange="startPick(); formChanged()">
           <option value="">the recipe's weapons</option>
           <option value="any">Any weapon</option>
           <option value="pick">Only these…</option>
@@ -498,9 +498,9 @@ async function analyse(mode) {
 function suggestNaming() {
   // Once analysis is done, offer the kill page when kills it couldn't name are waiting
   // (again only when there are more than when you last said "Later").
-  const c = H.counts;
-  if (!c.unnamed || running(H.jobs.analyse)) return;
-  if (c.unnamed <= +(localStorage.getItem('bf6.namingLater') || 0)) return;
+  const c = H.counts, later = +(localStorage.getItem('bf6.namingLater') || 0);
+  if (c.unnamed < later) localStorage.setItem('bf6.namingLater', c.unnamed);    // some got a name: ask about the next ones
+  if (!c.unnamed || c.unnamed <= later || running(H.jobs.analyse)) return;
   $('dlg-t').textContent = `${plural(c.unnamed, 'kill needs', 'kills need')} a weapon name`;
   $('dlg-p').textContent = (c.groups ? `The analysis found ${plural(c.groups, 'weapon icon')} it hasn't seen before. ` : "Some kills' weapon icons don't match your saved icons. ")
     + 'Name them now? Naming one icon names its look-alikes, and every icon you name is recognized next time.';
@@ -867,14 +867,17 @@ function formChanged(fromName) {
   $('ncustom').hidden = $('nrange').value !== 'custom';
   const rw = r.weapons || 'any';
   $('nweapons').options[0].textContent = `the recipe's weapons (${rw === 'any' ? 'any' : rw.join(', ')})`;
-  const pick = $('nweapons').value === 'pick';
-  if (pick && !picked.length && rw !== 'any') { picked = [...rw]; renderPicked(); }   // start from the recipe's list
-  $('npick').hidden = !pick;
+  $('npick').hidden = $('nweapons').value !== 'pick';
   if (!nameTouched) $('nname').value = suggestName();
   $('nerr').textContent = '';
   if (fromName) return;
   clearTimeout(matchT);
   matchT = setTimeout(countMatches, 150);
+}
+// Picking weapons starts from the recipe's own.
+function startPick() {
+  const rw = (L.recipes.find(x => x.name === $('nrecipe').value) || {}).weapons || 'any';
+  if ($('nweapons').value === 'pick' && !picked.length && rw !== 'any') { picked = [].concat(rw); renderPicked(); }
 }
 function addWeapon() {
   const t = $('nwpn').value.trim();

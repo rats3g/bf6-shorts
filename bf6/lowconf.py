@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from . import kills as K
-from .inventory import load_clips
+from .inventory import load_clips, matching
 from .util import CMD, WORK, log, write_csv
 
 LOWCONF_CSV = WORK / "lowconf" / "lowconf.csv"
@@ -29,7 +29,7 @@ def run_lowconf(cfg: dict):
                     line=str(K.line_path(r["clip"], r["timestamp"]))) for r in rows]
     write_csv(LOWCONF_CSV, listing, ["clip", "clip_name", "timestamp", "weapon", "confidence", "detect_conf",
                                      "victim", "snapshot", "line"])
-    paths = sheets(rows, out, prefix="lowconf") if rows else []
+    paths = sheets(rows, out, prefix="lowconf")        # (none left: removes the ones of the run before)
     if rows:
         log(f"  listed in {LOWCONF_CSV.relative_to(WORK.parent)}; sheets: {len(paths)} in work/lowconf/")
         log(f"  correct with: {CMD} fix <clip> <time> --weapon NAME | --not-a-kill")
@@ -37,9 +37,11 @@ def run_lowconf(cfg: dict):
 
 
 def fix_kill(clip: str, t: float, weapon: str | None, not_a_kill: bool):
+    weapon = "not a kill" if not_a_kill else (weapon or "").strip()
+    if not weapon:
+        raise SystemExit("No weapon name given")
     clips = load_clips()
-    ids = [c for c in clips if c == clip or c.startswith(clip) or clips[c]["name"] == clip
-           or clip.lower() in clips[c]["name"].lower()]
+    ids = matching(clips, clip)
     if not ids:
         raise SystemExit(f"No clip matches {clip!r}")
     rows = K.load()
@@ -47,8 +49,7 @@ def fix_kill(clip: str, t: float, weapon: str | None, not_a_kill: bool):
     if not cands:
         raise SystemExit(f"No kill within 0.6 s of {t} in {clip!r}")
     r = min(cands, key=lambda r: abs(float(r["timestamp"]) - t))
-    r["weapon"] = "not a kill" if not_a_kill else weapon.strip()
-    r.update(method="manual", confidence="1.00", manual="true")
+    r.update(weapon=weapon, method="manual", confidence="1.00", manual="true")
     K.save(rows)
     log(f"{clips[r['clip']]['name']} @ {r['timestamp']}: {r['weapon']} (manual)")
     from .weapons import mark_weapon_stage

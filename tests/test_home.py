@@ -949,6 +949,17 @@ def test_a_refused_post_gets_its_answer_whatever_it_sent(server):
     assert c.getresponse().status == 415
 
 
+@pytest.mark.parametrize("body", [b'{"mode": ', b"\xff\xfe", b'["mode"]', b'"new"'])
+def test_a_post_that_is_no_json_object_gets_an_answer(server, body):
+    """The connection was closed without one."""
+    host, port = server.split("//")[1].rstrip("/").split(":")
+    c = http.client.HTTPConnection(host, int(port), timeout=10)
+    c.request("POST", "/api/analyse", body=body, headers={"Content-Type": "application/json"})
+    r = c.getresponse()
+    assert r.status == 400 and json.load(r) == {"error": "send a JSON object"}
+    assert H.JOBS.current == {}
+
+
 def test_every_page_has_the_favicon(server):
     for path in ("/favicon.svg", "/favicon.ico"):   # the pages link the .svg; browsers ask for .ico unprompted
         r = raw_get(server, path)
