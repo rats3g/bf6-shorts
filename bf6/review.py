@@ -204,6 +204,11 @@ def post(name: str, action: str, data: dict) -> dict:
     return {"ok": True}
 
 
+def changing():
+    """Held (`with`) while the shorts' files are changed by something else than their page."""
+    return _lock
+
+
 def rename(old: str, new: str) -> str:
     """shorts.rename, not while a change to a short is being saved."""
     with _lock:

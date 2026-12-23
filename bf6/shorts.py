@@ -264,6 +264,34 @@ def set_style(name: str, style: str) -> str:
     return style
 
 
+_WEAPONS = re.compile(r"(?m)^weapons:(?P<value>[^#\n]*)(?P<note>#[^\n]*)?(?P<items>(?:\n[ \t]*-[ \t][^\n]*)*)$")
+
+
+def recipe_weapons(recipe: dict) -> list[str]:
+    """The weapons a recipe picks; none when it takes any."""
+    ws = recipe.get("weapons") or "any"
+    return [] if ws == "any" else [str(w) for w in (ws if isinstance(ws, list) else [ws])]
+
+
+def with_weapons(text: str, weapons: list[str]) -> str:
+    """A recipe's text with other weapons, the rest and its comments kept."""
+    want = {**parse_yaml(text), "weapons": weapons}
+    flow = yaml.safe_dump(weapons, default_flow_style=True, allow_unicode=True, width=float("inf")).strip()
+
+    def write(m):
+        if m["items"]:
+            return ("weapons:" + (f"  {m['note']}" if m["note"] else "") + "\n"
+                    + yaml.safe_dump(weapons, default_flow_style=False, allow_unicode=True, width=float("inf")).rstrip())
+        return f"weapons: {flow}" + (f"  {m['note']}" if m["note"] else "")
+    new = _WEAPONS.sub(write, text, count=1)
+    try:
+        if parse_yaml(new) == want:
+            return new
+    except yaml.YAMLError:
+        pass
+    return yaml.safe_dump(want, sort_keys=False, allow_unicode=True)      # a list written some other way
+
+
 def about(path: Path) -> str:
     """The first comment line of a recipe or style file: what it is for."""
     for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
@@ -288,10 +316,9 @@ def _read_all(folder: Path, read) -> tuple[list[dict], list[dict]]:
 
 def _recipe(p: Path) -> dict:
     r = check_recipe(load_yaml(p))
-    ws = r.get("weapons") or "any"
     return {"name": p.stem, "about": about(p), "style": r.get("style", DEFAULT_STYLE),
             "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0),
-            "weapons": "any" if ws == "any" else [str(w) for w in (ws if isinstance(ws, list) else [ws])]}
+            "weapons": recipe_weapons(r) or "any"}
 
 
 def _style(p: Path) -> dict:
@@ -477,9 +504,8 @@ def matches(recipe: dict, m: dict) -> bool:
         return False
     if float(m["min_confidence"] or 0) < float(recipe.get("confidence_min") or 0):
         return False
-    ws = recipe.get("weapons", "any")
-    if ws and ws != "any":
-        want = {str(w).lower() for w in (ws if isinstance(ws, list) else [ws])}
+    want = {w.lower() for w in recipe_weapons(recipe)}
+    if want:
         if not want & {w.strip().lower() for w in m["weapons"].split(";")}:
             return False
     return True

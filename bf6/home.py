@@ -4,6 +4,7 @@ One local server (standard library only) for every page:
   /                home: analysis progress, the shorts, starting a short, updating
   /short/<name>/   reviewing a short's moments and building it (web/review.html, bf6/review.py)
   /kills/          naming and checking kills (web/kills.html, bf6/kill_review.py)
+  /weapons/        renaming and merging weapons (web/weapons.html, bf6/rename.py)
   /presets/        making and editing recipes and styles (web/presets.html, bf6/presets.py)
   /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py)
 
@@ -41,6 +42,7 @@ from . import kill_review as KR
 from . import kills as K
 from . import pipeline as P
 from . import presets as PR
+from . import rename as RN
 from . import review as RV
 from . import shorts as R
 from . import stats as ST
@@ -570,7 +572,22 @@ def restore_backup(name) -> dict:
         except BK.Unreadable as e:
             raise Refused(str(e))
         _kill_states.clear()      # the kill page's lists are of the kills as they were
+        RN.forget()
         return got
+
+
+def change_weapon(do) -> dict:
+    """Renames a weapon or takes that back (`do`, of bf6/rename.py). Not while analysis or a build
+    runs: they read and write the same files."""
+    with JOBS.lock:
+        if JOBS.running():
+            raise Refused("Wait until analysis and builds have finished")
+        with RV.changing():       # the shorts' recipes
+            try:
+                got = do()
+            finally:
+                _kill_states.clear()
+        return {"done": got, **RN.listing()}
 
 
 def range_args(rng: str, frm: str = "", to: str = "") -> tuple:
@@ -726,6 +743,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/disk/")
         if path.startswith("/disk/"):
             return self._disk(method, path[len("/disk"):], data)
+        if path == "/weapons":
+            return self._redirect("/weapons/")
+        if path.startswith("/weapons/"):
+            return self._weapons(method, path[len("/weapons"):], q, data)
         if path == "/presets":
             return self._redirect("/presets/" + (f"?{u.query}" if u.query else ""))
         if path.startswith("/presets/"):
@@ -885,6 +906,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(delete_video(data.get("short")))
             except LookupError as e:
                 return self._json({"error": str(e)}, 404)
+        self._json({"error": "not found"}, 404)
+
+    # -- weapons: renaming and merging
+    def _weapons(self, method, rest, q, data):
+        if method == "GET":
+            if rest in ("/", "/index.html"):
+                return self._file(WEB / "weapons.html")
+            if rest == "/api/list":
+                return self._json({**RN.listing(), "busy": JOBS.running()})
+            if rest == "/api/preview":
+                return self._json(RN.preview(q.get("old", ""), q.get("new", "")))
+        elif rest == "/api/rename":
+            old, new, kills = data.get("old"), data.get("new"), data.get("kills")
+            if not isinstance(old, str) or not isinstance(new, str) or not isinstance(kills, int):
+                return self._json({"error": "send old, new and kills (how many you confirmed)"}, 400)
+            return self._json(change_weapon(lambda: RN.rename(old, new, kills)))
+        elif rest == "/api/undo":
+            return self._json(change_weapon(RN.undo))
         self._json({"error": "not found"}, 404)
 
     # -- recipes and styles

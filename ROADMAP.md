@@ -315,9 +315,14 @@ later on, is still tried again by every analysis.
 - **P28. Filter candidates by session, and star the good ones.** Where: `review.html` `renderFilters`,
   `review.state`; stars in a file of their own, by moment id. Size M, complexity low, risk low
   (ids can change with re-detection). Value medium for big libraries.
-- **P29. Rename or merge a weapon everywhere.** Two spellings of one weapon can only be joined with
-  `run.py rename`. A page for it that shows both weapons' icons. Where: `run.cmd_rename`, a view on
-  `/kills/`. Size M, complexity medium, risk medium (icons and hand corrections). Value low to medium.
+- ~~**P29. Rename or merge a weapon everywhere.**~~ Done 2026-12-23 (`/weapons/`, `bf6/rename.py`;
+  *Rename or merge weapons* in the home page's Kills panel): every weapon with its icons; a new name, or
+  another weapon to merge into, shows both weapons' icons side by side and how many kills change (and how
+  many of those you named) before you confirm. The recipes and shorts that pick the weapon follow. A
+  backup comes first, and backups now hold `icons/`. *Undo* takes back the last rename, also after a
+  restart, and leaves what you did by hand since. Not while analysis or a build runs. `run.py rename`
+  does the same. Not done: renaming on the tool's own weapon list (`assets/weapons.txt`): names written
+  in the kill feed, and icons a later release brings, keep the name listed there (the page says so).
 - **P30. Continue in a real editor.** Export the cut list as FCPXML or EDL for DaVinci Resolve or
   Premiere. Where: new `bf6/export.py`, a button by *Build*. Size M, complexity medium (testing needs
   those programs), risk none. Value medium, only if you use one.

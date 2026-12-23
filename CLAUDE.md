@@ -83,7 +83,7 @@ Windows paths and Edge above and below:
   it swaps the program files, the old process must not import anything (PyInstaller reads
   modules from the exe): import what you need up front.
 - One server (bf6/home.py) serves the home page, `/short/<name>/` (review.html), `/kills/`
-  (kills.html), `/presets/` (presets.html, recipes and styles) and `/disk/` (disk.html, bf6/disk.py); `review` and `review-kills` start it at their page. Page JS uses relative
+  (kills.html), `/presets/` (presets.html, recipes and styles), `/weapons/` (weapons.html, bf6/rename.py) and `/disk/` (disk.html, bf6/disk.py); `review` and `review-kills` start it at their page. Page JS uses relative
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).
@@ -101,6 +101,9 @@ Windows paths and Edge above and below:
   `edCut` tells the parts apart, which share a player.
 - Backups (`bf6/backup.py`) hold what was done by hand. A new file of that kind in a short's folder
   goes in its `SHORT_HAND`, or going back won't restore it.
+- A weapon's name is in kills.csv, its icons' file names, `weapons:` of recipes and shorts, and the hash
+  that names a rendered cut. bf6/rename.py changes them together and can undo it: a new place that
+  stores weapon names goes in there too.
 - A clip id is the fingerprint its file had when first seen; a clip that grew keeps it and has its
   file's own in `clips.json` as `fingerprint` (bf6/inventory.py). Files changed in the last minute are
   left for the next run: a test or script that makes clips sets their time back (`make_clip` does).

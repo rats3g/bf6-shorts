@@ -885,7 +885,7 @@ def test_every_page_has_the_favicon(server):
         assert r.read() == (H.WEB / "favicon.svg").read_bytes()
     assert call(server + "api/new", {"name": "fav", "recipe": "all"})[0] == 200
     pages = {"/": "home.html", "/short/fav/": "review.html", "/kills/": "kills.html", "/presets/": "presets.html",
-             "/stats/": "stats.html", "/disk/": "disk.html"}
+             "/stats/": "stats.html", "/disk/": "disk.html", "/weapons/": "weapons.html"}
     assert sorted(pages.values()) == sorted(f.name for f in H.WEB.glob("*.html"))   # a new page: add it here
     for path in pages:
         r = raw_get(server, path)
