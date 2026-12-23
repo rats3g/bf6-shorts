@@ -139,9 +139,10 @@ Ideas under *Proposed* are not agreed yet.
 ## Proposed (2026-12-23, not decided yet)
 
 Found by going through every page in a browser with test clips. Nothing here is agreed, except what
-is crossed out: that is done. Pick, drop or move to *Decided against*. Most useful first. Size: S (one or two files), M (several files),
-L (a part of its own). Complexity: how hard it is to get right. Risk: what it could break that
-works now. Pictures are mock-ups made on the real pages, unless they say "Now".
+is crossed out: that is done. Pick, drop or move to *Decided against*. Most useful first. Size: S (one
+or two files), M (several files), L (a part of its own). Complexity: how hard it is to get right.
+Risk: what it could break that works now. Pictures are mock-ups made on the real pages, unless they
+say "Now".
 
 ### Top 10
 
@@ -153,11 +154,9 @@ shorts don't count.
 
 ![A candidate marked "used in friday", and a Hide used button](docs/ideas/used-in-another-short.jpg)
 
-**P2. Undo for *Remove* in the cut list.** *Remove* takes a cut out at once; its trims, transition
-and audio choice are lost, and accepting the moment again starts from the default. The candidates
-already have an Undo message (`U`): use it here too.
-- Where: `review.html` `removeCut`, `offerUndo`, `undoLast` (restore `itemsForSave()` from before).
-- Size S, complexity low, risk low. Value high: the only one-click loss of handwork in the editor.
+~~**P2. Undo for *Remove* in the cut list.**~~ Done 2026-12-23: the same note as for the
+candidates, with *Undo* (`U`) until the next change; the cut comes back in its place, with its trims,
+transition and audio, and selected.
 
 ![Undo message after Remove](docs/ideas/undo-remove.jpg)
 

@@ -684,7 +684,7 @@ async function acceptStreak(streak_id, as_one) {
   offerUndo(`Accepted ${m ? m.streak + '-kill ' : ''}streak` + (as_one ? ' as one cut' : ''),
             () => post('api/cutlist', {items: before}), m && m.id);
 }
-// The last accept or skip can be undone (the toast's Undo, U or Ctrl+Z) until the next change.
+// The last accept, skip or removed cut can be undone (the toast's Undo, U or Ctrl+Z) until the next change.
 let undo = null;
 function offerUndo(text, run, id) {
   undo = run ? {text, run, id} : null;
@@ -830,7 +830,15 @@ function renderCut() {
   renderEditor(); renderStyleHead();
 }
 function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist[j], S.cutlist[i]]; if (sel === i) sel = j; else if (sel === j) sel = i; saveCut(); renderCut(); }
-async function removeCut(i) { S.cutlist.splice(i, 1); if (sel === i) sel = null; else if (sel > i) sel--; renderCut(); await saveCut(); load(); }
+async function removeCut(i) {
+  const [c] = S.cutlist.splice(i, 1);
+  if (sel === i) sel = null; else if (sel > i) sel--;
+  renderCut(); await saveCut(); await load();
+  offerUndo(`Removed ${c.missing ? 'a missing moment' : about(c)} from the cut list`, () => {   // as it was: trims, transition, audio
+    S.cutlist.splice(i, 0, c); sel = i; renderCut();
+    return saveCut();
+  });
+}
 function setTr(i, type, dur) {
   S.cutlist[i].transition = !type ? '' : (type === 'cut' ? 'cut' : (dur ? `${type}:${(+dur).toFixed(2)}` : type));
   saveCut(); renderCut();

@@ -378,7 +378,9 @@ straight to the short folder.
     at the playhead.
   - ±0.5 s nudges, and Reset back to the default padding.
   - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.
-  - Per cut, you can override the transition into it or remove the cut.
+  - Per cut, you can override the transition into it or remove the cut. **Undo** (`U`, in the
+    note that shows, until the next change) puts a removed cut back where it was, with its
+    trims, transition and audio pick.
   - Audio, for a recording with several audio tracks: check the tracks to mix for this cut.
     Solo plays the cut with one track only, Default goes back to `audio_tracks` from
     `config.yaml`, and Play cut plays the chosen mix.

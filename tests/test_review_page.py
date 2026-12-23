@@ -697,6 +697,40 @@ def test_undo_the_last_accept_or_skip(page: Page, review):
     expect(page.locator("#nc")).to_have_text("(3)")
 
 
+def test_undo_a_removed_cut_brings_back_its_trims(page: Page, review):
+    accept_all(review)
+    items = [{k: c[k] for k in ("moment_id", "in", "out", "transition", "audio")} for c in api(review, "api/state")["cutlist"]]
+    items[1].update({"in": items[1]["in"] + 1, "transition": "fade:0.80", "audio": "Mic"})
+    items.append({"moment_id": "gone_000100", "in": 1, "out": 3, "transition": "", "audio": ""})
+    api(review, "api/cutlist", {"items": items})
+    before = cutlist(review)
+    open_cut(page, review, 1)
+    toast, cuts = page.locator("#toast"), page.locator(".item")
+    cuts.nth(1).get_by_role("button", name="Remove").click()
+    expect(toast).to_contain_text("Removed single · SCW-10 from the cut list")
+    expect(page.locator("#nc")).to_have_text("(1)")                       # a candidate again
+    assert [r["moment_id"] for r in cutlist(review)] == [before[i]["moment_id"] for i in (0, 2, 3)]
+    toast.get_by_role("button", name="Undo").click()
+    expect(cuts).to_have_count(4)
+    expect(page.locator("#nc")).to_have_text("(0)")
+    assert cutlist(review) == before                                      # its place, trims, transition, audio
+    expect(cuts.nth(1)).to_have_class(re.compile(r"\bsel\b"))
+    expect(page.locator("#tin")).to_have_text("0:38.0")
+
+    cuts.nth(3).get_by_role("button", name="Remove").click()              # a missing moment, with the key
+    expect(toast).to_contain_text("Removed a missing moment")
+    page.keyboard.press("u")
+    expect(cuts).to_have_count(4)
+    wait_until(lambda: cutlist(review) == before, what="the missing moment again")
+
+    cuts.nth(0).get_by_role("button", name="Remove").click()              # another change ends the undo
+    expect(toast).to_be_visible()
+    cuts.nth(0).get_by_title("Move down").click()
+    expect(toast).to_be_hidden()
+    page.keyboard.press("u")
+    expect(cuts).to_have_count(3)
+
+
 def test_review_candidates_with_the_keyboard(page: Page, review):
     page.goto(review.url)
     cards, focused = page.locator(".card"), page.locator(".card.kf")
