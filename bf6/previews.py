@@ -14,7 +14,7 @@ from .detect import snapshot
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
-from .util import ROOT, SHORTS, Progress, find_tool, log, read_csv, run
+from .util import ROOT, SHORTS, Progress, atomic_write_text, find_tool, log, read_csv, run
 
 PREVIEW_HEIGHT = 360
 
@@ -40,6 +40,15 @@ def make_preview(src: str, a: float, b: float, out, hwaccel: str = "auto", track
     raise last
 
 
+def _made(meta) -> dict | None:
+    """What the preview beside this file was made from; None when there is no telling (no file,
+    or one cut short)."""
+    try:
+        return json.loads(meta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def job(m: dict, info: dict, want_audio) -> tuple | None:
     """What a moment still needs (thumbnail, preview), or None."""
     if info.get("missing") or not info.get("path"):
@@ -53,7 +62,7 @@ def job(m: dict, info: dict, want_audio) -> tuple | None:
         picked = A.resolve(info["path"], want_audio)[0]
         if picked and picked != [1]:
             rng["audio"] = picked
-    need_prev = not prev.exists() or not meta.exists() or json.loads(meta.read_text()) != rng
+    need_prev = not prev.exists() or _made(meta) != rng
     need_thumb = not thumb.exists()
     if need_prev or need_thumb:
         return (m, info["path"], thumb, prev, meta, rng, need_prev, need_thumb)
@@ -67,7 +76,7 @@ def work(j: tuple, hwaccel: str = "auto") -> str:
         snapshot(src, first + 0.4, thumb, width=480)
     if need_prev:
         make_preview(src, rng["a"], rng["b"], prev, hwaccel, rng.get("audio"))
-        meta.write_text(json.dumps(rng))
+        atomic_write_text(meta, json.dumps(rng))
     return m["id"]
 
 
