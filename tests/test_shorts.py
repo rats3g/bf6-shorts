@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from bf6 import shorts as R
@@ -131,3 +133,40 @@ def test_to_date_includes_that_day(tmp_path, given, to):
     recipe = tmp_path / "all.yaml"
     recipe.write_text("kills_min: 1\n", encoding="utf-8")
     assert R.make_recipe(str(recipe), to_date=given)[2]["recorded"] == {"to": to}
+
+
+def test_mark_a_short_as_posted_and_take_it_back():
+    make_short("posted")
+    assert R.posted("posted") is None
+    assert R.set_posted("posted") == {"date": date.today().isoformat(), "link": ""}      # today, no link
+    R.set_posted("posted", "2026-12-20", " youtube.com/shorts/abc ")
+    assert R.posted("posted") == {"date": "2026-12-20", "link": "https://youtube.com/shorts/abc"}
+    R.not_posted("posted")
+    assert R.posted("posted") is None
+    R.not_posted("posted")                                                               # twice is fine
+
+
+@pytest.mark.parametrize("day, link, why", [
+    ("20 December", "", "isn't a date"), ("2026-13-01", "", "isn't a date"),
+    ("", "javascript:alert(1)", "isn't a web address"), ("", "my video", "isn't a web address"),
+    ("", "http://[", "isn't a web address"),
+])
+def test_a_wrong_date_or_link_isnt_saved(day, link, why):
+    if not R.short_dir("wrong-post").exists():
+        make_short("wrong-post")
+    with pytest.raises(SystemExit, match=why):
+        R.set_posted("wrong-post", day, link)
+    assert R.posted("wrong-post") is None
+
+
+@pytest.mark.parametrize("text, got", [
+    ("nonsense", {"date": "", "link": ""}),
+    ('{"date": "2026-12-20"}', {"date": "2026-12-20", "link": ""}),
+    ('{"date": "soon", "link": "https://youtu.be/abc"}', {"date": "", "link": "https://youtu.be/abc"}),
+    ('{"date": "2026-12-20", "link": "javascript:alert(1)"}', {"date": "2026-12-20", "link": ""}),
+])
+def test_a_posted_json_edited_by_hand_still_counts(text, got):
+    if not R.short_dir("by-hand").exists():
+        make_short("by-hand")
+    R.posted_file("by-hand").write_text(text, encoding="utf-8")
+    assert R.posted("by-hand") == got

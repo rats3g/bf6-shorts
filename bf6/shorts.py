@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import os
 import re
 import shutil
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 import yaml
 
@@ -535,6 +537,61 @@ def video(name: str) -> Path:
     return short_dir(name) / f"{name}.mp4"
 
 
+# posted.json in a short's folder: when it was posted, and its link ("" for none). It says nothing
+# about the video, so marking a short doesn't make its build out of date.
+def posted_file(name: str) -> Path:
+    return short_dir(name) / "posted.json"
+
+
+def _link(link) -> str:
+    """A video's web address ("" for none); https:// is added when it was left out."""
+    link = str(link or "").strip()
+    if not link:
+        return ""
+    if not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", link):
+        link = "https://" + link
+    try:
+        u = urlparse(link)
+        ok = u.scheme in ("http", "https") and "." in (u.hostname or "") and not re.search(r"\s", link)
+    except ValueError:
+        ok = False
+    if not ok:
+        raise SystemExit(f"{link!r} isn't a web address")
+    return link
+
+
+def posted(name: str) -> dict | None:
+    """{"date", "link"} of a short marked as posted, else None. What can't be read in a file
+    edited by hand is "": the short still counts as posted."""
+    f = posted_file(name)
+    if not f.is_file():
+        return None
+    out = {"date": "", "link": ""}
+    for key, read in (("date", lambda v: date.fromisoformat(v).isoformat()), ("link", _link)):
+        try:
+            out[key] = read(json.loads(f.read_text(encoding="utf-8"))[key])
+        except (Exception, SystemExit):
+            pass
+    return out
+
+
+def set_posted(name: str, day: str = "", link: str = "") -> dict:
+    """Marks a short as posted (or changes when and where); day: YYYY-MM-DD, default today."""
+    day = str(day or "").strip()
+    try:
+        day = (date.fromisoformat(day) if day else date.today()).isoformat()
+    except ValueError:
+        raise SystemExit(f"{day!r} isn't a date (YYYY-MM-DD)") from None
+    got = {"date": day, "link": _link(link)}
+    atomic_write_text(posted_file(name), json.dumps(got, indent=2, ensure_ascii=False) + "\n")
+    return got
+
+
+def not_posted(name: str):
+    """Takes the mark back."""
+    posted_file(name).unlink(missing_ok=True)
+
+
 def _inputs(name: str) -> list[Path]:
     """The short's own files a build is made from: its cut list, recipe and style changes."""
     d = short_dir(name)
@@ -593,6 +650,6 @@ def list_shorts(moments: list[dict] | None = None) -> list[dict]:
         out.append({"name": d.name, "recipe": s["recipe"], "cuts": len(cut_ids), "candidates": cands,
                     "length": round(length, 1), "missing": sum(1 for i in cut_ids if i not in by_id),
                     "thumb": f"/media/{first['thumbnail']}" if first and first.get("thumbnail") else None,
-                    "built": built(d.name), "changed": (d / "recipe.yaml").stat().st_mtime})
+                    "built": built(d.name), "posted": posted(d.name), "changed": (d / "recipe.yaml").stat().st_mtime})
     out.sort(key=lambda s: -max(s["changed"], (s["built"] or {}).get("mtime", 0)))
     return out

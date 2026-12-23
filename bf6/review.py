@@ -82,6 +82,8 @@ def state(name: str, order: str | None = None) -> dict:
     return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
             "order": order, "recipe_order": R.order_of(recipe),
             "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
+            # Of the shorts named in used_in, those that are posted: name -> date ("" when unknown).
+            "posted": {n: p["date"] for n in sorted({n for c in cands for n in c["used_in"]}) if (p := R.posted(n))},
             "skipped": len(set(short["skipped"])), "used": len(used), "xfade_types": XFADE_TYPES, **default_transition(own["data"]),
             "default_audio": default_audio, "low_confidence": low_confidence, "style": R.style_of(recipe),
             "styles": R.styles(), "own_style": own, "style_choices": PR.CHOICES,
@@ -196,6 +198,19 @@ def rename(old: str, new: str) -> str:
     """shorts.rename, not while a change to a short is being saved."""
     with _lock:
         return R.rename(old, new)
+
+
+def set_posted(name: str, day: str, link: str) -> dict:
+    """shorts.set_posted, not while the short is being renamed."""
+    with _lock:
+        R.load_short(name)
+        return R.set_posted(name, day, link)
+
+
+def not_posted(name: str):
+    """shorts.not_posted, not while the short is being renamed."""
+    with _lock:
+        R.not_posted(name)
 
 
 def sequel(name: str) -> tuple[str, int]:

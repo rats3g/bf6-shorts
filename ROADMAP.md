@@ -263,10 +263,10 @@ later on, is still tried again by every analysis.
 
   ![Button in a weapon's detail](docs/ideas/short-from-stats.jpg)
 
-- **P15. Mark a short as posted.** Date and link, and the home page split in *To do* and *Posted*.
-  Where: a small `posted.json` in the short's folder, `shorts.list_shorts`, `home.html`
-  `renderShorts`. Size S, complexity low, risk low. Value medium, more with every short; it also
-  makes P1 more useful ("posted in friday").
+- ~~**P15. Mark a short as posted.**~~ Done 2026-12-23 (`posted.json` in the short's folder, backed
+  up like the rest): *Mark as posted…* on a built short's card asks for the date (today) and a link
+  (optional); the home page is then split in *To do*, *Posted* and *All*. *Undo* right after, or
+  *Not posted* later on, takes it back. Candidates say "posted in friday" for posted shorts.
 
   ![To do and Posted](docs/ideas/mark-as-posted.jpg)
 

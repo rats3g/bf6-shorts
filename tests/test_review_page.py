@@ -978,6 +978,11 @@ def test_moments_used_in_another_short_are_marked_and_can_be_hidden(page: Page, 
     expect(page.locator("#msub")).to_contain_text("used in friday night")
     page.keyboard.press("Escape")
 
+    (other / "posted.json").write_text('{"date": "2026-12-20", "link": ""}', encoding="utf-8")
+    page.reload()                                                         # marked as posted on the home page
+    expect(line).to_contain_text("posted in friday night")
+    expect(line).to_have_attribute("title", "Already in the cut list of friday night (posted 2026-12-20)")
+
     expect(chip).to_have_text("Hide used 1")
     chip.click()
     expect(page.locator(".card .badge")).to_have_text(["triple", "single"])

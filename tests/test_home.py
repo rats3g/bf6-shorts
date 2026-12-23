@@ -370,6 +370,26 @@ def test_library_lists_shorts_with_their_built_video(server):
         assert r.read() == b"mp4"
 
 
+def test_mark_a_short_as_posted_from_the_page(server):
+    call(server + "api/new", {"name": "fri day", "recipe": "all"})
+    R.video("fri day").write_bytes(b"mp4")
+    posted = lambda: call(server + "api/library")[1]["shorts"][0]["posted"]  # noqa: E731
+    assert posted() is None
+    code, res = call(server + "api/posted", {"short": "fri day"})
+    assert code == 200 and res["posted"] == posted() == {"date": time.strftime("%Y-%m-%d"), "link": ""}
+    call(server + "api/posted", {"short": "fri day", "date": "2026-12-20", "link": "https://youtu.be/abc"})
+    assert posted() == {"date": "2026-12-20", "link": "https://youtu.be/abc"}
+    code, res = call(server + "api/posted", {"short": "fri day", "date": "2026-12-20", "link": "no link"})
+    assert code == 400 and "isn't a web address" in res["error"] and posted()["link"] == "https://youtu.be/abc"
+    assert R.built("fri day")["stale"] is False                   # no reason to build it again
+    call(server + "api/rename-short", {"short": "fri day", "name": "friday"})
+    assert posted()["date"] == "2026-12-20"
+    assert call(server + "api/posted", {"short": "friday", "posted": False})[1]["posted"] is None
+    assert posted() is None
+    assert call(server + "api/posted", {"short": "nope"})[0] == 404
+    assert call(server + "api/posted", {"short": ".."})[0] == 404
+
+
 def test_a_build_is_stale_once_the_cut_list_changes(data):
     R.new_short("s", "all", hint=False)
     v = R.video("s")

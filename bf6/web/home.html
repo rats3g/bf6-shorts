@@ -75,6 +75,18 @@
   .b.danger:hover { border-color: #a03a3a; }
   #sstat { margin: -4px 0 10px; }
   .short .bar { margin: 6px 0 2px; }
+  .short .thumb .tag.posted { background: #1d3b6e; }
+  .short .pst a { color: var(--accent); }
+  #stabs { margin-bottom: 12px; }
+  #stabs button { background: none; border: 1px solid var(--line); border-radius: 14px; color: var(--muted); padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  #stabs button:hover { color: var(--text); border-color: #46505e; }
+  #stabs button[aria-pressed=true] { color: var(--text); border-color: var(--accent); }
+  #stabs .n { color: var(--muted); }
+  .lnk { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
+  .lnk:hover { text-decoration: underline; }
+  .dialog .fields { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 10px 12px; align-items: center; margin-bottom: 14px; }
+  .dialog .fields label { color: var(--muted); }
+  .dialog .fields input { min-width: 0; }
   #unread { margin: 10px 0 0; padding: 8px 14px; background: var(--panel2); border-left: 3px solid var(--warn); border-radius: 6px;
             max-height: 190px; overflow-y: auto; overflow-wrap: anywhere; }
   #unread .lnk { background: none; border: 0; padding: 0; margin-left: 8px; font: inherit; color: var(--accent); cursor: pointer; }
@@ -169,6 +181,7 @@
         <span class="bad" id="nerr"></span>
       </div>
     </div>
+    <div class="row" id="stabs" role="group" aria-label="Which shorts to show" hidden></div>
     <div class="sub" id="sstat" hidden></div>
     <div class="grid" id="grid"><div class="empty">Loading…</div></div>
   </section>
@@ -241,6 +254,24 @@
     <div class="row">
       <button type="button" class="b" onclick="closeRename()">Cancel</button>
       <button class="b accept" id="ren-go">Rename</button>
+    </div>
+  </form>
+</div>
+
+<div class="modal" id="postdlg" onclick="if (event.target === this) closePosted()">
+  <form class="dialog" role="dialog" aria-labelledby="post-t" style="width:460px" onsubmit="event.preventDefault(); savePosted()">
+    <h3 id="post-t"></h3>
+    <div class="fields">
+      <label for="post-date">Date</label>
+      <div><input type="date" id="post-date" required></div>
+      <label for="post-link">Link</label>
+      <input type="text" id="post-link" placeholder="https://youtube.com/shorts/… (optional)" spellcheck="false" autocomplete="off">
+    </div>
+    <p class="bad" id="post-err" hidden></p>
+    <div class="row">
+      <button type="button" class="b" id="post-no" onclick="takeBack(posting)" title="Take the mark back: the short goes to To do again" style="margin-right:auto">Not posted</button>
+      <button type="button" class="b" onclick="closePosted()">Cancel</button>
+      <button class="b accept" id="post-go"></button>
     </div>
   </form>
 </div>
@@ -446,11 +477,26 @@ function recipeSummary(r) {
   return f.join(' · ');
 }
 const shortUrl = n => '/short/' + encodeURIComponent(n) + '/';
+// To do and Posted: once a short is marked as posted, the list is split. The choice stays in this
+// browser; the posted ones come latest first.
+const TABS = {todo: ['To do', s => !s.posted], posted: ['Posted', s => s.posted], all: ['All', () => true]};
+const TAB_KEY = 'bf6-shorts-tab';
+function shownShorts() {
+  const some = L.shorts.some(s => s.posted), was = localStorage.getItem(TAB_KEY), tab = some && TABS[was] ? was : 'todo';
+  $('stabs').hidden = !some;
+  if (!some) localStorage.removeItem(TAB_KEY);
+  $('stabs').innerHTML = Object.entries(TABS).map(([k, [label, has]]) =>
+    `<button aria-pressed="${k === tab}" onclick="pickTab('${k}')">${label} <span class="n">${L.shorts.filter(has).length}</span></button>`).join('');
+  const list = L.shorts.filter(TABS[tab][1]);
+  return tab === 'posted' ? list.sort((a, b) => b.posted.date.localeCompare(a.posted.date)) : list;
+}
+function pickTab(k) { localStorage.setItem(TAB_KEY, k); renderShorts(); }
 function renderShorts() {
-  const g = $('grid');
+  const g = $('grid'), shown = shownShorts();
   if (!L.shorts.length) { g.innerHTML = '<div class="empty">No shorts yet. Press <b>New short</b> to pick moments from a recipe.</div>'; return; }
-  g.innerHTML = L.shorts.map(s => {
-    const b = s.built, tag = b ? (b.stale ? '<span class="tag stale">changed</span>' : '<span class="tag built">built</span>') : '';
+  if (!shown.length) { g.innerHTML = '<div class="empty">Every short is posted. Press <b>New short</b> for the next one.</div>'; return; }
+  g.innerHTML = shown.map(s => {
+    const b = s.built, tag = s.posted ? '<span class="tag posted">posted</span>' : b ? (b.stale ? '<span class="tag stale">changed</span>' : '<span class="tag built">built</span>') : '';
     const media = s.thumb ? `<img src="${s.thumb}" alt="" loading="lazy">` : '<span>No cuts yet</span>';
     return `
     <div class="short" data-name="${esc(s.name)}">
@@ -461,6 +507,7 @@ function renderShorts() {
         <div class="n">${esc(s.name)}</div>
         <div class="sub">${esc(recipeSummary(s.recipe))}</div>
         <div class="sub">${plural(s.cuts, 'cut')}${s.cuts ? ` · ${s.length.toFixed(0)} s` : ''} · ${plural(s.candidates, 'candidate')} to look at${s.missing ? ` · <span class="warn">${s.missing} missing</span>` : ''}</div>
+        ${s.posted ? `<div class="sub pst">${postedText(s.posted)}</div>` : ''}
         <div class="sub st"></div>
         <div class="bar" hidden><i></i></div>
       </div>
@@ -471,6 +518,8 @@ function renderShorts() {
         ${b ? `<button class="b small" data-act="sequel" onclick="sequel(this)" ${s.candidates ? '' : 'disabled '}title="${s.candidates
           ? `New short with the same recipe and style, from the ${plural(s.candidates, 'moment')} this one left over`
           : 'No moments left: this short used or skipped all that match its recipe'}">Sequel</button>` : ''}
+        ${b || s.posted ? `<button class="b small" data-act="posted" onclick="askPosted(this)" title="${s.posted
+          ? 'Change the date or the link, or take it back' : 'You put this short on YouTube: move it to Posted'}">${s.posted ? 'Posted…' : 'Mark as posted…'}</button>` : ''}
         <button class="b small" onclick="openFolder(this)" title="Show the short's folder">Folder</button>
         <button class="b small" data-act="rename" onclick="askRename(this)" title="Rename this short, its folder and its video">Rename</button>
         <button class="b small del" data-act="delete" onclick="askDelete(this)" title="Move this short's folder to ${esc(L.deletes_to)}">Delete</button>
@@ -547,6 +596,47 @@ async function deleteShort() {
   $('sstat').hidden = false;
   $('sstat').textContent = `Deleted ${res.name} (in ${res.where})`;
   await loadLibrary();
+}
+// Posted: a date (today, unless changed) and a link if you want one, in the short's posted.json.
+let posting = null;
+function postedText(p) {
+  const d = p.date ? new Date(p.date + 'T00:00') : null;
+  const t = 'Posted' + (d ? ' ' + d.toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}) : '');
+  return esc(t) + (p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener">Open video</a>` : '');
+}
+function askPosted(el) {
+  const s = shortOf(el), p = s.posted;
+  posting = s.name;
+  $('post-t').textContent = p ? `“${posting}” is posted` : `Mark “${posting}” as posted`;
+  $('post-date').value = p && p.date || today();
+  $('post-link').value = p ? p.link : '';
+  $('post-no').hidden = !p;
+  $('post-go').textContent = p ? 'Save' : 'Mark as posted';
+  $('post-go').disabled = false;
+  $('post-err').hidden = true;
+  $('postdlg').classList.add('on');
+  $('post-link').focus();
+}
+function closePosted() { $('postdlg').classList.remove('on'); posting = null; }
+async function savePosted() {
+  const name = posting, was = L.shorts.find(s => s.name === name).posted;
+  $('post-go').disabled = true;
+  const {ok, res} = await postJSON('/api/posted', {short: name, date: $('post-date').value, link: $('post-link').value});
+  if (!ok) { $('post-err').hidden = false; $('post-err').textContent = res.error || 'Could not save it'; $('post-go').disabled = false; return; }
+  closePosted();
+  await loadLibrary();
+  $('sstat').hidden = !!was;
+  if (was) return;
+  $('sstat').innerHTML = `Marked ${esc(name)} as posted. <button class="lnk">Undo</button>`;
+  $('sstat').querySelector('button').onclick = () => takeBack(name);
+}
+async function takeBack(name) {
+  const {ok, res} = await postJSON('/api/posted', {short: name, posted: false});
+  if (!ok) { alert(res.error || 'Could not take it back'); return; }
+  closePosted();
+  await loadLibrary();
+  $('sstat').hidden = false;
+  $('sstat').textContent = `${name} is back in To do`;
 }
 // Renaming: the short's folder and built video get the new name; everything in it stays.
 let renaming = null;
@@ -688,7 +778,7 @@ window.addEventListener('pageshow', e => { if (e.persisted && L) { loadLibrary()
 window.addEventListener('hashchange', () => { if (L) openFromHash(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename();
+  $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename(); closePosted();
   if ($('dlg').classList.contains('on')) laterNaming();
 });
 poll();

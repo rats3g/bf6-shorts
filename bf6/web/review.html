@@ -596,10 +596,14 @@ function renderFilters() {
   $('shown').hidden = $('fclear').hidden = !on;
   $('shown').textContent = `Showing ${V.length} of ${S.candidates.length}`;
 }
-// "used in friday": the other shorts that have this moment, each a link to its page.
-const usedIn = m => 'used in ' + m.used_in.map(n =>
-  `<a href="/short/${encodeURIComponent(n)}/" target="_blank" onclick="event.stopPropagation()">${esc(n)}</a>`).join(', ');
-const usedTip = m => `Already in the cut list of ${m.used_in.join(', ')}`;
+// "posted in friday, used in monday": the other shorts that have this moment, each a link to its
+// page; first those marked as posted on the home page.
+const isPosted = n => Object.hasOwn(S.posted, n);
+const usedIn = m => [['posted in ', m.used_in.filter(isPosted)], ['used in ', m.used_in.filter(n => !isPosted(n))]]
+  .filter(([, names]) => names.length).map(([word, names]) => word + names.map(n =>
+    `<a href="/short/${encodeURIComponent(n)}/" target="_blank" onclick="event.stopPropagation()">${esc(n)}</a>`).join(', ')).join(', ');
+const usedTip = m => 'Already in the cut list of ' + m.used_in.map(n =>
+  n + (!isPosted(n) ? '' : S.posted[n] ? ` (posted ${S.posted[n]})` : ' (posted)')).join(', ');
 function renderGrid() {
   const g = $('grid');
   V = S.candidates.filter(m => bySize(m) && byWeapon(m) && byUsed(m));

@@ -512,6 +512,18 @@ def rename_short(name, new) -> dict:
     return {"ok": True, "name": new, "url": f"/short/{quote(new)}/"}
 
 
+def post_short(data: dict) -> dict:
+    """Marks a short as posted, with a date (default: today) and a link if there is one; with
+    "posted": false takes that back."""
+    name = data.get("short")
+    if not isinstance(name, str) or not short_known(name):
+        raise LookupError(f"no short {name!r}")
+    if data.get("posted") is False:
+        RV.not_posted(name)
+        return {"ok": True, "name": name, "posted": None}
+    return {"ok": True, "name": name, "posted": RV.set_posted(name, data.get("date") or "", data.get("link") or "")}
+
+
 def sequel_short(name) -> dict:
     """A new short from the moments this one left over (shorts.sequel)."""
     if not isinstance(name, str) or name not in {s["name"] for s in R.list_shorts()}:
@@ -743,6 +755,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/rename-short":
                 try:
                     return self._json(rename_short(data.get("short"), data.get("name")))
+                except LookupError as e:
+                    return self._json({"error": str(e)}, 404)
+            if path == "/api/posted":
+                try:
+                    return self._json(post_short(data))
                 except LookupError as e:
                     return self._json({"error": str(e)}, 404)
             if path == "/api/sequel":

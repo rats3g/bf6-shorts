@@ -620,6 +620,57 @@ def test_the_shorts_come_before_checking_for_clips(page: Page, make_home):
     expect(page.locator("#achip")).to_be_hidden()
 
 
+def test_mark_a_short_as_posted(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    post(home, "api/new", {"name": "friday", "recipe": "all"})
+    (home.root / "shorts" / "friday" / "friday.mp4").write_bytes(b"mp4")
+    f = home.root / "shorts" / "friday" / "posted.json"
+    page.goto(home.url)
+    names, tabs, dialog = page.locator(".short .n"), page.locator("#stabs button"), page.locator("#postdlg")
+    card = page.locator('.short[data-name="friday"]')
+    expect(names).to_have_count(2)
+    expect(page.locator("#stabs")).to_be_hidden()                      # nothing to split yet
+    expect(page.locator('.short[data-name="demo"] [data-act=posted]')).to_have_count(0)     # never built
+    card.get_by_role("button", name="Mark as posted…").click()
+    expect(page.locator("#post-date")).to_have_value(date.today().isoformat())
+    expect(page.locator("#post-no")).to_be_hidden()
+    page.locator("#post-link").fill("my video")
+    page.locator("#post-go").click()
+    expect(page.locator("#post-err")).to_contain_text("isn't a web address")
+    page.locator("#post-link").fill("")                                # optional
+    page.locator("#post-go").click()
+    expect(dialog).not_to_have_class("modal on")
+    expect(tabs).to_have_text(["To do 1", "Posted 1", "All 2"])
+    expect(names).to_have_text(["demo"])
+    assert json.loads(f.read_text(encoding="utf-8")) == {"date": date.today().isoformat(), "link": ""}
+
+    page.locator("#sstat").get_by_role("button", name="Undo").click()
+    expect(page.locator("#sstat")).to_have_text("friday is back in To do")
+    expect(names).to_have_count(2)
+    assert not f.exists()
+
+    card.get_by_role("button", name="Mark as posted…").click()
+    page.locator("#post-date").fill("2026-12-20")
+    page.locator("#post-link").fill("youtube.com/shorts/abc")
+    page.keyboard.press("Enter")
+    tabs.nth(1).click()
+    expect(names).to_have_text(["friday"])
+    expect(card.locator(".tag")).to_have_text("posted")
+    expect(card.locator(".pst")).to_contain_text("2026")
+    expect(card.locator(".pst a")).to_have_attribute("href", "https://youtube.com/shorts/abc")
+    page.reload()                                                      # the tab is remembered
+    expect(names).to_have_text(["friday"])
+
+    card.get_by_role("button", name="Posted…").click()
+    expect(page.locator("#post-date")).to_have_value("2026-12-20")
+    expect(page.locator("#post-link")).to_have_value("https://youtube.com/shorts/abc")
+    page.locator("#post-no").click()
+    expect(page.locator("#stabs")).to_be_hidden()
+    expect(names).to_have_count(2)
+    assert not f.exists()
+
+
 def test_rename_a_short_on_the_home_page(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

@@ -121,6 +121,9 @@ The console window prints the same lines, so you can also follow it there.
   *Delete* (after asking) moves the short's folder (cut list, built video) to the Recycle
   Bin, where you can restore it; your clips, kills and moments stay, and a new short can pick
   the same moments again. Not while that short builds or waits to.
+  *Mark as posted…*, once a short is built, notes the date (today, unless you change it) and the
+  link if you give one, and splits the list in *To do* and *Posted*. *Undo* right after, or
+  *Posted…* > *Not posted* on its card, takes it back.
   *Edit* and *New* beside the recipe and the style open them on the recipes and styles
   page; *Back to New short* returns with what you saved picked.
 - **Recipes and styles**: a page to change them or make new ones with a form (see
@@ -328,6 +331,7 @@ containing:
 - `skipped.txt`: rejected moment ids.
 - `used.txt`: only in a [sequel](#sequels), the moments the shorts before it used.
 - `style.yaml`: this short's own changes to its style, once you make any (see [Reviewing](#reviewing)).
+- `posted.json`: once you mark it as posted, the date and the link.
 - `<name>.mp4`: written later by `build`.
 
 ## Reviewing
@@ -360,7 +364,8 @@ straight to the short folder.
   there are) narrow the cards shown, "Showing N of M"; **Clear** shows them all again. The
   keys only go over the cards shown, and the filter is remembered like the sort.
   A moment that is already in another short's cut list is dimmed and says "used in friday"
-  (with a link to that short), also when that short has its whole streak as one cut. You can
+  (with a link to that short), or "posted in friday" once you marked that short as posted; also
+  when that short has its whole streak as one cut. You can
   still accept it; **Hide used**, beside the filters, leaves those moments out.
   A moment that is part of a longer kill streak also has **Accept streak**: it adds all the
   streak's moments, each as its own cut, in order, also those the recipe leaves out (fewer
@@ -606,7 +611,7 @@ the video again when you want it, for example after uploading one you won't chan
 
 ## Backups
 
-What you did by hand (weapon names, cut lists, recipes, styles, `config.yaml`) is copied to
+What you did by hand (weapon names, cut lists, posted marks, recipes, styles, `config.yaml`) is copied to
 `work/backup-<date>-<time>/` before an analysis that finds or redoes kills, and otherwise by
 the first analysis of a day, unless nothing changed since the last copy. The last 10 are kept
 (some 100 KB each); folders you made yourself in `work/` are never touched.
@@ -627,7 +632,7 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
-| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from) |
+| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
 

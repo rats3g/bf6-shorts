@@ -231,6 +231,18 @@ def test_a_deleted_short_comes_back(lib):
     assert [r["moment_id"] for r in R.load_short("s")["cutlist"]] == ["c1_001000"]
 
 
+def test_going_back_restores_when_a_short_was_posted(lib):
+    first = BK.make("not posted yet")
+    R.set_posted("s", "2026-12-20", "https://youtu.be/abc")
+    second = BK.make("posted")                                      # marking it is a change by hand
+    assert second
+    R.not_posted("s")
+    BK.restore(second)
+    assert R.posted("s") == {"date": "2026-12-20", "link": "https://youtu.be/abc"}
+    BK.restore(first)
+    assert R.posted("s") is None
+
+
 def test_going_back_leaves_an_unchanged_short_current(lib):
     R.video("s").write_bytes(b"mp4")
     assert R.built("s")["stale"] is False
