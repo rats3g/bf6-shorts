@@ -12,6 +12,7 @@ from bf6 import home as H
 from bf6 import kills as K
 from bf6 import pipeline as P
 from bf6 import shorts as R
+from bf6 import stars as ST
 from bf6.inventory import load_clips
 from bf6.moments import load as load_moments
 from bf6.moments import run_moments
@@ -19,7 +20,7 @@ from bf6.util import ROOT, WORK, atomic_write_json, read_json
 from conftest import REPO
 
 DATA = ("shorts", "recipes", "styles", "work")
-FILES = ("kills.csv", "deaths.csv", "moments.csv", "clips.json", "config.yaml")
+FILES = ("kills.csv", "deaths.csv", "moments.csv", "clips.json", "config.yaml", "stars.txt")
 
 
 def clean():
@@ -303,3 +304,16 @@ def test_the_home_page_goes_back_only_while_nothing_runs(lib, monkeypatch):
     (WORK / then / "kills.csv").write_text("nonsense\n1\n", encoding="utf-8")
     with pytest.raises(H.Refused, match="can't be read"):
         H.restore_backup(then)
+
+
+def test_stars_are_backed_up_and_come_back(lib):
+    before = BK.make("no stars yet")
+    ST.put("c1_001000", True)
+    starred = BK.make("one star")                                   # a star alone is reason enough
+    assert starred and (WORK / starred / "stars.txt").is_file()
+    ST.put("c1_001000", False)
+    ST.put("c2_001000", True)
+    BK.restore(starred)
+    assert ST.load() == ["c1_001000"]
+    BK.restore(before)                                              # from before there were any: yours stay
+    assert ST.load() == ["c1_001000"]

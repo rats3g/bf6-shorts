@@ -6,6 +6,7 @@ clips.json
 kills.csv
 deaths.csv
 moments.csv
+stars.txt
 work/
 shorts/
 *.tmp

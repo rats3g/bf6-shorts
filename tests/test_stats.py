@@ -81,3 +81,12 @@ def test_days_keeps_the_latest_clips():
 def test_nothing_yet():
     s = ST.compute([], [], [], {})
     assert s["totals"]["kills"] == 0 and s["weapons"] == [] and s["sessions"] == []
+
+
+def test_the_review_page_gets_the_sessions_of_the_stats_page():
+    clips = {**CLIPS, "bad": {"recorded_at": "2026-12-02T00:00:00", "unreadable": "empty"}, "undated": {"recorded_at": ""}}
+    spans = ST.session_spans(clips)
+    first = ("2026-12-01T20:00:00", "2026-12-01T21:30:00")
+    assert spans == {"a": first, "b": first, "c": ("2026-12-10T20:00:00", "2026-12-10T20:00:00")}
+    page = ST.compute(KILLS, MOMENTS, DEATHS, clips)["sessions"]
+    assert sorted(set(spans.values())) == [(s["start"], s["end"]) for s in page]

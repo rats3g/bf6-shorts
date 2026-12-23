@@ -16,7 +16,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 - The owner wants to be involved as little as possible: decide what has a sensible default,
   then report what you decided.
 - The owner's real data lives next to run.py: `config.yaml`, `kills.csv` (with hand
-  corrections, manual=true), `moments.csv`, `clips.json`, `work/`, `shorts/`. Don't
+  corrections, manual=true), `moments.csv`, `stars.txt`, `clips.json`, `work/`, `shorts/`. Don't
   overwrite it to test something. Use a sandbox (below), or back up first
   (`work/backup-<date>/`) when the real data must change, e.g. re-running detection.
 - Clips: the owner's in their configured `clip_sources`; another player's
@@ -103,7 +103,8 @@ Windows paths and Edge above and below:
   look a cut up by moment id alone, and count its kills once (`upload._cuts`). In `review.html`
   `edCut` tells the parts apart, which share a player.
 - Backups (`bf6/backup.py`) hold what was done by hand. A new file of that kind in a short's folder
-  goes in its `SHORT_HAND`, or going back won't restore it.
+  goes in its `SHORT_HAND`, or going back won't restore it; one next to run.py goes in `_sources`,
+  `restore`, `update.PROTECTED` and .gitignore (see `stars.txt`).
 - A clip id is the fingerprint its file had when first seen; a clip that grew keeps it and has its
   file's own in `clips.json` as `fingerprint` (bf6/inventory.py). Files changed in the last minute are
   left for the next run: a test or script that makes clips sets their time back (`make_clip` does).

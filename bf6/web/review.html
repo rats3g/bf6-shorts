@@ -50,6 +50,11 @@
   .badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.72); padding: 2px 8px; border-radius: 4px;
            font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
   .badge.k3 { background: #8a5cf6; } .badge.k4, .badge.k5, .badge.kmany { background: #e0457b; } .badge.k2 { background: #2f7de1; }
+  .star { position: absolute; top: 5px; right: 6px; z-index: 2; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: rgba(0,0,0,.55);
+          color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+  .star:hover { background: rgba(0,0,0,.8); }
+  .star[aria-pressed=true], #pstar[aria-pressed=true] i { color: #ffd34d; }
+  #pstar i { font-style: normal; }
   .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .15s; }
   .card .media:hover .play { opacity: 1; }
   .play span { background: rgba(0,0,0,.6); border-radius: 50%; width: 48px; height: 48px; display: grid; place-items: center; font-size: 20px; }
@@ -329,10 +334,12 @@
       <input id="wf" list="wlist" placeholder="Weapon" aria-label="Weapon" autocomplete="off"
              oninput="setFilter({weapon: this.value})" onkeydown="if (event.key === 'Enter' || event.key === 'Escape') this.blur()">
       <datalist id="wlist"></datalist>
+      <select id="sessf" aria-label="Session" title="A session is clips with no gap of 3 hours, as on the Stats page" onchange="setFilter({session: this.value})" hidden></select>
+      <button class="chip" id="starred" onclick="setFilter({starred: !F.starred})" title="Only the moments you starred" hidden></button>
       <button class="chip" id="hideused" onclick="setFilter({hideUsed: !F.hideUsed})" title="Hide the moments that are in another short's cut list" hidden></button>
       <span id="shown" hidden></span><button class="lnk" id="fclear" onclick="clearFilter()" hidden>Clear</button>
       <span class="keys" title="Keyboard: arrows or J/K pick a card">Keys <span class="kbd">&larr;&uarr;&darr;&rarr;</span> move
-        <span class="kbd">A</span> accept <span class="kbd">S</span> skip <span class="kbd">Space</span> play <span class="kbd">U</span> undo</span></div>
+        <span class="kbd">A</span> accept <span class="kbd">S</span> skip <span class="kbd">F</span> star <span class="kbd">Space</span> play <span class="kbd">U</span> undo</span></div>
     <form id="picks" onsubmit="event.preventDefault(); savePicks()" oninput="picksEdited()" onchange="picksEdited()"
           onkeydown="if (event.key === 'Escape') closePicks()" hidden>
       <h2>What this short picks <span>for this short only: the cut list and your skipped moments stay as they are</span></h2>
@@ -431,6 +438,7 @@
       <button class="b accept" id="pacc" onclick="decide('a')">Accept<span class="kbd">A</span></button>
       <button class="b accept" id="pstreak" onclick="decide('streak')" title="Accept this streak's moments, each as its own cut">Accept streak</button>
       <button class="b skip" id="pskip" onclick="decide('s')">Skip<span class="kbd">S</span></button>
+      <button class="b" id="pstar" onclick="star(pid)" title="Keep it for later: the star shows in every short"><i>&#9734;</i> Star<span class="kbd">F</span></button>
       <span class="grow"></span>
       <button class="b" id="pnext" onclick="step(1)">Next<span class="kbd">&rarr; / N</span></button>
       <button class="b" id="pclose" onclick="closeModal()">Close<span class="kbd">Esc</span></button>
@@ -445,8 +453,8 @@
 let S = null, sel = null, tab = 'c';
 Keys.list([
   {title: 'Candidates', keys: [['← → ↑ ↓', 'move over the cards'], ['J or K', 'the next card, the one before'], ['A', 'accept'], ['S', 'skip'],
-    ['Space or Enter', 'open it in the player']]},
-  {title: 'Player', keys: [['A', 'accept, and on to the next'], ['S', 'skip, and on to the next'], ['→ or N', 'next'], ['← or P', 'previous'],
+    ['F', 'star, or take the star away'], ['Space or Enter', 'open it in the player']]},
+  {title: 'Player', keys: [['A', 'accept, and on to the next'], ['S', 'skip, and on to the next'], ['F', 'star, or take the star away'], ['→ or N', 'next'], ['← or P', 'previous'],
     ['Space or Enter', 'play or pause'], ['Esc', 'close']]},
   {title: 'Cut list', keys: [['I', 'set In at the playhead'], ['O', 'set Out at the playhead'], ['X', 'split here'], ['P', 'play the cut'],
     ['Space', 'play or pause; on a button you went to with Tab: press it'], ['← →', 'a frame back or on'], ['Shift+← →', 'a second back or on'],
@@ -664,9 +672,10 @@ async function post(url, body) {
   if (url === 'api/cutlist') cutUnsaved = true;
   const r = await sent;
   if (url === 'api/cutlist') cutUnsaved = false;
-  offerUndo(null);   // any other change ends the undo
+  if (url !== 'api/star') offerUndo(null);   // any other change ends the undo
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
+  return r.ok;
 }
 let early = null;      // a tab, Customize or Build clicked before the first load: done after it
 function show(t) {
@@ -702,18 +711,22 @@ function setSort(key) {
   else localStorage.setItem(SORT_KEY, key);
   load();
 }
-// The Size, Weapon and Hide used filters only narrow what the grid shows (and the keys and the player go
+// The Size, Weapon, Session, Starred and Hide used filters only narrow what the grid shows (and the keys and the player go
 // over): per short, in this browser, like the Sort menu.
 const FILTER_KEY = 'bf6-filter:' + location.pathname;
 const SIZES = [[1, 'Single'], [2, 'Double'], [3, 'Triple'], [4, 'Quad'], [5, 'Penta+']];
 const sizeOf = m => Math.min(m.kills, 5), weaponsOf = m => m.weapons ? m.weapons.split('; ') : [];
-const F = {sizes: [], weapon: '', hideUsed: false};
+const F = {sizes: [], weapon: '', session: '', starred: false, hideUsed: false};      // session: when it began
 try { Object.assign(F, JSON.parse(localStorage.getItem(FILTER_KEY))); } catch (e) {}
 let V = [];   // the candidates the grid shows, in its order
 const bySize = m => !F.sizes.length || F.sizes.includes(sizeOf(m));
 const byWeapon = m => { const w = F.weapon.trim().toLowerCase(); return !w || weaponsOf(m).some(x => x.toLowerCase().includes(w)); };
+const bySession = m => !F.session || m.session === F.session;
+const byStar = m => !F.starred || m.starred;
 const byUsed = m => !F.hideUsed || !m.used_in.length;
-const filterOn = () => !!(F.sizes.length || F.weapon.trim() || F.hideUsed);
+const FILTERS = [bySize, byWeapon, bySession, byStar, byUsed];
+const passes = (m, but) => FILTERS.every(f => f === but || f(m));      // but: a filter to leave out
+const filterOn = () => !!(F.sizes.length || F.weapon.trim() || F.session || F.starred || F.hideUsed);
 function setFilter(f) {
   Object.assign(F, f);
   if (filterOn()) localStorage.setItem(FILTER_KEY, JSON.stringify(F));
@@ -721,11 +734,11 @@ function setFilter(f) {
   kf = -1; renderGrid();
 }
 function toggleSize(k) { setFilter({sizes: F.sizes.includes(k) ? F.sizes.filter(x => x !== k) : F.sizes.concat(k).sort()}); }
-function clearFilter() { $('wf').value = ''; setFilter({sizes: [], weapon: '', hideUsed: false}); }
+function clearFilter() { $('wf').value = ''; setFilter({sizes: [], weapon: '', session: '', starred: false, hideUsed: false}); }
 function renderFilters() {
   const n = {}, w = {};   // each filter counts within the others
-  S.candidates.filter(m => byWeapon(m) && byUsed(m)).forEach(m => n[sizeOf(m)] = (n[sizeOf(m)] || 0) + 1);
-  S.candidates.filter(m => bySize(m) && byUsed(m)).forEach(m => weaponsOf(m).forEach(x => w[x] = (w[x] || 0) + 1));
+  S.candidates.filter(m => passes(m, bySize)).forEach(m => n[sizeOf(m)] = (n[sizeOf(m)] || 0) + 1);
+  S.candidates.filter(m => passes(m, byWeapon)).forEach(m => weaponsOf(m).forEach(x => w[x] = (w[x] || 0) + 1));
   const chips = SIZES.filter(([k]) => n[k] || F.sizes.includes(k)).map(([k, l]) =>
     `<button class="chip" aria-pressed="${F.sizes.includes(k)}" onclick="toggleSize(${k})">${l} <span class="n">${n[k] || 0}</span></button>`).join('');
   if ($('sizes').innerHTML !== chips) $('sizes').innerHTML = chips;
@@ -733,13 +746,31 @@ function renderFilters() {
     .map(x => `<option value="${esc(x)}">${w[x]} moment${w[x] > 1 ? 's' : ''}</option>`).join('');
   if ($('wlist').innerHTML !== opts) $('wlist').innerHTML = opts;   // not while its list is open
   if (document.activeElement !== $('wf')) $('wf').value = F.weapon;
+  const per = {};
+  S.candidates.filter(m => passes(m, bySession)).forEach(m => per[m.session] = (per[m.session] || 0) + 1);
+  const known = S.sessions.some(s => s.start === F.session) || !F.session ? S.sessions : S.sessions.concat({start: F.session});
+  const sess = '<option value="">All sessions</option>' + known.filter(s => per[s.start] || s.start === F.session)
+    .map(s => `<option value="${esc(s.start)}">${esc(sessionName(s.start, s.end))} (${per[s.start] || 0})</option>`).join('');
+  if ($('sessf').innerHTML !== sess) $('sessf').innerHTML = sess;
+  $('sessf').value = F.session;
+  $('sessf').hidden = S.sessions.length < 2 && !F.session;
+  const st = $('starred');
+  st.hidden = !F.starred && !S.candidates.some(m => m.starred);
+  st.setAttribute('aria-pressed', F.starred);
+  st.innerHTML = `&#9733; Starred <span class="n">${S.candidates.filter(m => m.starred && passes(m, byStar)).length}</span>`;
   const u = $('hideused');
   u.hidden = !F.hideUsed && !S.candidates.some(m => m.used_in.length);
   u.setAttribute('aria-pressed', F.hideUsed);
-  u.innerHTML = `Hide used <span class="n">${S.candidates.filter(m => m.used_in.length && bySize(m) && byWeapon(m)).length}</span>`;
+  u.innerHTML = `Hide used <span class="n">${S.candidates.filter(m => m.used_in.length && passes(m, byUsed)).length}</span>`;
   const on = filterOn();
   $('shown').hidden = $('fclear').hidden = !on;
   $('shown').textContent = `Showing ${V.length} of ${S.candidates.length}`;
+}
+// "15 Dec 2026, 21:46–22:07", as the stats page calls a session.
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function sessionName(start, end) {
+  const [y, m, d] = start.slice(0, 10).split('-'), t = s => s.slice(11, 16);
+  return `${+d} ${MON[m - 1]} ${y}, ${t(start)}` + (end && t(end) !== t(start) ? '–' + t(end) : '');
 }
 // "posted in friday, used in monday": the other shorts that have this moment, each a link to its
 // page; first those marked as posted on the home page.
@@ -751,7 +782,7 @@ const usedTip = m => 'Already in the cut list of ' + m.used_in.map(n =>
   n + (!isPosted(n) ? '' : S.posted[n] ? ` (posted ${S.posted[n]})` : ' (posted)')).join(', ');
 function renderGrid() {
   const g = $('grid');
-  V = S.candidates.filter(m => bySize(m) && byWeapon(m) && byUsed(m));
+  V = S.candidates.filter(m => passes(m));
   renderFilters(); syncPlayer();
   if (!S.candidates.length) { kf = -1; g.innerHTML = `<div class="empty">${S.matching ? `No candidates left. Everything matching this short is accepted${S.used ? ', used before' : ''} or skipped.`
     : 'No moments match what this short picks. <button class="lnk" onclick="askPicks()">Change…</button>'}</div>`; return; }
@@ -762,6 +793,8 @@ function renderGrid() {
         <img src="${m.thumb}" loading="lazy" alt="">
         <span class="badge ${kcls(m.kills)}">${esc(m.label)}</span>
         <div class="play"><span>&#9654;</span></div>
+        <button class="star" aria-pressed="${m.starred}" aria-label="Star" onclick="event.stopPropagation(); star('${m.id}')"
+                title="${m.starred ? 'Starred: click to take the star away' : 'Star it, to find it again later in any short'} (F)">${m.starred ? '&#9733;' : '&#9734;'}</button>
       </div>
       <div class="meta">
         <div class="w" title="${esc(confTip(m))}">${esc(m.weapons)}</div>
@@ -821,6 +854,8 @@ function renderPlayer() {
     (m.used_in.length ? ` · <span class="usedin">${usedIn(m)}</span>` : '');
   $('pprev').disabled = pi === 0; $('pnext').disabled = pi === V.length - 1;
   $('pstreak').hidden = !m.whole_streak;
+  $('pstar').setAttribute('aria-pressed', m.starred);
+  $('pstar').querySelector('i').textContent = m.starred ? '★' : '☆';
 }
 function syncPlayer() {   // the grid changed under the player: keep its place
   if (!playerOn()) return;
@@ -831,13 +866,30 @@ function step(d) { const i = Math.max(0, Math.min(pi + d, V.length - 1)); if (i 
 async function decide(k) {
   const m = V[pi];
   if (!m || kbusy) return;
-  const next = V.slice(pi + 1).concat(V.slice(0, pi).reverse()).map(c => c.id);   // after it, else before
+  const next = others();
   kbusy = true;
   try { await (k === 'a' ? accept(m.id) : k === 's' ? skip(m.id) : acceptStreak(m.streak_id, false)); }
   finally { kbusy = false; }
+  playOneOf(next);
+}
+const others = () => V.slice(pi + 1).concat(V.slice(0, pi).reverse()).map(c => c.id);   // after the player's moment, else before
+function playOneOf(next) {      // the first of them that is still shown
   if (!playerOn()) return;
   const id = next.find(id => V.some(c => c.id === id));
   if (id) playAt(V.findIndex(c => c.id === id)); else { closeModal(); status('All shown candidates done'); }
+}
+// A star is the moment's, not the short's: every short shows it. Accept, Skip and their undo leave it.
+async function star(id) {
+  const m = byId(id), next = playerOn() ? others() : [];
+  if (!m || star.busy) return;
+  star.busy = true;
+  try {
+    const on = !m.starred;
+    if (!await post('api/star', {id, on})) return;
+    for (const c of [...S.candidates, ...S.cutlist]) if (c.id === id) c.starred = on;
+    renderGrid();
+    if (playerOn() && !V.some(c => c.id === pid)) playOneOf(next);      // only the starred ones are shown
+  } finally { star.busy = false; }
 }
 const about = m => m ? m.label + (m.weapons ? ' · ' + m.weapons : '') : 'moment';
 async function accept(id) {
@@ -877,7 +929,7 @@ async function undoLast() {
   if (i >= 0 && playerOn()) playAt(i);   // back on the moment that came back
   else if (kf >= 0 && i >= 0) focusCard(i);
 }
-// Keyboard review: arrows or J/K move a focus ring over the cards, A accepts, S skips, Space or
+// Keyboard review: arrows or J/K move a focus ring over the cards, A accepts, S skips, F stars, Space or
 // Enter plays it in the preview player (see decide), Escape closes it.
 let kf = -1, kbusy = false;
 function focusCard(i) {
@@ -897,6 +949,7 @@ document.addEventListener('keydown', e => {
     if (k === 'ArrowRight' || k === 'n') step(1);
     else if (k === 'ArrowLeft' || k === 'p') step(-1);
     else if (k === 'a' || k === 's') { if (!e.repeat) decide(k); }   // held down: one moment
+    else if (k === 'f') { if (!e.repeat) star(pid); }
     else if (k === 'Escape') closeModal();
     else return;
     e.preventDefault(); return;
@@ -911,6 +964,7 @@ document.addEventListener('keydown', e => {
     if (kf < 0 || !V[kf]) return;
     id = V[kf].id;
     if (play) { e.preventDefault(); openModal(id); return; }
+    if (k === 'f') { if (!e.repeat) star(id); return; }
   }
   if ((k !== 'a' && k !== 's') || kbusy || e.repeat || !id) return;
   e.preventDefault(); kbusy = true;

@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+import urllib.error
 import urllib.request
 
 import pytest
@@ -1253,7 +1254,7 @@ def test_triage_candidates_in_the_preview_player(page: Page, review):
     for text in ("triple", "M4A1; M67", "Replay 2026-12-15 21-46-58.mp4", "3 kills · streak of 4"):
         expect(info).to_contain_text(text)
     expect(page.locator("#pstreak")).to_be_visible()                      # the triple's life is a streak
-    expect(modal.locator(".kbd")).to_have_text(["←", "A", "S", "→ / N", "Esc"])
+    expect(modal.locator(".kbd")).to_have_text(["←", "A", "S", "F", "→ / N", "Esc"])
     page.wait_for_function(plays, arg=ids[0], timeout=15000)
 
     page.keyboard.press("ArrowRight")
@@ -1607,3 +1608,84 @@ def test_the_change_panel_keeps_settings_you_dont_touch(page: Page, review):
     expect(page.locator("#picks")).to_be_hidden()
     text = f.read_text(encoding="utf-8")
     assert text.startswith("recorded: {from: '2026-12-15T21:46:58', to: '2026-12-15T23:59:59'}\nconfidence_min: 0.8\nweapons: M4A1\nstreak_min: 2 ")
+
+
+def test_filter_candidates_by_session(page: Page, review):
+    page.goto(review.url)
+    badges, menu = page.locator(".card .badge"), page.locator("#sessf")
+    expect(badges).to_have_count(3)
+    expect(menu).to_be_hidden()                                           # both clips are of one session
+    f = review.root / "clips.json"
+    clips = json.loads(f.read_text(encoding="utf-8"))
+    next(c for c in clips.values() if c["name"].endswith("22-07-53.mp4"))["recorded_at"] = "2026-12-16T00:47:00"     # 3 h and 2 s later
+    f.write_text(json.dumps(clips), encoding="utf-8")
+    page.reload()
+    options = menu.locator("option")
+    expect(options).to_have_text(["All sessions", "16 Dec 2026, 00:47 (1)", "15 Dec 2026, 21:46 (2)"])
+    menu.select_option(index=2)
+    expect(badges).to_have_text(["triple", "single"])
+    expect(page.locator("#shown")).to_have_text("Showing 2 of 3")
+    expect(page.locator("#sizes button")).to_have_text(["Single 1", "Triple 1"])      # each filter counts within the others
+    page.locator("#sizes button").filter(has_text="Single").click()
+    expect(options).to_have_text(["All sessions", "15 Dec 2026, 21:46 (1)"])
+    page.reload()                                                         # kept in this browser
+    expect(badges).to_have_text(["single"])
+    page.locator(".card").get_by_role("button", name="Skip").click()      # its last one: still says what is picked
+    expect(page.locator("#grid")).to_contain_text("No candidates match the filter")
+    expect(menu.locator("option:checked")).to_have_text("15 Dec 2026, 21:46 (0)")
+    page.locator(".toolbar").get_by_role("button", name="Clear").click()
+    expect(badges).to_have_text(["triple", "quad"])
+
+
+def test_star_moments_and_show_only_those(page: Page, review):
+    f = review.root / "stars.txt"
+    stars = lambda: [s for s in f.read_text(encoding="utf-8").splitlines() if not s.startswith("#")]  # noqa: E731
+    triple, single, quad = [m["id"] for m in api(review, "api/state")["candidates"]]
+    page.goto(review.url)
+    cards, chip = page.locator(".card"), page.locator("#starred")
+    expect(cards).to_have_count(3)
+    expect(chip).to_be_hidden()
+    star = cards.first.get_by_role("button", name="Star", exact=True)
+    star.click()
+    expect(star).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#modal")).not_to_have_class("modal on")          # the card's own click plays it
+    assert stars() == [triple]
+    page.keyboard.press("j")                                              # with the key, on the third
+    page.keyboard.press("j")
+    page.keyboard.press("j")
+    page.keyboard.press("f")
+    expect(cards.last.locator(".star")).to_have_attribute("aria-pressed", "true")
+    assert stars() == [triple, quad]
+
+    cards.nth(1).get_by_role("button", name="Skip").click()               # a star doesn't end the undo
+    expect(cards).to_have_count(2)
+    expect(page.locator("#toast")).to_be_visible()
+    star.click()
+    expect(star).to_have_attribute("aria-pressed", "false")
+    page.keyboard.press("u")
+    expect(cards).to_have_count(3)
+    star.click()
+    expect(chip).to_have_text("★ Starred 2")
+    chip.click()
+    expect(page.locator(".card .badge")).to_have_text(["triple", "quad"])
+    page.reload()
+    expect(chip).to_have_attribute("aria-pressed", "true")
+    expect(cards).to_have_count(2)
+
+    cards.first.locator(".media").click()                                 # in the player; taking it away goes on to the next
+    expect(page.locator("#mbadge")).to_have_text("triple")
+    expect(page.locator("#pstar")).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("f")
+    expect(page.locator("#mbadge")).to_have_text("quad")
+    expect(page.locator("#mpos")).to_have_text("1 / 1")
+    page.keyboard.press("a")                                              # accepted: it keeps its star
+    expect(page.locator("#modal")).not_to_have_class("modal on")
+    expect(page.locator("#nl")).to_have_text("(1)")
+    assert stars() == [quad]
+    assert [m["starred"] for m in api(review, "api/state")["cutlist"]] == [True]
+
+
+def test_only_a_moment_can_get_a_star(review):
+    with pytest.raises(urllib.error.HTTPError, match="404"):
+        api(review, "api/star", {"id": "nope", "on": True})
+    assert not (review.root / "stars.txt").exists()

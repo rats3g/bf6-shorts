@@ -4,7 +4,7 @@ An analysis that will change data makes one first, and otherwise the first analy
 (pipeline.run_all), unless nothing changed since the last one. Each is a folder
 work/backup-<date>-<time>/ holding, by their place in the tool's folder:
 
-  kills.csv, deaths.csv, clips.json, config.yaml, recipes/ and styles/ (the yaml files)
+  kills.csv, deaths.csv, clips.json, stars.txt, config.yaml, recipes/ and styles/ (the yaml files)
   shorts/<name>/ (the small files of SHORT_FILES; never the video)
   backup.json    when and why it was made, and what's in it (INFO)
 
@@ -14,8 +14,9 @@ deleted: other work/backup-* folders, made by hand, are left alone.
 Going back (restore) first makes a backup of how things are now, so it can be taken back too:
   kills   clips analysed at the time get their kills and deaths of then; clips analysed since
           keep theirs. moments.csv is rebuilt.
-  files   config.yaml, recipes, styles and shorts of then are put back. Recipes, styles and
-          shorts made since stay; so do built videos.
+  files   config.yaml, stars.txt, recipes, styles and shorts of then are put back. Recipes, styles
+          and shorts made since stay; so do built videos, and your stars when the backup has none
+          (it's from before there were any).
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ from . import deaths as DT
 from . import kills as K
 from .inventory import load_clips, save_clips
 from .moments import NOT_KILLS, run_moments
-from .util import (CLIPS_JSON, CONFIG, DEATHS_CSV, KILLS_CSV, RECIPES, ROOT, SHORTS, STYLES, WORK,
+from .util import (CLIPS_JSON, CONFIG, DEATHS_CSV, KILLS_CSV, RECIPES, ROOT, SHORTS, STARS_TXT, STYLES, WORK,
                    atomic_write_bytes, load_config, locked, log, read_csv, read_json, replace_file)
 
 KEEP = 10
@@ -55,7 +56,7 @@ class Unreadable(Exception):
 # ---------------------------------------------------------------- making one
 def _sources() -> dict[str, Path]:
     """What a backup holds: place in it -> file."""
-    files = [KILLS_CSV, DEATHS_CSV, CLIPS_JSON, CONFIG]
+    files = [KILLS_CSV, DEATHS_CSV, CLIPS_JSON, STARS_TXT, CONFIG]
     for d in (RECIPES, STYLES):
         files += sorted(d.glob("*.y*ml"))
     if SHORTS.exists():
@@ -243,7 +244,7 @@ def restore(name: str) -> dict:
             if parts[2] == "timeline.json" and (ROOT / rel).exists():
                 continue
             _put(rel, data)
-        elif rel == "config.yaml" or (parts[0] in ("recipes", "styles") and len(parts) == 2):
+        elif rel in ("config.yaml", "stars.txt") or (parts[0] in ("recipes", "styles") and len(parts) == 2):
             _put(rel, data)
     for s in shorts:
         for n in SHORT_HAND:

@@ -38,13 +38,28 @@ def sessions_of(clips: dict) -> dict[str, int]:
     return out
 
 
+def session_spans(clips: dict) -> dict[str, tuple[str, str]]:
+    """The session of each clip, as this page shows it: when its first and its last recording were made.
+    For the review page, which filters by session. A clip without a date isn't in one."""
+    clips = _readable(clips)
+    of = sessions_of(clips)
+    times: dict[int, list[str]] = defaultdict(list)
+    for cid, n in of.items():
+        times[n].append(clips[cid]["recorded_at"])
+    return {cid: (min(times[n]), max(times[n])) for cid, n in of.items()}
+
+
+def _readable(clips: dict) -> dict:
+    return {cid: c for cid, c in clips.items() if not c.get("unreadable")}
+
+
 def compute(kills: list[dict] | None = None, moments: list[dict] | None = None,
             deaths: list[dict] | None = None, clips: dict | None = None, days: int | None = None) -> dict:
     kills = read_csv(KILLS_CSV) if kills is None else kills
     moments = read_csv(MOMENTS_CSV) if moments is None else moments
     deaths = read_csv(DEATHS_CSV) if deaths is None else deaths
     clips = (read_json(CLIPS_JSON, {}) or {}) if clips is None else clips
-    clips = {cid: c for cid, c in clips.items() if not c.get("unreadable")}
+    clips = _readable(clips)
 
     weapon = lambda r: (r.get("weapon") or "").strip()
     kills = [r for r in kills if weapon(r).lower() not in NOT_KILLS]

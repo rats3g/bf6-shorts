@@ -312,9 +312,11 @@ later on, is still tried again by every analysis.
   font; the thumbnail fonts are already shipped. A picture as a watermark. Where: `build.cut_filters`,
   `font_path`, `drawStyled`, `presets.py`. Size M, complexity medium (preview must match the build),
   risk low. Value medium: a look of your own.
-- **P28. Filter candidates by session, and star the good ones.** Where: `review.html` `renderFilters`,
-  `review.state`; stars in a file of their own, by moment id. Size M, complexity low, risk low
-  (ids can change with re-detection). Value medium for big libraries.
+- ~~**P28. Filter candidates by session, and star the good ones.**~~ Done 2026-12-23: a session menu
+  beside the size and weapon filters, with the sessions of the stats page (`stats.session_spans`); a
+  star on each card and in the player (`F`), and *Starred* to show only those. Stars are for every
+  short (`stars.txt`, `bf6/stars.py`) and in the backups. A moment that gets another id by
+  re-detection loses its star.
 - **P29. Rename or merge a weapon everywhere.** Two spellings of one weapon can only be joined with
   `run.py rename`. A page for it that shows both weapons' icons. Where: `run.cmd_rename`, a view on
   `/kills/`. Size M, complexity medium, risk medium (icons and hand corrections). Value low to medium.

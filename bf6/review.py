@@ -14,6 +14,8 @@ from . import audio as A
 from . import deaths as DT
 from . import presets as PR
 from . import shorts as R
+from . import stars as ST
+from . import stats
 from .inventory import load_clips
 from . import previews as P
 from . import upload as UP
@@ -48,6 +50,7 @@ def _state(name: str, order: str | None) -> dict:
     deaths = DT.by_clip() if recipe.get("end_before_death") else {}
     own = PR.for_short(name, recipe)       # the style, and the short's changes to it
 
+    stars, sessions = set(ST.load()), stats.session_spans(clips)
     used = set(short["used"])          # a sequel: in the shorts before it
 
     def view(m):
@@ -64,6 +67,7 @@ def _state(name: str, order: str | None) -> dict:
                 "fps": float(clips.get(m["clip"], {}).get("fps") or 30),        # the arrow keys step one frame
                 "preview_start": float(m["preview_start"]), "preview_end": float(m["preview_end"]),
                 "default_in": a, "default_out": b,
+                "starred": m["id"] in stars, "session": sessions.get(m["clip"], ("", ""))[0],   # its start is its name
                 "thumb": f"/media/{m['thumbnail']}", "preview": f"/media/{m['preview']}"}
 
     cfg = load_config()
@@ -91,6 +95,9 @@ def _state(name: str, order: str | None) -> dict:
         cut.append(item)
     return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
             "matching": len(cands) or len(R.select(recipe, plain)),       # 0: nothing matches the recipe
+            # The sessions with candidates, latest first.
+            "sessions": [{"start": a, "end": b} for a, b in
+                         sorted({sessions[c["clip"]] for c in cands if c["clip"] in sessions}, reverse=True)],
             "order": order, "recipe_order": R.order_of(recipe),
             "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
             # Of the shorts named in used_in, those that are posted: name -> date ("" when unknown).
@@ -133,8 +140,8 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
 
 
 def post(name: str, action: str, data: dict) -> dict:
-    """The review page's changes to short `name`: accept, accept_streak, skip, unskip (undo of
-    one skip), unskip_all, cutlist, picks (what the short picks), style, style_changes
+    """The review page's changes to short `name`: accept, accept_streak, star, skip, unskip
+    (undo of one skip), unskip_all, cutlist, picks (what the short picks), style, style_changes
     (the short's own changes to its style), style_save_as (those as a new style), thumbnail-text or
     upload-text."""
     with _lock:
@@ -181,6 +188,10 @@ def post(name: str, action: str, data: dict) -> dict:
                                 key=lambda m: float(m["start"])):
                     items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
             R.save_cutlist(name, items)
+        elif action == "star":       # for every short (stars.py)
+            if data.get("on") and data.get("id") not in {m["id"] for m in load_moments()}:
+                return {"error": "unknown moment"}
+            ST.put(data.get("id") or "", bool(data.get("on")))
         elif action == "skip":
             if data["id"] not in short["skipped"]:
                 R.save_skipped(name, short["skipped"] + [data["id"]])
