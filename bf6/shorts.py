@@ -569,7 +569,7 @@ def default_in_out(recipe: dict, m: dict, clips: dict | None = None,
     """The In and Out a moment gets when it's accepted. clips, deaths (deaths.by_clip()): read when
     not given."""
     pad = recipe.get("padding") or {}
-    before, after = float(pad.get("before", 3)), float(pad.get("after", 2))
+    before, after = (float(usual if pad.get(k) in (None, "") else pad[k]) for k, usual in (("before", 3), ("after", 2)))
     ts = [float(t) for t in m["kill_times"].split(";")]
     clips = load_clips() if clips is None else clips
     dur = float(clips.get(m["clip"], {}).get("duration") or 0) or None

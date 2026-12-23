@@ -45,6 +45,13 @@ def test_default_in_out_pads_and_clamps_to_the_clip():
     assert R.default_in_out({"padding": {"before": 20, "after": 2}}, M, {"c1": {"duration": 16}}) == (0.0, 16.0)
 
 
+def test_a_padding_left_empty_is_the_usual_one():
+    """`padding: {before: , after: 1}`: accepting a moment failed."""
+    recipe = R.check_recipe(R.parse_yaml("padding: {before: , after: 1}"))
+    assert R.default_in_out(recipe, M, {}, {}) == (7.0, 16.0)
+    assert R.default_in_out({"padding": {"before": 0, "after": None}}, M, {}, {}) == (10.0, 17.0)
+
+
 @pytest.mark.parametrize("deaths, out", [
     ([], 17.0),
     ([16.5], 16.3),                       # just before it
