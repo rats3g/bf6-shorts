@@ -979,3 +979,24 @@ def test_escape_closes_the_naming_dialog(page: Page, make_home):
     page.reload()                                          # as "Later" does: not asked again for these
     expect(page.locator("#suggest")).to_be_visible()
     expect(dialog).to_be_hidden()
+
+
+def test_the_first_start_says_what_to_set_before_analyzing(page: Page, tmp_path):
+    """An empty folder: config.yaml is made, and the page says what goes in it until it's there."""
+    shutil.copy(REPO / "config.example.yaml", tmp_path / "config.example.yaml")
+    proc, url = start_home(tmp_path)
+    try:
+        page.goto(url)
+        expect(page.locator("#config")).to_contain_text("Before the first analysis: Set player_name")
+        expect(page.locator("#a-new")).to_be_disabled()
+        expect(page.locator("#astate")).to_have_text("No clips analyzed yet")
+        expect(page.locator("#grid")).to_contain_text("No shorts yet")
+        config = tmp_path / "config.yaml"
+        config.write_text(config.read_text(encoding="utf-8").replace('player_name: ""', "player_name: Tester"), encoding="utf-8")
+        expect(page.locator("#config")).to_be_hidden(timeout=10000)        # noticed without a reload
+        expect(page.locator("#a-new")).to_be_enabled()
+        page.goto(url + "stats/")
+        expect(page.locator(".empty")).to_contain_text("No kills yet")
+    finally:
+        proc.terminate()
+        proc.wait(10)
