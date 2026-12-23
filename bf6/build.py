@@ -487,7 +487,7 @@ def build_short(name: str) -> Path:
     trans = []
     for prev, seg in zip(segs, segs[1:]):
         typ, d = parse_transition(seg["transition"], style)
-        lead = min(seg["kill_times"]) - seg["in"]
+        lead = min((t for t in seg["kill_times"] if t >= seg["in"]), default=math.inf) - seg["in"]
         if typ != "cut" and d > lead:
             log(f"  warning: {typ} transition ({d:.2f}s) into {seg['id']} is longer than its lead-in "
                 f"before the first kill ({lead:.2f}s); the kill will happen mid-transition")

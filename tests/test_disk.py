@@ -253,3 +253,21 @@ def test_a_missing_clips_trimmed_cut_keeps_its_rendered_file(lib):
     assert old != B.cut_file(seg, style)
     put(f"cuts/{old.name}")
     assert files_of(B.plan_short("s", quiet=True)) == {"gone_1000": old}
+
+
+def test_the_transition_warning_is_about_the_first_kill_the_cut_shows(lib, monkeypatch):
+    lines = []
+    monkeypatch.setattr(B, "log", lines.append)
+    for name in ("render_segment", "join_all"):
+        monkeypatch.setattr(B, name, lambda *a, **k: ROOT / "cut.mp4")
+    monkeypatch.setattr(B, "probe_duration", lambda p: 5.0)
+    monkeypatch.setattr(B, "finish_audio", lambda src, dst, style: dst.write_bytes(b"mp4"))
+    def built_with(start: float) -> bool:
+        lines.clear()
+        R.save_cutlist("s", [{"moment_id": "here_1000", "in": 7, "out": 12},
+                             {"moment_id": "here_4000", "in": start, "out": 44, "transition": "fade:0.50"}])
+        B.build_short("s")
+        return any("longer than its lead-in" in s for s in lines)
+    assert not built_with(40.5)        # the kill at 40 is trimmed off; the one at 42 is 1.5 s in
+    assert built_with(41.8)
+    assert not built_with(42.5)        # no kill left to spoil
