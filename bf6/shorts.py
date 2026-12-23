@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import os
 import re
 import shutil
@@ -16,7 +17,7 @@ from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
-                   recycle, write_csv)
+                   read_json, recycle, write_csv)
 
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio"]   # audio: "" = config default
 DEFAULT_STYLE = "vertical-1080p"     # a recipe without a style uses it
@@ -501,17 +502,41 @@ def video(name: str) -> Path:
     return short_dir(name) / f"{name}.mp4"
 
 
+def _inputs(name: str) -> list[Path]:
+    """The short's own files a build is made from: its cut list, recipe and style changes."""
+    d = short_dir(name)
+    return [p for p in (d / "cutlist.csv", d / "recipe.yaml", style_file(name)) if p.is_file()]
+
+
+def fingerprint(name: str) -> dict:
+    """What those files hold now: {file: hash}. A build keeps the one it was made from."""
+    return {p.name: hashlib.sha1(p.read_bytes()).hexdigest() for p in _inputs(name)}
+
+
+def built_timeline(name: str) -> dict | None:
+    """The built video's timeline.json (build.write_timeline), if it belongs to the video there now."""
+    v = video(name)
+    tl = read_json(short_dir(name) / "timeline.json") if v.is_file() else None
+    if not tl:
+        return None
+    st = v.stat()
+    return tl if (tl.get("video") or {}) == {"size": st.st_size, "mtime": st.st_mtime} else None
+
+
 def built(name: str) -> dict | None:
     """The built video: {"file", "size", "built" (time), "stale": the cut list, recipe
-    or the short's own style changes are newer}; None before the first build."""
+    or the short's own style changes aren't what it was made from}; None before the first build."""
     v = video(name)
     if not v.is_file():
         return None
     st = v.stat()
-    d = short_dir(name)
-    changed = max((p.stat().st_mtime for p in (d / "cutlist.csv", d / "recipe.yaml", style_file(name)) if p.exists()), default=0)
+    was = (built_timeline(name) or {}).get("made_from")
+    if was is not None:      # what the build read: a change made while it ran isn't in the video
+        stale = was != fingerprint(name)
+    else:                    # built by a version up to v0.11
+        stale = max((p.stat().st_mtime for p in _inputs(name)), default=0) > st.st_mtime
     return {"file": str(v), "size": st.st_size, "built": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
-            "mtime": st.st_mtime, "stale": changed > st.st_mtime}
+            "mtime": st.st_mtime, "stale": stale}
 
 
 def list_shorts(moments: list[dict] | None = None) -> list[dict]:

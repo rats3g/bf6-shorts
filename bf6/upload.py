@@ -269,18 +269,8 @@ def suggest(rows: list[dict], by_id: dict) -> dict:
 
 
 # ---------------------------------------------------------------- the short
-def built_timeline(name: str) -> dict | None:
-    """The built video's timeline (build.write_timeline), if it belongs to the video there now."""
-    v = R.video(name)
-    tl = read_json(R.short_dir(name) / "timeline.json") if v.is_file() else None
-    if not tl:
-        return None
-    st = v.stat()
-    return tl if (tl.get("video") or {}) == {"size": st.st_size, "mtime": st.st_mtime} else None
-
-
 def _rows(name: str) -> tuple[list[dict], bool]:
-    tl = built_timeline(name)
+    tl = R.built_timeline(name)
     return (tl["cuts"], True) if tl else (R.load_short(name)["cutlist"], False)
 
 

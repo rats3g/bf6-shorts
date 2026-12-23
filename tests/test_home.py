@@ -820,3 +820,34 @@ def test_stats_page_and_its_numbers(server):
     assert code == 200 and s["totals"]["moments"] == 3 and s["totals"]["best_moment"] == 5
     code, s = call(server + "stats/api/stats?days=3")
     assert code == 200 and s["totals"]["moments"] == 3   # data()'s clips have no date: nothing to cut
+
+
+def test_a_change_made_while_the_short_builds_counts_as_changed(data, monkeypatch):
+    """The video is written after the change, but doesn't have it."""
+    from bf6 import build as B
+    R.new_short("s", "all", hint=False)
+    rows = [{"moment_id": "c1_1000", "in": 7, "out": 12}]
+    R.save_cutlist("s", rows)
+    seg = {"id": "c1_1000", "src": "", "in": 7.0, "out": 12.0, "kill_times": [10.0], "transition": "",
+           "audio": [], "clip_gone": True, "file": ROOT / "cut.mp4"}
+    monkeypatch.setattr(B, "plan_short", lambda name: {
+        "recipe": {}, "style": {}, "segs": [seg], "extras": [], "skipped": [], "cutlist": rows})
+    monkeypatch.setattr(B, "join_all", lambda *a: None)
+    monkeypatch.setattr(B, "probe_duration", lambda p: 5.0)
+    monkeypatch.setattr(B, "finish_audio", lambda src, dst, style: dst.write_bytes(b"mp4"))
+    B.build_short("s")
+    assert R.built("s")["stale"] is False
+
+    def trimmed_meanwhile(src, dst, style):
+        R.save_cutlist("s", [{**rows[0], "in": 8}])
+        os.utime(R.short_dir("s") / "cutlist.csv", (time.time() - 5,) * 2)
+        dst.write_bytes(b"mp4")
+    monkeypatch.setattr(B, "finish_audio", trimmed_meanwhile)
+    B.build_short("s")
+    assert R.built("s")["stale"] is True
+    R.save_cutlist("s", rows)                       # taken back: not what was built either way
+    B.build_short("s")
+    assert R.built("s")["stale"] is True
+    monkeypatch.setattr(B, "finish_audio", lambda src, dst, style: dst.write_bytes(b"mp4"))
+    B.build_short("s")
+    assert R.built("s")["stale"] is False

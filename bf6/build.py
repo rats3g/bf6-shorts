@@ -291,12 +291,13 @@ def timeline(durs: list[float], trans: list[tuple[str, float]]) -> list[float]:
     return [round(t, 3) for t in starts]
 
 
-def write_timeline(name: str, cuts: list[dict], starts: list[float]):
+def write_timeline(name: str, cuts: list[dict], starts: list[float], made_from: dict | None = None):
     """shorts/<name>/timeline.json: which moment plays when in the built video (upload help's
-    thumbnail frame and suggestions), tied to that video by its size and time."""
+    thumbnail frame and suggestions), tied to that video by its size and time. made_from: the
+    short's files as the build read them (shorts.fingerprint; shorts.built compares)."""
     st = R.video(name).stat()
     atomic_write_json(R.short_dir(name) / "timeline.json", {
-        "video": {"size": st.st_size, "mtime": st.st_mtime},
+        "video": {"size": st.st_size, "mtime": st.st_mtime}, "made_from": made_from,
         "cuts": [{"moment_id": c["moment_id"], "in": float(c["in"]), "out": float(c["out"]), "start": t,
                   "audio": c.get("audio") or []}
                  for c, t in zip(cuts, starts)]})
@@ -454,6 +455,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
 
 def build_short(name: str) -> Path:
     """Renders the short; returns the finished file."""
+    made_from = R.fingerprint(name)     # before reading them: a change from here on isn't in the video
     plan = plan_short(name)
     recipe, style, segs = plan["recipe"], plan["style"], plan["segs"]
     if not plan["cutlist"]:
@@ -525,7 +527,7 @@ def build_short(name: str) -> Path:
     final = d / f"{name}.mp4"
     os.replace(final_tmp, final)
     write_timeline(name, [{"moment_id": sg["id"], "in": sg["in"], "out": sg["out"], "audio": sg["audio"]} for sg in segs],
-                   timeline(durs, trans)[first:first + len(segs)])
+                   timeline(durs, trans)[first:first + len(segs)], made_from)
     shutil.rmtree(tmpdir, ignore_errors=True)
     total = probe_duration(final)
     log(f"Wrote {final} ({total:.1f} s)")
