@@ -203,11 +203,11 @@ in a third of a second. Tried with ffmpeg on one 6 s cut at 1080x1920: 4.6 s to 
 
 ![The same frame without and with the zoom](docs/ideas/punch-in-on-kills.jpg)
 
-**P7. Builds wait in line.** A second *Build* is refused while one runs ("Building demo; wait until
-it's done"). Put it in line instead, with *Don't build* to take it out.
-- Where: `home.Jobs`, `home.start_build`; `renderBuilds` in `home.html`, `renderBuild` in
-  `review.html`; the guards in `delete_short` and `rename_short` must cover waiting shorts.
-- Size M, complexity medium, risk low. Value medium to high: press Build on three shorts and leave.
+~~**P7. Builds wait in line.**~~ Done 2026-12-23 (`home.Jobs.waiting`): *Build* on several shorts, on
+their cards or review pages, runs them one after the other; *Don't build* takes one out. The card says
+"Next in line" or its place, and a build that fails keeps its message while the next one runs. A short
+in line can still be edited (it builds as it is when its turn comes), but not deleted or renamed. The
+line isn't saved: closing the tool forgets it.
 
 ![Two shorts waiting for their turn](docs/ideas/builds-in-line.jpg)
 

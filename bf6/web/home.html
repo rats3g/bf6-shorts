@@ -70,6 +70,7 @@
   .short .actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 12px; }
   .short .actions .del { margin-left: auto; padding: 3px 2px; background: none; border-color: transparent; color: var(--muted); }
   .short .actions .del:hover:not(:disabled) { color: var(--bad); border-color: #5a2a2a; }
+  .b.wait { border-color: var(--warn); }
   .b.danger { background: #5a2020; border-color: #7a2c2c; }
   .b.danger:hover { border-color: #a03a3a; }
   #sstat { margin: -4px 0 10px; }
@@ -252,6 +253,8 @@ const plural = (n, w, ws) => `${n.toLocaleString()} ${n === 1 ? w : (ws || w + '
 const when = t => { const d = new Date(t); return d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const running = j => j && j.state === 'running';
+const waiting = j => j && j.state === 'waiting';
+const inLine = n => n === 1 ? 'Next in line' : `Waiting (${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'} in line)`;
 async function postJSON(url, body) {
   const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
   let res = {};
@@ -284,7 +287,14 @@ async function poll() {
 function finished() {
   // Which lanes had a job running at the last poll that has stopped since.
   const out = {};
+  // Builds by short: with some in line, the next one runs by the time the page asks again.
+  for (const [name, j] of Object.entries(H.builds)) {
+    const before = (seen.builds || {})[name];
+    if (!running(j) && !waiting(j) && seen.builds && !(before && before.id === j.id && before.state === j.state)) out.build = true;
+  }
+  seen.builds = Object.fromEntries(Object.entries(H.builds).map(([name, j]) => [name, {id: j.id, state: j.state}]));
   for (const [lane, j] of Object.entries(H.jobs)) {
+    if (lane === 'build') continue;
     const before = seen[lane];
     if (j && before && (before.id !== j.id || before.state === 'running') && !running(j)) out[lane] = true;
     if (j) seen[lane] = {id: j.id, state: j.state};
@@ -456,7 +466,7 @@ function renderShorts() {
       </div>
       <div class="actions">
         <a class="b small accept" href="${shortUrl(s.name)}">Review</a>
-        <button class="b small" data-act="build" onclick="buildShort(this)" ${s.cuts ? '' : 'disabled title="Accept moments on the review page first"'}>${b ? 'Build again' : 'Build'}</button>
+        <button class="b small" data-act="build" onclick="buildShort(this, event)" ${s.cuts ? '' : 'disabled title="Accept moments on the review page first"'}>${b ? 'Build again' : 'Build'}</button>
         ${s.video ? '<button class="b small" onclick="playShort(this)">Play</button>' : ''}
         ${b ? `<button class="b small" data-act="sequel" onclick="sequel(this)" ${s.candidates ? '' : 'disabled '}title="${s.candidates
           ? `New short with the same recipe and style, from the ${plural(s.candidates, 'moment')} this one left over`
@@ -471,32 +481,38 @@ function renderShorts() {
 }
 function renderBuilds() {
   if (!L) return;
-  const j = H && H.jobs.build;
   document.querySelectorAll('.short').forEach(el => {
     const s = L.shorts.find(x => x.name === el.dataset.name); if (!s) return;
     const st = el.querySelector('.st'), bar = el.querySelector('.bar'), btn = el.querySelector('[data-act=build]');
-    const mine = j && j.short === s.name, busy = mine && running(j);
+    const j = H && H.builds[s.name], busy = running(j), wait = waiting(j);
     bar.hidden = !busy;
     bar.classList.toggle('busy', busy && j.progress == null);
     bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
-    btn.disabled = !s.cuts || running(j);
+    btn.disabled = busy || (!s.cuts && !wait);
+    btn.textContent = wait ? "Don't build" : s.built ? 'Build again' : 'Build';
+    btn.classList.toggle('wait', !!wait);
+    if (s.cuts) btn.title = wait ? 'Take this short out of the line' : '';
+    const hold = busy ? 'Wait until the build has finished' : wait ? "Waiting to be built: press Don't build first" : '';
     const del = el.querySelector('[data-act=delete]');
-    del.disabled = busy;
-    del.title = busy ? 'Wait until the build has finished' : `Move this short's folder to ${L.deletes_to}`;
+    del.disabled = !!hold;
+    del.title = hold || `Move this short's folder to ${L.deletes_to}`;
     const ren = el.querySelector('[data-act=rename]');
-    ren.disabled = busy;
-    ren.title = busy ? 'Wait until the build has finished' : 'Rename this short, its folder and its video';
+    ren.disabled = !!hold;
+    ren.title = hold || 'Rename this short, its folder and its video';
     st.className = 'sub st';
     if (busy) st.textContent = 'Building… ' + (j.left || '');
-    else if (mine && j.state === 'failed') { st.className = 'sub st bad'; st.textContent = 'Build failed: ' + j.error; }
+    else if (wait) st.textContent = inLine(j.position);
+    else if (j && j.state === 'failed') { st.className = 'sub st bad'; st.textContent = 'Build failed: ' + j.error; }
     else if (s.built && s.built.stale) { st.className = 'sub st warn'; st.textContent = `Changed since the last build (${when(s.built.built)})`; }
     else if (s.built) st.textContent = `Built ${when(s.built.built)} · ${(s.built.size / 1048576).toFixed(1)} MB`;
     else st.textContent = 'Not built yet';
   });
 }
 const shortOf = el => L.shorts.find(s => s.name === el.closest('.short').dataset.name);
-async function buildShort(el) {
-  const {ok, res} = await postJSON(shortUrl(shortOf(el).name) + 'api/build');
+async function buildShort(el, e) {
+  if (e.detail > 1) return;      // a double-click must not take it out of the line again
+  const name = shortOf(el).name;
+  const {ok, res} = await postJSON(shortUrl(name) + (waiting(H.builds[name]) ? 'api/build-cancel' : 'api/build'));
   if (!ok) { alert(res.error || 'Could not start the build'); return; }
   poll();
 }

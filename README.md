@@ -113,12 +113,14 @@ The console window prints the same lines, so you can also follow it there.
   recipe's), shows how many moments match, and opens the new
   short's review page. Review, build, play the video or open its folder from its card.
   *Rename* changes a short's name, its folder's and its video's (also at the top of its review
-  page); not while that short builds.
+  page); not while that short builds or waits to.
+  *Build* on several shorts puts them in line: they build one after the other, each as it is when
+  its turn comes, and *Don't build* takes one out again. Closing the tool forgets the line.
   *Sequel*, once a short is built, starts a new short from the moments it left over (also
   beside *Build* on its review page): see [Sequels](#sequels).
   *Delete* (after asking) moves the short's folder (cut list, built video) to the Recycle
   Bin, where you can restore it; your clips, kills and moments stay, and a new short can pick
-  the same moments again. Not while that short builds.
+  the same moments again. Not while that short builds or waits to.
   *Edit* and *New* beside the recipe and the style open them on the recipes and styles
   page; *Back to New short* returns with what you saved picked.
 - **Recipes and styles**: a page to change them or make new ones with a form (see

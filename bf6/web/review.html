@@ -53,6 +53,7 @@
              padding: 6px 12px; font: inherit; cursor: pointer; }
   button.b:hover { border-color: #46505e; }
   button.b.accept { background: #1f4d34; border-color: #2c6b48; }
+  button.b.wait { border-color: var(--warn); }
   button.b.skip { color: var(--muted); }
   button.b.small { padding: 3px 8px; font-size: 12px; }
   button.b:disabled { opacity: .4; cursor: default; }
@@ -255,7 +256,7 @@
     <label for="bstyle">Style</label>
     <select id="bstyle" onchange="setStyle(this.value)"></select>
     <button class="lnk" id="bchg" onclick="openStyle()" title="Change the style for this short only">Customize</button>
-    <button class="b accept" id="buildbtn" onclick="build()" title="Render the cut list into a video">Build</button>
+    <button class="b accept" id="buildbtn" onclick="build(event)" title="Render the cut list into a video">Build</button>
     <button class="b" id="sequelbtn" onclick="sequel()" hidden>Sequel</button>
   </div>
 </header>
@@ -309,7 +310,7 @@
         <div class="warn" id="vstale"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="b" onclick="openFolder()">Open folder</button>
-          <button class="b" id="rebuild" onclick="build()">Build again</button>
+          <button class="b" id="rebuild" onclick="build(event)">Build again</button>
         </div>
       </div>
       <div class="vinfo upload" id="upload">
@@ -411,7 +412,7 @@ async function load() {
     StyleForm.mount($('f-style'), S.style_choices, S.watermark_defaults);
     fillStyle();
     readHash();
-    if (S.job && S.job.state === 'running') pollBuild();
+    if (building()) pollBuild();
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
   if (seq === stSeq) fillStyle();   // not over an edit made meanwhile
@@ -1077,19 +1078,26 @@ function followVideo() {
 }
 
 // ------------------------------------------------------------ build
-// The build runs on the server (one at a time); the page polls its progress and then plays
-// the video it wrote (shorts/<name>/<name>.mp4).
+// The build runs on the server (one at a time; others wait in line); the page polls its progress
+// and then plays the video it wrote (shorts/<name>/<name>.mp4).
+const building = () => !!S.job && ['running', 'waiting'].includes(S.job.state);
+const inLine = n => n === 1 ? 'Next in line' : `Waiting (${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'} in line)`;
 const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
 function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; renderBuild(); }
 async function refreshBuild() { applyBuild(await (await req('api/build')).json()); }
-async function build() {
-  await flushStyle();
-  if (stErr) { openStyle(); return; }
-  if (!S.cutlist.length) { status('Accept some moments first'); return; }
-  const r = await req('api/build', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+async function build(e) {
+  if (e.detail > 1) return;      // a double-click must not take it out of the line again
+  const wait = S.job && S.job.state === 'waiting';
+  if (!wait) {
+    await flushStyle();
+    if (stErr) { openStyle(); return; }
+    if (!S.cutlist.length) { status('Accept some moments first'); return; }
+  }
+  const r = await req(wait ? 'api/build-cancel' : 'api/build', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
   const res = await r.json();
   if (!r.ok) { $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not start the build'; return; }
-  applyBuild(res); pollBuild();
+  applyBuild(res);
+  if (building()) pollBuild(); else clearTimeout(pollBuild.t);
 }
 // A new short with this one's recipe and style, from the moments it left over.
 async function sequel() {
@@ -1101,22 +1109,25 @@ async function sequel() {
 }
 async function pollBuild() {
   clearTimeout(pollBuild.t);
-  const was = S.job && S.job.state;
+  const was = building() && S.job.id;
   await refreshBuild();
-  if (S.job && S.job.state === 'running') pollBuild.t = setTimeout(pollBuild, 700);
-  else if (was === 'running' && S.job && S.job.state === 'done') show('v');
+  clearTimeout(pollBuild.t);
+  if (building()) pollBuild.t = setTimeout(pollBuild, 700);
+  else if (was && S.job && S.job.id === was && S.job.state === 'done') show('v');
 }
 function renderBuild() {
-  const j = S.job, running = j && j.state === 'running', btn = $('buildbtn'), st = $('bstat'), bar = $('bbar');
-  btn.disabled = running || !S.cutlist.length;
-  btn.textContent = running ? 'Building…' : (S.built ? 'Build again' : 'Build');
-  $('rebuild').disabled = running;
+  const j = S.job, running = j && j.state === 'running', wait = j && j.state === 'waiting', btn = $('buildbtn'), st = $('bstat'), bar = $('bbar');
+  btn.disabled = running || (!wait && !S.cutlist.length);
+  btn.textContent = running ? 'Building…' : wait ? "Don't build" : (S.built ? 'Build again' : 'Build');
+  btn.title = wait ? 'Take this short out of the line' : 'Render the cut list into a video';
+  btn.classList.toggle('accept', !wait); btn.classList.toggle('wait', !!wait);
+  $('rebuild').disabled = running || wait;
   const sq = $('sequelbtn'), left = S.candidates.length;
   sq.hidden = !S.built;
   sq.disabled = running || !left;
   sq.title = left ? `New short with the same recipe and style, from the ${left} moment${left > 1 ? 's' : ''} this one left over`
     : 'No moments left: this short used or skipped all that match its recipe';
-  $('renbtn').disabled = $('rengo').disabled = running;
+  $('renbtn').disabled = $('rengo').disabled = running || wait;
   $('bstyle').disabled = running;
   $('stfs').disabled = running;   // the build has read the style
   renderStyleHead();
@@ -1125,6 +1136,7 @@ function renderBuild() {
   bar.querySelector('i').style.width = running && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
   st.className = '';
   if (running) { st.textContent = j.left || (j.last || 'Starting…').trim(); st.title = j.last || ''; }
+  else if (wait) { st.textContent = inLine(j.position); st.title = 'Built as it is when its turn comes: you can go on editing'; }
   else if (j && j.state === 'failed') { st.className = 'bad'; st.textContent = 'Build failed: ' + j.error; st.title = (j.lines || []).join('\n'); }
   else if (S.built && S.built.stale) { st.className = 'warn'; st.textContent = 'Changed since the last build'; st.title = ''; }
   else if (S.built) { st.textContent = 'Built ' + when(S.built.built); st.title = S.built.file; }

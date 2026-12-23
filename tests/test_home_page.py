@@ -368,6 +368,54 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     page.wait_for_function("() => document.getElementById('mvideo').currentTime > 0.2", timeout=15000)
 
 
+def test_builds_wait_in_line(page: Page, make_home):
+    home = make_home()
+    names = ("one", "two", "three")
+    for n in names:
+        post(home, "api/new", {"name": n, "recipe": "all"})
+        state = json.load(urllib.request.urlopen(home.url + f"short/{n}/api/state"))
+        # Every moment for the first, so it runs long enough to look at the others.
+        for m in state["candidates"] if n == "one" else state["candidates"][:1]:
+            post(home, f"short/{n}/api/accept", {"id": m["id"]})
+    wait_analysed(home)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(home.url)
+    card = {n: page.locator(f".short[data-name={n}]") for n in names}
+    build = {n: card[n].locator("[data-act=build]") for n in names}
+    build["one"].click()
+    expect(card["one"].locator(".st")).to_contain_text("Building")
+    build["two"].dblclick()                                   # the second click doesn't take it out again
+    expect(card["two"].locator(".st")).to_have_text("Next in line")
+    build["three"].click()
+    expect(card["three"].locator(".st")).to_have_text("Waiting (2nd in line)")
+    expect(build["one"]).to_be_disabled()
+    expect(card["two"].locator("[data-act=delete]")).to_be_disabled()
+    expect(card["two"].locator("[data-act=rename]")).to_be_disabled()
+
+    review = page.context.new_page()                         # the same on a review page
+    review.on("pageerror", lambda e: errors.append(str(e)))
+    review.goto(home.url + "short/three/")
+    expect(review.locator("#bstat")).to_have_text("Waiting (2nd in line)")
+    expect(review.locator("#buildbtn")).to_have_text("Don't build")
+    build["two"].click()                                     # Don't build
+    expect(build["two"]).to_have_text("Build")
+    expect(card["two"].locator(".st")).to_have_text("Not built yet")
+    expect(review.locator("#bstat")).to_have_text("Next in line")
+    review.locator("#buildbtn").click()
+    expect(review.locator("#buildbtn")).to_have_text("Build")
+    expect(review.locator("#bstat")).to_have_text("")
+    review.locator("#buildbtn").click()
+    expect(review.locator("#bstat")).to_have_text("Next in line")
+    assert status(home)["builds"]["one"]["state"] == "running", "the first build was too quick for this test"
+
+    expect(card["one"].locator(".tag")).to_have_text("built", timeout=120000)   # both cards follow
+    expect(card["three"].locator(".tag")).to_have_text("built", timeout=120000)
+    expect(review.locator("#tab-v")).to_have_class("on")                        # the finished video opens
+    expect(card["two"].locator(".st")).to_have_text("Not built yet")
+    assert errors == []
+
+
 def post(home, path: str, body: dict) -> dict:
     req = urllib.request.Request(home.url + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(req, timeout=10))

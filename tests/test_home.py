@@ -417,13 +417,119 @@ def test_build_from_the_review_page(server, monkeypatch):
     st, res = call(server + "short/a/api/build", {})
     assert st == 200 and res["job"]["state"] == "running" and res["built"] is None
     wait_until(lambda: call(server + "short/a/api/build")[1]["job"]["progress"], what="progress")
-    st, res = call(server + "short/b/api/build", {})
-    assert st == 409 and res["error"] == "Building a; wait until it's done"
+    st, res = call(server + "short/a/api/build", {})               # again while it builds
+    assert st == 409 and res["error"] == "Building a is still running"
     go.set()
     res = wait_until(lambda: (r := call(server + "short/a/api/build")[1])["job"]["state"] == "done" and r, what="build")
     assert res["job"]["result"] == {"file": str(R.video("a"))} and res["video"].startswith("/media/shorts/a/a.mp4")
     st, state = call(server + "short/a/api/state")
     assert state["short"] == "a" and state["built"]["size"] == 3 and state["video"] == res["video"]
+
+
+@pytest.fixture
+def slow_builds(monkeypatch):
+    """Builds that wait for finish(name), which returns once that build has ended; `ran` is the
+    order they ran in. A short called "bad" fails."""
+    class Builds:
+        ran: list = []
+        gates: dict = {}
+
+        def build(self, name):
+            self.ran.append(name)
+            assert self.gates.setdefault(name, threading.Event()).wait(10)
+            if name == "bad":
+                raise RuntimeError("no such font")
+            R.video(name).write_bytes(b"mp4")
+            return R.video(name)
+
+        def finish(self, name):
+            job = H.JOBS.builds[name]
+            self.gates.setdefault(name, threading.Event()).set()
+            wait_until(lambda: job.state in ("done", "failed"), what=f"the build of {name}")
+
+    b = Builds()
+    b.ran, b.gates = [], {}
+    monkeypatch.setattr(H.B, "build_short", b.build)
+    yield b
+    for name in ("a", "b", "c", "bad"):
+        b.gates.setdefault(name, threading.Event()).set()
+
+
+def builds(server) -> dict:
+    return {n: (j["state"], j["position"]) for n, j in call(server + "api/home")[1]["builds"].items()}
+
+
+def test_builds_wait_in_line(server, slow_builds):
+    for n in ("a", "bad", "b", "c"):
+        R.new_short(n, "all", hint=False)
+        st, res = call(server + f"short/{n}/api/build", {})
+        assert st == 200 and res["job"]["state"] == ("running" if n == "a" else "waiting")
+    assert builds(server) == {"a": ("running", 0), "bad": ("waiting", 1), "b": ("waiting", 2), "c": ("waiting", 3)}
+    assert call(server + "short/b/api/build", {})[1]["job"]["position"] == 2     # asked twice: keeps its place
+
+    st, res = call(server + "short/b/api/build-cancel", {})                       # Don't build
+    assert (st, res["job"]) == (200, None)
+    assert builds(server) == {"a": ("running", 0), "bad": ("waiting", 1), "c": ("waiting", 2)}
+    st, res = call(server + "short/a/api/build-cancel", {})
+    assert st == 409 and res["error"] == "a is being built already"
+
+    slow_builds.finish("a")
+    assert builds(server) == {"a": ("done", 0), "bad": ("running", 0), "c": ("waiting", 1)}
+    slow_builds.finish("bad")                                        # one that fails doesn't hold up the next
+    assert builds(server)["c"] == ("running", 0)
+    slow_builds.finish("c")
+    assert slow_builds.ran == ["a", "bad", "c"]
+    assert call(server + "api/home")[1]["builds"]["bad"]["error"] == "no such font"   # still said later
+    assert not H.JOBS.running() and not H.JOBS.waiting
+
+
+def test_nothing_else_starts_between_two_builds(jobs):
+    """While builds wait, an update, a clean-up or going back to a backup is refused throughout."""
+    seen, go = [], threading.Event()
+
+    def build(job):
+        go.wait(10)
+        seen.append(jobs.running())
+
+    line = [jobs.start("build", f"Building {n}", build, short=str(n), line=True) for n in range(30)]
+    idle = []
+
+    def watch():
+        while line[-1].state != "done":
+            with jobs.lock:
+                if not jobs.running() and line[-1].state != "done":
+                    idle.append(1)
+
+    t = threading.Thread(target=watch)
+    t.start()
+    go.set()
+    t.join(10)
+    assert seen == [True] * 30 and idle == [] and not t.is_alive()
+
+
+def test_leaving_the_line_brings_back_the_build_before(server, slow_builds):
+    for n in ("a", "bad"):
+        R.new_short(n, "all", hint=False)
+    call(server + "short/bad/api/build", {})
+    slow_builds.finish("bad")
+    call(server + "short/a/api/build", {})
+    assert call(server + "short/bad/api/build", {})[1]["job"]["state"] == "waiting"
+    job = call(server + "short/bad/api/build-cancel", {})[1]["job"]
+    assert (job["state"], job["error"]) == ("failed", "no such font")
+    assert call(server + "short/bad/api/build-cancel", {})[0] == 200               # not in line: nothing to do
+
+
+def test_a_short_in_line_can_be_changed_but_not_deleted_or_renamed(server, slow_builds):
+    for n in ("a", "b"):
+        R.new_short(n, "all", hint=False)
+        call(server + f"short/{n}/api/build", {})
+    why = "b is waiting to be built; press Don't build first"
+    assert call(server + "api/delete-short", {"short": "b"}) == (409, {"error": why})
+    assert call(server + "api/rename-short", {"short": "b", "name": "z"}) == (409, {"error": why})
+    assert call(server + "short/b/api/rename", {"name": "z"}) == (409, {"error": why})
+    assert call(server + "short/b/api/style", {"style": "vertical-4k"})[0] == 200   # it builds as it is by then
+    call(server + "short/b/api/build-cancel", {})
+    assert call(server + "api/rename-short", {"short": "b", "name": "z"})[0] == 200
 
 
 def test_change_a_shorts_style_from_the_review_page(server, monkeypatch):
