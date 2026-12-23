@@ -813,7 +813,8 @@ class Handler(BaseHTTPRequestHandler):
     def _file(self, f: Path, ctype: str | None = None):
         if not f.is_file():
             return self.send_error(404)
-        size = f.stat().st_size
+        was = f.stat()
+        size = was.st_size
         ctype = ctype or mimetypes.guess_type(str(f))[0] or "application/octet-stream"
         rng = self.headers.get("Range")
         start, end = 0, size - 1
@@ -839,12 +840,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(max(0, end - start + 1)))
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
-        with open(f, "rb") as fh:
-            fh.seek(start)
-            left = end - start + 1
-            while left > 0:
-                chunk = fh.read(min(1 << 16, left))
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-                left -= len(chunk)
+        # Opened for each piece, not while the browser takes its time (it leaves a paused video
+        # half read): Windows can't replace, rename or delete a file that is open.
+        while start <= end:
+            try:
+                with open(f, "rb") as fh:
+                    st = os.fstat(fh.fileno())
+                    if (st.st_size, st.st_mtime_ns) != (was.st_size, was.st_mtime_ns):
+                        raise OSError("another file by now")
+                    fh.seek(start)
+                    chunk = fh.read(min(1 << 18, end - start + 1))
+            except OSError:         # built again or deleted since: the browser asks again if it wants the rest
+                self.close_connection = True
+                return
+            self.wfile.write(chunk)
+            start += len(chunk)

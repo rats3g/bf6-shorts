@@ -878,3 +878,32 @@ def test_a_range_past_the_end_of_a_file_is_refused(server):
     assert (ok.status, ok.getheader("Content-Range"), ok.read()) == (206, "bytes 8-9/10", b"89")
     r = raw_get(server, "/media/work/previews/c1_1000.mp4", {"Range": "bytes=10-"})
     assert (r.status, r.getheader("Content-Range")) == (416, "bytes */10")     # was: 206, "bytes 10-9/10"
+
+
+def in_use(f: Path) -> bool:
+    """Whether this process has the file open: Windows won't rename or replace it then."""
+    if os.name == "nt":
+        try:
+            os.rename(f, f.with_suffix(".moved"))
+        except PermissionError:
+            return True
+        os.rename(f.with_suffix(".moved"), f)
+        return False
+    return any(os.path.realpath(p) == str(f.resolve()) for p in Path("/proc/self/fd").iterdir())
+
+
+def test_a_video_the_browser_has_paused_can_be_replaced(server):
+    """A browser stops reading a video once it has enough of it ahead. The tool kept the file open
+    until it went on, so on Windows building the short again failed at its last step."""
+    f = R.video("s1")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(b"old!" * 5_000_000)
+    r = raw_get(server, "/media/shorts/s1/s1.mp4")
+    assert r.read(4) == b"old!"
+    time.sleep(0.5)                                  # it has sent what the connection takes
+    assert not in_use(f)
+    f.with_suffix(".new").write_bytes(b"new!" * 5_000_000)
+    os.replace(f.with_suffix(".new"), f)
+    with pytest.raises(http.client.IncompleteRead) as e:
+        r.read()
+    assert b"new!" not in e.value.partial            # never half of one video and half of the other
