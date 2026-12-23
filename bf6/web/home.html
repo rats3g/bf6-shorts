@@ -21,6 +21,7 @@
   #analysis { scroll-margin-top: 64px; }
   #ustat { font-size: 12px; color: var(--muted); }
   #ustat.bad { color: var(--bad); }
+  #version { background: none; font-family: inherit; cursor: pointer; } #version:hover { color: var(--text); border-color: #46505e; }
   #ucheck { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
   #ucheck:hover { color: var(--text); }
   #ucheck:disabled { text-decoration: none; cursor: default; }
@@ -123,6 +124,16 @@
   .dialog p { color: var(--muted); margin: 0 0 14px; }
   .dialog p b { color: var(--text); font-weight: 600; }
   .dialog .row { justify-content: flex-end; }
+  #notesdlg .dialog { width: min(720px, 92vw); max-width: none; max-height: 86vh; display: flex; flex-direction: column; }
+  #nt-list { overflow-y: auto; overflow-wrap: anywhere; margin: 4px -20px 14px 0; padding-right: 20px; }
+  #nt-list section { padding: 14px 0; border-top: 1px solid var(--line); }
+  #nt-list section:first-child { border-top: 0; padding-top: 0; }
+  #nt-list h4 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: 16px; }
+  #nt-list h4 .sub { font-weight: 400; } #nt-list h4 a { margin-left: auto; font-size: 12px; font-weight: 400; }
+  #nt-list h4 .mine { color: var(--ok); border-color: #2c6b48; font-weight: 400; } #nt-list h4 .new { color: var(--accent); border-color: #2d5598; font-weight: 400; }
+  #nt-list h5 { margin: 12px 0 6px; font-size: 13px; }
+  #nt-list p { color: var(--text); margin: 0 0 8px; } #nt-list ul { margin: 0 0 8px; padding-left: 20px; } #nt-list li { margin-bottom: 5px; }
+  #nt-list a { color: var(--accent); } #nt-list code { background: var(--panel2); padding: 0 4px; border-radius: 3px; font-size: 12px; }
   #phbtn.on { color: var(--ok); border-color: #2c6b48; }
   #ph-qr { display: block; width: 260px; height: 260px; margin: 0 auto 14px; border-radius: 8px; background: #fff; }
   #ph-list { margin-bottom: 14px; } #ph-list > div { display: flex; gap: 8px; align-items: center; padding: 4px 0; } #ph-list .lnk { margin-left: auto; }
@@ -135,7 +146,7 @@
 <body>
 <header>
   <h1>bf6-shorts</h1>
-  <span class="chip" id="version"></span>
+  <button class="chip" id="version" onclick="openNotes()"></button>
   <button id="ucheck" onclick="checkUpdate()" title="Ask GitHub now whether a newer version is out" hidden>Check for updates</button>
   <a class="b small" href="/stats/">Stats</a>
   <button class="b small" id="phbtn" onclick="openPhone()" title="Pick moments and build on your phone, on the same Wi-Fi">Use my phone</button>
@@ -259,6 +270,15 @@
       <button class="b" onclick="closeDelete()">Cancel</button>
       <button class="b danger" id="del-go" onclick="deleteShort()">Delete</button>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="notesdlg" onclick="if (event.target === this) closeNotes()">
+  <div class="dialog" role="dialog" aria-labelledby="nt-t">
+    <h3 id="nt-t">Release notes</h3>
+    <p id="nt-msg"></p>
+    <div id="nt-list" tabindex="0" aria-label="Release notes, newest first"></div>
+    <div class="row"><button class="b" onclick="closeNotes()">Close</button></div>
   </div>
 </div>
 
@@ -398,7 +418,7 @@ function addLog(lines) {
 // ------------------------------------------------------------ header, notices
 function render() {
   $('version').textContent = H.version === 'dev' ? 'from source' : H.version;
-  $('version').title = H.update.note || '';
+  $('version').title = 'Release notes' + (H.update.note ? '\n' + H.update.note : '');
   $('phbtn').classList.toggle('on', H.phone.on);
   $('phbtn').textContent = H.phone.on ? `Phone access is on${H.phone.phones ? ` (${H.phone.phones})` : ''}` : 'Use my phone';
   const u = H.update, uj = H.jobs.update, btn = $('ubtn'), st = $('ustat');
@@ -944,6 +964,66 @@ async function checkUpdate() {
   render();
   if (mine) setTimeout(() => { if (checked === mine) { checked = null; render(); } }, mine.bad ? 15000 : 6000);
 }
+async function openNotes() {
+  $('notesdlg').classList.add('on');
+  $('nt-list').innerHTML = '';
+  $('nt-msg').hidden = false;
+  $('nt-msg').className = '';
+  $('nt-msg').textContent = 'Loading…';
+  let got = {};
+  try {
+    const r = await fetch('/api/release-notes');
+    got = await r.json();
+  } catch (e) { got = {error: "Could not get the release notes: the tool isn't answering"}; }
+  if (!got.releases) { $('nt-msg').className = 'bad'; $('nt-msg').textContent = got.error || 'Could not get the release notes'; return; }
+  $('nt-msg').hidden = got.releases.length > 0;
+  $('nt-msg').textContent = 'No releases yet.';
+  const mine = got.releases.findIndex(r => r.tag === got.current);      // -1 from source: nothing is newer or yours
+  $('nt-list').innerHTML = got.releases.map((r, i) => `<section><h4>${esc(r.tag)}<span class="sub">${esc(r.date)}</span>`
+    + (i === mine ? '<span class="chip mine">your version</span>' : i < mine ? '<span class="chip new">new</span>' : '')
+    + (/^https:/.test(r.page) ? `<a href="${esc(r.page)}" target="_blank" rel="noopener">On GitHub</a>` : '') + `</h4>${notesHtml(r.notes)}</section>`).join('');
+  $('nt-list').scrollTop = 0;
+  $('nt-list').focus();
+}
+function closeNotes() { $('notesdlg').classList.remove('on'); }
+// The little Markdown that release notes use: headings, lists, paragraphs, bold, italic, code and
+// links. The list of commits is folded away.
+function notesHtml(text) {
+  text = text.replace(/\r/g, '').replace(/^\*\*Full Changelog\*\*:.*$/m, '').trim();
+  if (!text) return '<p class="muted">No notes were written for this release.</p>';
+  const blocks = [];        // {tag, text}
+  for (const line of text.split('\n')) {
+    const last = blocks[blocks.length - 1];
+    let m;
+    if (!line.trim()) blocks.push({tag: ''});
+    else if (m = line.match(/^#+\s+(.*)/)) blocks.push({tag: 'h5', text: m[1]});
+    else if (m = line.match(/^\s*[-*]\s+(.*)/)) blocks.push({tag: 'li', text: m[1]});
+    else if (last && (last.tag === 'p' || last.tag === 'li')) last.text += ' ' + line.trim();      // a wrapped line
+    else blocks.push({tag: 'p', text: line.trim()});
+  }
+  let html = '', list = false, commits = false;
+  for (const b of blocks.filter(b => b.tag)) {
+    if (list && b.tag !== 'li') { html += '</ul>'; list = false; }
+    if (b.tag === 'h5') {
+      if (commits) html += '</details>';
+      commits = b.text.trim() === 'Commits';
+      html += commits ? '<details><summary>Commits</summary>' : `<h5>${inlineHtml(b.text)}</h5>`;
+      continue;
+    }
+    if (b.tag === 'li' && !list) { html += '<ul>'; list = true; }
+    html += `<${b.tag}>${inlineHtml(b.text)}</${b.tag}>`;
+  }
+  return html + (list ? '</ul>' : '') + (commits ? '</details>' : '');
+}
+function inlineHtml(s) {
+  const kept = [], keep = h => `\u0001${kept.push(h) - 1}\u0001`;       // code and addresses: no bold or italic in them
+  const link = (url, text) => `${keep(`<a href="${url}" target="_blank" rel="noopener">`)}${text}</a>`;
+  return esc(s.replace(/\u0001/g, '')).replace(/`([^`]+)`/g, (_, c) => keep(`<code>${c}</code>`))
+    .replace(/\[([^\]]+)\]\((https?:[^\s)]+)\)/g, (_, t, url) => link(url, t))
+    .replace(/https?:\/\/[^\s<)\u0001]+/g, url => link(url, keep(url)))
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*([^*\s][^*]*)\*/g, '<i>$1</i>')
+    .replace(/\u0001(\d+)\u0001/g, (_, i) => kept[i]);
+}
 async function update() {
   const tag = H.update.available;
   if (!confirm(`Install bf6-shorts ${tag} now? Your clips, kills, shorts and settings are kept.\n\nThe tool restarts, and this page reloads when it's back.`)) return;
@@ -971,7 +1051,7 @@ window.addEventListener('pageshow', e => { if (e.persisted && L) { loadLibrary()
 window.addEventListener('hashchange', () => { if (L) openFromHash(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename(); closePosted(); closePhone();
+  $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename(); closePosted(); closePhone(); closeNotes();
   if ($('dlg').classList.contains('on')) laterNaming();
 });
 poll();

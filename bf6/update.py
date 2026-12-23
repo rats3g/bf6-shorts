@@ -100,6 +100,18 @@ def latest(timeout: float = 15) -> dict:
             "page": rel.get("html_url", "")}
 
 
+def releases(timeout: float = 15) -> list[dict]:
+    """The published releases, newest version first: [{"tag", "date", "notes" (Markdown), "page"}]."""
+    with _get(API.removesuffix("/latest") + "?per_page=100", timeout) as r:
+        found = json.load(r)
+    if not isinstance(found, list):
+        raise UpdateError("the answer isn't a list of releases")
+    out = [{"tag": rel["tag_name"], "date": (rel.get("published_at") or "")[:10], "notes": rel.get("body") or "",
+            "page": rel.get("html_url") or ""}
+           for rel in found if parse(rel.get("tag_name")) and not rel.get("draft") and not rel.get("prerelease")]
+    return sorted(out, key=lambda rel: parse(rel["tag"]), reverse=True)
+
+
 def _checks_enabled() -> bool:
     if not CONFIG.exists():
         return True

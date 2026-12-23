@@ -46,6 +46,8 @@ Ideas under *Proposed* are not agreed yet.
   dragging the texts on the preview, previewing transitions and music, a style per cut.
 - **Check for updates** (2026-12-23): a link beside the home page's version number asks GitHub right
   away (`home.check_update_now`); an open home page repeats the daily check (`home.keep_checking`).
+- **Release notes on the home page** (2026-12-23): click the version number; every release's notes from
+  GitHub, newest first, your version marked, commits folded away (`home.release_notes`, `notesHtml`).
 - **Rename a short** (2026-12-22): *Rename* on a home page card and at the top of the review
   page; the folder and built video move together (`shorts.rename`). On the home page the shorts
   now come first, and *Analyze new clips* became *Check for new clips* (not green): new users

@@ -3,6 +3,7 @@ tests the real thing: a built bf6-shorts.exe replacing itself while it runs.)"""
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import shutil
 import sys
@@ -404,6 +405,20 @@ def test_install_refuses_without_room_for_it(install, monkeypatch):
     monkeypatch.setattr(U.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(10, 9, 1))
     with pytest.raises(U.UpdateError, match="not enough free disk space"):
         U.install({"tag": "v0.2.0", "url": "http://127.0.0.1:9/none.zip", "size": 1, "sha256": ""})
+
+
+def test_releases_newest_first_without_drafts_and_other_tags(monkeypatch):
+    rel = {"published_at": "2026-12-18T10:00:00Z", "html_url": "https://example.invalid/r", "body": "- a"}
+    found = [{**rel, "tag_name": "v0.9.0"}, {**rel, "tag_name": "v0.10.0", "body": None},
+             {**rel, "tag_name": "v0.11.0", "draft": True}, {**rel, "tag_name": "eval-data-v1"},
+             {**rel, "tag_name": "v0.12.0", "prerelease": True}]
+    asked = []
+    monkeypatch.setattr(U, "API", "https://example.invalid/releases/latest")
+    monkeypatch.setattr(U, "_get", lambda url, timeout: asked.append(url) or io.BytesIO(json.dumps(found).encode()))
+    got = U.releases()
+    assert asked == ["https://example.invalid/releases?per_page=100"]
+    assert [r["tag"] for r in got] == ["v0.10.0", "v0.9.0"]
+    assert got[0]["notes"] == "" and got[1] == {"tag": "v0.9.0", "date": "2026-12-18", "notes": "- a", "page": rel["html_url"]}
 
 
 def test_a_release_without_a_windows_zip_or_an_answer(frozen, monkeypatch):

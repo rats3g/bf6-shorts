@@ -37,7 +37,7 @@ folder.
 When a new release is out, the tool says so when it starts (it asks GitHub at most once a day).
 The home page shows an *Update* button: it installs the release, restarts the tool and reloads
 the page. While it stays open it looks again each day, and *Check for updates* beside the version
-number asks right away. A command started by double-clicking asks *Update now?* in its window instead: press
+number asks right away. Click the version number for the release notes, newest first. A command started by double-clicking asks *Update now?* in its window instead: press
 Enter and it updates, then continues with the new version. From a terminal, run:
 
 ```powershell

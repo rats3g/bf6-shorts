@@ -837,6 +837,36 @@ def test_check_for_updates(page: Page, make_home):
     expect(page.locator("#ustat")).to_have_text("")
 
 
+def test_release_notes_from_the_version_number(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    notes = ("## What's new\r\n\r\n- **Bold `x*y` one**: *Update* it\r\n  on two lines, see [the notes](https://example.invalid/a_b).\r\n"
+             "- <img src=x onerror=alert(1)> [bad](javascript:alert(1))\r\n\r\nNothing to do.\r\n\r\n## Commits\r\n\r\n- fix: a (123)")
+    releases = [{"tag": "v0.6.0", "date": "2026-12-18", "notes": notes, "page": "https://example.invalid/6"},
+                {"tag": "v0.5.0", "date": "2026-12-17", "notes": "**Full Changelog**: https://example.invalid/c", "page": ""},
+                {"tag": "v0.4.0", "date": "2026-12-16", "notes": "Old", "page": ""}]
+    answers = [(409, {"error": "Could not get the release notes from GitHub: offline"}),
+               (200, {"current": "v0.5.0", "releases": releases})]
+    page.route("**/api/release-notes", lambda r: (lambda a: r.fulfill(status=a[0], json=a[1]))(answers.pop(0)))
+    page.goto(home.url)
+    page.locator("#version").click()
+    expect(page.locator("#nt-msg")).to_have_text("Could not get the release notes from GitHub: offline")
+    page.keyboard.press("Escape")
+    expect(page.locator("#notesdlg")).to_be_hidden()
+    page.locator("#version").click()
+    expect(page.locator("#nt-list h4")).to_have_text(["v0.6.02026-12-18newOn GitHub", "v0.5.02026-12-17your version",
+                                                      "v0.4.02026-12-16"])
+    first = page.locator("#nt-list section").first
+    expect(first.locator("li").first).to_have_text("Bold x*y one: Update it on two lines, see the notes.")
+    expect(first.locator("li b code")).to_have_text("x*y")
+    expect(first.locator("li a")).to_have_attribute("href", "https://example.invalid/a_b")
+    expect(first.locator("li").nth(1)).to_have_text("<img src=x onerror=alert(1)> [bad](javascript:alert(1))")
+    expect(first.get_by_text("fix: a (123)")).to_be_hidden()               # commits are folded away
+    expect(page.locator("#nt-list section").nth(1)).to_contain_text("No notes were written for this release.")
+    page.get_by_role("button", name="Close").click()
+    expect(page.locator("#notesdlg")).to_be_hidden()
+
+
 def test_the_shorts_come_before_checking_for_clips(page: Page, make_home):
     home = make_home()
     wait_analysed(home)
