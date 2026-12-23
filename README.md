@@ -159,13 +159,21 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 1. On the home page, press *Use my phone*. Windows may ask about its firewall: see below.
 2. Point the phone's camera at the code and open the link.
 
+- **New short**: first what to pick: one of your recipes, from when, how many kills at least and which
+  weapons, with a live count of the moments that match. Then how it looks: one of your styles, with a preview,
+  switches for the title card, kill counter and punch-in, and every other setting under *All options*.
+  Change the name if you like; then you go straight to picking.
 - **Pick**: watch a moment (tap it), then *Accept* or *Skip*, or swipe right or left.
 - **Cuts**: tap a cut to watch it, drag it by ≡ (or use *Move up* and *Move down*), remove it with ✕.
 - *Undo* takes back what you did on that phone, one step at a time.
 - **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
-  to tap on yours) and copy the title and description.
+  to tap on yours) and copy the title and description. *Change how it looks* opens the look of this short again.
 
-Starting, renaming or deleting shorts, trimming, styles, backups and updates stay on the PC. A review page
+What you choose on the phone is saved with that short only: your recipes and styles stay as they are. Music, an
+intro, an outro and a watermark picture are files on the PC, so they're picked there. If the style has one, the
+phone can switch it off, and on again, for that short.
+
+Renaming or deleting shorts, trimming, changing recipes and styles, backups and updates stay on the PC. A review page
 left open there follows what you do on the phone when you go back to it.
 
 Phone access is off until you press *Use my phone*, and stays on until you press *Turn off* there or close
@@ -204,8 +212,8 @@ the PC itself, phone access on or not. Without a code, a visitor sees a page tha
 It uses plain http, as a page on a home network can't easily have https. So use it at home, not on Wi-Fi you share with
 strangers. Someone on your Wi-Fi who knows how to listen in on other devices could see what your phone
 sees, and with more effort pose as your phone while access is on: look at your shorts and moments, accept, skip,
-reorder, remove cuts and build. They could not delete shorts, or reach your other files, settings or the rest of
-the tool. *Turn off* ends it for everyone.
+reorder, remove cuts, build, start new shorts and change how a short looks. They could not delete shorts, change
+your recipes and styles, point the tool at a file, or reach your other files, settings or the rest of the tool. *Turn off* ends it for everyone.
 
 ## Setup
 

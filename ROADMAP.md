@@ -334,15 +334,20 @@ later on, is still tried again by every analysis.
   DaVinci Resolve with the zip `dev/resolve_test.py` makes: *Export* beside *Build*, a timeline file or
   one video per cut. Final Cut Pro 7 XML: Resolve can merge the audio tracks of FCPXML, and an EDL has
   no file paths. Not done: the short's texts, transitions, music and vertical framing in the timeline.
-- **P32. Review on your phone.** First part done 2026-12-23 (`bf6/phone.py`, `web/phone.html`; *Use my
+- ~~**P32. Review on your phone.**~~ Done 2026-12-23 (`bf6/phone.py`, `web/phone.html`; *Use my
   phone* on the home page): a page of its own for iPhone and Android, for at home: the shorts, picking by
   button or swipe, order and removal of cuts, undo, building with *Cancel* (also of a build that runs:
   `Jobs.stop_build`), watching, saving, copying title and description. A second server on a home network
   address with only those actions; off by default; a QR code per phone that works once. Not on the PC's
-  pages: they stay as they are, on 127.0.0.1. Tested in Chrome at common phone sizes; not yet on a real
-  iPhone or Android phone.
+  pages: they stay as they are, on 127.0.0.1.
+  *New short* there, in two screens (`web/phone-new.js`): what to pick (any recipe, when, kills at least,
+  weapons, a live count) and how it looks (any style with a preview, and every option of the PC's style form).
+  *Change how it looks* opens the second one for a short that exists. All of it is saved with that short: the
+  phone can't change recipes or styles, and its server refuses paths of files (music, intro, outro, watermark
+  picture), which it can only switch off and on for a short whose style has them.
+  Tested in Chrome at common phone sizes; not yet on a real iPhone or Android phone.
   Not done: https (the phone's own share sheet needs it, and it would stop listening in); a review of whole
-  streaks, stars, filters and sort on the phone; starting a new short; trimming; *Cancel* for a running
+  streaks, stars, filters and sort on the phone; trimming; *Cancel* for a running
   build on the PC's pages. Left out on purpose: deleting and renaming shorts, backups, updates, settings.
 
 ## Decided against

@@ -96,12 +96,16 @@ Windows paths and Edge above and below:
   handlers (CSP). Tests and tries use `dev/phone_here.py` (127.0.0.1): a server on the real address
   makes Windows ask about its firewall.
 - The review page saves its whole cut list: a change made to it elsewhere (the phone) must call
-  `RV.changed_by_phone`, or an open page undoes it.
+  `RV.changed_by_phone`, or an open page undoes it. The same goes for its style changes (`api/style_changes`).
+- The phone's *New short* and look screens (`web/phone-new.js`, `phone.make` and `phone.set_look`) write only in the
+  short's folder. A recipe or style is taken by its listed name (`phone._listed`), never by path, and a setting in
+  `presets.FILES` is refused: the phone only switches such a file off, and the short's `switched-off.json` keeps
+  which one it was. A new style setting that names a file goes in `presets.FILES`.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
   (tests/test_keys_page.py compares them).
-- `web/style.js` (the style form of the presets and review pages) also draws the review page's
-  live preview: `drawStyled` mirrors build.py's `framing_filters` and `cut_filters`. Change them
-  together, and compare the preview with a built frame. Fonts, colors and the watermark's picture:
+- `web/style.js` (the style form of the presets, review and phone pages: no inline handlers, and no global names
+  that one of those pages has) also draws the live preview of the last two: `drawStyled` mirrors build.py's
+  `framing_filters` and `cut_filters`. Change them together, and compare the preview with a built frame. Fonts, colors and the watermark's picture:
   `bf6/looks.py`, for both. A font is there twice: `.woff2` for the pages, and the same unpacked to
   `.ttf` (fontTools, `flavor = None`) for ffmpeg, whose Windows build crashes on a `.woff2`.
 - A setting added to the title card, counter or watermark goes in `looks.ADDED` with its default, or every
