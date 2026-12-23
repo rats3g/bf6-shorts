@@ -239,7 +239,7 @@ def delete_video(name: str) -> dict:
     if not view["rebuildable"]:
         raise ValueError(f"{name} couldn't be built again: {view['why']}")
     R.video(name).unlink()
-    # timeline.json describes that video only; build writes it again. last_audio isn't needed
+    # timeline.json describes that video only; build writes it again. last_build isn't needed
     # while every cut can be made again, which is the condition above.
     (R.short_dir(name) / "timeline.json").unlink(missing_ok=True)
     log(f"Deleted the video of {name} ({size_text(view['video_size'])}); build it again from its page")

@@ -271,3 +271,19 @@ def test_the_transition_warning_is_about_the_first_kill_the_cut_shows(lib, monke
     assert not built_with(40.5)        # the kill at 40 is trimmed off; the one at 42 is 1.5 s in
     assert built_with(41.8)
     assert not built_with(42.5)        # no kill left to spoil
+
+
+def test_a_corrected_weapon_keeps_a_missing_clips_rendered_cut(lib):
+    """The cut's file is named after what was rendered, the weapon too: with that corrected, the
+    build left the cut out, and clean-up deleted the only copy of it."""
+    seg = {"src_id": "gone", "in": 7.0, "out": 12.0, "label": "single", "weapons": "B36A4", "kill_times": [10.0],
+           "counter_offset": 0, "audio": [1]}
+    f = put(f"cuts/{B.cut_file(seg, R.find_style(R.DEFAULT_STYLE)).name}")
+    R.video("s").write_bytes(b"mp4")
+    B.write_timeline("s", [{**seg, "moment_id": "gone_1000"}], [0.0])
+    plan = B.plan_short("s", quiet=True)           # moments.csv says M4A1 now
+    assert not plan["skipped"] and files_of(plan)["gone_1000"].name == f.split("/")[1]
+    D.clean()
+    assert (WORK / f).exists()
+    B.R.set_style("s", "vertical-2k")              # another picture: that file isn't it
+    assert B.plan_short("s", quiet=True)["skipped"] == [("gone_1000", "its clip is missing")]

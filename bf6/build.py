@@ -299,6 +299,10 @@ def timeline(durs: list[float], trans: list[tuple[str, float]]) -> list[float]:
     return [round(t, 3) for t in starts]
 
 
+# What a cut was rendered with that a correction on the kill page can change (cut_file covers them).
+AS_RENDERED = ("label", "weapons", "kill_times")
+
+
 def write_timeline(name: str, cuts: list[dict], starts: list[float], made_from: dict | None = None):
     """shorts/<name>/timeline.json: which moment plays when in the built video (upload help's
     thumbnail frame and suggestions), tied to that video by its size and time. made_from: the
@@ -307,15 +311,15 @@ def write_timeline(name: str, cuts: list[dict], starts: list[float], made_from: 
     atomic_write_json(R.short_dir(name) / "timeline.json", {
         "video": {"size": st.st_size, "mtime": st.st_mtime}, "made_from": made_from,
         "cuts": [{"moment_id": c["moment_id"], "in": float(c["in"]), "out": float(c["out"]), "start": t,
-                  "audio": c.get("audio") or []}
+                  "audio": c.get("audio") or [], **{k: c[k] for k in AS_RENDERED if k in c}}
                  for c, t in zip(cuts, starts)]})
 
 
-def last_audio(name: str) -> dict:
-    """The audio tracks each cut of the short's last build used, by (moment, in, out): a cut
-    whose clip is gone since is found in work/cuts by them (plan_short)."""
+def last_build(name: str) -> dict:
+    """What each cut of the short's last build was rendered with (audio tracks, AS_RENDERED), by
+    (moment, in, out): a cut whose clip is gone since is found in work/cuts by them (plan_short)."""
     tl = read_json(R.short_dir(name) / "timeline.json", {}) or {}
-    return {(c.get("moment_id"), round(float(c.get("in", 0)), 2), round(float(c.get("out", 0)), 2)): c.get("audio") or []
+    return {(c.get("moment_id"), round(float(c.get("in", 0)), 2), round(float(c.get("out", 0)), 2)): c
             for c in tl.get("cuts", []) if isinstance(c, dict)}
 
 
@@ -432,8 +436,9 @@ def plan_short(name: str, quiet: bool = False) -> dict:
         kt = [float(t) for t in m["kill_times"].split(";")]
         a, b = float(r["in"]), float(r["out"])
         if gone:
-            before = last_audio(name) if before is None else before
-            picked, notes = before.get((r["moment_id"], round(a, 2), round(b, 2)), []), []
+            before = last_build(name) if before is None else before
+            was = before.get((r["moment_id"], round(a, 2), round(b, 2)), {})
+            picked, notes = was.get("audio") or [], []
         else:
             picked, notes = A.resolve(info["path"], r.get("audio") or default_audio)
         if notes and not quiet:
@@ -443,8 +448,11 @@ def plan_short(name: str, quiet: bool = False) -> dict:
                "transition": r.get("transition") or "", "counter_offset": total_kills if short_mode else 0,
                "clip_gone": gone}
         seg["file"] = cut_file(seg, style)
-        if gone and not seg["file"].exists():       # what an older version rendered is all there is
+        if gone and not seg["file"].exists():       # what an older version rendered is all there is,
             seg["file"] = cut_file(seg, style, before_v012=True)
+        if gone and not seg["file"].exists():       # or what was rendered before a kill was corrected
+            seg.update({k: was[k] for k in AS_RENDERED if k in was})      # (kept so by the next build)
+            seg["file"] = cut_file(seg, style)
         if gone and not seg["file"].exists():
             skipped.append((r["moment_id"], "its clip is missing"))
             continue
@@ -541,7 +549,7 @@ def build_short(name: str) -> Path:
     prog.step()
     final = d / f"{name}.mp4"
     os.replace(final_tmp, final)
-    write_timeline(name, [{"moment_id": sg["id"], "in": sg["in"], "out": sg["out"], "audio": sg["audio"]} for sg in segs],
+    write_timeline(name, [{**sg, "moment_id": sg["id"]} for sg in segs],
                    timeline(durs, trans)[first:first + len(segs)], made_from)
     shutil.rmtree(tmpdir, ignore_errors=True)
     total = probe_duration(final)
