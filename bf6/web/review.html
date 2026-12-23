@@ -443,6 +443,7 @@ async function load() {
     StyleForm.mount($('f-style'), S.style_choices, S.watermark_defaults);
     fillStyle();
     readHash();
+    if (early) early();
     if (building()) pollBuild();
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
@@ -529,8 +530,10 @@ async function post(url, body) {
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
 }
+let early = null;      // a tab or Customize clicked before the first load: done after it
 function show(t) {
   if (deleted) return;
+  if (!S) { early = () => show(t); return; }
   tab = t;
   for (const v of ['c', 'l', 'v']) { $('view-' + v).hidden = t !== v; $('tab-' + v).classList.toggle('on', t === v); }
   if (t !== 'v') $('bv').pause();
@@ -1550,7 +1553,10 @@ function showSide(s) {
   if (s === 's' && first >= 0 && (sel === null || S.cutlist[sel].missing)) sel = first;   // a cut to preview it on
   renderSide(); renderCut();
 }
-function openStyle() { show('l'); showSide('s'); }
+function openStyle() {
+  if (!S) { early = openStyle; return; }
+  show('l'); showSide('s');
+}
 function stepCut(d) {
   let i = (sel === null ? -1 : sel) + d;
   while (S.cutlist[i] && S.cutlist[i].missing) i += d;
