@@ -7,6 +7,9 @@ biggest moment's last kill, a moment later: from the built video (its overlays a
 what viewers see) when the timeline says where that is, else from the recording, cropped to
 9:16 (sharper than the 360p preview, which is the last resort).
 
+A title, description or tags you changed are kept in shorts/<name>/upload.json, and used in place
+of the suggestion, also after a new build, until you ask for the suggestions again.
+
 The thumbnail's text (the short's name until it's edited) and its look are kept in
 shorts/<name>/thumbnail.json; the review page draws it over the frame. Not in recipe.yaml: it
 isn't in the video, so changing it doesn't make a build out of date. A short without its own
@@ -26,6 +29,7 @@ from .util import ROOT, WORK, atomic_write_json, find_tool, log, parse_dt, read_
 
 TITLE_MAX = 100          # YouTube's limits
 DESCRIPTION_MAX = 5000
+TEXTS = {"title": "title", "description": "description", "tags": "tags_text"}    # in upload.json: in suggest()
 TAGS_MAX = 500           # counted as YouTube does: commas, and quotes around a tag with a space
 HASHTAGS = ["#Battlefield6", "#BF6", "#Shorts"]   # the first three show above the title
 WEAPON_HASHTAGS = 5      # YouTube ignores every hashtag of a video with more than 15
@@ -389,10 +393,34 @@ def save_thumbnail_text(name: str, data: dict) -> dict:
     return look
 
 
+def own_text(name: str) -> dict:
+    """The title, description and tags you changed, those that you did."""
+    own = _read(R.short_dir(name) / "upload.json")
+    return {k: own[k] for k in TEXTS if isinstance(own.get(k), str)}
+
+
+def save_text(name: str, data: dict) -> dict:
+    """Keeps the changed ones of title, description and tags for the short; one that is the
+    suggestion again follows it from then on. {"again": True}: back to every suggestion."""
+    own = {}
+    if not data.get("again"):
+        suggested = suggest(_rows(name)[0], with_streaks())
+        own = {**own_text(name), **{k: data[k] for k in TEXTS if isinstance(data.get(k), str)}}
+        own = {k: v for k, v in own.items() if k not in data or v != suggested[TEXTS[k]]}
+    f = R.short_dir(name) / "upload.json"
+    if own:
+        atomic_write_json(f, own)
+    else:
+        f.unlink(missing_ok=True)
+    return own
+
+
 def for_short(name: str) -> dict:
-    """The review page's upload help: suggestions, and the thumbnail's address and source."""
+    """The review page's upload help: suggestions or what you made of them, and the thumbnail's
+    address and source."""
     rows, from_video = _rows(name)
     out = suggest(rows, with_streaks())
+    out.update({TEXTS[k]: v for k, v in own_text(name).items()})
     src = thumbnail_source(name)
     v = hashlib.sha1(_key(src).encode()).hexdigest()[:10] if src else ""
     return {**out, "from_video": from_video, "thumbnail": f"api/thumbnail.jpg?v={v}" if src else None,

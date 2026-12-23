@@ -41,7 +41,7 @@ NAME = re.compile(r"backup-\d{8}-\d{6}(-\d+)?")
 PART = re.compile(NAME.pattern + r"\.part")     # being made, or being deleted
 # What is by hand in a short's folder; a file that wasn't there then is removed on going back.
 SHORT_HAND = ("recipe.yaml", "cutlist.csv", "skipped.txt", "used.txt", "style.yaml", "thumbnail.json",
-              "posted.json")
+              "upload.json", "posted.json")
 # timeline.json is about the built video: put back only where there is none.
 SHORT_FILES = (*SHORT_HAND, "timeline.json")
 # Written by the tool alone: a change in these is no reason for another backup.

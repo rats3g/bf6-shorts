@@ -132,7 +132,7 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
 def post(name: str, action: str, data: dict) -> dict:
     """The review page's changes to short `name`: accept, accept_streak, skip, unskip (undo of
     one skip), unskip_all, cutlist, style, style_changes (the short's own changes to its style),
-    style_save_as (those as a new style) or thumbnail-text."""
+    style_save_as (those as a new style), thumbnail-text or upload-text."""
     with _lock:
         short = R.load_short(name)
         recipe = short["recipe"]
@@ -191,6 +191,8 @@ def post(name: str, action: str, data: dict) -> dict:
             return {"ok": True, "style": R.set_style(name, data.get("style") or "")}
         elif action == "thumbnail-text":
             return UP.save_thumbnail_text(name, data)
+        elif action == "upload-text":
+            return {"ok": True, "own": UP.save_text(name, data)}
         elif action == "style_changes":
             PR.save_for_short(name, recipe, data.get("changes"))
             own = PR.for_short(name, recipe)

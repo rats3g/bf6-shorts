@@ -345,6 +345,8 @@ containing:
 - `skipped.txt`: rejected moment ids.
 - `used.txt`: only in a [sequel](#sequels), the moments the shorts before it used.
 - `style.yaml`: this short's own changes to its style, once you make any (see [Reviewing](#reviewing)).
+- `thumbnail.json`, `upload.json`: the text on its thumbnail, and the title, description and tags you
+  changed, once you do.
 - `posted.json`: once you mark it as posted, the date and the link.
 - `<name>.mp4`: written later by `build`.
 
@@ -436,8 +438,9 @@ what ffmpeg said. It stays until the next build, or until you close it.
 title (the biggest moment, or the multi-kills and weapons, within YouTube's 100 characters), a
 description (a line per cut, total kills, when it was recorded, `#Shorts` and the weapons as
 hashtags) and tags (within 500 characters), each with a *Copy* button and a counter that turns
-red past YouTube's limit. They follow the cuts of the built video. Edit them before copying if
-you like; edits aren't saved (*Suggest again* fills in the suggestions again). Below them is
+red past YouTube's limit. They follow the cuts of the built video. What you change is kept with
+the short (`upload.json` in its folder), also after a new build, until *Suggest again* fills in the
+suggestions again; what you left alone follows the new video. Below them is
 the thumbnail, and *Open YouTube Studio* to upload. The tool doesn't upload for you.
 
 **Thumbnail**: the biggest moment's last kill in the built video, with text over it. The text
@@ -663,7 +666,7 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
-| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from) |
+| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
 

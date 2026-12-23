@@ -8,6 +8,7 @@ import subprocess
 
 import pytest
 
+from bf6 import backup as BK
 from bf6 import build as B
 from bf6 import shorts as R
 from bf6 import upload as U
@@ -266,6 +267,32 @@ def test_thumbnail_text_after_a_rename(short):
     U.save_thumbnail_text("t", {"text": "my own"})
     R.rename("t", "s")
     assert U.thumbnail_text("s")["text"] == "my own"
+
+
+def test_changed_text_is_kept_until_the_suggestions_are_asked_for_again(short):
+    texts = lambda n="s": {k: U.for_short(n)[k] for k in ("title", "description", "tags_text")}  # noqa: E731
+    first = texts()
+    U.save_text("s", {"title": "My title", "other": 1, "tags": None})
+    U.save_text("s", {"description": ""})                               # emptied is a change too
+    assert texts() == {**first, "title": "My title", "description": ""}
+
+    # Another cut list, and a new build: the text you left alone follows, yours stays.
+    rows = R.load_short("s")["cutlist"][:1]
+    R.save_cutlist("s", rows)
+    R.video("s").write_bytes(b"video")
+    B.write_timeline("s", rows, [0])
+    new = U.suggest(rows, with_streaks())
+    assert new["title"] != first["title"] and new["tags_text"] != first["tags_text"]
+    assert texts() == {"title": "My title", "description": "", "tags_text": new["tags_text"]}
+    assert "upload.json" in BK.SHORT_HAND
+
+    R.rename("s", "t")
+    U.save_text("t", {"title": new["title"]})                           # the suggestion again: follows it
+    assert json.loads((R.short_dir("t") / "upload.json").read_text(encoding="utf-8")) == {"description": ""}
+    U.save_text("t", {"again": True})
+    assert not (R.short_dir("t") / "upload.json").exists()
+    (R.short_dir("t") / "upload.json").write_text('{"title": 5, "tags":', encoding="utf-8")     # broken
+    assert texts("t") == {k: new[k] for k in first}
 
 
 def test_every_font_is_shipped_with_its_license():

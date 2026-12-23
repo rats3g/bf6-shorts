@@ -356,17 +356,17 @@
       </div>
       <div class="vinfo upload" id="upload">
         <div class="row"><div><b>Upload help</b> <span class="sub" id="upfrom"></span></div>
-          <button class="b small" onclick="loadUpload()" title="Fill in the suggestions again, in place of your edits">Suggest again</button></div>
+          <button class="b small" onclick="suggestAgain()" title="Fill in the suggestions again, in place of your changes">Suggest again</button></div>
         <div><div class="row"><label for="up-title">Title</label><span class="n" id="up-title-n"></span>
           <button class="b small" id="up-title-copy" onclick="copyField('title')">Copy</button></div>
-          <textarea id="up-title" rows="2" oninput="countUpload()"></textarea></div>
+          <textarea id="up-title" rows="2" oninput="editText('title')"></textarea></div>
         <div><div class="row"><label for="up-desc">Description</label><span class="n" id="up-desc-n"></span>
           <button class="b small" id="up-desc-copy" onclick="copyField('desc')">Copy</button></div>
-          <textarea id="up-desc" rows="8" oninput="countUpload()"></textarea></div>
+          <textarea id="up-desc" rows="8" oninput="editText('desc')"></textarea></div>
         <div><div class="row"><label for="up-tags">Tags</label><span class="n" id="up-tags-n"></span>
           <button class="b small" id="up-tags-copy" onclick="copyField('tags')">Copy</button></div>
-          <textarea id="up-tags" rows="3" oninput="countUpload()"></textarea></div>
-        <div class="sub">Edits to these aren't saved: copy them into YouTube Studio.</div>
+          <textarea id="up-tags" rows="3" oninput="editText('tags')"></textarea></div>
+        <div class="sub">What you change is kept with the short, also after a new build, until you press <i>Suggest again</i>.</div>
         <div><b>Thumbnail</b> <span class="sub" id="upthumbsub"></span></div>
         <div class="thumb"><canvas id="upthumb" role="img" aria-label="Thumbnail" hidden></canvas>
           <div>
@@ -546,7 +546,7 @@ async function renameShort() {
   await flushStyle();      // an edit still to be saved goes to the short's old address
   $('rengo').disabled = true;
   if (txTimer) saveText();
-  await saving; await sendThumb();   // changes not sent yet
+  await saving; await sendThumb(); await sendText();   // changes not sent yet
   const v = $('bv'); v.pause(); v.removeAttribute('src'); v.load();   // Windows can't rename a folder with an open file
   const r = await req('api/rename', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
   const res = await r.json();
@@ -1417,13 +1417,14 @@ function renderBuild() {
   }
 }
 // Upload help: a title, description, tags and thumbnail frame suggested for YouTube (api/upload).
-// Edits stay on the page; a new build or Suggest again fills in the suggestions again.
+// A changed one is kept with the short (api/upload-text), also after a new build, until Suggest again.
 let UP = null, thumbImg = null;
 const UP_FROM = {video: 'built video', clip: 'recording', preview: 'preview'};
 async function loadUpload() {
-  await sendThumb();   // an edit not sent yet
+  await sendThumb(); await sendText();   // edits not sent yet
   UP = await (await fetch('api/upload')).json();
-  for (const [k, v] of [['title', UP.title], ['desc', UP.description], ['tags', UP.tags_text]]) $('up-' + k).value = v;
+  for (const [k, v] of [['title', UP.title], ['desc', UP.description], ['tags', UP.tags_text]])
+    if (!(UP_KEY[k] in upEdits)) $('up-' + k).value = v;      // else typed since
   countUpload();
   $('upfrom').textContent = `from the ${UP.from_video ? 'built video' : 'cut list'}` + (UP.missing ? ` (${UP.missing} missing left out)` : '');
   $('upthumb').hidden = $('upsave').hidden = $('thopts').hidden = !UP.thumbnail;
@@ -1439,6 +1440,32 @@ async function loadUpload() {
   try { await img.decode(); } catch (e) { $('upthumbsub').textContent = 'The frame could not be read.'; return; }
   thumbImg = img;
   await drawThumb();
+}
+const UP_KEY = {title: 'title', desc: 'description', tags: 'tags'};
+let upEdits = {}, upTimer = null, upBusy = Promise.resolve();      // edits not sent yet
+function editText(k) {
+  upEdits[UP_KEY[k]] = $('up-' + k).value;
+  if (UP) countUpload();
+  clearTimeout(upTimer); upTimer = setTimeout(sendText, 400);
+}
+const postText = body => upBusy = upBusy.then(async () => {      // one after the other
+  try {
+    const r = await fetch('api/upload-text', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    if (!r.ok) throw new Error();
+    return true;
+  } catch (e) { return false; }
+});
+async function sendText() {
+  clearTimeout(upTimer);
+  const edits = upEdits;
+  if (!Object.keys(edits).length) return upBusy;
+  upEdits = {};
+  if (!await postText(edits)) { upEdits = {...edits, ...upEdits}; status('Could not keep the upload text'); }
+}
+async function suggestAgain() {
+  clearTimeout(upTimer); upEdits = {};
+  if (await postText({again: true})) await loadUpload();
+  else status('Could not fill in the suggestions');
 }
 // The thumbnail: the frame with the text drawn over it, here on the page, so what you see is
 // the file that Save thumbnail writes. The text and its look are kept with the short.
@@ -1535,7 +1562,8 @@ async function sendThumb() {
 addEventListener('pagehide', () => {
   if (deleted) return;
   if (editThumb.unsent) leaveWith('api/thumbnail-text', thumbLook());
-  sendThumb();
+  if (Object.keys(upEdits).length) leaveWith('api/upload-text', upEdits);
+  sendThumb(); sendText();
 });
 // The text's lines: its own line breaks, and wrapped between words where it gets too wide.
 function wrapText(c, text, max) {

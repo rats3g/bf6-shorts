@@ -844,6 +844,43 @@ def test_upload_help_on_the_video_tab(page: Page, review):
     expect(studio).to_have_attribute("target", "_blank")
 
 
+def test_upload_text_is_kept(page: Page, review):
+    with_video(review)
+    page.goto(review.url + "#video")
+    title, desc, tags = (page.locator(f"#up-{k}") for k in ("title", "desc", "tags"))
+    expect(title).to_have_value(re.compile("8 kills"))
+    suggested = [x.input_value() for x in (title, desc, tags)]
+    f = review.short / "upload.json"
+    assert not f.exists()
+    title.fill("My title")
+    wait_until(lambda: f.exists(), 5, "the title")
+    desc.fill("My words")
+    page.reload()                                            # at once: sent as the page goes
+    expect(title).to_have_value("My title")
+    expect(desc).to_have_value("My words")
+    expect(tags).to_have_value(suggested[2])
+
+    # A new build: another video, of fewer cuts. What was typed stays, also what isn't saved yet.
+    cut = api(review, "api/state")["cutlist"]
+    api(review, "api/cutlist", {"items": cut[:1]})
+    title.fill("Typed just now")
+    with open(review.short / "demo.mp4", "ab") as v:
+        v.write(b"\0" * 8)
+    page.evaluate("async () => { await load(); $('bv').dataset.src = ''; renderBuild(); }")
+    expect(tags).not_to_have_value(suggested[2])
+    expect(title).to_have_value("Typed just now")
+    expect(desc).to_have_value("My words")
+    wait_until(lambda: json.loads(f.read_text(encoding="utf-8")) == {"title": "Typed just now", "description": "My words"},
+               5, "the edits")
+
+    page.get_by_role("button", name="Suggest again").click()
+    expect(title).to_have_value(re.compile("^TRIPLE kill"))
+    expect(desc).not_to_have_value("My words")
+    assert not f.exists()
+    page.reload()
+    expect(title).to_have_value(re.compile("^TRIPLE kill"))
+
+
 def test_thumbnail_text(page: Page, review):
     import shutil
     import cv2

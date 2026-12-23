@@ -285,9 +285,9 @@ later on, is still tried again by every analysis.
 - ~~**P20. Keyboard in the cut list.**~~ Done 2026-12-23: Space presses a button you went to with Tab
   (*Remove*, say); after a mouse click on a button it still plays the cut. The arrow keys step one frame
   of the recording, whatever its frame rate (`fps` in `clips.json`; it was always 1/30 s).
-- **P21. Keep my upload text.** Changes to the suggested title, description and tags are gone on
-  reload. Where: `loadUpload` in `review.html`, a file beside `timeline.json`. Size S, complexity low,
-  risk low (a rebuilt short must offer the new suggestion). Value low to medium.
+- ~~**P21. Keep my upload text.**~~ Done 2026-12-23 (`upload.json` in the short's folder, backed up like
+  the rest): a title, description or tags you changed stay, also after a new build, until *Suggest
+  again*. The ones you didn't change follow the new video.
 - **P22. "Changed" after the style itself changes.** A built short shows "changed" for its own files,
   not when the style it uses was edited on the presets page. Where: `shorts.fingerprint` (add the
   merged style). Size S, complexity low, risk low (one edit marks many shorts). Value low.
