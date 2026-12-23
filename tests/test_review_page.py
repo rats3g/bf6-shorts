@@ -896,6 +896,8 @@ def test_thumbnail_fonts_refused_or_not_supported(page: Page, review):
     font.select_option(label="More fonts from this PC…")
     expect(note).to_contain_text("hasn't allowed")
     expect(font).to_have_value("Roboto")
+    page.evaluate("drawThumb()")                                          # the frame came in only now
+    expect(note).to_contain_text("hasn't allowed")
     page.evaluate("window.fontState = 'denied'")
     note.get_by_role("button", name="Ask again").click()
     expect(note).to_contain_text("site settings")

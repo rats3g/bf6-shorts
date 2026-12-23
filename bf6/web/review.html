@@ -1366,7 +1366,10 @@ const MORE = '\n';               // the menu entry's value: no font's name
 const pcFonts = {};              // family -> its faces' PostScript names, best first
 const faces = {};                // family -> loading it: the CSS name, or null when it's not on this PC
 let pcListed = false, fontNow = '';
-function thNote(html) { $('th-note').innerHTML = html; $('th-note').hidden = !html; }
+// The note under the thumbnail's options. A draw only takes away its own (a font that isn't on this
+// PC): the one about listing fonts stays until a font is picked.
+let noteDrawn = false;
+function thNote(html, drawn = false) { $('th-note').innerHTML = html; $('th-note').hidden = !html; noteDrawn = drawn; }
 function renderFonts(value) {
   const opt = f => `<option value="${esc(f)}">${esc(f)}</option>`, pc = Object.keys(pcFonts).sort((a, b) => a.localeCompare(b));
   $('th-font').innerHTML = `<optgroup label="Included">${UP.fonts.map(opt).join('')}</optgroup>`
@@ -1409,6 +1412,7 @@ async function pickFont() {
   const f = $('th-font').value;
   if (f === MORE) { $('th-font').value = fontNow; return moreFonts(); }
   fontNow = f;
+  thNote('');
   await loadFace(f);       // it may settle on another face, which is kept too
   if ($('th-font').value === f) editThumb();
 }
@@ -1460,7 +1464,8 @@ async function drawThumb() {
   if (!thumbImg) return;
   const font = $('th-font').value, css = await loadFace(font), face = `"${css || await loadFace(UP.fonts[0])}"`;
   if ($('th-font').value !== font) return;   // another font picked while this one loaded: its draw follows
-  thNote(css ? '' : `${esc(font)} isn't on this PC: shown in ${esc(UP.fonts[0])}.`);
+  if (!css) thNote(`${esc(font)} isn't on this PC: shown in ${esc(UP.fonts[0])}.`, true);
+  else if (noteDrawn) thNote('');
   const L = thumbLook();
   const cv = $('upthumb'), c = cv.getContext('2d');
   const W = cv.width = 1080, H = cv.height = Math.round(1080 * thumbImg.naturalHeight / thumbImg.naturalWidth);
