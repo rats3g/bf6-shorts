@@ -65,7 +65,9 @@ def _excluded(path: Path, patterns: list[str]) -> bool:
         rel = None
     for pat in patterns or []:
         pat = _expand(pat).replace("\\", "/").lower()
-        if fnmatch.fnmatch(full, pat) or (rel and fnmatch.fnmatch(rel, pat)) or fnmatch.fnmatch(path.name.lower(), pat):
+        # A path as it is counts too: a real "Clips [BF6]" is no pattern (nor is it for clip_sources).
+        if pat in (full, rel, path.name.lower()) or fnmatch.fnmatch(full, pat) or (rel and fnmatch.fnmatch(rel, pat)) \
+                or fnmatch.fnmatch(path.name.lower(), pat):
             return True
     return False
 

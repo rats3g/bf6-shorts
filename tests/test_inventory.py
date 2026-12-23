@@ -328,3 +328,18 @@ def test_a_file_another_program_writes_to_is_still_being_written(tmp_path):
     with open(f, "rb"):                                         # a player, say
         assert not I.being_written(f, old)
     assert not I.being_written(f, old)
+
+
+def test_a_clip_with_brackets_in_its_path_can_be_excluded(tmp_path):
+    """As with clip_sources: [ ] in a real path are no pattern."""
+    folder = tmp_path / "Clips [BF6]"
+    folder.mkdir()
+    for n in ("a [1].mp4", "a 1.mp4", "b_trimmed.mp4", "c.mp4"):
+        (folder / n).write_bytes(b"x")
+
+    def left(*exclude):
+        return [p.name for p, _ in I.discover([str(folder)], [str(e) for e in exclude], ["mp4"])]
+
+    assert left(folder / "a [1].mp4") == ["a 1.mp4", "b_trimmed.mp4", "c.mp4"]
+    assert left("a [1].mp4") == ["b_trimmed.mp4", "c.mp4"]            # by name, it's both
+    assert left("**/*_trimmed.mp4", "[c]*") == ["a 1.mp4", "a [1].mp4"]
