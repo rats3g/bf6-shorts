@@ -97,9 +97,12 @@ const Settings = (() => {
     try { got = await postJSON('/api/settings/browse', {path}); } catch (e) { got = {ok: false, res: {error: "The tool isn't answering"}}; }
     if (mine !== looking) return;
     $('pk-err').hidden = got.ok;
-    if (!got.ok) { $('pk-err').textContent = got.res.error || 'Could not open it'; $('pk-use').disabled = true; return; }
+    if (!got.ok) { $('pk-err').textContent = got.res.error || 'Could not open it'; $('pk-n').textContent = ''; $('pk-use').disabled = true; return; }
     at = got.res;
-    if ($('pk-path').value === typed) $('pk-path').value = at.path;       // not over a path being pasted
+    if ($('pk-path').value === typed) {       // not over a path being typed
+      $('pk-path').value = at.path;
+      if (document.activeElement === $('pk-path')) $('pk-path').select();      // pasting replaces it
+    }
     $('pk-up').disabled = at.up === null;
     $('pk-list').innerHTML = at.folders.map((f, i) => `<button type="button" data-i="${i}">${esc(f.name)}</button>`).join('') || '<div class="sub">No folders in here</div>';
     $('pk-list').scrollTop = 0;

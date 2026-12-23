@@ -1127,6 +1127,19 @@ def test_a_folder_picked_and_a_name_typed(page: Page, first_start):
     expect(page.locator("#st-name")).to_have_value("MyOwnName")
 
 
+def test_a_path_pasted_into_the_picker_takes_the_place_of_the_one_there(page: Page, first_start):
+    page.goto(first_start.url)
+    page.click("#st-add")
+    expect(page.locator("#pk-list button")).to_have_count(2)            # loaded, with the Videos folder's path in the field
+    page.keyboard.insert_text(str(first_start.videos / "Holiday"))
+    page.keyboard.press("Enter")
+    expect(page.locator("#pk-n")).to_have_text("1 clip in this folder")
+    page.fill("#pk-path", str(first_start.videos / "nope"))
+    page.press("#pk-path", "Enter")
+    expect(page.locator("#pk-err")).to_contain_text("There is no folder")
+    expect(page.locator("#pk-n")).to_have_text("")                      # that was of the folder before
+
+
 def test_the_form_goes_when_config_yaml_is_filled_in_by_hand(page: Page, first_start):
     page.goto(first_start.url)
     expect(page.locator("#setup")).to_be_visible()
