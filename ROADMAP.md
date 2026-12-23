@@ -304,10 +304,11 @@ later on, is still tried again by every analysis.
 
 ### More features
 
-- **P26. End a cut before I die.** A recipe option that ends the cut just before a death that falls in the
-  seconds after the last kill (`deaths.csv` has the times). In the regression clips that is 13 of
-  105 moments with the usual 2 s. Where: `shorts.default_in_out`, recipe form. Size S to M,
-  complexity low, risk low while off. Value medium.
+- ~~**P26. End a cut before I die.**~~ Done 2026-12-23 (`end_before_death` in a recipe,
+  `shorts.default_in_out`): *End the cut* in the recipe form, off by default. A cut accepted (or
+  *Reset*) from then on ends 0.2 s before a death that falls in the seconds after its last kill, but
+  not sooner than half a second after that kill. In the regression clips that is 13 of 105 moments
+  with the usual 2 s.
 - **P27. Fonts, colors and a logo for the texts.** Title card, counter and watermark are white in one
   font; the thumbnail fonts are already shipped. A picture as a watermark. Where: `build.cut_filters`,
   `font_path`, `drawStyled`, `presets.py`. Size M, complexity medium (preview must match the build),

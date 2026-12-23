@@ -45,6 +45,46 @@ def test_default_in_out_pads_and_clamps_to_the_clip():
     assert R.default_in_out({"padding": {"before": 20, "after": 2}}, M, {"c1": {"duration": 16}}) == (0.0, 16.0)
 
 
+@pytest.mark.parametrize("deaths, out", [
+    ([], 17.0),
+    ([16.5], 16.3),                       # just before it
+    ([15.1], 15.5),                       # right after the last kill: that is still shown
+    ([15.0, 9.0, 11.0], 17.0),            # with or before the last kill: nothing to cut off after it
+    ([16.8, 16.0], 15.8),                 # the first after it
+    ([17.1], 16.9),                       # so close after the end that it could show
+    ([30.0], 17.0),
+])
+def test_a_cut_can_end_before_i_die(deaths, out):
+    clips, deaths = {"c1": {"duration": 100}}, {"c1": deaths, "c2": [15.8]}
+    recipe = {"padding": {"before": 3, "after": 2}}
+    assert R.default_in_out({**recipe, "end_before_death": True}, M, clips, deaths) == (7.0, out)
+    for off in ({}, {"end_before_death": False}, {"end_before_death": None}):         # off unless asked for
+        assert R.default_in_out({**recipe, **off}, M, clips, deaths) == (7.0, 17.0)
+
+
+def test_ending_before_i_die_never_makes_a_cut_longer():
+    recipe = {"padding": {"before": 3, "after": 0.2}, "end_before_death": True}
+    assert R.default_in_out(recipe, M, {}, {"c1": [15.1]}) == (7.0, 15.2)
+    recipe["padding"]["after"] = 2
+    assert R.default_in_out(recipe, M, {"c1": {"duration": 15.3}}, {"c1": [15.1]}) == (7.0, 15.3)
+
+
+def test_the_deaths_come_from_deaths_csv():
+    from bf6 import deaths as DT
+    from bf6.util import DEATHS_CSV
+    try:
+        DT.save([{"clip": "c1", "timestamp": "16.00"}, {"clip": "c1", "timestamp": "40.00"}, {"clip": "c2", "timestamp": "15.50"}])
+        assert R.default_in_out({"end_before_death": True}, M, {}) == (7.0, 15.8)
+    finally:
+        DEATHS_CSV.unlink(missing_ok=True)
+
+
+def test_end_before_death_written_as_text_is_refused():
+    assert R.check_recipe({"end_before_death": True}) and R.check_recipe({"end_before_death": None})
+    with pytest.raises(ValueError, match="end_before_death must be true or false, not 'false'"):
+        R.check_recipe({"end_before_death": "false"})
+
+
 def moment(id, recorded_at, start, kills, conf, weapons):
     return {**M, "id": id, "recorded_at": recorded_at, "start": start, "kills": kills, "min_confidence": conf,
             "weapons": weapons}

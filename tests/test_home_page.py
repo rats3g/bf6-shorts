@@ -335,6 +335,14 @@ def test_recipes_and_styles_open_without_a_hash(page: Page, make_home):
     expect(page.locator("#etitle")).to_have_text("Recipe: all")
     expect(page).to_have_url(home.url + "presets/#recipe=all")
 
+    death = page.get_by_role("checkbox", name="End the cut")
+    expect(death).not_to_be_checked()
+    death.check()
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator("#estat")).to_have_text("Saved")
+    expect(death).to_be_checked()
+    assert "end_before_death: true " in (home.root / "recipes" / "all.yaml").read_text(encoding="utf-8")
+
     page.locator("aside a", has_text="marauders").click()                 # deleting one opens the first again
     expect(page.locator("#etitle")).to_have_text("Recipe: marauders")
     page.once("dialog", lambda d: d.accept())

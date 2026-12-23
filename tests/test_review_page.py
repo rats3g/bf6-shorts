@@ -1515,3 +1515,28 @@ def test_dropping_something_else_on_the_cut_list_changes_nothing(page: Page, rev
     assert [r["moment_id"] for r in cutlist(review)] == ids
     page.locator(".item .n").nth(0).drag_to(page.locator(".item").nth(2))  # a cut still moves
     wait_until(lambda: [r["moment_id"] for r in cutlist(review)] == [ids[1], ids[2], ids[0]], what="the new order")
+
+
+def die(review, *times: float):
+    """Deaths in clip A, seconds into it."""
+    cid = api(review, "api/state")["candidates"][0]["clip"]
+    (review.root / "deaths.csv").write_text("clip,timestamp,recorded_at,respawn,detect_conf\n"
+                                            + "".join(f"{cid},{t:.2f},,,1.00\n" for t in times), encoding="utf-8")
+
+
+def test_accepted_cuts_end_before_i_die(page: Page, review):
+    die(review, 16.0, 40.1)                                               # after the triple (15.0) and right after the single (40.0)
+    f = review.short / "recipe.yaml"
+    f.write_text(f.read_text(encoding="utf-8").replace("end_before_death: false", "end_before_death: true"), encoding="utf-8")
+    page.goto(review.url)
+    for n in (1, 2, 3):
+        page.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
+        expect(page.locator("#nl")).to_have_text(f"({n})")
+    assert [r["out"] for r in cutlist(review)] == ["15.80", "40.50", "28.00"]     # the quad: 2 s after its last kill
+
+    page.locator("#tab-l").click()
+    page.locator(".item").first.click(position=BLANK)
+    page.locator("#editor").get_by_role("button", name="+0.5").last.click()
+    expect(page.locator("#tout")).to_have_text("0:16.3")
+    page.locator("#editor").get_by_role("button", name="Reset").click()
+    expect(page.locator("#tout")).to_have_text("0:15.8")

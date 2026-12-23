@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 from . import audio as A
+from . import deaths as DT
 from . import presets as PR
 from . import shorts as R
 from .inventory import load_clips
@@ -44,12 +45,13 @@ def _state(name: str, order: str | None) -> dict:
     plain = load_moments()
     moments = with_streaks(plain)      # and whole streaks, for cuts that hold one
     clips = load_clips()
+    deaths = DT.by_clip() if recipe.get("end_before_death") else {}
     own = PR.for_short(name, recipe)       # the style, and the short's changes to it
 
     used = set(short["used"])          # a sequel: in the shorts before it
 
     def view(m):
-        a, b = R.default_in_out(recipe, m, clips)
+        a, b = R.default_in_out(recipe, m, clips, deaths)
         return {"id": m["id"], "clip": m["clip"], "clip_name": m.get("clip_name", ""), "recorded_at": m["recorded_at"],
                 "kills": int(m["kills"]), "label": m["label"], "weapons": m["weapons"],
                 "streak": int(m["streak"]) if m.get("streak") else None, "streak_id": m.get("streak_id") or "",

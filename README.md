@@ -528,6 +528,7 @@ weapons: any                    # or [P90, M250]
 confidence_min: 0
 order: kills_desc               # chronological | newest | kills_desc | kills_asc | confidence | weapon | streak_desc
 padding: {before: 3, after: 2}
+end_before_death: false         # true: a cut ends just before I die, when that is in those seconds
 style: vertical-1080p
 ```
 
@@ -537,6 +538,11 @@ those lives, singles included, so a long streak can be cut together without the 
 `order: streak_desc` puts the longest streaks first and keeps each streak's moments together,
 in order. Moments of clips not yet searched for spawns have no streak and don't match a
 `streak_min`.
+
+With `end_before_death: true`, a cut whose moment you die right after ends 0.2 seconds before that
+death instead of `after` seconds after the last kill, but always shows at least half a second after
+that kill. It is about the cuts you accept (and *Reset*), not about ones already in a cut list.
+Deaths come from the kill feed (`deaths.csv`).
 
 A short keeps its own copy of the recipe it was made from (`recipe.yaml` in its folder), so
 changing a recipe changes only the shorts you make after.

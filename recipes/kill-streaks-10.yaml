@@ -8,4 +8,5 @@ order: streak_desc      # chronological | newest | kills_desc | kills_asc | conf
 padding:
   before: 3             # seconds before the first kill
   after: 2              # seconds after the last kill
+end_before_death: false # true: a cut ends just before I die, when that is in those seconds
 style: vertical-1080p   # a style in styles/

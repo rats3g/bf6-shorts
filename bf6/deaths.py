@@ -15,6 +15,14 @@ def load() -> list[dict]:
     return read_csv(DEATHS_CSV)
 
 
+def by_clip() -> dict[str, list[float]]:
+    """When I died, for each clip: seconds into it."""
+    out: dict[str, list[float]] = {}
+    for r in load():
+        out.setdefault(r["clip"], []).append(float(r["timestamp"]))
+    return out
+
+
 def save(rows: list[dict]):
     rows = sorted(rows, key=lambda r: (r.get("recorded_at", ""), r["clip"], float(r["timestamp"])))
     write_csv(DEATHS_CSV, rows, FIELDS)

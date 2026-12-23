@@ -30,6 +30,7 @@ RECIPE_DEFAULTS = {
     "confidence_min": 0,
     "order": "chronological",
     "padding": {"before": 3, "after": 2},
+    "end_before_death": False,
     "style": R.DEFAULT_STYLE,
 }
 
@@ -76,6 +77,7 @@ COMMENTS = {
         "order": ([], " | ".join(R.ORDERS)),
         "padding.before": ([], "seconds before the first kill"),
         "padding.after": ([], "seconds after the last kill"),
+        "end_before_death": ([], "true: a cut ends just before I die, when that is in those seconds"),
         "style": ([], "a style in styles/"),
     },
     "style": {
@@ -290,6 +292,7 @@ def check_recipe(r: dict) -> dict:
         pad = r["padding"] = dict(RECIPE_DEFAULTS["padding"])
     _num(pad, "before", "Seconds before the first kill", 0, 60)
     _num(pad, "after", "Seconds after the last kill", 0, 60)
+    _flag(r, "end_before_death")
     if path_of("style", r.get("style", "")) is None:
         raise Invalid(f"No style called {r.get('style')!r}")
     r["style"] = path_of("style", r["style"]).stem

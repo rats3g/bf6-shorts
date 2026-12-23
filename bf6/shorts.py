@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 
 import yaml
 
+from . import deaths as DT
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
@@ -150,6 +151,8 @@ def check_recipe(r: dict) -> dict:
     pad, rec = r.get("padding") or {}, r.get("recorded") or {}
     for k in ("before", "after"):
         check(pad, k, float, "a number", f"padding {k}")
+    if not isinstance(r.get("end_before_death") or False, bool):
+        raise ValueError(f"end_before_death must be true or false, not {r['end_before_death']!r}")
     for k, read, what in (("since", parse_since, "a time like 18h, 3d or 2w"), ("from", parse_dt, "a date"),
                           ("to", parse_dt, "a date")):
         if rec.get(k):
@@ -529,7 +532,16 @@ def select(recipe: dict, moments: list[dict] | None = None, order: str | None = 
     return out
 
 
-def default_in_out(recipe: dict, m: dict, clips: dict | None = None) -> tuple[float, float]:
+# end_before_death: the cut ends this long before my death (found in 3 samples a second, so its time
+# can be 0.17 s off), and never sooner than KILL_SHOWN after the last kill.
+BEFORE_DEATH = 0.2
+KILL_SHOWN = 0.5
+
+
+def default_in_out(recipe: dict, m: dict, clips: dict | None = None,
+                   deaths: dict[str, list[float]] | None = None) -> tuple[float, float]:
+    """The In and Out a moment gets when it's accepted. clips, deaths (deaths.by_clip()): read when
+    not given."""
     pad = recipe.get("padding") or {}
     before, after = float(pad.get("before", 3)), float(pad.get("after", 2))
     ts = [float(t) for t in m["kill_times"].split(";")]
@@ -539,6 +551,10 @@ def default_in_out(recipe: dict, m: dict, clips: dict | None = None) -> tuple[fl
     b = ts[-1] + after
     if dur:
         b = min(dur, b)
+    if recipe.get("end_before_death") is True:
+        died = [t for t in (DT.by_clip() if deaths is None else deaths).get(m["clip"], []) if ts[-1] < t]
+        if died:
+            b = min(b, max(min(died) - BEFORE_DEATH, ts[-1] + KILL_SHOWN))
     return round(a, 2), round(b, 2)
 
 
