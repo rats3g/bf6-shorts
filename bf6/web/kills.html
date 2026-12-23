@@ -266,6 +266,7 @@ function confirmKill() { const w = ($('wpn').value || '').trim(); if (!w) { $('m
 function notAKill() { decide({not_a_kill: true}); }
 
 document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;     // the browser's own shortcuts
   const t = e.target;
   const typing = (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) && t.type !== 'checkbox') || t.isContentEditable;
   if (e.key === 'Enter') {

@@ -297,3 +297,16 @@ def test_what_you_type_before_the_candidates_come_stays(page: Page, kills_page, 
     expect(page.locator(".cand")).to_have_count(3)
     assert names(page)[0] in PISTOLS
     expect(page.locator("#wpn")).to_have_value(names(page)[0])
+
+
+def test_browser_shortcuts_decide_nothing(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    before = (tmp_path / "kills.csv").read_bytes()
+    page.fill("#wpn", "SCW-10")
+    page.evaluate("document.activeElement.blur()")
+    for keys in ("Alt+n", "Control+Enter", "Alt+ArrowRight"):
+        page.keyboard.press(keys)
+    page.wait_for_timeout(300)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    assert (tmp_path / "kills.csv").read_bytes() == before

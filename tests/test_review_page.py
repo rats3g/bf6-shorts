@@ -925,3 +925,16 @@ def test_double_clicking_accept_adds_the_moment_once(page: Page, review):
     assert [r["moment_id"] for r in cutlist(review)] == [first]
     api(review, "api/accept", {"id": first})                              # or another tab, still showing it
     assert [r["moment_id"] for r in cutlist(review)] == [first]
+
+
+def test_browser_shortcuts_do_not_change_the_cut(page: Page, review):
+    first = accept_all(review)[0]
+    open_cut(page, review, 0)
+    page.evaluate("vid.currentTime += 2")
+    for keys in ("Control+i", "Control+Shift+I", "Control+o", "Alt+i", "Meta+o"):
+        page.keyboard.press(keys)
+    expect(page.locator("#tin")).to_have_text("0:07.0")
+    page.keyboard.press("Control+p")                                      # print, not Play cut
+    page.wait_for_timeout(200)
+    assert page.evaluate("vid.paused")
+    assert float(cutlist(review)[0]["in"]) == first["in"]

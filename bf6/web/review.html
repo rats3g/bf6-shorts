@@ -1449,7 +1449,7 @@ async function openFolder() {
 }
 
 document.addEventListener('keydown', e => {
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); stopAll(); }
   if (tab !== 'l' || sel === null || !vid) return;
   if (e.key === 'i' || e.key === 'I') setIn();
