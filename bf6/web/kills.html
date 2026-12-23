@@ -205,7 +205,10 @@ function show(i) {
   candidatesFor(k).then(() => {
     if (D.kills[cur] !== k) return;          // moved on meanwhile
     $('cands').innerHTML = candsHtml(k);
-    if (!picked) { pick = defaultPick(k); $('wpn').value = pick ?? ''; }
+    if (!picked) {
+      pick = defaultPick(k); $('wpn').value = pick ?? '';
+      if (document.activeElement === $('wpn')) $('wpn').select();    // about to type: that replaces it
+    }
     markPick();
   });
   D.kills.slice(cur + 1, cur + 3).forEach(candidatesFor);

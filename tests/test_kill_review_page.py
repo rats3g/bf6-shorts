@@ -112,6 +112,22 @@ def test_enter_in_the_weapon_box_or_on_the_page_confirms_the_weapon(page: Page, 
     assert saved_weapon(tmp_path, 30.0) == ("NSW-4", "true")
 
 
+def test_typing_replaces_a_suggestion_that_arrives_late(page: Page, kills_page):
+    held = []
+    page.route("**/api/candidates*", lambda route: held.append(route))
+    page.goto(kills_page)
+    expect(page.locator("#cands-wait")).to_be_visible()
+    page.evaluate("pick = $('wpn').value = ''")       # a kill without a name yet
+    page.locator("#wpn").click()
+    page.wait_for_timeout(200)
+    assert held
+    for route in held:
+        route.fulfill(json={"candidates": [{"weapon": "SCW-10", "sim": 0.9, "icon": "", "text": "SCW-10"}]})
+    expect(page.locator("#wpn")).to_have_value("SCW-10")
+    page.keyboard.type("NSW-4")
+    expect(page.locator("#wpn")).to_have_value("NSW-4")
+
+
 # The queue in make_lib's order: 0:10, 0:20, 0:40 (group 01), 0:30, 0:50 (group 02), 0:05 (M4A1).
 
 def test_search_filters_the_queue(page: Page, kills_page):
