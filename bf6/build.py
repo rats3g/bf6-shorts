@@ -418,6 +418,9 @@ def finish_audio(src: Path, dst: Path, style: dict):
 
 
 # ---------------------------------------------------------------- main
+CLIP_MISSING = "its clip is missing"      # why plan_short skips a cut
+
+
 def plan_short(name: str, quiet: bool = False) -> dict:
     """What `build` renders for the short, without rendering: {"style", "segs" (the cuts, in
     order), "extras" (intro and outro), "skipped": [(moment id, why)]}. Each segment's "file"
@@ -468,7 +471,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
             seg.update({k: was[k] for k in AS_RENDERED if k in was})      # (kept so by the next build)
             seg["file"] = cut_file(seg, style)
         if gone and not seg["file"].exists():
-            skipped.append((r["moment_id"], "its clip is missing"))
+            skipped.append((r["moment_id"], CLIP_MISSING))
             continue
         segs.append(seg)
         total_kills += sum(1 for t in kt if a <= t <= b)

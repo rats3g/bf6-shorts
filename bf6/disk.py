@@ -6,13 +6,17 @@ kill images (detection). Each file of a cache is
 
   used       something current needs it: kept
   only copy  used, and its clip is missing, so it can't be made again: kept
+  unsure     a short can't be read or planned (a typing mistake in its recipe or style, say), or
+             its last build had a cut of a missing clip that isn't rendered as the short is now
+             (another style or trim): it can't be told which files are that short's, and one may
+             be the only copy. Kept until the short is put right, goes back, or is built without it
   unused     nothing needs it: clean-up deletes it
 
 Unused, by cache:
   previews  a moment that no longer exists (moments merge or split when kills change), a
             whole streak no cut list holds, or a moment of a missing clip that no cut list
             holds (made again by analysis if the clip comes back)
-  cuts      no short's cut list (as it is now, in its style) renders it; a short going back to
+  cuts      no short's cut list (as it is now, in its style) renders it: a short going back to
             an old version renders it again. Cuts of a missing clip that a short uses are the
             only copy: build uses them in place of the clip (build.plan_short).
   mixes     a moment no short's cut list holds
@@ -71,25 +75,34 @@ class Facts:
     def __init__(self):
         self.clips = load_clips()
         self.moments = with_streaks()
-        self.shorts = [s["name"] for s in R.list_shorts()] if SHORTS.exists() else []
+        good, bad = R.read_shorts()
+        unreadable = {s["name"]: ": ".join(x for x in (s["file"], s["why"]) if x) for s in bad}
+        self.shorts = [s["name"] for s in good] + list(unreadable)
         self.in_cuts: set[str] = set()       # moment ids some cut list holds
         self.cut_files: dict[str, bool] = {}  # work/cuts names some short renders -> its clip is gone
         self.plans: dict[str, dict] = {}
+        self.unplanned: dict[str, str] = {}   # shorts whose rendered cuts can't be told -> why
+        self.unknown_moments = False          # a cut list can't be read: any moment may be in it
         for name in self.shorts:
-            try:
-                short = R.load_short(name)
-            except SystemExit:
-                continue
-            self.in_cuts |= {r["moment_id"] for r in short["cutlist"]}
+            try:                              # on its own: a wrong recipe or length leaves its moments known
+                self.in_cuts |= {r["moment_id"] for r in read_csv(R.short_dir(name) / "cutlist.csv")}
+            except Exception:
+                self.unknown_moments = True
             try:
                 plan = B.plan_short(name, quiet=True)
-            except (Exception, SystemExit) as e:  # a style that no longer loads, say: its cuts count as unused
-                log(f"  disk: can't tell which cuts {name} uses ({e})")
+            except (Exception, SystemExit) as e:  # a style that no longer loads, say
+                self.unplanned[name] = unreadable.get(name) or R.why_unreadable(e)
                 continue
             self.plans[name] = plan
             for seg in plan["segs"] + [x["seg"] for x in plan["extras"]]:
                 gone = bool(seg.get("clip_gone"))
                 self.cut_files[seg["file"].name] = self.cut_files.get(seg["file"].name, False) or gone
+            lost = [mid for mid, why in plan["skipped"] if why == B.CLIP_MISSING]
+            was = {mid for mid, _, _ in B.last_build(name)} if lost else set()
+            n = sum(1 for mid in lost if mid in was)
+            if n:
+                self.unplanned[name] = (f"{n} cut{'s' if n != 1 else ''} whose clip is missing had another style or "
+                                        "length when last built: change that back, or build it without")
         self.kill_clips = {r["clip"] for r in read_csv(KILLS_CSV)}
 
     def clip_gone(self, cid: str) -> bool:
@@ -97,21 +110,21 @@ class Facts:
         return not info or bool(info.get("missing")) or not Path(info.get("path") or "").exists()
 
     def moment_state(self, mid: str, needs_cut: bool = False) -> str:
-        """For a file made from a moment's clip: used, only copy or unused."""
+        """For a file made from a moment's clip: used, only copy, unsure or unused."""
         m = self.moments.get(mid)
         if not m:
             return "unused"
         held = mid in self.in_cuts
+        if self.clip_gone(m["clip"]):
+            return "only copy" if held else "unsure" if self.unknown_moments else "unused"
         if (needs_cut or mid.startswith(STREAK)) and not held:
             return "unused"
-        if self.clip_gone(m["clip"]):
-            return "only copy" if held else "unused"
         return "used"
 
 
 def classify(p: Path, facts: Facts) -> tuple[str, str]:
-    """(group, state) of a file in work/; state is used, only copy, unused, or kept (not a
-    cache)."""
+    """(group, state) of a file in work/; state is used, only copy, unsure, unused, or kept (not
+    a cache)."""
     rel = p.relative_to(WORK).parts
     top, name = rel[0], p.name
     partial = ".part." in name
@@ -120,6 +133,8 @@ def classify(p: Path, facts: Facts) -> tuple[str, str]:
     if top == "cuts":
         if len(rel) == 2 and name in facts.cut_files:
             return "cuts", "only copy" if facts.cut_files[name] else "used"
+        if len(rel) == 2 and p.suffix == ".mp4" and not partial and facts.unplanned:
+            return "cuts", "unsure"      # its name doesn't say which short it was rendered for
         return "cuts", "unused"          # old cuts, .part files, drawtext text (written for each render)
     if top == "mix" and len(rel) == 2:
         return "mixes", "unused" if partial else facts.moment_state(name.rsplit("_", 1)[0], needs_cut=True)
@@ -142,7 +157,8 @@ def scan(with_files: bool = False) -> dict:
     are listed (path, group, state, size) only with with_files."""
     facts = Facts()
     groups = {k: {"key": k, "label": v[0], "about": v[1], "comes_back": v[2], "cache": k in CACHES,
-                  "size": 0, "files": 0, "unused": 0, "unused_files": 0, "only_copy": 0, "only_copy_files": 0}
+                  "size": 0, "files": 0, "unused": 0, "unused_files": 0, "only_copy": 0, "only_copy_files": 0,
+                  "unsure": 0, "unsure_files": 0}
               for k, v in GROUPS.items()}
     files = []
     if WORK.exists():
@@ -157,6 +173,9 @@ def scan(with_files: bool = False) -> dict:
             elif state == "only copy":
                 G["only_copy"] += size
                 G["only_copy_files"] += 1
+            elif state == "unsure":
+                G["unsure"] += size
+                G["unsure_files"] += 1
             if with_files:
                 files.append((p, g, state, size))
     shorts = [short_view(name, facts) for name in facts.shorts]
@@ -172,6 +191,8 @@ def scan(with_files: bool = False) -> dict:
            "videos": sum(s["video_size"] for s in shorts), "shorts_other": other_shorts,
            "unused": sum(G["unused"] for G in groups.values()),
            "unused_files": sum(G["unused_files"] for G in groups.values()),
+           "unsure": sum(G["unsure"] for G in groups.values()),
+           "unplanned": [{"name": n, "why": why} for n, why in facts.unplanned.items()],
            "free": free}
     out["total"] = out["work"] + out["videos"] + other_shorts
     if with_files:
@@ -186,7 +207,7 @@ def short_view(name: str, facts: Facts) -> dict:
     b = R.built(name) if size else None
     plan = facts.plans.get(name)
     if plan is None:
-        why = "its style can't be loaded"
+        why = facts.unplanned[name]
     elif plan["skipped"]:
         n = len(plan["skipped"])
         why = f"{n} cut{'s' if n != 1 else ''} can't be made again ({plan['skipped'][0][1]})"
@@ -269,6 +290,8 @@ def report(got: dict | None = None) -> str:
             extra.append(f"{size_text(G['unused'])} unused")
         if G["only_copy"]:
             extra.append(f"{size_text(G['only_copy'])} only copy (clip missing)")
+        if G["unsure"]:
+            extra.append(f"{size_text(G['unsure'])} kept to be safe")
         lines.append(f"  {G['label']:<20} {size_text(G['size']):>10}  {G['files']:>6} files"
                      + (f"  ({', '.join(extra)})" if extra else ""))
     if got["shorts"]:
@@ -277,6 +300,10 @@ def report(got: dict | None = None) -> str:
             if s["video_size"]:
                 lines.append(f"  video {s['name']:<30} {size_text(s['video_size']):>10}"
                              + ("" if s["rebuildable"] else f"  (can't be built again: {s['why']})"))
+    if got["unsure"]:
+        lines += ["", f"{size_text(got['unsure'])} is kept to be safe: it can't be told which files these "
+                      "shorts need:"]
+        lines += [f"  {s['name']}: {s['why']}" for s in got["unplanned"]]
     lines.append("")
     lines.append(f"Clean-up would free {size_text(got['unused'])} ({got['unused_files']} files)." if got["unused"]
                  else "Nothing to clean up.")

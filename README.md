@@ -620,7 +620,11 @@ of these that nothing uses now:
 
 What a short that still exists needs and can't be made again is always kept: when a clip is
 missing, the previews and rendered cuts of its moments in cut lists are the only copy, and
-*Build* uses the rendered cut in place of the clip. Backups, name templates and everything
+*Build* uses the rendered cut in place of the clip. While a short can't be read or built (a
+typing mistake in its recipe or style, for example), nobody can tell which rendered cuts are
+its own, so all that no other short uses are kept too; the page names the short and what's
+wrong. The same goes for a short whose last build had a cut of a missing clip in another
+style or length than it has now. Backups, name templates and everything
 else in `work/` are never deleted. The page refuses to clean up while analysis or a build
 runs.
 

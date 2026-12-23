@@ -183,14 +183,81 @@ def test_a_video_is_deleted_only_while_the_short_can_be_built_again(lib):
         D.delete_video("nope")
 
 
-def test_a_short_that_cant_be_planned_counts_as_not_rebuildable(lib, monkeypatch):
-    def no_style(name):
-        raise SystemExit(f"No style {name!r}")
-    monkeypatch.setattr(R, "find_style", no_style)
-    put("cuts/0123456789abcdef.mp4")
+BROKEN = {      # a file of short "s" that can't be used -> what the page says about it
+    "recipe": ("shorts/s/recipe.yaml", "weapons: [M4A1\nstyle: vertical-1080p\n", "recipe.yaml: line"),
+    "own style": ("shorts/s/style.yaml", "fps: [60\n", "can't be read: line"),
+    "style": ("styles/vertical-1080p.yaml", "fps: [60\n", "can't be read: line"),
+    "intro": ("shorts/s/style.yaml", "intro: assets/gone.mp4\n", "intro clip not found"),
+    "cut length": ("shorts/s/cutlist.csv", "order,moment_id,in,out\n1,gone_1000,seven,12\n", "cutlist.csv: cut 1: in must be"),
+    "cut list": ("shorts/s/cutlist.csv", "order;moment_id;in;out\n1;gone_1000;7;12\n", "cutlist.csv: moment_id is missing"),
+}
+
+
+@pytest.mark.parametrize("broken", BROKEN)
+def test_clean_up_keeps_what_a_short_that_cant_be_read_may_need(lib, broken):
+    """Its rendered cuts counted as unused: the only copy when the clip is gone."""
+    gone_seg = {"src_id": "gone", "in": 7.0, "out": 12.0, "label": "single", "weapons": "M4A1",
+                "kill_times": [10.0], "counter_offset": 0, "audio": []}
+    keep = [put(f"cuts/{B.cut_file(gone_seg, R.find_style(R.DEFAULT_STYLE)).name}", 100),
+            put("previews/gone_1000.mp4"), put("mix/gone_1000_abcdef1234.m4a"), put("upload/s.jpg")]
+    drop = [put("cuts/text/abc.txt"), put("cuts/0123456789abcdef.part.mp4"), put("build/s/joined.mp4"),
+            put("previews/old_1000.mp4"), put("mix/here_3000_abcdef1234.m4a")]
+    file, text, why = BROKEN[broken]
+    was = (ROOT / file).read_text(encoding="utf-8") if (ROOT / file).exists() else None
+    (ROOT / file).write_text(text, encoding="utf-8")
+    R.video("s").write_bytes(b"mp4")
+
     got = D.scan()
-    assert next(s for s in got["shorts"] if s["name"] == "s")["why"] == "its style can't be loaded"
-    assert got["unused_files"] == 1
+    assert [s["name"] for s in got["unplanned"]] == ["s"] and why in got["unplanned"][0]["why"]
+    assert got["unsure"] >= 100 and got["unused_files"] == len(drop)
+    assert got["shorts"][0]["video_size"] == 3 and why in got["shorts"][0]["why"]
+    assert "kept to be safe" in D.report(got) and why in D.report(got)
+    with pytest.raises(ValueError, match="couldn't be built again"):
+        D.delete_video("s")
+    assert D.clean()["files"] == len(drop)
+    assert all((WORK / f).is_file() for f in keep) and not any((WORK / f).exists() for f in drop)
+
+    # Put right, the short builds from the cut that was kept.
+    if was is None:
+        (ROOT / file).unlink()
+    else:
+        (ROOT / file).write_text(was, encoding="utf-8")
+    assert B.plan_short("s", quiet=True)["skipped"] == []
+    old = put("cuts/0123456789abcdef.mp4")
+    got = D.scan()
+    assert got["unplanned"] == [] and got["unsure"] == 0 and got["unused_files"] == 1
+    D.clean()
+    assert not (WORK / old).exists() and (WORK / keep[0]).is_file()
+
+
+def test_another_style_doesnt_lose_the_only_copy_of_a_cut(lib):
+    """With its clip gone, the cut can't be rendered in the new style: only the old one is left."""
+    seg = {"src_id": "gone", "in": 7.0, "out": 12.0, "label": "single", "weapons": "M4A1", "kill_times": [10.0],
+           "counter_offset": 0, "audio": []}
+    f = put(f"cuts/{B.cut_file(seg, R.find_style(R.DEFAULT_STYLE)).name}")
+    own = R.short_dir("s") / "style.yaml"
+    R.video("s").write_bytes(b"mp4")
+    own.write_text("output: {crf: 20}\n", encoding="utf-8")
+    assert D.scan()["unplanned"] == []                      # never built with it: nothing says it was rendered
+    B.write_timeline("s", [{"moment_id": "gone_1000", "in": 7, "out": 12}], [0.0])
+    assert "clip is missing" in D.scan()["unplanned"][0]["why"]
+    D.clean()
+    assert (WORK / f).is_file()
+    own.unlink()
+    assert B.plan_short("s", quiet=True)["skipped"] == [] and D.scan()["unplanned"] == []
+
+    own.write_text("output: {crf: 20}\n", encoding="utf-8")
+    B.write_timeline("s", [{"moment_id": "here_1000", "in": 7, "out": 12}], [0.0])      # built without it
+    D.clean()
+    assert not (WORK / f).exists()
+
+
+def test_a_cut_list_that_cant_be_read_keeps_only_moments_whose_clip_is_missing(lib):
+    keep = [put("previews/gone_2000.mp4"), put("previews/here_1000.mp4")]
+    drop = [put("previews/streak_here_3000.mp4")]           # made again when it's needed
+    (R.short_dir("s") / "cutlist.csv").write_bytes("order,moment_id\n1,gone_1000\n".encode("utf-16"))
+    D.clean()
+    assert all((WORK / f).is_file() for f in keep) and not any((WORK / f).exists() for f in drop)
 
 
 def test_home_routes_refuse_while_jobs_run(lib, monkeypatch):

@@ -519,6 +519,26 @@ def test_disk_use_and_clean_up(page: Page, make_home):
     assert errors == []
 
 
+def test_clean_up_says_what_it_keeps_for_a_short_that_cant_be_read(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    cut = home.root / "work" / "cuts" / "0123456789abcdef.mp4"
+    cut.parent.mkdir(parents=True, exist_ok=True)
+    cut.write_bytes(b"x" * 3 * 1024 * 1024)
+    recipe = home.root / "shorts" / "demo" / "recipe.yaml"
+    was = recipe.read_text(encoding="utf-8")
+    recipe.write_text(was + "weapons: [M4A1\n", encoding="utf-8")
+    page.goto(home.url + "disk/")
+    expect(page.locator("#unsure")).to_contain_text("3.0 MB kept to be safe.")
+    expect(page.locator("#unsure")).to_contain_text("demo: recipe.yaml: line")
+    expect(page.locator("#cleansub")).to_have_text("Nothing to clean up.")
+
+    recipe.write_text(was, encoding="utf-8")
+    page.reload()
+    expect(page.locator("#clean")).to_have_text("Clean up 3.0 MB")
+    expect(page.locator("#unsure")).to_be_hidden()
+
+
 def test_go_back_to_a_backup(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

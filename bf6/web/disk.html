@@ -64,6 +64,7 @@
       <button class="b accept" id="clean" onclick="askClean()" disabled>Clean up</button>
       <span id="cleansub" class="sub"></span>
     </div>
+    <div class="notice" id="unsure" style="margin-top:12px" hidden></div>
   </section>
 
   <section class="panel">
@@ -151,6 +152,11 @@ function render() {
   sub.textContent = U.busy ? 'Wait until analysis and builds have finished.'
     : U.unused ? `${U.unused_files} file${U.unused_files === 1 ? '' : 's'} nothing needs any more`
     : 'Nothing to clean up.';
+
+  const un = document.getElementById('unsure');
+  un.hidden = !U.unsure;
+  un.innerHTML = `<b>${size(U.unsure)} kept to be safe.</b> It can't be told which files ${U.unplanned.length === 1 ? 'this short needs' : 'these shorts need'}:`
+    + U.unplanned.map(s => `<div><b>${esc(s.name)}</b>: ${esc(s.why)}</div>`).join('');
 
   document.getElementById('groups').innerHTML = U.groups.filter(g => g.files).map(g => `
     <tr data-group="${g.key}"><td><span style="color:${COLORS[g.key]}">&#9632;</span> ${esc(g.label)}<div class="sub">${esc(g.about)}</div></td>
