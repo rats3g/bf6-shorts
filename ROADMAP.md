@@ -292,10 +292,6 @@ later on, is still tried again by every analysis.
   `presets.build_settings`): editing a style marks every built short that uses it, unless the edit
   changes no setting (a comment, defaults written out) or is taken back. A video built before this only
   follows its own files until it's built again: what its style was then isn't known.
-- **P23. Correct a weapon without rendering again.** `build.cut_file` names a cut after its label
-  and weapons even when the style shows neither, so a corrected weapon renders it again. Size S,
-  complexity medium (old names must still be found, see `before_v012` and `last_build`), risk medium
-  (the only copies of gone clips). Value low: some seconds per cut.
 - ~~**P24. The kill page's "low" color**~~ Done 2026-12-23: it follows `low_confidence` in
   `config.yaml`, as the list of kills to check does (it was always 0.7).
 - ~~**P25. Recordings still being written.**~~ Done 2026-12-23 (`inventory.being_written`, `grown`): a
@@ -334,6 +330,10 @@ later on, is still tried again by every analysis.
 
 ## Decided against
 
+- **Correct a weapon without rendering again** (P23, 2026-12-23): `build.cut_file` names a cut after its
+  label and weapons even when the style shows neither, so a corrected weapon renders it again. Leaving
+  them out would save about 4 seconds per corrected cut, and could lose the only copy of cuts whose
+  recording is gone (they are found by that name).
 - **Headshot moments** (the skull icon in the feed): not needed.
 - **Code signing** to remove the "Windows protected your PC" warning: not worth the
   yearly cost.
