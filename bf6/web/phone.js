@@ -11,10 +11,10 @@ const weapons = m => m.weapons.split(/;\s*/).join(', ');
 const UA = navigator.userAgent, APPLE = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
 
 // ------------------------------------------------------------ asking the PC
-async function ask(path, body) {
+async function ask(path, body, more) {
   let r;
   try {
-    r = await fetch(path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+    r = await fetch(path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), ...more} : {});
   } catch (e) { $('offline').hidden = false; throw e; }
   $('offline').hidden = true;
   if (r.status === 401) { location.replace('/'); return new Promise(() => {}); }      // switched off meanwhile, or signed out
@@ -51,6 +51,7 @@ addEventListener('popstate', () => { const to = landing; landing = ''; if (to) g
 async function route() {
   const at = place(), key = at.name || '';
   problem(null);
+  sendTexts();
   if (at.tab) tab = at.tab;
   if (key !== shown || !key) {
     shown = key; S = null; stopVideos(); render();
@@ -138,7 +139,8 @@ function take(got) {
   S = got;
   S.moments = S.moments.filter(m => !onTheirWay.has(m.id));
   render();
-  if (first && tab === 'video') loadText();
+  if (tab === 'video' && (first || !texts || texts.name !== shown)) loadText();
+  sendTexts();             // typed while the PC didn't answer
   if (first && tab === 'look') openLook();
 }
 // Changes go one after the other: each may depend on the one before.
@@ -404,15 +406,77 @@ function renderVideo() {
     else { $('built').removeAttribute('src'); $('built').load(); }
   }
 }
-async function loadText() {
-  const name = shown;
-  try {
-    const t = await ask('/api/text' + about(name));
-    if (shown !== name) return;
-    $('t-title').value = t.title; $('t-desc').value = t.description;
-    for (const f of [$('t-title'), $('t-desc')]) { f.style.height = ''; f.style.height = f.scrollHeight + 2 + 'px'; }
-  } catch (e) { problem(e); }
+// The title and description: a changed one is kept with the short, also after a new build, as on the PC. It is
+// saved as you type; what the PC doesn't have yet is in `typed`, and loading never writes over it.
+const TEXTS = {title: $('t-title'), description: $('t-desc')}, typed = {};       // typed: short -> {title, description}
+let texts = null, textTimer = null, textSays = {};      // texts: what the PC said last, of the short shown
+const unsent = (name, k) => k in (typed[name] || {});
+function showTexts() {
+  for (const [k, f] of Object.entries(TEXTS)) {
+    const n = f.value.length, max = texts && texts.limits[k], y = scrollY, count = $(f.id + '-n');
+    count.textContent = !max ? '' : [textSays[k], `${n} / ${max}`].filter(Boolean).join(' · ') + (n > max ? ': too long' : '');
+    count.classList.toggle('bad', !!max && n > max);
+    $(f.id + '-again').hidden = !texts || !texts.own.includes(k);
+    f.style.height = ''; f.style.height = f.scrollHeight + 2 + 'px';
+    if (scrollY !== y) scrollTo(0, y);           // the page was shorter for a moment
+  }
 }
+function takeTexts(name, got) {
+  if (shown !== name) return;
+  texts = got;
+  for (const [k, f] of Object.entries(TEXTS)) if (!unsent(name, k) && f.value !== got[k]) f.value = got[k];
+  showTexts();
+}
+function loadText() {
+  const name = shown;
+  if (!texts || texts.name !== name) {           // another short's until the PC answers
+    texts = null; textSays = {};
+    for (const [k, f] of Object.entries(TEXTS)) f.value = unsent(name, k) ? typed[name][k] : '';
+    showTexts();
+  }
+  const got = line.then(() => ask('/api/text' + about(name)));       // in line: never what was there before a change
+  line = got.catch(() => {});
+  return got.then(t => takeTexts(name, {...t, name}), problem);
+}
+function sendTexts() {
+  clearTimeout(textTimer);
+  for (const name of Object.keys(typed)) {
+    const body = {...typed[name]};
+    const sent = line.then(() => ask('/api/text', {name, ...body}, {keepalive: true}));     // also when the page is closed
+    line = sent.catch(() => {});
+    sent.then(t => {
+      for (const k in body) if (unsent(name, k) && typed[name][k] === body[k]) { delete typed[name][k]; if (shown === name) textSays[k] = 'Saved'; }
+      if (typed[name] && !Object.keys(typed[name]).length) delete typed[name];
+      takeTexts(name, {...t, name});
+    }, e => {
+      if (e.status === 404) delete typed[name];
+      if (shown === name) { for (const k in body) textSays[k] = 'Not saved yet'; showTexts(); }
+      problem(e); again();
+    });
+  }
+}
+for (const [k, f] of Object.entries(TEXTS)) {
+  f.oninput = () => {
+    if (k === 'title' && /[\r\n]/.test(f.value)) f.value = f.value.replace(/\s*[\r\n]+\s*/g, ' ');       // pasted: a title is one line
+    (typed[shown] = typed[shown] || {})[k] = f.value;
+    textSays[k] = '';
+    showTexts();
+    clearTimeout(textTimer); textTimer = setTimeout(sendTexts, 600);
+  };
+  f.onblur = () => { if (unsent(shown, k)) sendTexts(); };
+  $(f.id + '-again').onclick = () => {
+    if (!confirm(`Replace your ${k} with the suggested one?`)) return;
+    const name = shown;
+    if (typed[name]) delete typed[name][k];
+    const sent = line.then(() => ask('/api/text', {name, again: k}));
+    line = sent.catch(() => {});
+    sent.then(t => { textSays[k] = ''; takeTexts(name, {...t, name}); }, problem);
+  };
+}
+TEXTS.title.addEventListener('beforeinput', e => {       // Enter: done
+  if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') { e.preventDefault(); e.target.blur(); }
+});
+addEventListener('pagehide', sendTexts);
 async function buildOr(path) {
   const name = shown;
   $('b-go').disabled = $('b-cancel').disabled = true;
@@ -493,9 +557,9 @@ async function look() {
 }
 // Back to the page after a while: things may have changed on the PC.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { pv.pause(); cv.pause(); lv.pause(); clearTimeout(timer); return; }
+  if (document.hidden) { sendTexts(); pv.pause(); cv.pause(); lv.pause(); clearTimeout(timer); return; }
   if (tab === 'look' && shown) { lv.play().catch(() => {}); if (shown === NEW) return; }
-  if (shown && S) line.then(() => loadShort()); else route();
+  if (shown && S) line.then(() => loadShort()).then(() => { if (S && tab === 'video') loadText(); }); else route();
 });
 
 const code = location.hash.match(/^#([\w-]{20,})$/);

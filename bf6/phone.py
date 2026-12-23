@@ -288,9 +288,14 @@ def short_view(ph: Phone, who: SignedIn, q: dict) -> dict:
             **build_view(ph, name)}
 
 
+TEXTS = ("title", "description")        # the PC's page has the tags too
+
+
 def text_view(ph: Phone, who, q) -> dict:
-    t = UP.for_short(short_named(q.get("name")))
-    return {"title": t["title"], "description": t["description"]}
+    """The title and description to copy: suggested, or what was made of them (own: which of the two)."""
+    name = short_named(q.get("name"))
+    t, own = UP.for_short(name), UP.own_text(name)
+    return {**{k: t[k] for k in TEXTS}, "own": [k for k in TEXTS if k in own], "limits": {k: t["limits"][k] for k in TEXTS}}
 
 
 # ---------------------------------------------------------------- what the phone changes
@@ -382,6 +387,21 @@ def remove(ph, who, data) -> dict:
         _remember(who, name, "remove", "Removed " + _about(with_streaks().get(row["moment_id"])), row=row, at=i,
                   after=rev(left), same=sum(r["moment_id"] == row["moment_id"] for r in left))
         return short_view(ph, who, data)
+
+
+def set_text(ph, who, data) -> dict:
+    """Keeps a changed title or description with the short, as the review page does, or goes back to the
+    suggested one (again: which). Too long for YouTube is kept too: the page says so, as on the PC."""
+    name, again = short_named(data.get("name")), data.get("again")
+    got = {k: data[k] for k in TEXTS if k in data}
+    if any(not isinstance(v, str) for v in got.values()) or again not in (None, *TEXTS):
+        raise Sorry("Send the title or description as text", 400)
+    if "title" in got:
+        got["title"] = " ".join(got["title"].splitlines())
+    with RV.changing():
+        UP.save_text(name, {**got, "again": again})
+        RV.text_by_phone(name)
+        return text_view(ph, who, data)
 
 
 def undo(ph, who, data) -> dict:
@@ -694,7 +714,7 @@ class Handler(Replies):
            "/api/count": count_view, "/api/look": look_view,
            "/api/build": lambda ph, who, q: build_view(ph, short_named(q.get("name")))}
     POST = {"/api/accept": accept, "/api/skip": skip, "/api/star": star, "/api/order": order, "/api/remove": remove, "/api/undo": undo,
-            "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/look": set_look}
+            "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/look": set_look, "/api/text": set_text}
     # Its pages' files. The last two are the PC's too: the style form with its preview, and the fonts.
     PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/favicon.ico": "favicon.svg",
              "/style.js": "style.js", "/fonts.css": "fonts.css"}

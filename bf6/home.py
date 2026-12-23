@@ -605,6 +605,7 @@ def video_url(name: str) -> str | None:
 def build_status(name: str) -> dict:
     job, exports, made = JOBS.builds.get(name), JOBS.exports.get(name, {}), EX.made(name)
     return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), "phone_changes": RV.phone_changes(name), "phone_stars": RV.phone_stars(),
+            "phone_texts": RV.phone_texts(name),
             "exports": {k: {"job": exports[k].view() if k in exports else None, "made": made[k]} for k in EX.KINDS}}
 
 
@@ -1065,7 +1066,7 @@ class Handler(Replies):
             if rest == "/api/picks":
                 return self._json({**RV.picks(name), "weapons": used_weapons()})
             if rest == "/api/upload":
-                return self._json(UP.for_short(name))
+                return self._json({"phone_texts": RV.phone_texts(name), **UP.for_short(name)})
             if rest == "/api/thumbnail.jpg":
                 got = UP.thumbnail(name)
                 return self._file(got[0]) if got else self._json({"error": "No frame to take a thumbnail from"}, 404)
