@@ -66,6 +66,14 @@ def test_squad_wipe_lines(text, wipe):
     assert D.is_squad_wipe_text(text) is wipe
 
 
+@pytest.mark.parametrize("text, ping", [
+    ("Pinged a location", True), ("Pingeda location", True), ("— Pingcd a locatlon", True), ("Canceled ping", True), ("Cancelled pinq", True),
+    ("Waspinator", False), ("Wasping?tor", False), ("== Shopping_Cart", False), ("xX_Camping_Xx", False), ("PingPong", False),
+    ("Ping a ling", False), ("cancelled", False), ("", False)])
+def test_pings_and_players_with_ping_in_their_name(text, ping):
+    assert bool(D.NOT_A_KILL_TEXT.search(text)) is ping
+
+
 def strip(red_at: int | None = 80, icon: bool = True) -> np.ndarray:
     """What follows my name: a pale weapon from column 10 to 60, the victim's name in red."""
     img = np.full((30, 150, 3), 40, np.uint8)

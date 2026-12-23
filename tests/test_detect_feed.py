@@ -29,7 +29,7 @@ LINES = [
     (20, "kill", "M433", "Hopper"),
     (23, "death", "M250", "BadGuy42"),
     (32, "kill", "M4A1", "Hopper"),
-    (33, "kill", "M4A1", "Taylor"),
+    (33, "kill", "M4A1", "Shopping_Cart"),
     (35, "kill", "M60", "Jorgen"),
 ]
 KILLS = [2, 11, 14, 20, 32, 33, 35]
