@@ -446,3 +446,85 @@ def test_low_confidence_sheets_go_once_their_kills_are_checked(lib):
     assert sheets() == ["lowconf_01.jpg"] and "Clip.mp4,5.00,M4A1,0.50" in L.LOWCONF_CSV.read_text(encoding="utf-8")
     L.fix_kill("c1", 5.0, "M4A1", False)
     assert L.run_lowconf(DEFAULTS) == [] and sheets() == []
+
+
+# ---------------------------------------------------------------- weapons written as text
+def make_text(root: Path):
+    """The kills of make_lib as text kills: 10, 20 and 40 say [AK-203] (20 was taken for the AK-205 on
+    the list before that was flagged), 30 [VECTOR], 50 couldn't be read."""
+    from bf6.util import read_csv, write_csv
+    (root / "assets").mkdir(exist_ok=True)
+    (root / "assets" / "weapons.txt").write_text("AK-205\nM4A1\n", encoding="utf-8")
+    label = {"10.00": ("AK-203", "0.50", "AK-203"), "20.00": ("AK-205", "0.85", "AK-203"), "40.00": ("AK-203", "0.50", "AK-203"),
+             "30.00": ("VECTOR", "0.50", "VECTOR"), "50.00": ("unknown", "0.30", "?")}
+    rows = read_csv(root / "kills.csv")
+    for r in rows:
+        if r["timestamp"] in label:
+            r["weapon"], r["confidence"], r["weapon_text"] = label[r["timestamp"]]
+            r["method"] = "text"
+    write_csv(root / "kills.csv", rows, K.FIELDS)
+    (root / "work" / "groups" / "groups.json").unlink()
+
+
+@pytest.fixture
+def text(lib, monkeypatch):
+    make_text(ROOT)
+    KR.refresh(KR.State(dict(DEFAULTS), None, None), [lib(10)])
+    K.save(K.load())
+    yield lib
+    shutil.rmtree(ROOT / "assets", ignore_errors=True)
+
+
+def test_confirming_a_text_name_names_the_kills_with_that_text(text):
+    st = KR.State(dict(DEFAULTS), None, None)
+    before, view, start = everything(), KR.payload(st), weapons()
+    res = KR.decide(st, text(10), "AK-203", False)
+    # The one silently taken for an AK-205 too, though it isn't on the list to check.
+    assert {a["key"]: a["weapon"] for a in res["also_named"]} == {text(20): "AK-203", text(40): "AK-203"}
+    assert weapons() == start | {text(10): ("AK-203", "manual"), text(20): ("AK-203", "text")}
+    assert [r["confidence"] for r in K.load() if r["weapon"] == "AK-203"] == ["1.00", "0.90", "0.90"]
+    assert text(40) not in KR.State(dict(DEFAULTS), None, None).queue
+    assert not res["icon_added"] and not list((ROOT / "icons").glob("*.png"))
+    assert KR.undo(st, text(10))["kept"] == [] and everything() == before and KR.payload(st) == view
+
+
+def test_changing_a_text_decision_takes_its_names_back(text):
+    st = KR.State(dict(DEFAULTS), None, None)
+    start = K.load()
+    KR.decide(st, text(10), "AK-203", False)
+    res = KR.decide(st, text(10), None, True)
+    assert set(res["restored"]) == {text(20), text(40)} and res["also_named"] == []
+    assert [r for r in K.load() if K.key(r) != text(10)] == [r for r in start if K.key(r) != text(10)]
+    # Two kills named so: changing one leaves the name known by the other.
+    KR.decide(st, text(10), "AK-203", False)
+    KR.decide(st, text(40), "AK-203", False)
+    res = KR.decide(st, text(10), None, True)
+    assert [a["key"] for a in res["also_named"]] == [text(20)] and weapons()[text(20)] == ("AK-203", "text")
+
+
+def test_undoing_a_text_decision_also_flags_kills_found_since(text):
+    st = KR.State(dict(DEFAULTS), None, None)
+    KR.decide(st, text(10), "AK-203", False)
+    rows = K.load()
+    new = dict(next(r for r in rows if K.key(r) == text(40)), timestamp="60.00", confidence="0.90")
+    K.save([*rows, new])
+    KR.undo(st, text(10))
+    got = next(r for r in K.load() if r["timestamp"] == "60.00")
+    assert (got["weapon"], got["confidence"]) == ("AK-203", "0.50")
+
+
+def test_a_text_close_to_a_listed_name_offers_both(text):
+    st = KR.State(dict(DEFAULTS), None, None)
+    KR.payload(st)
+    names = lambda t: [c["weapon"] for c in KR.candidates(st, text(t))]  # noqa: E731
+    assert names(10) == ["AK-203", "AK-205"] and names(20) == ["AK-205", "AK-203"]     # its current name first
+    assert names(30) == ["VECTOR"] and names(50) == []
+    KR.decide(st, text(10), "AK-203", False)
+    assert names(40) == ["AK-203"]
+
+
+def test_fix_names_the_kills_with_that_text_too(text):
+    from bf6.lowconf import fix_kill
+    atomic_write_json(ROOT / "clips.json", {"c1": {"name": "Clip.mp4", "path": "/x/Clip.mp4"}})
+    fix_kill("c1", 10.0, "AK-203", False)
+    assert weapons()[text(20)] == ("AK-203", "text") and weapons()[text(30)] == ("VECTOR", "text")

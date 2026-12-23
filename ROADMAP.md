@@ -58,6 +58,10 @@ Ideas under *Proposed* are not agreed yet.
   elsewhere than Windows and with `BF6_RECYCLE=0`, the tests, to `shorts/.deleted/`); clips,
   kills and moments stay. Not while that short builds. A review page still open for it says
   it was deleted. A first step of item 8 (*Disk use*): the short's own folder, not `work/`.
+- **New weapons in text kill feeds** (2026-12-23): a name you confirm by hand is known from then on
+  (`weapon_text.Known`, from kills.csv), and names the other kills with that text. A name close to a listed
+  one that is read the same twice, and never as the listed one, is kept as written and flagged instead of
+  silently becoming the listed weapon. No kill in the regression set's text clips is flagged by it.
 
 ## Later
 

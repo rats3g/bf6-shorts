@@ -564,14 +564,14 @@ TEXT_SURE = 0.9   # a weapon-text read this confident is text even among icon li
 def settle_hud_text(kills: list[dict], reread=read_weapon):
     """The HUD setting (weapon icons or names) doesn't change within a clip, so settle each
     kill's `wtext` by the clip's majority:
-    - most lines text (one read confidently): a line that couldn't be read (bright
+    - most lines text (one read confidently, or the same each time): a line that couldn't be read (bright
       background) is text too, never an icon to match or group;
     - a few weak text reads among icon lines: OCR noise on icons ("[A]", "es"), so they are
       icon lines."""
     texts = [k for k in kills if k["wtext"]]
     if not texts:
         return
-    if 2 * len(texts) >= len(kills) and any(k["wtext"]["conf"] >= 0.75 for k in texts):
+    if 2 * len(texts) >= len(kills) and any(k["wtext"]["conf"] >= 0.75 or k["wtext"].get("clear") for k in texts):
         for k in kills:
             if not k["wtext"]:
                 k["wtext"] = reread(*k["_lines"], sure_text=True)

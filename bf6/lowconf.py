@@ -50,7 +50,11 @@ def fix_kill(clip: str, t: float, weapon: str | None, not_a_kill: bool):
         raise SystemExit(f"No kill within 0.6 s of {t} in {clip!r}")
     r = min(cands, key=lambda r: abs(float(r["timestamp"]) - t))
     r.update(weapon=weapon, method="manual", confidence="1.00", manual="true")
+    from .weapon_text import name_same_text
+    same = name_same_text(rows, {weapon}) if K.is_text(r) else {}
     K.save(rows)
     log(f"{clips[r['clip']]['name']} @ {r['timestamp']}: {r['weapon']} (manual)")
+    if same:
+        log(f"  {len(same)} more kill(s) with that weapon text named {r['weapon']} too")
     from .weapons import mark_weapon_stage
-    mark_weapon_stage(clips, [r["clip"]])
+    mark_weapon_stage(clips, sorted({r["clip"], *(k.rsplit("@", 1)[0] for k in same)}))
