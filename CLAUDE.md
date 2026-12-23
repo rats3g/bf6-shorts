@@ -33,6 +33,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)
 .venv\Scripts\python dev\phone_here.py          # home page whose phone page stays on this PC (BF6_ROOT=<sandbox>)
 .venv\Scripts\python dev\record_demo.py --list     # captioned videos of a feature (record-demo skill)
+.venv\Scripts\python dev\explore.py prove tests/test_x.py::test_y   # fails without the uncommitted fix, passes with it? (explore skill)
 .venv\Scripts\python dev\eval_detection.py        # detection on 24 regression clips (eval-detection skill)
 .venv\Scripts\python dev\eval_weapons.py          # weapon naming on kills with a known weapon (tests/eval/weapons)
 .venv\Scripts\python dev\resolve_test.py          # a zip to check the DaVinci Resolve export by hand, in Resolve
@@ -80,6 +81,8 @@ Windows paths and Edge above and below:
   fixed port or a file in the repo. Poll for a file the tool saves with conftest's `wait_until`.
   .github/actions/setup installs what CI needs; its ffmpeg is the one packaging/build.ps1 pins:
   update both together.
+- `dev/explore.py` (the explore skill, which the owner runs to look for bugs and ideas): test copies of the tool for
+  scripts, in a folder with an awkward name; proof that a test fails without its fix; now/proposed pictures.
 - Add a test with every fix or feature. CI (.github/workflows/tests.yml) runs everything on
   push; the release workflow also runs the unit tests and the exe update test.
 

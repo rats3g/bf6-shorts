@@ -495,6 +495,23 @@ def update_status() -> dict:
             "page": _latest.get("page", "") if avail else "", "note": ""}
 
 
+_notes: dict = {}       # the release notes last read: {"at", "releases"}
+NOTES_KEEP = 600        # seconds before opening them asks GitHub again
+
+
+def release_notes() -> dict:
+    """Every release's notes, newest first; those read before when GitHub can't be reached now."""
+    if time.time() - _notes.get("at", 0) >= NOTES_KEEP:
+        if JOBS.blocked:
+            raise Refused(JOBS.blocked)
+        try:
+            _notes.update(releases=U.releases(), at=time.time())
+        except Exception as e:
+            if not _notes.get("releases"):
+                raise Refused(f"Could not get the release notes from GitHub: {e}")
+    return {"current": U.current(), "releases": _notes["releases"]}
+
+
 def start_update() -> Job:
     st = update_status()
     if not st["available"]:
@@ -915,6 +932,8 @@ class Handler(Replies):
                 return self._json(match_count(q))
             if path == "/api/phone":
                 return self._json(PHONE.status())
+            if path == "/api/release-notes":
+                return self._json(release_notes())
         else:
             if path == "/api/analyse":
                 return self._json(start_analysis(data.get("mode", "new")).view())

@@ -1067,6 +1067,25 @@ def test_check_for_updates_asks_github_right_away(server, monkeypatch, tmp_path)
     assert H.update_status()["available"] == "v0.6.0"                    # still known
 
 
+def test_release_notes(server, monkeypatch):
+    def offline():
+        raise OSError("no network")
+
+    monkeypatch.setattr(H, "_notes", {})
+    monkeypatch.setattr(U, "releases", offline)
+    st, res = call(server + "api/release-notes")
+    assert st != 200 and "Could not get the release notes" in res["error"]
+    notes = [{"tag": "v0.6.0", "date": "2026-12-18", "notes": "- new", "page": ""}]
+    asked = []
+    monkeypatch.setattr(U, "releases", lambda: asked.append(1) or notes)
+    for _ in range(2):
+        assert call(server + "api/release-notes") == (200, {"current": "dev", "releases": notes})
+    assert len(asked) == 1                                               # kept for a while
+    H._notes["at"] = 0
+    monkeypatch.setattr(U, "releases", offline)
+    assert call(server + "api/release-notes")[1]["releases"] == notes    # those read before
+
+
 def test_an_open_home_page_checks_again_until_an_update_installs(jobs, monkeypatch):
     checks = []
 
