@@ -342,7 +342,7 @@ def test_a_clip_with_brackets_in_its_path_can_be_excluded(tmp_path):
 
     assert left(folder / "a [1].mp4") == ["a 1.mp4", "b_trimmed.mp4", "c.mp4"]
     assert left("a [1].mp4") == ["b_trimmed.mp4", "c.mp4"]            # by name, it's both
-    assert left("**/*_trimmed.mp4", "[c]*") == ["a 1.mp4", "a [1].mp4"]
+    assert left("**/*_trimmed.mp4", "[c].mp4") == ["a 1.mp4", "a [1].mp4"]
 
 
 # ---------------------------------------------------------------- when a clip was recorded
