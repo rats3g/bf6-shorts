@@ -21,7 +21,9 @@ recorder or `playwright install`.
 
 Add a function taking a `Demo` to the script, with a docstring saying what it shows, and list it
 in `SCENES`. `open_cut_list(d)` starts on the cut list; for another page, `d.page.goto(...)`, wait
-until it has loaded, then `d.start()`. Steps:
+until it has loaded, then `d.start()`. A scene that needs more than the synthetic library sets
+`scene.setup = fn`, called with the library's folder before the server starts (`kill-undo`: kills
+without a name). Steps:
 
 | Step | What it does |
 |---|---|
