@@ -76,3 +76,15 @@ def test_a_new_clip_that_fails_is_tried_again(clips, monkeypatch):
     detects(monkeypatch, kill(10.0))
     P.run_all(CFG, stage=2)
     assert read_json(CLIPS_JSON)[CLIP]["stages"]["detect"]["kills"] == 1
+
+def test_identifying_weapons_again(clips):
+    rows = K.load()
+    rows[1].update(weapon="PW7A2", method="manual", manual="true")
+    rows[2].update(weapon="SCW-10", method="text", weapon_text="SCW-10", confidence="0.95")
+    K.save(rows)
+    text, manual = K.key(rows[2]), K.key(rows[1])
+    P.run_all(CFG, stage=3, redo="all")
+    got = weapons()
+    assert got[manual] == ("PW7A2", "manual")
+    assert got[text] == ("SCW-10", "text")                         # the kill feed said so: no icon can tell better
+    assert all(method != "icon-match" for k, (_, method) in got.items() if k not in (text, manual))    # no icons here

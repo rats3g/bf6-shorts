@@ -201,11 +201,12 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
     p = plan(clips, active, redo, stage)
     BK.before_analysis(what_changes(p, redo, stage))
     if stage == 3 and redo:
-        # Redoing weapon labels only: clear automatic labels (manual ones are kept).
+        # Redoing weapon labels only: clear automatic labels (manual ones are kept, and those the
+        # kill feed gave as text, which only finding the kills reads).
         with DATA_LOCK:
             rows = K.load()
             for r in rows:
-                if r["clip"] in p["redo"] and not K.is_true(r["manual"]):
+                if r["clip"] in p["redo"] and not K.is_true(r["manual"]) and not K.is_text(r):
                     r.update(weapon="", method="", confidence=r.get("detect_conf", r["confidence"]))
             K.save(rows)
     if stage in (None, 2) and (p["detect"] or p["deaths"]):
