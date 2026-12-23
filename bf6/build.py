@@ -67,7 +67,8 @@ def pos_xy(pos: str, mx: int, my: int) -> tuple[str, str]:
 
 
 def text_file(text: str) -> str:
-    """drawtext reads text from a file, so no quoting of user text is needed."""
+    """drawtext reads text from a file, so no quoting of user text is needed (with
+    expansion=none: else % and \\ in it are codes)."""
     d = CUTS / "text"
     d.mkdir(parents=True, exist_ok=True)
     h = hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
@@ -145,7 +146,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
             x, y = pos_xy(tc.get("position", "top-left"), *margins(tc, 48, s))
             size = int(int(tc.get("size", 48)) * s)
             fade = f"if(lt(t,{td - 0.3:.2f}),1,max(0,({td:.2f}-t)/0.3))"
-            vf.append(f"drawtext=fontfile='{font}':textfile='{text_file(text)}':fontsize={size}:fontcolor=white"
+            vf.append(f"drawtext=fontfile='{font}':expansion=none:textfile='{text_file(text)}':fontsize={size}:fontcolor=white"
                       f":box=1:boxcolor=black@0.55:boxborderw={int(14 * s)}:x={x}:y={y}"
                       f":alpha='{fade}':enable='lt(t,{td:.2f})'")
         kc = (style.get("overlays") or {}).get("kill_counter") or {}
@@ -164,7 +165,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
         wm = (style.get("overlays") or {}).get("watermark") or None
         if wm and wm.get("text"):
             x, y = pos_xy(wm.get("position", "bottom-right"), *margins(wm, 36, s))
-            vf.append(f"drawtext=fontfile='{font}':textfile='{text_file(str(wm['text']))}'"
+            vf.append(f"drawtext=fontfile='{font}':expansion=none:textfile='{text_file(str(wm['text']))}'"
                       f":fontsize={int(int(wm.get('size', 32)) * s)}:fontcolor=white@{float(wm.get('opacity', 0.6)):.2f}"
                       f":borderw=2:bordercolor=black@0.4:x={x}:y={y}")
     return ",".join(vf)
