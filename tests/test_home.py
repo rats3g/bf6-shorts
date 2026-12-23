@@ -871,3 +871,10 @@ def test_the_missing_previews_count_follows_the_files(data):
     time.sleep(0.02)
     (ROOT / "work" / "previews" / "c1_4000.mp4").write_bytes(b"mp4")
     assert H.counts()["no_preview"] == 1
+
+
+def test_a_range_past_the_end_of_a_file_is_refused(server):
+    ok = raw_get(server, "/media/work/previews/c1_1000.mp4", {"Range": "bytes=8-"})
+    assert (ok.status, ok.getheader("Content-Range"), ok.read()) == (206, "bytes 8-9/10", b"89")
+    r = raw_get(server, "/media/work/previews/c1_1000.mp4", {"Range": "bytes=10-"})
+    assert (r.status, r.getheader("Content-Range")) == (416, "bytes */10")     # was: 206, "bytes 10-9/10"
