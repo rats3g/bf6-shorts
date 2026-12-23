@@ -288,9 +288,10 @@ later on, is still tried again by every analysis.
 - ~~**P21. Keep my upload text.**~~ Done 2026-12-23 (`upload.json` in the short's folder, backed up like
   the rest): a title, description or tags you changed stay, also after a new build, until *Suggest
   again*. The ones you didn't change follow the new video.
-- **P22. "Changed" after the style itself changes.** A built short shows "changed" for its own files,
-  not when the style it uses was edited on the presets page. Where: `shorts.fingerprint` (add the
-  merged style). Size S, complexity low, risk low (one edit marks many shorts). Value low.
+- ~~**P22. "Changed" after the style itself changes.**~~ Done 2026-12-23 (`shorts.fingerprint`,
+  `presets.build_settings`): editing a style marks every built short that uses it, unless the edit
+  changes no setting (a comment, defaults written out) or is taken back. A video built before this only
+  follows its own files until it's built again: what its style was then isn't known.
 - **P23. Correct a weapon without rendering again.** `build.cut_file` names a cut after its label
   and weapons even when the style shows neither, so a corrected weapon renders it again. Size S,
   complexity medium (old names must still be found, see `before_v012` and `last_build`), risk medium

@@ -400,6 +400,40 @@ def test_mark_a_short_as_posted_from_the_page(server):
     assert call(server + "api/posted", {"short": ".."})[0] == 404
 
 
+def test_a_build_is_stale_once_its_style_changes(data):
+    """What the style builds counts, not how its file is written."""
+    from bf6 import build as B
+    from bf6 import presets as PR
+    R.new_short("s", "all", hint=False)
+    f = ROOT / "styles" / "vertical-1080p.yaml"
+    f.write_text("output: {width: 1080, height: 1920, crf: 20}\n", encoding="utf-8")
+    R.video("s").write_bytes(b"mp4")
+    B.write_timeline("s", [], [], R.fingerprint("s"))
+    stale = lambda: R.built("s")["stale"]  # noqa: E731
+    assert not stale()
+
+    PR.save("style", "vertical-1080p", {}, "Every setting written out")        # the same style
+    assert "punch_in" in f.read_text(encoding="utf-8") and not stale()
+    PR.save("style", "vertical-1080p", {"punch_in": {"enabled": True}})
+    assert stale() and next(s for s in R.list_shorts() if s["name"] == "s")["built"]["stale"]
+    PR.save("style", "vertical-1080p", {"punch_in": {"enabled": False}})
+    assert not stale()                                                         # as it was built again
+    PR.save("style", "vertical-2k", {"output": {"crf": 10}})                   # another short's
+    assert not stale()
+    f.write_text("output: {crf: 20", encoding="utf-8")                         # can't be read: can't tell it's the same
+    assert stale()
+
+    # A video from before the style's settings were kept: only the short's own files say.
+    tl = json.loads((R.short_dir("s") / "timeline.json").read_text(encoding="utf-8"))
+    del tl["made_from"]["style"]
+    atomic_write_json(R.short_dir("s") / "timeline.json", tl)
+    assert not stale()
+    R.save_skipped("s", ["x"])
+    assert not stale()
+    R.set_style("s", "vertical-2k")
+    assert stale()
+
+
 def test_a_build_is_stale_once_the_cut_list_changes(data):
     R.new_short("s", "all", hint=False)
     v = R.video("s")

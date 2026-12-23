@@ -9,6 +9,7 @@ standard ones, except its first line: the description the pages show (shorts.abo
 from __future__ import annotations
 
 import copy
+import json
 import re
 from datetime import datetime
 from pathlib import Path
@@ -462,6 +463,17 @@ def _complete(raw: dict) -> dict:
     if not (isinstance(wm, dict) and str(wm.get("text") or "").strip()):
         s["overlays"]["watermark"] = None
     return s
+
+
+def build_settings(style: dict) -> str:
+    """What a style (shorts.short_style) builds, as text to compare: its settings that aren't the
+    default. So a file saved with every setting written out is the same style, and so is one from
+    before a later version's new setting."""
+    def plain(v):      # 2 and 2.0 are the same
+        if isinstance(v, dict):
+            return {str(k): plain(x) for k, x in v.items()}
+        return float(v) if isinstance(v, int) and not isinstance(v, bool) else v
+    return json.dumps(plain(diff(_complete({}), _complete(style))), sort_keys=True, default=str)
 
 
 def _base_of(recipe: dict) -> dict:

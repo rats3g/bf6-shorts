@@ -428,7 +428,8 @@ else on the timeline to jump there. The gray bar shows the default padding.
 
 **Build** (top right) renders the cut list with a progress bar (see [Building](#building)).
 When it's done, the **Video** tab plays the short, with a button to open its folder. After a
-later change to the cut list the page says the video is out of date; *Build again* renders it
+later change to the cut list or its style (also on the *Recipes and styles* page) the page says the
+video is out of date; *Build again* renders it
 again, reusing the cuts that didn't change.
 When a build fails, a red bar under the header says why ("Cut 3 (quad · B36A4) couldn't be made:
 its recording is cut off at 0:41. Remove that cut to build the rest."), with *Go to cut 3* and *Details*,

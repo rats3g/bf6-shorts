@@ -687,8 +687,15 @@ def _inputs(name: str) -> list[Path]:
 
 
 def fingerprint(name: str) -> dict:
-    """What those files hold now: {file: hash}. A build keeps the one it was made from."""
-    return {p.name: hashlib.sha1(p.read_bytes()).hexdigest() for p in _inputs(name)}
+    """What those files hold now, {file: hash}, and "style": a hash of the settings the short builds
+    with (None: they can't be read). A build keeps the one it was made from."""
+    from .presets import build_settings
+    try:
+        style = build_settings(short_style(name, load_yaml(short_dir(name) / "recipe.yaml")))
+    except (Exception, SystemExit):
+        style = None
+    return {**{p.name: hashlib.sha1(p.read_bytes()).hexdigest() for p in _inputs(name)},
+            "style": style and hashlib.sha1(style.encode()).hexdigest()}
 
 
 def built_timeline(name: str) -> dict | None:
@@ -702,15 +709,18 @@ def built_timeline(name: str) -> dict | None:
 
 
 def built(name: str) -> dict | None:
-    """The built video: {"file", "size", "built" (time), "stale": the cut list, recipe
-    or the short's own style changes aren't what it was made from}; None before the first build."""
+    """The built video: {"file", "size", "built" (time), "stale": the cut list, recipe,
+    style or the short's own changes to it aren't what it was made from}; None before the first build."""
     v = video(name)
     if not v.is_file():
         return None
     st = v.stat()
     was = (built_timeline(name) or {}).get("made_from")
     if was is not None:      # what the build read: a change made while it ran isn't in the video
-        stale = was != fingerprint(name)
+        now = fingerprint(name)
+        if "style" not in was:             # built before the style's settings were kept: no telling
+            del now["style"]
+        stale = was != now
     else:                    # built by a version up to v0.11
         stale = max((p.stat().st_mtime for p in _inputs(name)), default=0) > st.st_mtime
     return {"file": str(v), "size": st.st_size, "built": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),

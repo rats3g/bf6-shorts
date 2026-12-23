@@ -177,7 +177,7 @@ function render() {
         ${s.rebuildable ? (s.clip_gone ? `<div class="sub">${s.clip_gone} cut${s.clip_gone === 1 ? '' : 's'} from the rendered cuts (clip missing)</div>` : '')
                         : `<div class="sub warn">Can't be built again: ${esc(s.why)}</div>`}</td>
       <td class="n">${size(s.video_size)}</td>
-      <td class="sub">${esc((s.built || '').replace('T', ' '))}${s.stale ? '<br>cut list changed since' : ''}</td>
+      <td class="sub">${esc((s.built || '').replace('T', ' '))}${s.stale ? '<br>changed since' : ''}</td>
       <td style="text-align:right"><button class="b small" ${s.rebuildable ? '' : 'disabled'} onclick="askVideo('${esc(s.name).replace(/'/g, "\\'")}')">Delete video</button></td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">No built videos.</td></tr>';
   renderBackups();
@@ -241,7 +241,7 @@ function askVideo(name) {
   const s = U.shorts.find(x => x.name === name);
   modal(`Delete the video of ${name}?`,
     `Frees <b>${size(s.video_size)}</b>. The short stays: build it again from its page when you want the video back` +
-    (s.stale ? ' (it will show the cut list as it is now, which changed since this video was built)' : '') + '.',
+    (s.stale ? ' (with its cut list and style as they are now, which changed since this video was built)' : '') + '.',
     () => post('api/delete-video', {short: name}), 'Delete video');
 }
 
