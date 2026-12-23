@@ -25,6 +25,12 @@ def handled(html: str) -> set[str]:
     return {SHOWN.get(k, k if len(k) > 1 else k.upper()) for k in keys}
 
 
+def source(page: str) -> str:
+    """A page's html, with the form it shares (recipe.js)."""
+    html = (WEB / page).read_text(encoding="utf-8")
+    return html + ((WEB / "recipe.js").read_text(encoding="utf-8") if '"/recipe.js"' in html else "")
+
+
 def base(review) -> str:
     return review.url.removesuffix("short/demo/")
 
@@ -44,7 +50,7 @@ def test_a_page_lists_every_key_it_has(page: Page, review, path):
         listed.add("2")                            # "1 to 3"
     if "went to with Tab" in text:
         listed.add("Tab")
-    missing = handled((WEB / PAGES[path]).read_text(encoding="utf-8")) - listed
+    missing = handled(source(PAGES[path])) - listed
     assert not missing, f"in {PAGES[path]}, not in its Keys.list"
     keys.get_by_role("button", name="Close").click()
     expect(keys).to_be_hidden()
@@ -53,7 +59,7 @@ def test_a_page_lists_every_key_it_has(page: Page, review, path):
 
 def test_the_reader_of_the_pages_finds_their_keys():
     """Else the test above would pass whatever the lists say."""
-    found = {f: handled((WEB / f).read_text(encoding="utf-8")) for f in PAGES.values()}
+    found = {f: handled(source(f)) for f in PAGES.values()}
     assert {"A", "S", "J", "K", "N", "P", "I", "O", "X", "U", "Z", "Space", "Enter", "Esc", "←", "→", "↑", "↓"} <= found["review.html"]
     assert found["kills.html"] == {"1", "2", "3", "Enter", "/", "←", "→", "N", "U", "P", "Esc"}
     assert found["presets.html"] == {"S", "Enter"} and found["home.html"] == {"Esc", "Enter"} and found["stats.html"] == set()

@@ -92,6 +92,9 @@ Windows paths and Edge above and below:
 - `web/style.js` (the style form of the presets and review pages) also draws the review page's
   live preview: `drawStyled` mirrors build.py's `framing_filters` and `cut_filters`. Change them
   together, and compare the preview with a built frame.
+- `web/recipe.js` has the recipe fields that the presets page and the review page's *Change…* panel
+  share. A new recipe setting goes there, in `presets.PICKS` if a short can change it, and in
+  `presets.RECIPE_DEFAULTS`.
 - A short builds with `shorts.short_style` (its style plus its own `style.yaml`), not `find_style`.
 - A rendered cut (`work/cuts/`) can be the only copy of a clip that's gone, and is found by its name:
   raising `RENDER_VERSION` or changing what `build.cut_file` hashes loses it, unless `plan_short` also

@@ -423,9 +423,19 @@ def test_a_build_is_stale_once_its_style_changes(data):
     f.write_text("output: {crf: 20", encoding="utf-8")                         # can't be read: can't tell it's the same
     assert stale()
 
+    PR.save("style", "vertical-1080p", {"output": {"crf": 20}, "punch_in": {"enabled": False}})
+    assert not stale()
+    PR.save_picks("s", {"kills_min": 3, "padding": {"before": 1}})             # what it picks isn't in the video
+    assert not stale()
+    R.set_style("s", "vertical-2k")                                            # ... its style is
+    assert stale()
+    R.set_style("s", "vertical-1080p")
+    assert not stale()
+
     # A video from before the style's settings were kept: only the short's own files say.
     tl = json.loads((R.short_dir("s") / "timeline.json").read_text(encoding="utf-8"))
     del tl["made_from"]["style"]
+    tl["made_from"]["recipe.yaml"] = R.fingerprint("s")["recipe.yaml"]
     atomic_write_json(R.short_dir("s") / "timeline.json", tl)
     assert not stale()
     R.save_skipped("s", ["x"])

@@ -359,6 +359,12 @@ python run.py review friday
 This opens the short's page (the home page's *Review* does too). Every change is saved
 straight to the short folder. Press `?` on this page, or any other of the tool's, for its keys.
 
+The text at the top says what the short picks ("2+ kills · M4A1", or "All moments"). **Change…**
+beside it changes that for this short only, without starting over: kills and streak at least, weapons,
+dates, the seconds around the kills and *End the cut just before it* (see [Recipes](#recipes)). It says
+how many moments would match before you press *Save*. Your cut list and skipped moments stay as they
+are, and so does the built video; the seconds are for the moments you accept from then on.
+
 - **Candidates**: moments that match the recipe and are neither accepted nor skipped.
   Hover a card to preview it, click it to watch with sound, then press Accept or Skip.
   The player that opens shows the moment (size, weapons, date, clip, streak) and where it
@@ -539,13 +545,14 @@ those lives, singles included, so a long streak can be cut together without the 
 in order. Moments of clips not yet searched for spawns have no streak and don't match a
 `streak_min`.
 
-With `end_before_death: true`, a cut whose moment you die right after ends 0.2 seconds before that
+With `end_before_death: true` (*End the cut just before it* in the form), a cut whose moment you die right after ends 0.2 seconds before that
 death instead of `after` seconds after the last kill, but always shows at least half a second after
 that kill. It is about the cuts you accept (and *Reset*), not about ones already in a cut list.
 Deaths come from the kill feed (`deaths.csv`).
 
 A short keeps its own copy of the recipe it was made from (`recipe.yaml` in its folder), so
-changing a recipe changes only the shorts you make after.
+changing a recipe changes only the shorts you make after. To change what a short picks, use *Change…*
+on its page.
 
 ## Styles
 

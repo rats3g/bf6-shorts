@@ -700,7 +700,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(WEB / "favicon.svg", "image/svg+xml")
         if method == "GET" and re.fullmatch(r"/fonts/[a-z-]+\.woff2", path):
             return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
-        if method == "GET" and path in ("/style.js", "/keys.js"):   # the style form (presets and review pages), every page's keys
+        if method == "GET" and path in ("/style.js", "/recipe.js", "/keys.js"):   # the forms of the presets and review pages, every page's keys
             return self._file(WEB / path[1:], "text/javascript; charset=utf-8")
         if method == "GET" and path.startswith("/media/"):
             return self._media(unquote(path[len("/media/"):]))
@@ -794,6 +794,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({**RV.state(name, q.get("order")), **build_status(name)})
             if rest == "/api/build":
                 return self._json(build_status(name))
+            if rest == "/api/picks":
+                return self._json({**RV.picks(name), "weapons": used_weapons()})
             if rest == "/api/upload":
                 return self._json(UP.for_short(name))
             if rest == "/api/thumbnail.jpg":
@@ -817,6 +819,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(rename_short(name, data.get("name")))
             if rest == "/api/sequel":
                 return self._json(sequel_short(name))
+            if rest == "/api/match":
+                return self._json(RV.match(name, data.get("data")))
             if rest in ("/api/style", "/api/style_changes", "/api/style_save_as"):
                 job = JOBS.builds.get(name)
                 if job and job.state == "running":   # it read the old style; the video would look current

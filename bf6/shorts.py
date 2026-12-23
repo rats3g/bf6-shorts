@@ -736,6 +736,9 @@ def built(name: str) -> dict | None:
         now = fingerprint(name)
         if "style" not in was:             # built before the style's settings were kept: no telling
             del now["style"]
+        else:                              # all a build takes from the recipe is its style, not what it picks
+            for d in (was, now):
+                d.pop("recipe.yaml", None)
         stale = was != now
     else:                    # built by a version up to v0.11
         stale = max((p.stat().st_mtime for p in _inputs(name)), default=0) > st.st_mtime

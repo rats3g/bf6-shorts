@@ -90,6 +90,7 @@ def _state(name: str, order: str | None) -> dict:
             item["default_tracks"] = A.resolve(path, default_audio)[0]
         cut.append(item)
     return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
+            "matching": len(cands) or len(R.select(recipe, plain)),       # 0: nothing matches the recipe
             "order": order, "recipe_order": R.order_of(recipe),
             "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
             # Of the shorts named in used_in, those that are posted: name -> date ("" when unknown).
@@ -133,8 +134,9 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
 
 def post(name: str, action: str, data: dict) -> dict:
     """The review page's changes to short `name`: accept, accept_streak, skip, unskip (undo of
-    one skip), unskip_all, cutlist, style, style_changes (the short's own changes to its style),
-    style_save_as (those as a new style), thumbnail-text or upload-text."""
+    one skip), unskip_all, cutlist, picks (what the short picks), style, style_changes
+    (the short's own changes to its style), style_save_as (those as a new style), thumbnail-text or
+    upload-text."""
     with _lock:
         short = R.load_short(name)
         recipe = short["recipe"]
@@ -191,6 +193,8 @@ def post(name: str, action: str, data: dict) -> dict:
             R.save_cutlist(name, data["items"])
         elif action == "style":     # the next build uses it
             return {"ok": True, "style": R.set_style(name, data.get("style") or "")}
+        elif action == "picks":     # the cut list and what was skipped stay as they are
+            PR.save_picks(name, data.get("data"))
         elif action == "thumbnail-text":
             return UP.save_thumbnail_text(name, data)
         elif action == "upload-text":
@@ -204,6 +208,23 @@ def post(name: str, action: str, data: dict) -> dict:
         else:
             return {"error": "not found"}
     return {"ok": True}
+
+
+def picks(name: str) -> dict:
+    """The Change… panel: what the short picks now, and how many moments that is."""
+    with _lock:
+        recipe = R.load_short(name)["recipe"]
+    return {"data": PR.picks_of(recipe), "moments": len(R.select(recipe))}
+
+
+def match(name: str, data: dict) -> dict:
+    """What it would pick with those settings: {moments, left: how many of them are still to pick
+    (not in the cut list, skipped or used before)}."""
+    with _lock:
+        short = R.load_short(name)
+    recipe, moments = PR.with_picks(short["recipe"], data), load_moments()
+    return {"moments": len(R.select(recipe, moments)),
+            "left": len(R.remaining({**short, "recipe": recipe}, moments, with_streaks(moments)))}
 
 
 def rename(old: str, new: str) -> str:

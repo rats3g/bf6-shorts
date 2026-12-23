@@ -30,7 +30,8 @@
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
   .filter { color: var(--muted); font-size: 12px; flex: 3 1 170px; text-align: right; }
   .filter:empty { display: none; }
-  .filter button.lnk { white-space: nowrap; }
+  .filter button { white-space: nowrap; }
+  #pickbtn { margin-left: 6px; vertical-align: middle; }
   button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
   button.lnk:hover { text-decoration: underline; }
   /* These two texts change all the time: they count with a fixed width, so that the header doesn't
@@ -91,6 +92,25 @@
   .toolbar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
   .toolbar input { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
                    padding: 4px 8px; font: inherit; width: 150px; }
+  /* The Change… panel: what this short picks (RecipeForm in recipe.js) */
+  #picks { background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; padding: 12px 16px 14px; margin-bottom: 14px; }
+  #picks h2 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }
+  #picks .f { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+  #picks .f > label { color: var(--muted); font-size: 13px; }
+  #picks .inl { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #picks .hint, #picks h2 span, #pickn { color: var(--muted); font-size: 12px; font-weight: 400; }
+  #picks .hint { margin-left: 6px; }
+  #picks .full { grid-column: 1 / -1; margin: 0; }
+  #picks select, #picks input[type=text], #picks input[type=number], #picks input[type=datetime-local] { background: var(--bg); color: var(--text);
+          border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; max-width: 100%; }
+  #picks input[type=number] { width: 80px; }
+  #picks .go { grid-column: 2; margin-top: 4px; }
+  #pickn.bad { color: var(--bad); }
+  .wchip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+           padding: 2px 4px 2px 10px; font-size: 13px; }
+  .wchip button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 15px; line-height: 1; padding: 0 4px; }
+  .wchip button:hover { color: var(--text); }
+  @media (max-width: 600px) { #picks .f { grid-template-columns: minmax(0, 1fr); } #picks .go { grid-column: 1; } }
   .chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
   button.chip { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); border-radius: 14px;
                 padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
@@ -313,6 +333,14 @@
       <span id="shown" hidden></span><button class="lnk" id="fclear" onclick="clearFilter()" hidden>Clear</button>
       <span class="keys" title="Keyboard: arrows or J/K pick a card">Keys <span class="kbd">&larr;&uarr;&darr;&rarr;</span> move
         <span class="kbd">A</span> accept <span class="kbd">S</span> skip <span class="kbd">Space</span> play <span class="kbd">U</span> undo</span></div>
+    <form id="picks" onsubmit="event.preventDefault(); savePicks()" oninput="picksEdited()" onchange="picksEdited()"
+          onkeydown="if (event.key === 'Escape') closePicks()" hidden>
+      <h2>What this short picks <span>for this short only: the cut list and your skipped moments stay as they are</span></h2>
+      <div class="f" id="pickf"><div class="go inl" id="pickgo">
+        <button class="b small accept" id="picksave">Save</button>
+        <button type="button" class="b small" onclick="closePicks()">Cancel</button>
+        <span id="pickn" role="status"></span></div></div>
+    </form>
     <div class="grid" id="grid"></div>
   </section>
   <section id="view-l" hidden>
@@ -411,6 +439,7 @@
 </div>
 
 <script src="/style.js"></script>
+<script src="/recipe.js"></script>
 <script src="/keys.js"></script>
 <script>
 let S = null, sel = null, tab = 'c';
@@ -423,7 +452,8 @@ Keys.list([
     ['Space', 'play or pause; on a button you went to with Tab: press it'], ['← →', 'a frame back or on'], ['Shift+← →', 'a second back or on'],
     ['Esc', 'stop Play all']]},
   {title: 'Every tab', keys: [['U or Ctrl+Z', 'undo the last accept, skip, removed or split cut, or style reset, until the next change']]},
-  {title: 'In a field', keys: [['Enter or Esc', "done with the Weapon filter or a cut's text"], ['Enter', 'save the new name (Rename)'], ['Esc', 'keep the old name (Rename)']]},
+  {title: 'In a field', keys: [['Enter or Esc', "done with the Weapon filter or a cut's text"], ['Enter', 'save the new name (Rename), or what the short picks (Change…)'],
+    ['Esc', 'leave it as it was (Rename, Change…)']]},
 ]);
 const $ = id => document.getElementById(id);
 const fmt = t => { t = Math.round(Math.max(0, t) * 10) / 10; const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
@@ -464,13 +494,14 @@ async function load() {
   if (r.kills_min > 1) f.push(r.kills_min + '+ kills');
   if (r.streak_min > 1) f.push('streaks of ' + r.streak_min + '+');
   if (r.weapons && r.weapons !== 'any') f.push([].concat(r.weapons).join(', '));
+  if (r.confidence_min > 0) f.push('confidence ' + r.confidence_min + '+');
   const rec = r.recorded || {};
-  if (rec.from || rec.since) f.push('from ' + (rec.from || rec.since));
-  if (rec.to) f.push('to ' + rec.to);
-  $('filter').innerHTML = esc(f.join(' · ')) + (S.skipped ? (f.length ? ' · ' : '') +
-    `<button class="lnk" onclick="unskipAll()" title="Show the skipped moments as candidates again">Restore ${S.skipped} skipped</button>` : '');
-  if (S.used) $('filter').insertAdjacentHTML('beforeend', (f.length || S.skipped ? ' · ' : '') +
-    `<span id="used" title="This is a sequel: moments in the shorts before it are not offered again">${S.used} used before</span>`);
+  if (rec.from || rec.since) f.push('from ' + String(rec.from || rec.since).replace('T', ' '));
+  if (rec.to) f.push('to ' + String(rec.to).replace('T', ' '));
+  $('filter').innerHTML = [`${esc(f.join(' · ')) || 'All moments'} <button class="b small" id="pickbtn" onclick="askPicks()" title="Change which moments this short picks">Change…</button>`,
+    S.skipped ? `<button class="lnk" onclick="unskipAll()" title="Show the skipped moments as candidates again">Restore ${S.skipped} skipped</button>` : '',
+    S.used ? `<span id="used" title="This is a sequel: moments in the shorts before it are not offered again">${S.used} used before</span>` : '',
+  ].filter(Boolean).join(' · ');
   $('nc').textContent = `(${S.candidates.length})`;
   $('nl').textContent = `(${S.cutlist.length})`;
   if (!load.done) {
@@ -482,6 +513,7 @@ async function load() {
     if (building()) pollBuild();
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
+  if (picks) countPicks();
   if (seq === stSeq) fillStyle();   // not over an edit made meanwhile
 }
 // An edit made just before the page goes is sent as it closes. After a reload the page could ask for
@@ -562,6 +594,62 @@ async function renameShort() {
     if (was === null) localStorage.removeItem(to); else localStorage.setItem(to, was);
   }
   location.replace(res.url + location.hash);
+}
+// The Change… panel: what this short picks (its recipe.yaml), filled in when it opens. While you edit
+// it says how many moments would match; the cut list and the skipped moments aren't touched.
+let picks = null;       // while it's open: {data: the settings as saved, moments: how many match them}
+async function askPicks() {
+  show('c');
+  const got = await (await req('api/picks')).json();
+  if (!RecipeForm.root) {
+    $('pickgo').insertAdjacentHTML('beforebegin', RecipeForm.picks + RecipeForm.cuts +
+      '<div class="full hint">The time around the kills is for the moments you accept from now on.</div>');
+    $('r-newshort').remove();
+    RecipeForm.mount($('pickf'), picksEdited);
+  }
+  picks = {data: got.data, moments: got.moments};
+  // These two only where the short has them: a time range that moves along, and a confidence.
+  $('r-rmode').querySelector('[value=since]').hidden = !(got.data.recorded || {}).since;
+  document.querySelectorAll('#picks .conf').forEach(e => e.hidden = !got.data.confidence_min);
+  RecipeForm.offer(got.weapons);
+  RecipeForm.fill(got.data);
+  $('picks').hidden = false;
+  scrollTo(0, 0);
+  $('r-kills').focus({preventScroll: true});
+  countPicks();
+}
+function closePicks() { picks = null; $('picks').hidden = true; }
+function picksEdited() { RecipeForm.refresh(); clearTimeout(countPicks.t); countPicks.t = setTimeout(countPicks, 250); }
+const sayPicks = (text, bad) => { $('pickn').textContent = text; $('pickn').classList.toggle('bad', !!bad); };
+async function sendPicks(url) {
+  const r = await req(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: RecipeForm.collect(picks.data)})});
+  return {ok: r.ok, res: await r.json().catch(() => ({}))};
+}
+async function countPicks() {
+  clearTimeout(countPicks.t);
+  if (!picks) return;
+  const n = countPicks.n = (countPicks.n || 0) + 1, was = picks;
+  const {ok, res} = await sendPicks('api/match');
+  if (n !== countPicks.n || picks !== was) return;       // edited, saved or closed meanwhile
+  if (!ok) { sayPicks(res.error || 'Could not count the moments', true); return; }
+  const now = res.moments === was.moments ? '' : ` (${was.moments} now)`;
+  sayPicks(`${res.moments} moment${res.moments === 1 ? ' matches' : 's match'}${now}` + (res.left < res.moments ? `, ${res.left} still to pick` : ''));
+}
+async function savePicks() {
+  if (savePicks.busy) return;
+  savePicks.busy = true;
+  try {
+    await saving;
+    countPicks.n++;                 // a count on its way is of no use now
+    const {ok, res} = await sendPicks('api/picks');
+    if (!ok) { sayPicks(res.error || 'Could not save', true); return; }
+    closePicks();
+    offerUndo(null);
+    kf = -1;
+    await load();
+    status('Saved');
+  } catch (e) { sayPicks('Could not save: is bf6-shorts still running?', true); }
+  finally { savePicks.busy = false; }
 }
 // Back to this tab: is the short still there?
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !deleted) req('api/build'); });
@@ -665,7 +753,8 @@ function renderGrid() {
   const g = $('grid');
   V = S.candidates.filter(m => bySize(m) && byWeapon(m) && byUsed(m));
   renderFilters(); syncPlayer();
-  if (!S.candidates.length) { kf = -1; g.innerHTML = `<div class="empty">No candidates left. Everything matching this short is accepted${S.used ? ', used before' : ''} or skipped.</div>`; return; }
+  if (!S.candidates.length) { kf = -1; g.innerHTML = `<div class="empty">${S.matching ? `No candidates left. Everything matching this short is accepted${S.used ? ', used before' : ''} or skipped.`
+    : 'No moments match what this short picks. <button class="lnk" onclick="askPicks()">Change…</button>'}</div>`; return; }
   if (!V.length) { kf = -1; g.innerHTML = '<div class="empty">No candidates match the filter. <button class="lnk" onclick="clearFilter()">Show all</button></div>'; return; }
   g.innerHTML = V.map(m => `
     <div class="card ${m.used_in.length ? 'used' : ''}" id="c-${m.id}">
@@ -801,7 +890,7 @@ document.addEventListener('keydown', e => {
   if (tab !== 'c' || !S || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, n = V.length, modal = $('modal').classList.contains('on');
   const play = k === ' ' || k === 'Enter';
-  if (play && e.target.closest && e.target.closest('.card, .toast, .pact, video')) return;   // a focused button's own
+  if (play && e.target.closest && e.target.closest('.card, .toast, .pact, #picks, #filter, video')) return;   // a focused button's own
   let id = null;
   if (modal) {
     if (play) { e.preventDefault(); const v = $('mvideo'); v.paused ? v.play() : v.pause(); return; }

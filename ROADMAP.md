@@ -178,13 +178,12 @@ counter that counts on, in the preview and the build; the upload help counts the
 
 ![A cut split in two, with the middle left out](docs/ideas/split-a-cut.jpg)
 
-**P5. Change what an existing short picks.** Kills at least, streak, weapons, dates and padding can
-only be chosen when a short is made; after that it means editing `recipe.yaml`. A *Change…* link
-beside the filter text at the top of the review page.
-- Where: `review.html` header (`#filter`), `review.post`, a sibling of `shorts.set_style` that
-  keeps the file's comments; the fields exist in `presets.html` and New short.
-- Size M, complexity medium, risk low (cut list and skips stay as they are). Value high: no
-  starting over when the first filter was too wide or too narrow.
+~~**P5. Change what an existing short picks.**~~ Done 2026-12-23 (`presets.save_picks`): a *Change…*
+button beside the filter text at the top of the review page, which now always shows ("All moments" when
+nothing is left out). A panel for kills, streak, weapons, dates and the time around the kills, with how
+many moments would match. The cut list and skips stay as they are, and a built short doesn't count as
+changed. Only the changed lines of the short's `recipe.yaml` are rewritten. The form is shared with the
+recipes page (`web/recipe.js`).
 
 ![A panel to change the short's filter](docs/ideas/change-what-a-short-picks.jpg)
 

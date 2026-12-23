@@ -261,7 +261,8 @@ def _clip(v, what: str):
     return v
 
 
-def check_recipe(r: dict) -> dict:
+def check_picks(r: dict) -> dict:
+    """The settings of a recipe that a short can change (PICKS)."""
     rec = r.get("recorded") or {}
     if not isinstance(rec, dict):
         raise Invalid("recorded must be {} or {since: ..} or {from: .., to: ..}")
@@ -286,13 +287,18 @@ def check_recipe(r: dict) -> dict:
             r["weapons"] = R.weapons_arg(ws if isinstance(ws, list) else [ws])
         except SystemExit as e:
             raise Invalid(str(e.code)) from None
-    _choice(r, "order", "Order", list(R.ORDERS))
     pad = r.get("padding")
     if not isinstance(pad, dict):
         pad = r["padding"] = dict(RECIPE_DEFAULTS["padding"])
     _num(pad, "before", "Seconds before the first kill", 0, 60)
     _num(pad, "after", "Seconds after the last kill", 0, 60)
     _flag(r, "end_before_death")
+    return r
+
+
+def check_recipe(r: dict) -> dict:
+    check_picks(r)
+    _choice(r, "order", "Order", list(R.ORDERS))
     if path_of("style", r.get("style", "")) is None:
         raise Invalid(f"No style called {r.get('style')!r}")
     r["style"] = path_of("style", r["style"]).stem
@@ -373,6 +379,11 @@ def _scalar(v) -> str:
     return text.removesuffix("\n").removesuffix("\n...").strip()
 
 
+def _line(key: str, v, comment: str) -> str:
+    line = f"{key}: {_scalar(v)}"
+    return f"{line.ljust(23)} # {comment}" if comment else line
+
+
 def _ordered(data: dict, shape: dict) -> list:
     """data's items, those in shape first in shape's order."""
     known = [k for k in shape if k in data]
@@ -397,8 +408,7 @@ def dump(kind: str, data: dict, about: str = "") -> str:
                     sub = WATERMARK_DEFAULTS
                 emit(v, sub if isinstance(sub, dict) else {}, path + ".", indent + 2)
             else:
-                line = f"{pad}{_key(k)}: {_scalar(v)}"
-                lines.append(f"{line.ljust(23)} # {after}" if after else line)
+                lines.append(_line(f"{pad}{_key(k)}", v, after))
 
     emit(data, defaults(kind), "", 0)
     return "\n".join(lines) + "\n"
@@ -528,6 +538,96 @@ def save_short_as(name: str, recipe: dict, new_name: str) -> str:
     R.set_style(name, saved)
     save_for_short(name, {**recipe, "style": saved}, {})
     return saved
+
+
+# ---------------------------------------------------------------- what one short picks
+# The settings the review page's Change… panel changes in a short's own copy of its recipe.
+PICKS = ("recorded", "kills_min", "streak_min", "weapons", "confidence_min", "padding.before", "padding.after",
+         "end_before_death")
+
+
+def _at(d: dict, path: str):
+    for k in path.split("."):
+        d = d[k]
+    return d
+
+
+def picks_of(recipe: dict) -> dict:
+    """Those settings of a recipe, with the defaults for missing ones."""
+    full = normalized("recipe", merged(defaults("recipe"), recipe))
+    out = {k: full[k] for k in dict.fromkeys(p.split(".")[0] for p in PICKS)}
+    out["weapons"] = out["weapons"] or "any"          # an empty list picks every weapon too
+    try:      # written as the panel's settings are, so an equal one isn't a change
+        return check_picks(copy.deepcopy(out))
+    except Invalid:
+        return out
+
+
+def with_picks(recipe: dict, data) -> dict:
+    """The recipe with the panel's settings (checked) in place of its own."""
+    if not isinstance(data, dict):
+        raise Invalid("send the settings as a mapping")
+    now = picks_of(recipe)
+    new = check_picks(merged(now, {k: v for k, v in data.items() if k in now}))
+    lo, hi = R.resolve_recorded(new["recorded"])
+    if lo and hi and lo > hi:
+        raise Invalid("Recorded: \"from\" is after \"to\", so no moment can match")
+    return merged(recipe, new)
+
+
+def save_picks(name: str, data: dict):
+    """Changes what a short picks, in its recipe.yaml: only the settings that differ are rewritten, so
+    the rest of the file and its comments stay (as shorts.set_style). Its cut list and skipped
+    moments are files of their own."""
+    f = R.short_dir(name) / "recipe.yaml"
+    text = f.read_text(encoding="utf-8")
+    recipe = R.parse_yaml(text)
+    want = with_picks(recipe, data)
+    now, then = picks_of(recipe), picks_of(want)
+    paths = [p for p in PICKS if _at(now, p) != _at(then, p)]
+    if not paths:
+        return
+    rest = lambda r: {k: v for k, v in r.items() if k not in then}  # noqa: E731
+    try:
+        new = text
+        for p in paths:
+            new = _set_in(new, p, then)
+        got = R.parse_yaml(new)
+        same = picks_of(got) == then and rest(got) == rest(recipe)
+    except (yaml.YAMLError, AttributeError, TypeError, ValueError):
+        same = False
+    if not same:              # written in some way _set_in doesn't know
+        new = yaml.safe_dump(want, sort_keys=False, allow_unicode=True)
+    atomic_write_text(f, new)
+
+
+def _set_in(text: str, path: str, data: dict) -> str:
+    """A recipe's text with the setting at path ("weapons", "padding.after") as it is in data. A
+    missing one is added at the end, with its comment. save_picks checks the result."""
+    top, _, sub = path.partition(".")
+    doc = yaml.compose(text, R._Loader)
+    found = {k.value: (k, v) for k, v in doc.value} if doc else {}
+    if top not in found:
+        return text + ("" if text.endswith("\n") or not text else "\n") + _line(top, data[top], COMMENTS["recipe"].get(top, ([], ""))[1]) + "\n"
+    key, node = found[top]
+    value = data[top]
+    if sub and isinstance(node, yaml.MappingNode):
+        inner = {k.value: (k, v) for k, v in node.value}
+        if sub in inner:
+            (key, node), value = inner[sub], value[sub]
+    a, b, new = node.start_mark.index, node.end_mark.index, _scalar(value)
+    if isinstance(node, yaml.CollectionNode) and not node.flow_style:     # over several lines: up to its last value
+        while isinstance(node, yaml.CollectionNode):
+            node = node.value[-1][1] if isinstance(node, yaml.MappingNode) else node.value[-1]
+        a, b = key.end_mark.index, node.end_mark.index
+        note = re.match(r":[ \t]*(#[^\n]*)", text[a:])       # a comment beside the setting's name
+        new = f": {new}" + (f"  {note[1]}" if note else "")
+    elif a == b:              # nothing after the colon
+        new = " " + new
+    after = text[b:]
+    if gap := re.match(r" +(?=#)", after):                 # the comment after it stays in its column
+        after = " " * max(1, len(gap[0]) - len(new) + (b - a if "\n" not in text[a:b] else len(new))) + after[len(gap[0]):]
+    return text[:a] + new + after
 
 
 def delete(kind: str, name: str) -> dict:

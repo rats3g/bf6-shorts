@@ -1540,3 +1540,70 @@ def test_accepted_cuts_end_before_i_die(page: Page, review):
     expect(page.locator("#tout")).to_have_text("0:16.3")
     page.locator("#editor").get_by_role("button", name="Reset").click()
     expect(page.locator("#tout")).to_have_text("0:15.8")
+
+
+def test_change_what_the_short_picks(page: Page, review):
+    triple, single, _ = accept_all(review)
+    api(review, "api/cutlist", {"items": [triple]})
+    api(review, "api/skip", {"id": single["moment_id"]})
+    f = review.short / "recipe.yaml"
+    files = {n: (review.short / n).read_bytes() for n in ("cutlist.csv", "skipped.txt")}
+    page.goto(review.url + "#cut/0")
+    text, change, panel, says = (page.locator(s) for s in ("#filter", "#pickbtn", "#picks", "#pickn"))
+    expect(text).to_have_text("All moments Change… · Restore 1 skipped")
+    expect(change).to_have_class("b small")                               # a button like Rename
+    change.click()                                                        # from the cut list too: over the candidates
+    expect(page.locator("#view-c")).to_be_visible()
+    expect(says).to_have_text("3 moments match, 1 still to pick")
+    expect(page.locator("#r-conf")).to_be_hidden()
+
+    page.fill("#r-kills", "4")
+    expect(says).to_have_text("1 moment matches (3 now)")
+    page.fill("#r-kills", "")
+    expect(says).to_have_text("Kills at least must be a number")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(panel).to_be_visible()                                         # not saved
+    page.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
+    assert "kills_min: 1 " in f.read_text(encoding="utf-8")
+
+    change.click()
+    expect(page.locator("#r-kills")).to_have_value("1")                   # as it is, not as it was typed
+    page.fill("#r-kills", "2")
+    page.select_option("#r-wmode", "pick")
+    page.fill("#r-wpn", "b36a4")
+    page.keyboard.press("Enter")                                          # adds it, and doesn't save yet
+    expect(page.locator("#r-chips")).to_contain_text("B36A4")
+    page.select_option("#r-rmode", "between")
+    page.fill("#r-from", "2026-12-15T22:00")
+    page.fill("#r-after", "1.5")
+    page.get_by_role("checkbox", name="End the cut just before it").check()
+    expect(says).to_have_text("1 moment matches (3 now)")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(panel).to_be_hidden()
+    expect(text).to_have_text("2+ kills · B36A4 · from 2026-12-15 22:00 Change… · Restore 1 skipped")
+    expect(page.locator(".card .badge")).to_have_text(["quad"])
+    r = yaml.safe_load(f.read_text(encoding="utf-8"))
+    assert (r["kills_min"], r["weapons"], r["padding"], r["end_before_death"]) == (2, ["B36A4"], {"before": 3, "after": 1.5}, True)
+    assert {n: (review.short / n).read_bytes() for n in files} == files   # the cut list and skips as they were
+
+    change.click()                                                        # so narrow that nothing is left
+    page.fill("#r-kills", "9")
+    page.keyboard.press("Enter")
+    expect(page.locator("#grid")).to_have_text("No moments match what this short picks. Change…")
+    page.locator("#grid").get_by_role("button", name="Change…").click()
+    expect(panel).to_be_visible()
+
+
+def test_the_change_panel_keeps_settings_you_dont_touch(page: Page, review):
+    f = review.short / "recipe.yaml"
+    f.write_text("recorded: {from: '2026-12-15T21:46:58', to: '2026-12-15T23:59:59'}\nconfidence_min: 0.8\nweapons: M4A1\n", encoding="utf-8")
+    page.goto(review.url)
+    expect(page.locator("#filter")).to_have_text("M4A1 · confidence 0.8+ · from 2026-12-15 21:46:58 · to 2026-12-15 23:59:59 Change…")
+    page.locator("#pickbtn").click()
+    expect(page.locator("#r-conf")).to_have_value("0.8")
+    page.fill("#r-streak", "2")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator("#picks")).to_be_hidden()
+    text = f.read_text(encoding="utf-8")
+    assert text.startswith("recorded: {from: '2026-12-15T21:46:58', to: '2026-12-15T23:59:59'}\nconfidence_min: 0.8\nweapons: M4A1\nstreak_min: 2 ")

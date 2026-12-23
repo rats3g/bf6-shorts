@@ -115,40 +115,14 @@
           <div id="f-recipe">
             <fieldset>
               <legend>Which moments</legend>
-              <div class="f">
-                <label for="r-kills">Kills at least</label>
-                <div><input type="number" id="r-kills" data-k="kills_min" min="1" max="99" step="1"><span class="hint">in the moment (2 a double, 3 a triple, ...)</span></div>
-                <label for="r-streak">Kill streak at least</label>
-                <div><input type="number" id="r-streak" data-k="streak_min" min="0" max="999" step="1"><span class="hint">kills in the same life; 0 for any. With 1 kill above: every moment of those lives</span></div>
-                <label for="r-wmode">Weapons</label>
-                <div class="inl">
-                  <select id="r-wmode"><option value="any">Any weapon</option><option value="pick">Only these…</option></select>
-                  <span id="r-pick" class="inl"><span id="r-chips" class="inl"></span>
-                    <input type="text" id="r-wpn" list="wlist" placeholder="Add a weapon" spellcheck="false"
-                      onchange="addWeapon()" onkeydown="if (event.key === 'Enter') { event.preventDefault(); addWeapon(); }"></span>
-                </div>
-                <label for="r-rmode">Recorded</label>
-                <div class="inl">
-                  <select id="r-rmode"><option value="any">Any time</option><option value="since">Within the last…</option><option value="between">Between…</option></select>
-                  <span id="r-since-s" class="inl"><input type="text" id="r-since" placeholder="18h, 3d or 2w" style="width:110px" spellcheck="false"></span>
-                  <span id="r-between-s" class="inl"><input type="datetime-local" id="r-from"> and <input type="datetime-local" id="r-to"></span>
-                </div>
-                <div class="full sub">New short's own time range replaces this one; with <i>Any time</i> there, the short keeps this one.</div>
-                <label for="r-conf">Confidence at least</label>
-                <div><input type="number" id="r-conf" data-k="confidence_min" min="0" max="1" step="0.05"><span class="hint">0 to 1: leaves out moments whose weapon name is less certain</span></div>
+              <div class="f" id="r-picks">
               </div>
             </fieldset>
             <fieldset>
               <legend>Cuts</legend>
               <div class="f">
                 <label for="r-order">Candidates order</label>
-                <div><select id="r-order" data-k="order"></select></div>
-                <label for="r-before">Seconds before</label>
-                <div><input type="number" id="r-before" data-k="padding.before" min="0" max="60" step="0.5"><span class="hint">before the first kill</span></div>
-                <label for="r-after">Seconds after</label>
-                <div><input type="number" id="r-after" data-k="padding.after" min="0" max="60" step="0.5"><span class="hint">after the last kill</span></div>
-                <label for="r-death">Before I die</label>
-                <div><label><input type="checkbox" id="r-death" data-k="end_before_death"> End the cut</label><span class="hint">when I die in those seconds; never before the last kill</span></div>
+                <div id="r-order-d"><select id="r-order" data-k="order"></select></div>
                 <label for="r-style">Style</label>
                 <div><select id="r-style" data-k="style"></select> <a class="b small" id="r-style-edit" href="#">Edit style</a></div>
               </div>
@@ -176,17 +150,17 @@
     </div>
   </main>
 </div>
-<datalist id="wlist"></datalist>
 
 <script src="/style.js"></script>
+<script src="/recipe.js"></script>
 <script src="/keys.js"></script>
 <script>
 Keys.list([{title: 'Recipes and styles', keys: [['Ctrl+S', 'save the recipe or style that is open'], ['Enter', 'in Add a weapon: add it']]}]);
-let LIST = null, cur = null, snap = '', picked = [];
+let LIST = null, cur = null, snap = '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
-const get = getPath, put = putPath;   // style.js
+const get = getPath;   // style.js
 const hashArgs = () => new URLSearchParams(location.hash.slice(1));
 const fromNew = () => hashArgs().get('back') === 'new';
 const kindWord = k => k === 'recipe' ? 'recipe' : 'style';
@@ -200,7 +174,12 @@ async function postJSON(url, body) {
 // ------------------------------------------------------------ lists and navigation
 async function loadList() {
   LIST = await (await fetch('api/list')).json();
-  $('wlist').innerHTML = LIST.weapons.map(w => `<option value="${esc(w)}">`).join('');
+  if (!RecipeForm.root) {
+    $('r-picks').innerHTML = RecipeForm.picks;
+    $('r-order-d').insertAdjacentHTML('afterend', RecipeForm.cuts);
+    RecipeForm.mount($('f-recipe'), changed);
+  }
+  RecipeForm.offer(LIST.weapons);
   $('r-order').innerHTML = Object.entries(LIST.orders).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
   if (!StyleForm.root) StyleForm.mount($('f-style'), LIST, LIST.defaults.watermark);
   renderList();
@@ -291,11 +270,10 @@ function show() {
   $('ename-h').textContent = cur.isNew ? 'letters, digits, - and _; no spaces' : `${k === 'recipe' ? 'recipes' : 'styles'}/${cur.name}.yaml`;
   $('edesc').value = cur.about;
   $('bcopy').hidden = $('bdel').hidden = cur.isNew;
-  // the generic fields
   if (k === 'style') StyleForm.fill(d);
   else {
-    document.querySelectorAll('#f-recipe [data-k]').forEach(el => { const v = get(d, el.dataset.k); if (el.type === 'checkbox') el.checked = !!v; else el.value = v == null ? '' : v; });
-    showRecipe(d);
+    showStyles(d);
+    RecipeForm.fill(d);
   }
   $('estat').textContent = '';
   snap = state();
@@ -303,59 +281,21 @@ function show() {
   backLink();
   changed();
 }
-function showRecipe(d) {
+function showStyles(d) {
   const st = $('r-style');
   st.innerHTML = LIST.styles.map(s => `<option value="${esc(s.name)}">${esc(s.name)}${s.why ? " (can't be read)" : s.about ? ' – ' + esc(s.about) : ''}</option>`).join('');
   if (!LIST.styles.some(s => s.name === d.style)) st.insertAdjacentHTML('afterbegin', `<option value="${esc(d.style)}">${esc(d.style)} (missing)</option>`);
-  st.value = d.style;
-  const ws = d.weapons;
-  $('r-wmode').value = ws === 'any' || ws == null ? 'any' : 'pick';
-  picked = ws === 'any' || ws == null ? [] : [].concat(ws).map(String);
-  renderPicked();
-  const rec = d.recorded || {}, dt = v => { v = String(v || ''); return v.length === 10 ? v + 'T00:00' : v.slice(0, 16); };
-  $('r-rmode').value = rec.since ? 'since' : (rec.from || rec.to ? 'between' : 'any');
-  $('r-since').value = rec.since || '';
-  $('r-from').value = dt(rec.from);
-  $('r-to').value = dt(rec.to);
-}
-// ------------------------------------------------------------ weapons
-function addWeapon() {
-  const t = $('r-wpn').value.trim();
-  if (!t) return;
-  const w = LIST.weapons.find(x => x.toLowerCase() === t.toLowerCase()) || t;
-  if (!picked.some(x => x.toLowerCase() === w.toLowerCase())) picked.push(w);
-  $('r-wpn').value = '';
-  renderPicked();
-  changed();
-}
-function dropWeapon(i) { picked.splice(i, 1); renderPicked(); changed(); }
-function renderPicked() {
-  $('r-chips').innerHTML = picked.map((w, i) =>
-    `<span class="wchip">${esc(w)}<button type="button" onclick="dropWeapon(${i})" title="Remove" aria-label="Remove ${esc(w)}">&times;</button></span>`).join('');
 }
 
 // ------------------------------------------------------------ reading the form
-function collect() {
-  if (cur.kind === 'style') return StyleForm.collect(cur.data);
-  const d = clone(cur.data);
-  document.querySelectorAll('#f-recipe [data-k]').forEach(el =>
-    put(d, el.dataset.k, el.type === 'checkbox' ? el.checked : el.type === 'number' && el.value !== '' ? Number(el.value) : el.value));
-  d.weapons = $('r-wmode').value === 'any' ? 'any' : [...picked];
-  const m = $('r-rmode').value, rec = {};
-  if (m === 'since') rec.since = $('r-since').value.trim();
-  if (m === 'between') { if ($('r-from').value) rec.from = $('r-from').value; if ($('r-to').value) rec.to = $('r-to').value; }
-  d.recorded = rec;
-  return d;
-}
+const collect = () => (cur.kind === 'style' ? StyleForm : RecipeForm).collect(cur.data);
 const state = () => JSON.stringify({name: $('ename').value.trim(), about: $('edesc').value.trim(), data: collect()});
 
 function changed() {
   if (!cur) return;
   const d = collect();
   if (cur.kind === 'recipe') {
-    $('r-pick').hidden = $('r-wmode').value !== 'pick';
-    $('r-since-s').hidden = $('r-rmode').value !== 'since';
-    $('r-between-s').hidden = $('r-rmode').value !== 'between';
+    RecipeForm.refresh();
     $('r-style-edit').href = `#style=${encodeURIComponent(d.style)}${fromNew() ? '&back=new' : ''}`;
     $('enote').innerHTML = cur.isNew ? 'Saved to <b>recipes/</b>. New short lists it straight away.'
       : 'Shorts already made from this recipe keep their own copy of it: changes apply to the shorts you make from now on.';

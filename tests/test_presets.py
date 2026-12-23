@@ -358,3 +358,65 @@ def test_save_a_shorts_style_as_a_new_one(short):
     assert P.save_short_as(short, recipe(short), "mine") == "mine"
     assert recipe(short)["style"] == "mine" and R.style_changes(short) == {}
     assert R.short_style(short, recipe(short)) == P.normalized("style", P.merged(P.defaults("style"), built))
+
+
+# ---------------------------------------------------------------- what one short picks (Change…)
+def make_short(text: str):
+    d = R.short_dir("s")
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "recipe.yaml").write_text(text, encoding="utf-8")
+    (d / "cutlist.csv").write_text("order,moment_id,in,out,transition,audio,text\n1,m1,1.00,2.00,,,\n", encoding="utf-8")
+    (d / "skipped.txt").write_text("m2\n", encoding="utf-8")
+    return d
+
+
+def test_changing_what_a_short_picks_rewrites_only_those_lines(lib):
+    before = (RECIPES / "marauders.yaml").read_text(encoding="utf-8")
+    d = make_short(before)
+    files = {n: (d / n).read_bytes() for n in ("cutlist.csv", "skipped.txt")}
+    P.save_picks("s", {"kills_min": 2, "weapons": ["M4A1", "B36A4"], "padding": {"before": 3, "after": 1.5}})
+    was, now = before.splitlines(), (d / "recipe.yaml").read_text(encoding="utf-8").splitlines()
+    assert [b for a, b in zip(was, now, strict=True) if a != b] == [
+        "kills_min: 2            # kills in the moment (the multi-kill)",
+        "weapons: [M4A1, B36A4]  # or a list, e.g. [USG-90, M250]",
+        "  after: 1.5            # seconds after the last kill"]
+    assert {n: (d / n).read_bytes() for n in files} == files
+
+    stamp = (d / "recipe.yaml").stat().st_mtime_ns
+    P.save_picks("s", {"kills_min": "2"})                                 # what it is already
+    assert (d / "recipe.yaml").stat().st_mtime_ns == stamp
+
+
+@pytest.mark.parametrize("text", [
+    "",
+    "# Nothing but a comment",
+    "kills_min:\nstyle: vertical-1080p\n",
+    "{kills_min: 1, style: vertical-1080p}\n",
+    "weapons: &w [X]\nmine: *w\nstyle: vertical-1080p\n",
+    "weapons:   # mine\n- X  # why\n- Y\n# more\nrecorded:\n  from: 2026-12-01\npadding: {before: 1}\nstyle: clean\norder: none\n",
+])
+def test_what_a_short_picks_can_change_however_its_file_is_written(lib, text):
+    d = make_short(text)
+    was = R.parse_yaml(text)
+    want = {"recorded": {"from": "2026-12-02T10:00", "to": "2026-12-03"}, "kills_min": 3, "streak_min": 4, "weapons": ["M4A1", "#5: x"],
+            "confidence_min": 0.5, "padding": {"before": 2, "after": 0.5}, "end_before_death": True}
+    P.save_picks("s", want)
+    now = R.load_yaml(d / "recipe.yaml")
+    assert {k: now[k] for k in want} == want
+    assert {k: v for k, v in now.items() if k not in want} == {k: v for k, v in was.items() if k not in want}
+    if "# more" in text:
+        assert "# mine" in (kept := (d / "recipe.yaml").read_text(encoding="utf-8")) and "\n# more\n" in kept
+
+
+@pytest.mark.parametrize("data, why", [
+    ({"kills_min": 0}, "Kills at least must be between 1 and 99"),
+    ({"weapons": []}, "Pick at least one weapon"),
+    ({"recorded": {"from": "2026-12-03", "to": "2026-12-02"}}, "no moment can match"),
+    ({"padding": {"before": "x"}}, "Seconds before the first kill must be a number"),
+    (None, "send the settings"),
+])
+def test_what_makes_no_sense_isnt_saved(lib, data, why):
+    d = make_short("kills_min: 2\nstyle: vertical-1080p\n")
+    with pytest.raises(P.Invalid, match=why):
+        P.save_picks("s", data)
+    assert (d / "recipe.yaml").read_text(encoding="utf-8") == "kills_min: 2\nstyle: vertical-1080p\n"
