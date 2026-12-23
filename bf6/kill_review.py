@@ -6,7 +6,8 @@ made), then the low-confidence ones (stage 5). With --weapon or --clip it lists 
 that weapon or clip instead, e.g. to check a weapon that is easy to confuse.
 Each decision is saved as a manual correction in kills.csv, moments.csv is rebuilt, and a
 confirmed icon that would help future matching is added to icons/. Unnamed kills that then
-match a saved icon are named straight away (and unnamed again if that decision is changed).
+match a saved icon are named straight away (and unnamed again if that decision is changed). So are
+the kills whose feed line has the same weapon text as the one you named.
 The last decision can be undone: undo() puts everything it changed back as it was.
 """
 from __future__ import annotations
@@ -14,6 +15,7 @@ from __future__ import annotations
 from urllib.parse import quote
 
 from . import kills as K
+from . import weapon_text as WT
 from . import weapons as W
 from .inventory import load_clips
 from .moments import FIELDS as MOMENT_FIELDS, NOT_KILLS, build as build_moments
@@ -27,7 +29,8 @@ class State:
         self.templates = W.load_templates()
         self.reviewed: dict[str, str] = {}      # key -> decision made in this session
         self.added_icon: dict[str, object] = {} # key -> icon file saved for that decision
-        self.auto: dict[str, list[str]] = {}    # key -> kills named by the icon that decision saved
+        self.auto: dict[str, list[str]] = {}    # key -> kills named by the icon (or text) of that decision
+        self.texts: dict[str, dict] = {}        # key -> those named by its text: {key: row as it was}
         self.undo: dict | None = None           # the last decision, for undo()
         self.group: dict[str, str] = {}         # key -> icon group id (stage 3), unnamed kills only
         self.rows: dict[str, dict] = {}         # key -> kills.csv row, of the kills payload() listed
@@ -93,25 +96,34 @@ def candidates(st: State, key: str) -> list[dict] | None:
     r = st.rows.get(key) or next((r for r in K.load() if K.key(r) == key), None)
     if r is None:
         return None
+    if K.is_text(r):        # no icons to compare, and what is read changes with the names you confirm
+        return _text_candidates(r)
     if st.icons_sig[0] is not st.templates:   # decide() loads them again when it saves an icon
         st.icons_sig = (st.templates, tuple((p.name, _mtime(p)) for *_, p in st.templates))
     if _cands["icons"] != st.icons_sig[1]:
         _cands.update(icons=st.icons_sig[1], kills={})
-    ck = (key, r.get("weapon_text") or "", _mtime(K.crop_path(r["clip"], r["timestamp"])))
+    ck = (key, _mtime(K.crop_path(r["clip"], r["timestamp"])))
     if ck not in _cands["kills"]:
         _cands["kills"][ck] = _candidates(st, r)
     return _cands["kills"][ck]
 
 
-def _candidates(st: State, r: dict) -> list[dict]:
-    if K.is_text(r):
-        # The weapon was written in the feed: offer what was read (snapped to the list).
-        from .weapon_text import snap
-        txt = r.get("weapon_text") or ""
-        if txt and txt != "?":
-            name, q = snap(txt)
-            return [{"weapon": name, "sim": q, "icon": None, "text": f"read: [{txt}]"}]
+def _text_candidates(r: dict) -> list[dict]:
+    """The weapon was written in the feed: what was read, and if that is only close to a known name,
+    both (what the kill is called now first)."""
+    txt = r.get("weapon_text") or ""
+    if not txt or txt == "?":
         return []
+    name, q = WT.snap(txt)
+    out = [{"weapon": name, "sim": q, "icon": None, "text": f"read: [{txt}]"}]
+    if WT.UNLISTED < q < WT.SURE:
+        out[0]["text"] = f"close to [{txt}]"
+        out.append({"weapon": txt, "sim": WT.UNLISTED, "icon": None, "text": "as written"})
+        out.sort(key=lambda c: c["weapon"] != r.get("weapon"))
+    return out
+
+
+def _candidates(st: State, r: dict) -> list[dict]:
     img = imread(K.crop_path(r["clip"], r["timestamp"]))
     if img is None:
         return []
@@ -173,8 +185,9 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
     # As it was, for undo().
     before = {K.key(x): dict(x) for x in rows}
     groups = read_json(W.GROUPS_JSON, []) or []
-    session = [(d, d.get(key)) for d in (st.reviewed, st.added_icon, st.auto)]
+    session = [(d, d.get(key)) for d in (st.reviewed, st.added_icon, st.auto, st.texts)]
     old_bytes = None
+    was_named = {r.get("weapon") or ""}
     r.update(weapon=weapon, method="manual", confidence="1.00", manual="true")
     K.save(rows)
     # Changing your mind: drop the icon the earlier decision on this kill added, and unname the
@@ -185,6 +198,7 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
         old_icon.unlink()
         st.templates = W.load_templates()
     reverted = unname(st.auto.pop(key, []))
+    restored = put_back(st.texts.pop(key, {}))
     added = False
     # Only icon lines teach icons/: a text line's crop shows "[weapon]" text.
     if not not_a_kill and weapon != "unknown" and not K.is_text(r):
@@ -209,7 +223,16 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
     also = W.match_saved_icons(waiting, st.templates)
     if also:
         st.auto[key] = [k for k, _ in also]
-    refresh(st, [key, *reverted, *(k for k, _ in also)])
+    # Text lines: the others that say the same (those just put back too, if another kill you named
+    # says what their text is).
+    rows = K.load()
+    texts = WT.name_same_text(rows, {weapon, *was_named}) if K.is_text(r) else {}
+    if texts:
+        K.save(rows)
+        st.texts[key], st.auto[key] = texts, list(texts)
+    same = [{f: x[f] for f in ("weapon", "method", "confidence")} | {"key": K.key(x)}
+            for x in rows if K.key(x) in texts]
+    refresh(st, [key, *reverted, *restored, *(k for k, _ in also), *texts])
     st.reviewed[key] = weapon
     after = {K.key(x): x for x in K.load()}
     icon = st.added_icon.get(key)
@@ -218,9 +241,10 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
                         if k in before and (k == key or label(x) != label(before[k]))},
                "icon": (icon, icon.read_bytes()) if icon else None,
                "old_icon": (old_icon, old_bytes) if old_bytes is not None else None,
-               "matched": icon_matched(after.values(), icon)}
+               "matched": icon_matched(after.values(), icon), "had": set(before)}
     return {"ok": True, "weapon": weapon, "icon_added": added,
-            "also_named": [{"key": k, "weapon": w} for k, w in also], "reverted": reverted}
+            "also_named": [{"key": k, "weapon": w} for k, w in also] + same, "reverted": reverted,
+            "restored": restored}
 
 
 def refresh(st: State, keys: list[str]):
@@ -276,6 +300,8 @@ def undo(st: State, key: str) -> dict:
     later = unname(sorted(icon_matched(now.values(), icon) - u["matched"] - set(u["rows"])))
     if later:
         W.match_saved_icons(later, st.templates)
+    if K.is_text(now[key]):
+        later += forget_text(u["rows"][key][1]["weapon"], u["had"])
     W.restore_groups(u["groups"])
     refresh(st, [*u["rows"], *later])
     for d, was in u["session"]:
@@ -286,6 +312,36 @@ def undo(st: State, key: str) -> dict:
         st.added_icon[key] = old_icon
     st.undo = None
     return {"ok": True, "kept": kept, "kills": views(st, [*u["rows"], *later])}
+
+
+def forget_text(weapon: str, had: set[str]) -> list[str]:
+    """Kills an analysis found since (not in `had`) and named from a text you confirmed as `weapon`,
+    which was taken back: labeled as if it never was. Returns their keys."""
+    rows = K.load()
+    out = []
+    for r in rows:
+        if (K.is_text(r) and r.get("weapon") == weapon and K.key(r) not in had and not K.is_true(r["manual"])
+                and WT.snap(r["weapon_text"])[1] < WT.SURE):
+            WT.unlearn(r)
+            out.append(K.key(r))
+    if out:
+        K.save(rows)
+    return out
+
+
+def put_back(was: dict[str, dict]) -> dict[str, dict]:
+    """The kills a text decision named (`was`: their rows before it) get their earlier label back,
+    not those you decided since. Returns {key: that label}."""
+    rows = K.load() if was else []
+    out = {}
+    for r in rows:
+        k = K.key(r)
+        if k in was and not K.is_true(r["manual"]):
+            r.update({f: was[k].get(f) or "" for f in LABEL})
+            out[k] = {f: r[f] for f in ("weapon", "method", "confidence")}
+    if out:
+        K.save(rows)
+    return out
 
 
 def unname(keys: list[str]) -> list[str]:

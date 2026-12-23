@@ -11,14 +11,16 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from conftest import REPO, free_port, wait_until
-from test_kill_review import make_lib
+from test_kill_review import make_lib, make_text
 
 pytestmark = pytest.mark.browser
 
 
 @pytest.fixture
-def kills_page(tmp_path):
+def kills_page(tmp_path, request):
     make_lib(tmp_path)
+    if getattr(request, "param", "") == "text":
+        make_text(tmp_path)
     port = free_port()
     proc = subprocess.Popen([sys.executable, str(REPO / "run.py"), "review-kills", "--no-browser", "--port", str(port)],
                             env={**os.environ, "BF6_ROOT": str(tmp_path)},
@@ -58,6 +60,27 @@ def test_confirming_an_icon_names_its_look_alikes(page: Page, kills_page):
     page.locator(".q").nth(1).click()
     expect(page.locator(".current .w")).to_have_text("SCW-10")
     expect(page.locator(".current")).to_contain_text("Named from an icon you confirmed")
+
+
+@pytest.mark.parametrize("kills_page", ["text"], indirect=True)
+def test_confirming_a_new_weapons_text_names_the_kills_with_it(page: Page, kills_page, tmp_path):
+    (tmp_path / "clips.json").write_text('{"c1": {"name": "c1", "path": "/x/c1.mp4"}}', encoding="utf-8")
+    page.goto(kills_page + "?clip=c1")                              # every kill: 0:20 was taken for a listed name
+    page.locator(".q", has_text="0:10.0").click()
+    expect(page.locator(".cand .n")).to_have_text(["AK-203", "AK-205"])
+    expect(page.locator("#wpn")).to_have_value("AK-203")
+    page.keyboard.press("Enter")
+    expect(page.locator("#status")).to_have_text("Saved: AK-203; named 2 kills with that text too")
+    expect(page.locator("#toastt")).to_have_text("Kill at 0:10.0 named AK-203, and 2 kills with that text")
+    expect(page.locator("#progress")).to_have_text("1 of 6 checked, 2 named from your answers")
+    page.locator(".q", has_text="0:20.0").click()
+    expect(page.locator(".current .w")).to_have_text("AK-203")
+    expect(page.locator(".current")).to_contain_text("confidence 0.90")
+    expect(page.locator(".current")).to_contain_text("Named from weapon text you confirmed")
+    page.locator(".q", has_text="0:10.0").click()                   # change of mind: they get their old names back
+    page.keyboard.press("n")
+    expect(page.locator(".q", has_text="0:20.0")).to_contain_text("AK-205")
+    expect(page.locator(".dot.auto")).to_have_count(0)
 
 
 def test_the_low_color_follows_low_confidence(page: Page, kills_page, tmp_path):

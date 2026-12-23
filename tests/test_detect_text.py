@@ -40,3 +40,11 @@ def test_icon_clips_are_left_alone():
     ks = kills(None, None)
     settle_hud_text(ks, unknown)
     assert all(k["wtext"] is None for k in ks)
+
+
+def test_a_clip_with_only_a_new_weapon_is_a_text_clip():
+    # "AK-203" read the same each time: low confidence (it isn't a known name), but surely text.
+    ks = kills(0.5, 0.5, None)
+    ks[0]["wtext"]["clear"] = True
+    settle_hud_text(ks, unknown)
+    assert ks[2]["wtext"]["text"] == "?"

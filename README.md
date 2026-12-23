@@ -361,7 +361,15 @@ icon clips, text clips and clips with both work as they are, with nothing to con
 
 - The name is matched to `assets/weapons.txt`, aliases included, allowing small OCR
   errors. A name that isn't listed is kept as the game wrote it, with low confidence, so
-  the low-confidence review shows it. Add it to the list once it's confirmed.
+  the low-confidence review shows it.
+- A new weapon is known once you confirm one kill with it: the other kills with that text are
+  named right away, and later clips read it like a listed name. There's no need to edit the list
+  (an edited list stays yours, so updates no longer add weapons to it).
+- A new weapon whose name is close to a listed one (`AK-203`, with `AK-205` listed) is told from an
+  OCR error by being read the same at least twice and never as the listed name. It's kept as
+  written, for review, where both names are offered. Kills analyzed by an older version may still
+  have the listed name: they are corrected when you confirm a kill with that text, or by *Re-detect
+  all kills*.
 - `kills.csv` keeps what was read in `weapon_text`. It is `?` when a line in a text clip
   couldn't be read (its weapon is `unknown`, for review) and empty for icon lines.
 - Text lines never add images to `icons/`.
@@ -400,12 +408,13 @@ search stays in the page address, so a reload keeps it.
 Every decision is saved as a manual correction and moments are rebuilt. A confirmed icon is
 added to `icons/` when it would help later matching, and unnamed kills on the list that then
 match it are named right away (an open green dot; they stay on the list to look at, and
-changing the confirmed kill's weapon unnames them again). *Check for new clips* on the home page
+changing the confirmed kill's weapon unnames them again). For a weapon written in the feed, the kills
+with the same text are named instead (see [above](#weapon-names-in-the-kill-feed)). *Check for new clips* on the home page
 (or `python run.py`) afterward refreshes previews.
 
 After each decision a note with **Undo** shows for a few seconds (`U` works after it too, until the
 next decision or a reload). It puts the kill back exactly as it was and takes back the icon it
-saved and the kills that icon named. Kills you decided by hand since stay as you left them.
+saved and the kills that icon (or weapon text) named. Kills you decided by hand since stay as you left them.
 
 From the command line, `python run.py fix <clip> <time> --weapon NAME | --not-a-kill` does
 the same. Editing the `weapon` column in `kills.csv` by hand works too: the row becomes

@@ -166,7 +166,7 @@ function renderTitle() {
 function renderQueue() {
   const n = D.kills.filter(done).length, a = D.kills.filter(k => !done(k) && k.auto).length;
   renderTitle();
-  $('progress').textContent = `${n} of ${D.kills.length} checked` + (a ? `, ${a} named from your icons` : '');
+  $('progress').textContent = `${n} of ${D.kills.length} checked` + (a ? `, ${a} named from your ${D.kills.some(k => k.auto && !done(k) && k.weapon_text) ? 'answers' : 'icons'}` : '');
   vis = D.kills.flatMap((k, i) => matches(k) ? [i] : []);
   const shown = new Set(vis); let prev = null;
   $('count').textContent = F.q.trim() || F.todo ? `${vis.length} of ${D.kills.length}` : '';
@@ -175,7 +175,7 @@ function renderQueue() {
     return h + `
     <div class="q ${i === cur ? 'sel' : ''}" onclick="show(${i})" id="q${i}" ${shown.has(i) ? '' : 'hidden'}>
       <div class="dot ${done(k) ? (k.decision === 'not a kill' ? 'nak' : 'done') : (k.auto ? 'auto' : '')}"
-           ${k.auto && !done(k) ? 'title="Named from an icon you confirmed"' : ''}></div>
+           ${k.auto && !done(k) ? 'title="Named from ' + (k.weapon_text ? 'weapon text' : 'an icon') + ' you confirmed"' : ''}></div>
       <div><img src="${k.line}" loading="lazy" alt="">
         <div class="t" title="${esc(k.clip_name)} @ ${fmt(k.timestamp)}">${esc(k.decision ?? (k.weapon || '?'))} · ${esc(k.clip_name)} @ ${fmt(k.timestamp)}</div></div>
     </div>`; }).join('') + (D.kills.length && !vis.length ? '<div class="empty">No kill matches.</div>' : '')
@@ -202,7 +202,7 @@ function show(i) {
           <div class="c">Current label</div>
           <div class="w">${esc(k.decision ?? (k.weapon || 'none'))}</div>
           <div class="c ${k.confidence < D.low_confidence ? 'low' : ''}">confidence ${k.confidence.toFixed(2)} · detection ${k.detect_conf.toFixed(2)} · ${esc(k.method || '')}${k.manual ? ' · manual' : ''}</div>
-          ${k.auto && !done(k) ? '<div class="c">Named from an icon you confirmed on this page.</div>' : ''}
+          ${k.auto && !done(k) ? '<div class="c">Named from ' + (k.weapon_text ? 'weapon text' : 'an icon') + ' you confirmed on this page.</div>' : ''}
         </div>
         <h3>${k.weapon_text ? "This kill's weapon text" : "This kill's icon"}</h3>
         <div class="icon-me">${k.crop ? `<img src="${k.crop}" alt="">` : '<div class="note">No icon crop.</div>'}</div>
@@ -311,12 +311,14 @@ async function save(body) {
   C = {}; cgen++;   // its icon may have been saved (or an earlier one taken back)
   const byKey = Object.fromEntries(D.kills.map(x => [x.key, x]));
   for (const key of res.reverted || []) { const x = byKey[key]; if (x && !done(x)) { x.auto = false; x.weapon = ''; } }
-  for (const a of res.also_named || []) { const x = byKey[a.key]; if (x && !done(x)) { x.auto = true; x.weapon = a.weapon; x.method = 'icon-match'; } }
+  for (const [key, was] of Object.entries(res.restored || {})) { const x = byKey[key]; if (x && !done(x)) Object.assign(x, was, {auto: false, confidence: +was.confidence}); }
+  for (const a of res.also_named || []) { const x = byKey[a.key]; if (x && !done(x)) { x.auto = true; Object.assign(x, {method: 'icon-match'}, a, {confidence: +(a.confidence ?? x.confidence)}); } }
   const also = (res.also_named || []).length;
+  const [like, likes] = k.weapon_text ? ['kill with that text', 'kills with that text'] : ['look-alike', 'look-alikes'];
   $('status').textContent = `Saved: ${res.weapon}` + (res.icon_added ? ' (icon added to icons/)' : '')
-    + (also ? `; named ${also} look-alike kill${also === 1 ? '' : 's'} too` : '');
+    + (also ? `; named ${also} ${k.weapon_text ? (also === 1 ? like : likes) : `look-alike kill${also === 1 ? '' : 's'}`} too` : '');
   offerUndo(k.key, `Kill at ${fmt(k.timestamp)} ` + (res.weapon === 'not a kill' ? 'marked <b>not a kill</b>' : `named <b>${esc(res.weapon)}</b>`)
-    + (also ? `, and ${also} look-alike${also === 1 ? '' : 's'}` : ''));
+    + (also ? `, and ${also} ${also === 1 ? like : likes}` : ''));
   renderQueue();
   let next = D.kills.findIndex((x, j) => j > cur && !settled(x) && matches(x));
   if (next < 0) next = D.kills.findIndex(x => !settled(x) && matches(x));

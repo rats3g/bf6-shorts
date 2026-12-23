@@ -145,6 +145,8 @@ Windows paths and Edge above and below:
   hand corrections minus a DOUBTFUL list, and kills in clips named after their weapon.
   dev/rebuild_icons.py starts icons/ over from them (icons/ ships to every user).
   Look-alike rifles (M4A1, NSW-4, B36A4, M433) score 0.90-0.95 against each other.
+- Weapon text (bf6/weapon_text.py) also knows the names of kills named by hand (`known()`). Detection's
+  threads read them, so it reads kills.csv itself: never `K.load()` there (it can write the file).
 - Windows 8.3 short names: a name like `USG-90~2.png` is itself a valid 8.3 name and can be
   another file's alias (`USG-90~15.png` gets `USG-90~2.PNG`): writing it then overwrites that
   file (git writes a checkout in name order). So icon files never contain `~`: `<weapon>.png`,
