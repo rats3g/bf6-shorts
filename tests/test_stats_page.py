@@ -11,6 +11,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from conftest import REPO, free_port, wait_until
+from dev.synthetic import tool
 
 pytestmark = pytest.mark.browser
 
@@ -107,3 +108,16 @@ def test_a_new_short_from_a_weapon_or_a_session(page: Page, home):
     page.locator("#ncreate").click()
     expect(page).to_have_url(home + "short/that%20evening/")
     expect(page.locator(".card")).to_have_count(3)
+
+
+def test_a_weapon_with_a_quote_in_its_name_opens(page: Page, home, tmp_path):
+    name = "Kolibri '08"
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    tool(tmp_path / "lib", "rename", "SCW-10", name)
+    page.goto(home + "stats/#v=b")
+    page.locator("tbody tr").filter(has_text=name).click()
+    expect(page.locator("tr.detail .new .sub")).to_have_text(f"opens New short with {name} picked")
+    page.locator("tbody tr").filter(has_text=name).first.click()                  # and closes again
+    expect(page.locator("tr.detail")).to_have_count(0)
+    assert errors == []
