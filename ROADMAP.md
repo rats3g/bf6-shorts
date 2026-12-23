@@ -370,11 +370,12 @@ later on, is still tried again by every analysis.
   Not done: https (the phone's own share sheet needs it, and it would stop listening in); a review of whole
   streaks, filters (also of stars) and sort on the phone; trimming; *Cancel* for a running
   build on the PC's pages; the thumbnail (P33). Left out on purpose: deleting and renaming shorts, backups, updates, settings.
-- **P33. Make the thumbnail on the phone.** Unknown whether it's worth it. The PC's review page makes one (the
-  biggest moment's last kill with text over it, *Save thumbnail*); the phone page doesn't. To find out first, on
-  a real phone: does the YouTube Studio app let you set a Short's thumbnail straight from an image file? If not,
-  one saved on the phone is of no use there and this goes to *Decided against*. If it does: a panel under the
-  built video with the PC's options, saved with the short (`thumbnail.json`) as on the PC.
+- **P33. Make the thumbnail on the phone.** Worth it, not built yet. The PC's review page makes one (the
+  biggest moment's last kill with text over it, *Save thumbnail*); the phone page doesn't. What it waited on is
+  answered (2026-12-23, by the owner; reports from November 2026 say the same): the YouTube Studio app takes an
+  image file as a Short's thumbnail, during the upload or later. To build: a panel under the built video with the
+  PC's options, saved with the short (`thumbnail.json`) as on the PC. YouTube recommends 2160 x 3840 for a
+  Short's thumbnail (at least 640 high); the PC's is 1080 wide.
 
 ## Decided against
 
