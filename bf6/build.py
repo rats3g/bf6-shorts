@@ -153,7 +153,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
         if kc.get("enabled"):
             x, y = pos_xy(kc.get("position", "top-right"), *margins(kc, 48, s))
             size = int(int(kc.get("size", 64)) * s)
-            rel = [t - seg["in"] for t in seg["kill_times"]]
+            rel = [t - seg["in"] for t in seg["kill_times"] if t >= seg["in"]]   # those the cut shows
             base = seg.get("counter_offset", 0)
             for k, t0 in enumerate(rel):
                 if t0 >= dur:
@@ -171,9 +171,10 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
     return ",".join(vf)
 
 
-def cut_file(seg: dict, style: dict, overlays: bool = True) -> Path:
+def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = False) -> Path:
     """work/cuts/<hash>.mp4 for a segment: the hash covers everything that changes the picture
-    or the sound, so a cut rendered once is reused, also by other shorts."""
+    or the sound, so a cut rendered once is reused, also by other shorts. before_v012: the name
+    versions up to v0.11 gave it (see `trimmed`)."""
     out = style.get("output") or {}
     audio = style.get("audio") or {}
     key = {"v": RENDER_VERSION, "src": seg["src_id"], "in": round(seg["in"], 2), "out": round(seg["out"], 2),
@@ -184,6 +185,10 @@ def cut_file(seg: dict, style: dict, overlays: bool = True) -> Path:
     picked = seg.get("audio") or [1]
     if picked != [1]:
         key["audio"] = picked           # (first track only: same key as before tracks were selectable)
+    counter = overlays and ((style.get("overlays") or {}).get("kill_counter") or {}).get("enabled")
+    trimmed = any(t < seg["in"] for t in seg.get("kill_times") or [])
+    if counter and trimmed and not before_v012:
+        key["counts"] = "shown"         # v0.11 counted kills trimmed off the start too
     return CUTS / f"{hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]}.mp4"
 
 
@@ -438,6 +443,8 @@ def plan_short(name: str, quiet: bool = False) -> dict:
                "transition": r.get("transition") or "", "counter_offset": total_kills if short_mode else 0,
                "clip_gone": gone}
         seg["file"] = cut_file(seg, style)
+        if gone and not seg["file"].exists():       # what an older version rendered is all there is
+            seg["file"] = cut_file(seg, style, before_v012=True)
         if gone and not seg["file"].exists():
             skipped.append((r["moment_id"], "its clip is missing"))
             continue

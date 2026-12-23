@@ -275,7 +275,7 @@ function drawStyled(canvas, video, d, cut, t) {
     text(str, tc, 48, 48, {box: Math.trunc(14 * s), alpha: rel < td - 0.3 ? 1 : Math.max(0, (td - rel) / 0.3)});
     shown.title = true;
   }
-  const n = cut.kill_times.filter(x => x <= t).length;
+  const n = cut.kill_times.filter(x => x >= cut.in && x <= t).length;
   if (kc.enabled && n && rel > -0.05) {
     text('x' + (cut.offset + n), kc, 64, 48, {border: Math.max(2, Math.trunc(3 * s)), stroke: 'rgba(0,0,0,.8)'});
     shown.counter = true;

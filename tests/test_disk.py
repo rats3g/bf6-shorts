@@ -2,6 +2,7 @@
 deleted, the build that uses a rendered cut when its clip is gone, and the home page's routes."""
 from __future__ import annotations
 
+import re
 import shutil
 
 import pytest
@@ -222,3 +223,33 @@ def test_disk_command(lib, capsys, monkeypatch):
     assert not (WORK / "build").exists()
     out = capsys.readouterr().out
     assert "Disk use:" in out and "deleted 1 file" in out
+
+
+def counted(plan: dict) -> list[str]:
+    """The kill counter's texts over the whole short, in order."""
+    texts = [t for s in plan["segs"] for t in re.findall(r"textfile='([^']+)'", B.cut_filters(plan["style"], s, 60, 1080, 1920, True))]
+    return [(ROOT / t).read_text(encoding="utf-8") for t in texts]
+
+
+@pytest.mark.parametrize("mode, texts", [("cut", ["x1", "x1"]), ("short", ["x1", "x2"])])
+def test_the_kill_counter_counts_the_kills_a_cut_shows(lib, monkeypatch, mode, texts):
+    """A cut trimmed past its first kill began at x1 (or, across the short, gave the next cut
+    a number that had been shown)."""
+    monkeypatch.setattr(B, "font_path", lambda: "font.ttf")
+    (R.short_dir("s") / "style.yaml").write_text(
+        f"overlays: {{kill_counter: {{enabled: true, mode: {mode}}}}}\n", encoding="utf-8")
+    cut("s", [("here_4000", 41, 44), ("here_1000", 7, 12)])        # kills at 40 (trimmed off), 42 and 10
+    assert counted(B.plan_short("s", quiet=True)) == texts
+
+
+def test_a_missing_clips_trimmed_cut_keeps_its_rendered_file(lib):
+    """Its file's name covers what the counter shows; one rendered before that is all there is."""
+    (R.short_dir("s") / "style.yaml").write_text("overlays: {kill_counter: {enabled: true}}\n", encoding="utf-8")
+    cut("s", [("gone_1000", 10.5, 12)])
+    seg = {"src_id": "gone", "in": 10.5, "out": 12.0, "label": "single", "weapons": "M4A1", "kill_times": [10.0],
+           "counter_offset": 0, "audio": []}
+    style = B.plan_short("s", quiet=True)["style"]
+    old = B.cut_file(seg, style, before_v012=True)
+    assert old != B.cut_file(seg, style)
+    put(f"cuts/{old.name}")
+    assert files_of(B.plan_short("s", quiet=True)) == {"gone_1000": old}

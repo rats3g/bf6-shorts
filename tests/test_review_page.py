@@ -951,3 +951,21 @@ def test_the_arrow_keys_step_one_frame_with_the_video_focused(page: Page, review
         assert abs(page.evaluate("vid.currentTime") - was) == pytest.approx(1 / 30, abs=0.01)
     page.keyboard.press("Space")                                          # and Space plays, once
     page.wait_for_function("!vid.paused")
+
+
+def test_the_live_preview_counts_the_kills_the_cut_shows(page: Page, review):
+    accept_all(review)                                                    # kills at 10, 12.5 and 15
+    api(review, "api/cutlist", {"items": [{**c, "moment_id": c["moment_id"], "in": 11 if i == 0 else c["in"]}
+                                          for i, c in enumerate(api(review, "api/state")["cutlist"])]})
+    api(review, "api/style_changes", {"changes": {"overlays": {"kill_counter": {"enabled": True}}}})
+    open_cut(page, review, 0)
+    shown = """t => { const out = [], cv = document.createElement('canvas');
+        document.body.append(cv); cv.style.width = '300px'; cv.style.height = '500px';
+        const g = CanvasRenderingContext2D.prototype, f = g.fillText;
+        g.fillText = function (s, ...a) { out.push(s); return f.call(this, s, ...a); };
+        const c = S.cutlist[0]; drawStyled(cv, vid, own.data, {...c, offset: 0}, t);
+        g.fillText = f; cv.remove(); return out; }"""
+    page.wait_for_function("vid.readyState >= 2")
+    assert page.evaluate(shown, 11.5) == []
+    assert page.evaluate(shown, 13) == ["x1"]
+    assert page.evaluate(shown, 15.5) == ["x2"]
