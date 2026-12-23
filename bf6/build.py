@@ -734,8 +734,7 @@ def build_short(name: str) -> Path:
             + (f", {left}" if left else ""))
         files.append(f)
 
-    st = style.get("transition") or {}
-    dtr = (st.get("type") or "cut", 0.0 if (st.get("type") or "cut") == "cut" else float(st.get("duration") or 0.5))
+    dtr = parse_transition("", style)
     durs = [sg["out"] - sg["in"] for sg in segs]
     first = 0          # files before the first cut (an intro)
     for ex in plan["extras"]:

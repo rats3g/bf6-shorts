@@ -772,11 +772,17 @@ def built(name: str) -> dict | None:
             "mtime": st.st_mtime, "stale": stale}
 
 
+def transition_length(style: dict) -> float:
+    """Seconds of a transition that doesn't say: the style's (0 is a length too), or 0.5."""
+    d = (style.get("transition") or {}).get("duration")
+    return 0.5 if d in (None, "") else float(d)
+
+
 def parse_transition(spec: str, style: dict) -> tuple[str, float]:
     """A cut's transition ("" for the style's) as (type, seconds)."""
     st = style.get("transition") or {}
     default_type = st.get("type") or "cut"
-    default_dur = float(st.get("duration") or 0.5)
+    default_dur = transition_length(style)
     spec = (spec or "").strip()
     if not spec:
         return (default_type, 0.0 if default_type == "cut" else default_dur)

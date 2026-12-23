@@ -254,6 +254,18 @@ def test_a_shorts_length_is_what_the_build_makes(style, transitions, secs):
     assert R.length([gone], style, {"a": {}}) == 0
 
 
+def test_a_transition_of_no_length_is_a_cut():
+    """The review page counted 0 s as the style says, the build and the home page made 0.5 s of it."""
+    from bf6.review import default_transition
+    style = {"transition": {"type": "fade", "duration": 0}}
+    assert R.parse_transition("", style) == R.parse_transition("fade", style) == ("fade", 0.0)
+    assert default_transition(style)["transition_duration"] == 0
+    cuts = [{"moment_id": "a", "in": "10.00", "out": "15.00", "transition": ""}] * 3
+    assert R.length(cuts, style, {"a": {}}) == 15
+    for unset in ({"type": "fade"}, {"type": "fade", "duration": None}):
+        assert R.parse_transition("", {"transition": unset}) == ("fade", 0.5)
+
+
 def test_the_cards_length_follows_the_shorts_style():
     d = make_short("faded")
     (d / "style.yaml").write_text("transition: {type: fade, duration: 1}\n", encoding="utf-8")
