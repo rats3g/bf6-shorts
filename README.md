@@ -108,7 +108,8 @@ The console window prints the same lines, so you can also follow it there.
   Recordings still being written are named too, and left for the next check.
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
   the page offers the kill check page. *Later* waits until there are more. The Kills panel
-  opens it any time, or lists every kill of one weapon.
+  opens it any time, or lists every kill of one weapon, and leads to
+  [renaming and merging weapons](#renaming-and-merging-weapons).
 - **Shorts**: each short with its recipe, its length as it will be built (in yellow over 3:00, the
   YouTube Shorts limit) and build state. *New short* picks
   a recipe, a time range, weapons and a style (each but the recipe defaulting to the
@@ -245,7 +246,7 @@ From the command line instead (several groups at once; group ids don't change wh
 ```powershell
 python run.py name --list                             # sample images: work/groups/overview.png
 python run.py name group_02=M250 "group_05=not a kill"
-python run.py rename "SCW" "SCW-10"                   # rename a weapon in kills.csv and icons/
+python run.py rename "SCW" "SCW-10"                   # rename a weapon, or merge it into another
 ```
 
 - Naming saves up to 12 example icons per weapon, so later kills match on their own. Only
@@ -263,6 +264,20 @@ python run.py rename "SCW" "SCW-10"                   # rename a weapon in kills
   (`P90`, `B36`, `MP7`, …) are already listed. When most kills in a group come from clips
   named like `M250_Something.mp4`, that name is proposed.
 - `not a kill` removes an entry from moments.
+
+### Renaming and merging weapons
+
+*Rename or merge weapons* in the home page's Kills panel (`/weapons/`) lists every weapon with its
+icons and kills. *Rename or merge…* takes a new name, or another weapon, to make two spellings of one
+weapon one. Before you confirm it shows both weapons' icons side by side, how many kills change (and how
+many of them you named by hand), and the recipes and shorts that pick the weapon: those change too.
+
+A [backup](#backups) is made first. *Undo* takes the last rename back, also after closing the tool:
+its kills, icons, recipes and shorts have their old name again, and kills you named by hand since stay
+as you left them. Not while analysis or a build runs.
+
+A weapon on the tool's own list (`assets/weapons.txt`) can be renamed too, but names written out in the
+kill feed are still read as the list has them, and so are icons a later release adds.
 
 Squad wipes, pings, battle royale circle deaths and downed-player eliminations are
 already left out.
@@ -670,12 +685,12 @@ the video again when you want it, for example after uploading one you won't chan
 
 ## Backups
 
-What you did by hand (weapon names, stars, cut lists, posted marks, recipes, styles, `config.yaml`) is copied to
-`work/backup-<date>-<time>/` before an analysis that finds or redoes kills, and otherwise by
-the first analysis of a day, unless nothing changed since the last copy. The last 10 are kept
-(some 100 KB each); folders you made yourself in `work/` are never touched.
+What you did by hand (weapon names, icons, stars, cut lists, posted marks, recipes, styles, `config.yaml`) is
+copied to `work/backup-<date>-<time>/` before an analysis that finds or redoes kills, before a weapon is
+renamed, and otherwise by the first analysis of a day, unless nothing changed since the last copy. The
+last 10 are kept (about 2 MB each, mostly icons); folders you made yourself in `work/` are never touched.
 
-*Your corrections* on the *Disk use* page lists them. *Go back to this…* puts the weapon names,
+*Your corrections* on the *Disk use* page lists them. *Go back to this…* puts the weapon names, icons,
 stars, shorts and settings of then back, for example after a mistake with *Re-detect all kills* or an
 edit that broke `kills.csv`. Clips analyzed since keep their kills, shorts made since stay, and
 a short you deleted comes back without its video. How everything was before is backed up first,
@@ -690,7 +705,7 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `deaths.csv` | One row per death: `clip, timestamp, recorded_at, respawn, detect_conf`; `respawn` is when you spawned after it, empty when you were revived (or the clip ended first) |
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `stars.txt` | The moments you starred, by id, one a line |
-| `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
+| `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon> (2).png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
 | `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from) |
 

@@ -322,15 +322,17 @@ later on, is still tried again by every analysis.
   star on each card and in the player (`F`), and *Starred* to show only those. Stars are for every
   short (`stars.txt`, `bf6/stars.py`) and in the backups. A moment that gets another id by
   re-detection loses its star.
-- **P29. Rename or merge a weapon everywhere.** Two spellings of one weapon can only be joined with
-  `run.py rename`. A page for it that shows both weapons' icons. Where: `run.cmd_rename`, a view on
-  `/kills/`. Size M, complexity medium, risk medium (icons and hand corrections). Value low to medium.
+- ~~**P29. Rename or merge a weapon everywhere.**~~ Done 2026-12-23 (`/weapons/`, `bf6/rename.py`;
+  *Rename or merge weapons* in the home page's Kills panel): every weapon with its icons; a new name, or
+  another weapon to merge into, shows both weapons' icons side by side and how many kills change (and how
+  many of those you named) before you confirm. The recipes and shorts that pick the weapon follow. A
+  backup comes first, and backups now hold `icons/`. *Undo* takes back the last rename, also after a
+  restart, and leaves what you did by hand since. Not while analysis or a build runs. `run.py rename`
+  does the same. Not done: renaming on the tool's own weapon list (`assets/weapons.txt`): names written
+  in the kill feed, and icons a later release brings, keep the name listed there (the page says so).
 - **P30. Continue in a real editor.** Export the cut list as FCPXML or EDL for DaVinci Resolve or
   Premiere. Where: new `bf6/export.py`, a button by *Build*. Size M, complexity medium (testing needs
   those programs), risk none. Value medium, only if you use one.
-- **P31. Blur names.** Blur the kill feed and chat areas as a style option. Where:
-  `build.framing_filters`, `drawStyled`. Size M, complexity medium (areas per HUD scale), risk low. Value
-  low to medium.
 - **P32. Review on your phone.** The server only listens on this PC. Listening on the home network with
   a code to sign in, and pages that fit 390 px (they scroll sideways now). Where: `home.bind`,
   `Handler`, all pages. Size L, complexity high, risk high (anyone on the network could reach it if
@@ -338,6 +340,7 @@ later on, is still tried again by every analysis.
 
 ## Decided against
 
+- **Blur names** (P31, 2026-12-23), the kill feed and chat areas blurred as a style option: not needed.
 - **Correct a weapon without rendering again** (P23, 2026-12-23): `build.cut_file` names a cut after its
   label and weapons even when the style shows neither, so a corrected weapon renders it again. Leaving
   them out would save about 4 seconds per corrected cut, and could lose the only copy of cuts whose

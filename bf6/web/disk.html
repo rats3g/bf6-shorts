@@ -89,8 +89,8 @@
 
   <section class="panel" id="backups">
     <h2>Your corrections</h2>
-    <p class="sub" style="margin-top:0">Weapon names you gave, stars, shorts and settings, copied before each analysis that changes them
-      and once a day. The last 10 are kept.</p>
+    <p class="sub" style="margin-top:0">Weapon names you gave, icons, stars, shorts and settings, copied before each analysis that changes them,
+      before a weapon is renamed, and once a day. The last 10 are kept.</p>
     <table>
       <thead><tr><th>Copied</th><th class="n">Size</th><th></th></tr></thead>
       <tbody id="blist"></tbody>
@@ -204,7 +204,7 @@ function renderBackups() {
 function askRestore(name) {
   const b = U.backups.find(x => x.name === name);
   modal(`Go back to ${when(b.made)}?`,
-    `Weapon names, stars, recipes, styles, settings and shorts' cut lists become what they were then: <b>${esc(holds(b))}</b>. `
+    `Weapon names, icons, stars, recipes, styles, settings and shorts' cut lists become what they were then: <b>${esc(holds(b))}</b>. `
     + 'Changes you made to them since are undone. Clips analyzed since keep their kills, and shorts made since and built videos stay. '
     + 'How everything is now is backed up first, so you can come back.',
     async () => {

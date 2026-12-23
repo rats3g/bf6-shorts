@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Weapons</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
+          --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; background: var(--panel);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header a { color: var(--muted); text-decoration: none; }
+  header a:hover { color: var(--text); }
+  main { max-width: 980px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .panel h2, summary { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+  summary { cursor: pointer; margin: 0; }
+  .sub { color: var(--muted); font-size: 12px; } p.sub { margin: 0 0 8px; }
+  .b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px;
+       font: inherit; cursor: pointer; white-space: nowrap; }
+  .b:hover { border-color: #46505e; } .b:disabled { opacity: .4; cursor: default; }
+  .b.accept { background: #1f4d34; border-color: #2c6b48; }
+  .b.small { padding: 3px 9px; font-size: 12px; }
+  .notice { border-left: 3px solid var(--warn); background: #2a2416; padding: 10px 14px; border-radius: 6px; }
+  .notice.good { border-left-color: var(--ok); background: #16261d; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  .notice.good .b { margin-left: auto; }
+  .w { display: grid; grid-template-columns: minmax(130px, 210px) 1fr auto; gap: 6px 16px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+  .w .nm { font-weight: 600; overflow-wrap: anywhere; }
+  .icons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+  .icons img { width: 150px; height: 30px; background: #000; border-radius: 4px; display: block; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: grid; place-items: center; z-index: 20; padding: 12px; }
+  .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; width: min(760px, 100%);
+            max-height: 94vh; overflow: auto; }
+  .dialog h3 { margin: 0 0 12px; font-size: 17px; overflow-wrap: anywhere; }
+  .dialog label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .dialog input { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit; }
+  .two { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; margin: 14px 0; align-items: stretch; }
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .card .nm { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; } .card .icons { margin-top: 8px; }
+  .arrow { align-self: center; color: var(--muted); font-size: 20px; }
+  #what { margin: 0 0 14px; padding: 0; list-style: none; } #what li { padding: 2px 0; } #what .big { font-size: 16px; font-weight: 600; }
+  .bad { color: var(--bad); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+  @media (max-width: 620px) {
+    .w { grid-template-columns: 1fr auto; } .w .icons { grid-column: 1 / -1; grid-row: 2; }
+    .two { grid-template-columns: 1fr; } .arrow { justify-self: center; transform: rotate(90deg); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">&#8592; Home</a>
+  <h1>Weapons</h1>
+  <a href="/kills/" style="margin-left:auto">Check kills</a>
+  <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
+</header>
+<main>
+  <div class="notice" id="err" role="alert" hidden></div>
+  <div class="notice" id="busy" hidden>Weapons can't be renamed while analysis or a build runs.</div>
+  <div class="notice good" id="last" role="status" tabindex="-1" style="outline: none" hidden><span id="lastt"></span><button class="b" id="undo" onclick="undoLast()">Undo</button></div>
+  <section class="panel">
+    <h2>Your weapons</h2>
+    <p class="sub">Rename a weapon, or merge two spellings of one weapon. You see what changes before anything does.</p>
+    <div id="used"><p class="sub">Loading…</p></div>
+  </section>
+  <details class="panel" id="restbox" hidden><summary id="resth"></summary><div id="rest" style="margin-top:8px"></div></details>
+</main>
+
+<div class="modal" id="modal" hidden><form class="dialog" role="dialog" aria-modal="true" aria-labelledby="mt" onsubmit="event.preventDefault(); confirmed()">
+  <h3 id="mt"></h3>
+  <label for="to">New name, or the weapon to merge it into</label>
+  <input type="text" id="to" list="names" maxlength="60" autocomplete="off" spellcheck="false" oninput="typed()">
+  <datalist id="names"></datalist>
+  <div class="two"><div class="card" id="from"></div><div class="arrow">&#8594;</div><div class="card" id="into"></div></div>
+  <ul id="what" aria-live="polite"></ul>
+  <div class="row"><button type="button" class="b" onclick="closeDialog()">Cancel</button><button class="b accept" id="go" disabled>Rename</button></div>
+</form></div>
+
+<script src="/keys.js"></script>
+<script>
+Keys.list([{title: 'Weapons', keys: [['Esc', 'close the rename dialog'], ['Enter', 'in the dialog: rename or merge, once it says what changes']]}]);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const MOST = 3;             // icons shown in the list
+let D = null, old = null, P = null, asked = 0, timer = 0, loads = 0, working = false;
+
+async function send(url, body) {
+  let r;
+  try {
+    r = await fetch(url, body && {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  } catch (e) {
+    throw new Error("The tool isn't answering. Is its window still open?");
+  }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function showError(msg) { $('err').textContent = msg || ''; $('err').hidden = !msg; }
+
+async function load() {
+  try { D = await send('api/list'); } catch (e) { return showError(e.message); }
+  render();
+  if (D.busy) setTimeout(load, 3000);
+}
+
+// ?v: after a rename another icon can have the same file name.
+const pics = (e, most) => {
+  const files = e.icons.length ? e.icons.map(f => 'icons/' + f) : e.samples;
+  const more = files.length - most;
+  return `<div class="icons">${files.slice(0, most).map(f => `<img src="/media/${f.split('/').map(encodeURIComponent).join('/')}?v=${loads}" alt="">`).join('')}
+    ${more > 0 ? `<span class="sub">+${more}</span>` : ''}${e.icons.length ? '' : `<span class="sub">${files.length ? 'from its kills; no saved icons' : 'No icons'}</span>`}</div>`;
+};
+const counts = e => e.kills ? plural(e.kills, 'kill') + (e.named ? `, ${e.named.toLocaleString()} named by you` : '') : 'no kills';
+const row = e => `<div class="w" data-weapon="${esc(e.name)}"><div><div class="nm">${esc(e.name)}</div><div class="sub">${counts(e)}</div></div>
+  ${pics(e, MOST)}<button class="b small" ${D.busy ? 'disabled' : ''}>Rename or merge…</button></div>`;
+
+function when(iso) {
+  const d = new Date(iso), t = d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+  return d.toDateString() === new Date().toDateString() ? `today ${t}` : `${d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})} ${t}`;
+}
+function render() {
+  loads++;
+  const used = D.weapons.filter(e => e.kills), rest = D.weapons.filter(e => !e.kills);
+  $('used').innerHTML = used.map(row).join('') || '<p class="sub">No kills with a weapon name yet.</p>';
+  $('restbox').hidden = !rest.length;
+  $('resth').textContent = `${plural(rest.length, 'weapon')} with icons but no kills`;
+  $('rest').innerHTML = rest.map(row).join('');
+  $('names').innerHTML = D.names.map(n => `<option value="${esc(n)}">`).join('');
+  $('busy').hidden = !D.busy;
+  $('undo').disabled = !!D.busy;
+  const l = D.last;
+  $('last').hidden = !l;
+  if (l) $('lastt').innerHTML = `${l.merge ? 'Merged' : 'Renamed'} <b>${esc(l.old)}</b> ${l.merge ? 'into' : 'to'} <b>${esc(l.new)}</b>: `
+    + `${plural(l.kills, 'kill')}, ${plural(l.icons, 'icon')} <span class="sub">${esc(when(l.at))}</span>`;
+}
+document.querySelector('main').addEventListener('click', e => {
+  const w = e.target.closest('.w');
+  if (w && e.target.closest('button')) openDialog(w.dataset.weapon);
+});
+
+// ------------------------------------------------------------ the dialog
+const card = e => `<div class="nm">${esc(e.name)}</div><div class="sub">${counts(e)}</div>${pics(e, 12)}`;
+function openDialog(name) {
+  old = D.weapons.find(e => e.name === name);
+  if (!old) return;
+  $('mt').textContent = `Rename or merge ${old.name}`;
+  $('from').innerHTML = card(old);
+  $('to').value = '';
+  $('modal').hidden = false;
+  typed();
+  $('to').focus();
+}
+function closeDialog() {
+  if (working) return;
+  asked++; clearTimeout(timer);
+  $('modal').hidden = true;
+}
+// What it would do is asked for as you type; nothing can be confirmed until that is shown.
+function typed() {
+  P = null; asked++;
+  $('go').disabled = true;
+  $('go').textContent = 'Rename';
+  clearTimeout(timer);
+  const to = $('to').value.trim();
+  $('into').innerHTML = '<div class="sub">Type a new name, or pick one of your weapons.</div>';
+  $('what').innerHTML = '';
+  if (to) timer = setTimeout(() => look(to), 200);
+}
+async function look(to) {
+  const mine = ++asked;
+  let p;
+  try {
+    p = await send('api/preview?' + new URLSearchParams({old: old.name, new: to}));
+  } catch (e) {
+    if (mine === asked) { $('into').innerHTML = ''; $('what').innerHTML = `<li class="bad">${esc(e.message)}</li>`; }
+    return;
+  }
+  if (mine !== asked) return;
+  P = p; old = p.old;
+  $('from').innerHTML = card(old);
+  $('into').innerHTML = p.merge ? card(p.new) : `<div class="nm">${esc(p.name)}</div><div class="sub">a new name: no weapon has it yet</div>`;
+  const n = old.kills, picks = [];
+  if (p.recipes.length) picks.push(`${plural(p.recipes.length, 'recipe')} (${p.recipes.map(esc).join(', ')})`);
+  if (p.shorts.length) picks.push(`${plural(p.shorts.length, 'short')} (${p.shorts.map(esc).join(', ')})`);
+  $('what').innerHTML = [
+    `<span class="big">${n ? `${plural(n, 'kill')} ${n === 1 ? 'changes' : 'change'}` : 'No kills change'}</span>`
+      + (old.named ? ` <span class="sub">${old.named === n ? (n === 1 ? 'named by you' : 'all named by you') : `${old.named.toLocaleString()} of them named by you`}</span>` : ''),
+    p.merge ? `${esc(p.name)} then has ${plural(n + p.new.kills, 'kill')}, and ${esc(old.name)} is gone` : '',
+    old.icons.length ? `${plural(old.icons.length, 'icon')} ${old.icons.length === 1 ? 'goes' : 'go'} with ${n === 1 ? 'it' : 'them'}, so new kills are named ${esc(p.name)}` : '',
+    picks.length ? `Also updated: ${picks.join(' and ')} that ${p.recipes.length + p.shorts.length === 1 ? 'picks' : 'pick'} ${esc(old.name)}` : '',
+    p.listed ? `<span class="sub">${esc(old.name)} is on the tool's own weapon list: kills whose weapon is written out in the feed, and icons a later update brings, are still called that.</span>` : '',
+    '<span class="sub">A backup is made first, and Undo on this page takes it back.</span>',
+  ].filter(Boolean).map(x => `<li>${x}</li>`).join('');
+  $('go').textContent = (p.merge ? 'Merge' : 'Rename') + (n ? ` ${plural(n, 'kill')}` : '');
+  $('go').disabled = false;
+}
+async function confirmed() {      // (not "go": in the form that is its button)
+  if (!P || working) return;
+  working = true; $('go').disabled = true; $('go').textContent = P.merge ? 'Merging…' : 'Renaming…';
+  let failed = '';
+  try {
+    D = await send('api/rename', {old: old.name, new: P.name, kills: old.kills});
+  } catch (e) { failed = e.message; }
+  working = false;
+  closeDialog();
+  showError(failed);
+  if (failed) return load();
+  render();
+  scrollTo(0, 0);
+  $('last').focus({preventScroll: true});      // (not on Undo: Enter held down a little long would press it)
+}
+async function undoLast() {
+  if (working) return;
+  working = true; $('undo').disabled = true;
+  try {
+    D = await send('api/undo', {});
+    const u = D.done;
+    showError(u.kept ? `${plural(u.kept, 'kill')} you named ${u.new} by hand since ${u.kept === 1 ? 'stays' : 'stay'} ${u.new}.` : '');
+    render();
+  } catch (e) {
+    showError(e.message);
+    load();
+  }
+  working = false;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden) closeDialog(); });
+load().then(() => { const w = decodeURIComponent(location.hash.slice(1)); if (w && D && !D.busy) openDialog(w); });
+</script>
+</body>
+</html>

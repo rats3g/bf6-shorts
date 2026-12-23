@@ -140,36 +140,54 @@ def _on_disk() -> dict[str, bytes]:
 
 def test_renaming_onto_a_weapon_with_a_gap_in_its_icons_loses_none(library):
     """X.png and X (3).png (X (2) deleted): Y's icons fill the gap and go after, never over X (3)."""
-    from bf6 import kills as K
-    K.save([{"clip": "c1", "timestamp": "1.00", "weapon": "Y", "manual": "true"}])
     _icons({"X.png": b"x1", "X (3).png": b"x3", "Y.png": b"y1", "Y (2).png": b"y2", "Y (3).png": b"y3"})
-    assert W.rename_weapon("Y", "X") == (1, 3)
+    assert W.move_icons("Y", "X") == [("Y.png", "X (2).png"), ("Y (2).png", "X (4).png"), ("Y (3).png", "X (5).png")]
     got = _on_disk()
     assert sorted(got.values()) == [b"x1", b"x3", b"y1", b"y2", b"y3"]          # nothing lost
     assert got["X.png"] == b"x1" and got["X (3).png"] == b"x3"                   # X's own untouched
     assert got == {"X.png": b"x1", "X (2).png": b"y1", "X (3).png": b"x3", "X (4).png": b"y2", "X (5).png": b"y3"}
-    assert [r["weapon"] for r in K.load()] == ["X"]
 
 
 def test_renaming_a_weapon_to_itself_changes_no_icon(library):
     _icons({"X.png": b"x1", "X (3).png": b"x3"})
-    W.rename_weapon("X", "X")
+    W.move_icons("X", "X")
     assert _on_disk() == {"X.png": b"x1", "X (3).png": b"x3"}
 
 
 def test_renaming_only_the_case_of_a_weapon_keeps_its_numbers(library):
     _icons({"x.png": b"x1", "x (3).png": b"x3"})
-    W.rename_weapon("x", "X")
+    W.move_icons("x", "X")
     assert _on_disk() == {"X.png": b"x1", "X (3).png": b"x3"}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="there x.png and X.png are one file")
+def test_two_spellings_that_differ_in_case_lose_no_icon(library):
+    _icons({"x.png": b"x1", "x (2).png": b"x2", "X.png": b"X1"})
+    W.move_icons("x", "X")
+    assert _on_disk() == {"X.png": b"X1", "X (2).png": b"x1", "X (3).png": b"x2"}
+
+
+def test_one_icon_that_cant_be_renamed_renames_none(library, monkeypatch):
+    _icons({"Y.png": b"y1", "Y (2).png": b"y2", "X.png": b"x1"})
+    before, rename = _on_disk(), W.os.rename
+
+    def refuse(a, b):
+        if a.name == "Y (2).png":
+            raise OSError("in use")
+        rename(a, b)
+    monkeypatch.setattr(W.os, "rename", refuse)
+    with pytest.raises(OSError, match="in use"):
+        W.move_icons("Y", "X")
+    assert _on_disk() == before
 
 
 def test_renaming_onto_a_weapon_without_icons_keeps_their_order(library):
     _icons({"Y.png": b"y1", "Y (2).png": b"y2", "Y (3).png": b"y3", "Y (10).png": b"y10"})
-    assert W.rename_weapon("Y", "X") == (0, 4)
+    assert len(W.move_icons("Y", "X")) == 4
     assert _on_disk() == {"X.png": b"y1", "X (2).png": b"y2", "X (3).png": b"y3", "X (4).png": b"y10"}
 
 
 def test_renaming_a_weapon_with_icons_of_the_old_names(library):
     _icons({"Y.png": b"y1", "Y~2.png": b"y2", "Y~3.png": b"y3"})
-    assert W.rename_weapon("Y", "X") == (0, 3)
+    assert len(W.move_icons("Y", "X")) == 3
     assert _on_disk() == {"X.png": b"y1", "X (2).png": b"y2", "X (3).png": b"y3"}

@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -920,7 +921,7 @@ def test_every_page_has_the_favicon(server):
         assert r.read() == (H.WEB / "favicon.svg").read_bytes()
     assert call(server + "api/new", {"name": "fav", "recipe": "all"})[0] == 200
     pages = {"/": "home.html", "/short/fav/": "review.html", "/kills/": "kills.html", "/presets/": "presets.html",
-             "/stats/": "stats.html", "/disk/": "disk.html"}
+             "/stats/": "stats.html", "/disk/": "disk.html", "/weapons/": "weapons.html"}
     assert sorted(pages.values()) == sorted(f.name for f in H.WEB.glob("*.html"))   # a new page: add it here
     for path in pages:
         r = raw_get(server, path)
@@ -1174,3 +1175,18 @@ def test_a_video_the_browser_has_paused_can_be_replaced(server):
     with pytest.raises(http.client.IncompleteRead) as e:
         r.read()
     assert b"new!" not in e.value.partial            # never half of one video and half of the other
+
+
+def test_a_burst_of_requests_is_not_refused():
+    """The weapons page asks for 100+ icons; reloading it leaves their connections waiting. Windows
+    refuses one too many (then /keys.js didn't load, and the page did nothing); Linux lets it wait."""
+    srv = H.Server(("127.0.0.1", 0), H.Handler)     # takes no connection yet, as when it's busy
+    waiting = []
+    try:
+        for _ in range(60):
+            waiting.append(socket.create_connection(srv.server_address, timeout=1))
+    finally:
+        for s in waiting:
+            s.close()
+        srv.server_close()
+    assert len(waiting) == 60

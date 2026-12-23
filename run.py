@@ -121,14 +121,15 @@ def cmd_name(argv):
 
 
 def cmd_rename(argv):
-    ap = argparse.ArgumentParser(prog=f"{CMD} rename", description="Rename a weapon in kills.csv and icons/.")
+    ap = argparse.ArgumentParser(prog=f"{CMD} rename",
+                                 description="Rename a weapon, or merge it into another: its kills, icons, and the "
+                                             "recipes and shorts that pick it. Makes a backup first; Undo is on the "
+                                             "Weapons page.")
     ap.add_argument("old")
     ap.add_argument("new")
     a = ap.parse_args(argv)
-    from bf6.weapons import rename_weapon
-    n, f = rename_weapon(a.old, a.new)
-    log(f"{a.old} -> {a.new}: {n} kill(s), {f} icon file(s)")
-    update_moments()
+    from bf6.rename import rename
+    rename(a.old, a.new)
 
 
 def cmd_fix(argv):

@@ -148,6 +148,32 @@ def unnamed_kills(root: Path):
     (root / "work" / "groups" / "groups.json").write_text(json.dumps(groups), encoding="utf-8")
 
 
+def two_spellings(root: Path):
+    """For the weapons page: B36A4 under two names. Two of its three kills (one named by hand) and
+    three of its icons are "B36", which a recipe and a short pick; the other shipped icons are there."""
+    sys.path.insert(0, str(REPO))
+    from bf6.kills import FIELDS
+    (root / "icons").mkdir(exist_ok=True)
+    for p in (REPO / "icons").glob("*.png"):
+        shutil.copy2(p, root / "icons" / p.name)
+    for n, k in enumerate((2, 3, 4), 1):
+        (root / "icons" / f"B36A4 ({k}).png").rename(root / "icons" / ("B36.png" if n == 1 else f"B36 ({n}).png"))
+    with open(root / "kills.csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    mine = [r for r in rows if r["weapon"] == "B36A4"]
+    mine[0].update(weapon="B36", method="manual", manual="true", confidence="1.00")
+    mine[1].update(weapon="B36")
+    with open(root / "kills.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    (root / "work" / "kills_auto.json").unlink(missing_ok=True)      # not hand edits
+    text = (root / "recipes" / "all.yaml").read_text(encoding="utf-8")
+    (root / "recipes" / "rifles.yaml").write_text(text.replace("weapons: any ", "weapons: [B36, M4A1] "), encoding="utf-8")
+    tool(root, "--stage", "4")
+    tool(root, "new", "b36-only", "--from", "all", "--weapon", "B36")
+
+
 if __name__ == "__main__":
     out = sandbox(Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "build" / "demo" / "synthetic")
     print(f"Synthetic sandbox ready: {out}")

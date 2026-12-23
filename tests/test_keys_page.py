@@ -10,7 +10,7 @@ from bf6.home import WEB
 
 pytestmark = pytest.mark.browser
 PAGES = {"": "home.html", "short/demo/": "review.html", "kills/": "kills.html", "presets/": "presets.html",
-         "disk/": "disk.html", "stats/": "stats.html"}
+         "disk/": "disk.html", "stats/": "stats.html", "weapons/": "weapons.html"}
 SHOWN = {"ArrowLeft": "←", "ArrowRight": "→", "ArrowUp": "↑", "ArrowDown": "↓", " ": "Space", "Escape": "Esc"}
 
 

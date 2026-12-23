@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import threading
+import time
 from pathlib import Path
 
 import cv2
@@ -631,35 +632,61 @@ def label_leftovers(force: bool = False) -> int:
     return n
 
 
-def rename_weapon(old: str, new: str) -> tuple[int, int]:
-    """Rename a weapon everywhere: kills.csv (manual rows too) and its icons/ templates.
-    Its icons take the new weapon's free names (gaps first); no icon is ever written over."""
-    migrate_icon_names()
-    src, dst_base = safe_file(old), safe_file(new)
-    files = [p for p in _icon_paths() if icon_name(p.stem)[0] == src]
-    if src.lower() == dst_base.lower():                 # same weapon (or only its case): same numbers
-        moves = [(p, ICONS / icon_file(dst_base, icon_name(p.stem)[1])) for p in files]
-    else:
-        moves, k = [], 1
-        for p in files:
-            while (ICONS / icon_file(dst_base, k)).exists():
-                k += 1
-            moves.append((p, ICONS / icon_file(dst_base, k)))
-            k += 1
-    rows = K.load()
-    n = 0
-    for r in rows:
-        if r.get("weapon") == old:
-            r["weapon"] = new
-            n += 1
-    K.save(rows)
-    for p, dst in moves:
-        if p.name == dst.name:
-            continue
+def icons_of(name: str) -> list[Path]:
+    """A weapon's icons, by number."""
+    return [p for p in _icon_paths() if icon_name(p.stem)[0] == safe_file(name)]
+
+
+def free_icon(name: str, k: int = 1) -> Path:
+    """The weapon's first icon file from number k on that isn't there yet."""
+    while (ICONS / icon_file(safe_file(name), k)).exists():
+        k += 1
+    return ICONS / icon_file(safe_file(name), k)
+
+
+def move_icon(p: Path, dst: Path, wait: float = 3.0):
+    """Renames an icon, never over another; tries for a moment, as Windows refuses while a page
+    is loading it."""
+    end = time.monotonic() + wait
+    while True:
         if dst.exists() and not os.path.samefile(p, dst):   # (samefile: a case-only rename)
             raise FileExistsError(f"not renaming {p.name}: {dst.name} already exists")
-        os.rename(p, dst)
-    return n, len(files)
+        try:
+            return os.rename(p, dst)
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.05)
+
+
+def move_icons(old: str, new: str) -> list[tuple[str, str]]:
+    """Gives a weapon's icons to another name: all of them, or none if one can't be renamed (the
+    error is raised). They take the new weapon's free names (gaps first); no icon is ever
+    written over. Returns the file names, (before, after)."""
+    migrate_icon_names()
+    same = safe_file(old).lower() == safe_file(new).lower()     # only its case: the numbers stay
+    done: list[tuple[str, str]] = []
+    try:
+        for p in icons_of(old):
+            dst = free_icon(new)
+            if same:
+                dst = ICONS / icon_file(safe_file(new), icon_name(p.stem)[1])
+                if dst.exists() and not os.path.samefile(p, dst):
+                    dst = free_icon(new)
+            if p.name != dst.name:
+                move_icon(p, dst)
+            done.append((p.name, dst.name))
+    except OSError:
+        put_back(done)
+        raise
+    return done
+
+
+def put_back(moves: list[tuple[str, str]]):
+    """Takes move_icons back."""
+    for was, now in reversed(moves):
+        if was != now:
+            move_icon(ICONS / now, ICONS / was)
 
 
 def trusted_examples() -> list[tuple[str, np.ndarray, dict]]:

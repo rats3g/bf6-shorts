@@ -1,10 +1,11 @@
-"""Backups of what was done by hand: weapon names given, shorts and settings.
+"""Backups of what was done by hand: weapon names given, their icons, shorts and settings.
 
-An analysis that will change data makes one first, and otherwise the first analysis of a day
-(pipeline.run_all), unless nothing changed since the last one. Each is a folder
+An analysis that will change data makes one first, as does renaming a weapon (bf6/rename.py),
+and otherwise the first analysis of a day (pipeline.run_all), unless nothing changed since the
+last one. Each is a folder
 work/backup-<date>-<time>/ holding, by their place in the tool's folder:
 
-  kills.csv, deaths.csv, clips.json, stars.txt, config.yaml, recipes/ and styles/ (the yaml files)
+  kills.csv, deaths.csv, clips.json, stars.txt, config.yaml, recipes/ and styles/ (the yaml files), icons/
   shorts/<name>/ (the small files of SHORT_FILES; never the video)
   backup.json    when and why it was made, and what's in it (INFO)
 
@@ -14,6 +15,8 @@ deleted: other work/backup-* folders, made by hand, are left alone.
 Going back (restore) first makes a backup of how things are now, so it can be taken back too:
   kills   clips analysed at the time get their kills and deaths of then; clips analysed since
           keep theirs. moments.csv is rebuilt.
+  icons   those of then are put back under their names of then; icons saved since stay. (Older
+          backups hold none: icons/ stays as it is.)
   files   config.yaml, stars.txt, recipes, styles and shorts of then are put back. Recipes, styles
           and shorts made since stay; so do built videos, and your stars when the backup has none
           (it's from before there were any).
@@ -31,9 +34,10 @@ import yaml
 
 from . import deaths as DT
 from . import kills as K
+from . import weapons as W
 from .inventory import load_clips, save_clips
 from .moments import NOT_KILLS, run_moments
-from .util import (CLIPS_JSON, CONFIG, DEATHS_CSV, KILLS_CSV, RECIPES, ROOT, SHORTS, STARS_TXT, STYLES, WORK,
+from .util import (CLIPS_JSON, CONFIG, DEATHS_CSV, ICONS, KILLS_CSV, RECIPES, ROOT, SHORTS, STARS_TXT, STYLES, WORK,
                    atomic_write_bytes, load_config, locked, log, read_csv, read_json, replace_file)
 
 KEEP = 10
@@ -56,7 +60,7 @@ class Unreadable(Exception):
 # ---------------------------------------------------------------- making one
 def _sources() -> dict[str, Path]:
     """What a backup holds: place in it -> file."""
-    files = [KILLS_CSV, DEATHS_CSV, CLIPS_JSON, STARS_TXT, CONFIG]
+    files = [KILLS_CSV, DEATHS_CSV, CLIPS_JSON, STARS_TXT, CONFIG, *sorted(ICONS.glob("*.png"))]
     for d in (RECIPES, STYLES):
         files += sorted(d.glob("*.y*ml"))
     if SHORTS.exists():
@@ -117,7 +121,7 @@ def make(why: str, spare: str | None = None) -> str | None:
     info = {"made": now.isoformat(timespec="microseconds"), "why": why, "content": digest, **_numbers()}
     (part / INFO).write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     replace_file(part, WORK / name)       # whole, or not there
-    log(f"Backup of your weapon names, shorts and settings: work/{name}")
+    log(f"Backup of your weapon names, icons, shorts and settings: work/{name}")
     for old in listing()[KEEP:]:
         if old["name"] not in (spare, name):
             _delete(WORK / old["name"])
@@ -217,6 +221,27 @@ def _restore_kills(then: dict):
     save_clips(clips)
 
 
+def _restore_icons(then: dict[str, bytes]):
+    """icons/ as it was, by what the icons show: one that has another name since (its weapon was
+    renamed) goes back to its own. Icons saved since stay, under another number if theirs is taken."""
+    if not then:
+        return
+    known = set(then.values())
+    for p in sorted(ICONS.glob("*.png")):
+        data = p.read_bytes()
+        if p.name in then and then[p.name] == data:
+            continue
+        if data in known:
+            p.unlink()
+        elif p.name in then:
+            name, k = W.icon_name(p.stem)
+            while (dst := W.free_icon(name, k)).name in then:
+                k = W.icon_name(dst.stem)[1] + 1
+            W.move_icon(p, dst)
+    for name, data in then.items():
+        _put(f"icons/{name}", data)
+
+
 def _put(rel: str, data: bytes):
     """Writes a file back; one that is the same stays as it is, with its time (an unchanged short
     must not count as changed since its build)."""
@@ -236,6 +261,7 @@ def restore(name: str) -> dict:
     then = _read(WORK / name)
     undo = make("before going back to an older backup", spare=name)
     _restore_kills(then)
+    _restore_icons({rel[len("icons/"):]: data for rel, data in then["files"].items() if rel.startswith("icons/")})
     shorts = set()
     for rel, data in then["files"].items():
         parts = rel.split("/")
