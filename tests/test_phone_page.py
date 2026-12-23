@@ -181,6 +181,16 @@ def test_watch_accept_and_skip_with_the_buttons(tool, phone: Page):
     assert cuts(tool) == [] and not (tool.short / "skipped.txt").read_text().split()
 
 
+def test_the_next_moment_waits_for_the_card_to_be_gone(tool, phone: Page):
+    """Also when the PC answers at once: its text isn't on the card that flies off, which can't be swiped yet."""
+    m = phone
+    open_short(m)
+    shown = m.locator("#p-n").text_content()
+    assert m.evaluate("decide(true); render(); [card.className, $('p-n').textContent]") == ["away", shown]
+    expect(m.locator("#p-n")).to_have_text("Single · SCW-10")
+    assert m.evaluate("card.className") == ""
+
+
 def test_swiping(tool, phone: Page):
     m = phone
     open_short(m)

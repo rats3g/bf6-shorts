@@ -161,6 +161,7 @@ $('u-go').onclick = () => {
 const onTheirWay = new Set(), pv = $('pv'), lv = $('lv'), card = $('card');
 let now = null, mayPlay = false;        // the moment shown; a tap has allowed sound
 function renderPick() {
+  if (card.className === 'away') return;       // the PC may answer sooner than the card is gone: decide renders again
   const m = S.moments[0];
   $('picking').hidden = !m;
   $('picked').hidden = !!m;
