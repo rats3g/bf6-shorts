@@ -91,7 +91,7 @@ def _state(name: str, order: str | None) -> dict:
             item["clip_gone"] = bool(clips.get(m["clip"], {}).get("missing")) or not Path(path).is_file()
             # The clip's audio tracks, and which of them the config default picks for it.
             item["tracks"] = A.tracks(path)
-            item["default_tracks"] = A.resolve(path, default_audio)[0]
+            item["default_tracks"] = A.resolve(path, cfg.get("audio_tracks"))[0]      # (not from its text: a label can hold a "+")
         cut.append(item)
     return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
             "matching": len(cands) or len(R.select(recipe, plain)),       # 0: nothing matches the recipe

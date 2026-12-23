@@ -530,7 +530,7 @@ name a recording doesn't have is skipped; if none match, the first track is used
 also the default when `audio_tracks` isn't set. Previews use this default too. The picked
 tracks are mixed at their own levels before the short's loudness is set. A per-cut pick on
 the review page is saved in the cut list's `audio` column (`Battlefield+Discord`, empty for
-the default).
+the default), with the number of a track whose name has a `+` in it or that another track has too.
 
 ## Recipes
 

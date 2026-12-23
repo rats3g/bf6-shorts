@@ -17,8 +17,9 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
+from bf6 import audio as A
 from conftest import wait_until
-from dev.synthetic import ffmpeg
+from dev.synthetic import CLIPS, ffmpeg, make_clip
 
 pytestmark = pytest.mark.browser
 BLANK = {"x": 60, "y": 8}         # on a cut in the list: above its picture, where no button is
@@ -605,6 +606,30 @@ def test_audio_tracks_pick_save_and_reset(page: Page, review):
     page.get_by_role("button", name="Default").click()
     wait_until(lambda: cutlist(review)[0]["audio"] == "", what="the default again")
     expect(page.locator(".item").nth(0)).to_contain_text("Audio: default · Battlefield")
+
+
+def test_audio_tracks_whose_labels_dont_tell_them_apart(page: Page, review):
+    """The cut list joins labels with "+": a track called "Game + Mic" was read back as the tracks Game and
+    Mic, a second Mic as the first, one called 1 as track 1, and the config's "Game + Mic" the same way."""
+    path = str(review.root / "clips" / "odd.mp4")
+    make_clip(path, 60, ["Mic", "Game + Mic", "Mic", "1"])
+    known = json.loads((review.root / "clips.json").read_text(encoding="utf-8"))
+    next(c for c in known.values() if c["name"] == CLIPS[0][0])["path"] = path
+    (review.root / "clips.json").write_text(json.dumps(known), encoding="utf-8")
+    config = review.root / "config.yaml"
+    config.write_text(config.read_text().replace("audio_tracks: [Battlefield]", 'audio_tracks: ["Game + Mic"]'))
+    accept_all(review)
+    open_cut(page, review, 0)
+    boxes = page.locator("#aud input[type=checkbox]")
+    ticked = lambda: [i + 1 for i in range(4) if boxes.nth(i).is_checked()]      # noqa: E731
+    expect(boxes).to_have_count(4)
+    assert ticked() == [2]
+    expect(page.locator("#aud .note")).to_have_text("default (config: Game + Mic)")
+    for n, on, want in ((3, True, [2, 3]), (2, False, [3]), (4, True, [3, 4]), (3, False, [4])):
+        boxes.nth(n - 1).set_checked(on)
+        wait_until(lambda: A.resolve(path, cutlist(review)[0]["audio"]) == (want, []), what=f"tracks {want}")
+        assert ticked() == want
+        page.wait_for_function("t => document.getElementById('ea').dataset.tracks.endsWith(':' + t)", arg=",".join(map(str, want)))
 
 
 def test_volume_and_mute_follow_the_video_controls(page: Page, review):

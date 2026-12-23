@@ -1391,6 +1391,11 @@ function pickedOf(c) {
   }
   return out.length ? out : [1];
 }
+// A track in the cut list: its label, or its number when the label can't tell which track it is there.
+function trackKey(c, n) {
+  const label = c.tracks.find(t => t.n === n).label, same = t => t.label.toLowerCase() === label.toLowerCase();
+  return !label || label.includes('+') || /^\d+$/.test(label) || c.tracks.filter(same).length > 1 ? String(n) : label;
+}
 const trackName = t => t.label || 'Track ' + t.n;
 function audioSummary(c) {
   const names = pickedOf(c).map(n => trackName(c.tracks.find(t => t.n === n)));
@@ -1413,7 +1418,7 @@ function renderAudio() {
 }
 function saveAudio(c, picked) {
   const same = picked.length === c.default_tracks.length && picked.every(n => c.default_tracks.includes(n));
-  c.audio = same ? '' : picked.map(n => { const t = c.tracks.find(t => t.n === n); return t.label || String(n); }).join('+');
+  c.audio = same ? '' : picked.map(n => trackKey(c, n)).join('+');
   saveCut();
   renderCut();
 }
