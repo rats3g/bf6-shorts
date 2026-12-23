@@ -769,6 +769,7 @@ function renderTotal() {
                    (over ? ' · over the 3:00 Shorts limit' : '');
   el.title = over ? 'YouTube Shorts can be at most 3:00 long: longer ones are posted as regular videos' : 'Length of the short (without intro and outro)';
 }
+let moving = null;     // the cut being dragged (its place in the list)
 function renderCut() {
   const ul = $('cutlist');
   writeHash(); renderTotal();
@@ -795,14 +796,15 @@ function renderCut() {
       </div>
     </li>`; }).join('');
   ul.querySelectorAll('.item').forEach(li => {
-    li.addEventListener('dragstart', e => { li.classList.add('drag'); e.dataTransfer.setData('text/plain', li.dataset.i); });
-    li.addEventListener('dragend', () => li.classList.remove('drag'));
+    li.addEventListener('dragstart', e => { li.classList.add('drag'); moving = +li.dataset.i; e.dataTransfer.setData('text/plain', li.dataset.i); });
+    li.addEventListener('dragend', () => { li.classList.remove('drag'); moving = null; });
     li.addEventListener('dragover', e => { e.preventDefault(); li.classList.add('over'); });
     li.addEventListener('dragleave', () => li.classList.remove('over'));
     li.addEventListener('drop', e => {
       e.preventDefault(); li.classList.remove('over');
-      const from = +e.dataTransfer.getData('text/plain'), to = +li.dataset.i;
-      if (from === to) return;
+      const from = moving, to = +li.dataset.i;
+      moving = null;
+      if (from === null || from === to) return;     // null: a file or link, not a cut
       const [it] = S.cutlist.splice(from, 1); S.cutlist.splice(to, 0, it);
       sel = to; saveCut(); renderCut();
     });

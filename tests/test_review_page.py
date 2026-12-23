@@ -1003,3 +1003,16 @@ def test_a_time_just_under_a_minute_rounds_up_to_it(page: Page, review):
     for path in ("", "../../kills/"):
         page.goto(review.url + path)
         assert page.evaluate("[59.97, 59.94, 75.25, 0].map(fmt)") == ["1:00.0", "0:59.9", "1:15.3", "0:00.0"]
+
+
+def test_dropping_something_else_on_the_cut_list_changes_nothing(page: Page, review):
+    ids = [c["moment_id"] for c in accept_all(review)]
+    page.goto(review.url + "#cut")
+    expect(page.locator(".item")).to_have_count(3)
+    for data in ("some text", ""):                                        # a link, a file from Explorer
+        page.evaluate("""data => { const dt = new DataTransfer(); if (data) dt.setData('text/plain', data);
+            document.querySelectorAll('.item')[2].dispatchEvent(new DragEvent('drop', {dataTransfer: dt, bubbles: true, cancelable: true})); }""", data)
+    page.wait_for_timeout(300)
+    assert [r["moment_id"] for r in cutlist(review)] == ids
+    page.locator(".item .n").nth(0).drag_to(page.locator(".item").nth(2))  # a cut still moves
+    wait_until(lambda: [r["moment_id"] for r in cutlist(review)] == [ids[1], ids[2], ids[0]], what="the new order")
