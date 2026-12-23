@@ -1,7 +1,7 @@
 """How the texts on a short look: their fonts and colors, and the picture a watermark can be.
 
 The build (build.cut_filters) and the pages (web/style.js) both go by what is here, so the preview
-shows what gets built: the same font files (web/fonts, also the thumbnail's), the same characters
+shows what gets built: the same fonts (web/fonts, also the thumbnail's), the same characters
 drawn in them, and the same reading of a picture.
 """
 from __future__ import annotations
@@ -41,7 +41,8 @@ def as_before(cfg):
 
 # ---------------------------------------------------------------- fonts and colors
 def font_file(font: str) -> Path:
-    return WEB_FONTS / f"{font.lower().replace(' ', '-')}.woff2"
+    """The font for ffmpeg. The pages use the .woff2 it was unpacked from: the Windows ffmpeg crashes on those."""
+    return WEB_FONTS / f"{font.lower().replace(' ', '-')}.ttf"
 
 
 def font_for(cfg: dict, text: str) -> str:

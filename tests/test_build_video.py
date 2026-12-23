@@ -97,7 +97,7 @@ def colors(clip, out="yuv420p", seg=None, **style) -> np.ndarray:
 
 
 def test_ffmpeg_draws_every_shipped_font(clip):
-    """They are .woff2 files, which its font reader can only take when it's built for them."""
+    """Unpacked to .ttf: ffmpeg 9.1 on Windows crashes on a .woff2."""
     seen = {f: colors(clip, "gray", overlays={"watermark": {"text": "Triple x3", "size": 200, "font": f, "opacity": 1}}).tobytes()
             for f in [L.STANDARD, *L.FONTS]}
     assert len(set(seen.values())) == len(seen)

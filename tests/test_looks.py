@@ -89,7 +89,7 @@ def test_every_font_is_on_the_pages_too():
     css = (REPO / "bf6" / "web" / "fonts.css").read_text(encoding="utf-8")
     for f in L.FONTS:
         assert L.font_file(f).is_file()
-        assert f"font-family: 'T {f}'; src: url('/fonts/{L.font_file(f).name}')" in css
+        assert f"font-family: 'T {f}'; src: url('/fonts/{L.font_file(f).stem}.woff2')" in css
 
 
 def test_reading_a_picture(logo, tmp_path):
