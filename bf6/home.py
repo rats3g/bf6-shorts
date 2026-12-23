@@ -34,6 +34,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 # Imported up front, not when first used: after an update has swapped the program files, this
 # process can't import anything (see bf6/update.py) before it hands over to the new version.
+from . import backup as BK
 from . import build as B
 from . import disk as D
 from . import kill_review as KR
@@ -491,6 +492,20 @@ def delete_video(name) -> dict:
             raise Refused(str(e))
 
 
+def restore_backup(name) -> dict:
+    """Goes back to a backup (backup.restore). Not while analysis or a build runs: they read and
+    write the same files."""
+    with JOBS.lock:
+        if JOBS.running():
+            raise Refused("Wait until analysis and builds have finished")
+        try:
+            got = BK.restore(name if isinstance(name, str) else "")
+        except BK.Unreadable as e:
+            raise Refused(str(e))
+        _kill_states.clear()      # the kill page's lists are of the kills as they were
+        return got
+
+
 def range_args(rng: str, frm: str = "", to: str = "") -> tuple:
     """The new-short form's time range as (since, from_date, to_date)."""
     rng = (rng or "all").strip()
@@ -760,9 +775,15 @@ class Handler(BaseHTTPRequestHandler):
             if rest == "/api/usage":
                 got = D.scan()
                 got["busy"] = JOBS.running()
+                got["backups"] = [{k: v for k, v in b.items() if k != "content"} for b in BK.listing()]
                 return self._json(got)
         elif rest == "/api/clean":
             return self._json(clean_disk())
+        elif rest == "/api/restore":
+            try:
+                return self._json(restore_backup(data.get("backup")))
+            except LookupError as e:
+                return self._json({"error": str(e)}, 404)
         elif rest == "/api/delete-video":
             try:
                 return self._json(delete_video(data.get("short")))

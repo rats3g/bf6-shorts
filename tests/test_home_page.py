@@ -466,6 +466,36 @@ def test_disk_use_and_clean_up(page: Page, make_home):
     assert errors == []
 
 
+def test_go_back_to_a_backup(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(home.url + "disk/")
+    rows = page.locator("#blist tr")
+    expect(rows).to_have_count(1)                                   # the day's first analysis (making the library)
+    expect(rows).to_contain_text("Today")
+    expect(rows).to_contain_text("8 kills, 0 named by you")
+
+    key = json.load(urllib.request.urlopen(home.url + "kills/api/kills?weapon=M67"))["kills"][0]["key"]
+    post(home, "kills/api/decide", {"key": key, "weapon": "WRONG"})
+    rows.get_by_role("button", name="Go back to this…").click()
+    expect(page.locator("#mt")).to_contain_text("Go back to Today")
+    expect(page.locator("#mp")).to_contain_text("8 kills, 0 named by you")
+    page.get_by_role("button", name="Cancel").click()
+    assert "WRONG" in (home.root / "kills.csv").read_text(encoding="utf-8")
+
+    rows.get_by_role("button", name="Go back to this…").click()
+    page.locator("#mgo").click()
+    expect(page.locator("#done")).to_contain_text("Went back to Today")
+    expect(rows).to_have_count(2)                                   # how it was before can be gone back to
+    expect(rows.first).to_contain_text("before going back to an older backup")
+    expect(rows.first).to_contain_text("8 kills, 1 named by you, 1 short")
+    kills = (home.root / "kills.csv").read_text(encoding="utf-8")
+    assert "WRONG" not in kills and "M67" in kills
+    assert errors == []
+
+
 def test_redetecting_asks_first(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

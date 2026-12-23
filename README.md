@@ -126,7 +126,8 @@ The console window prints the same lines, so you can also follow it there.
   moments; for all time or the last 90 or 30 days of clips. Counted in your clips, which are
   highlights rather than whole matches, so kills per death and streaks are what the clips show.
 - **Disk use**: the corner shows what the tool's files take; it opens a page that breaks it
-  down and cleans up (see [Disk use](#disk-use)).
+  down and cleans up (see [Disk use](#disk-use)), and lists the [backups](#backups) of your
+  weapon names, shorts and settings.
 - **Update**: a button in the corner when a newer release is out (Windows release).
 
 Analysis and a build can run at the same time; the kill check page can be used while
@@ -589,6 +590,19 @@ A short's built video can be deleted on its own (*Delete video*) while the short
 again: every cut's clip is there or its cut is rendered. The short stays, and its page builds
 the video again when you want it, for example after uploading one you won't change.
 
+## Backups
+
+What you did by hand (weapon names, cut lists, recipes, styles, `config.yaml`) is copied to
+`work/backup-<date>-<time>/` before an analysis that finds or redoes kills, and otherwise by
+the first analysis of a day, unless nothing changed since the last copy. The last 10 are kept
+(some 100 KB each); folders you made yourself in `work/` are never touched.
+
+*Your corrections* on the *Disk use* page lists them. *Go back to this…* puts the weapon names,
+shorts and settings of then back, for example after a mistake with *Re-detect all kills* or an
+edit that broke `kills.csv`. Clips analyzed since keep their kills, shorts made since stay, and
+a short you deleted comes back without its video. How everything was before is backed up first,
+so going back can be undone the same way. Not while analysis or a build runs.
+
 ## Files
 
 | File | What |
@@ -598,7 +612,7 @@ the video again when you want it, for example after uploading one you won't chan
 | `deaths.csv` | One row per death: `clip, timestamp, recorded_at, respawn, detect_conf`; `respawn` is when you spawned after it, empty when you were revived (or the clip ended first) |
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
-| `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, backups |
+| `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
 | `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.

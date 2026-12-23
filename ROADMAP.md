@@ -163,15 +163,13 @@ already have an Undo message (`U`): use it here too.
 
 ![Undo message after Remove](docs/ideas/undo-remove.jpg)
 
-**P3. Automatic backups of what you did by hand.** `kills.csv` holds hundreds of weapon names given
-by hand, and nothing copies it: a disk error, a bad edit or a mistake with *Re-detect all* can't
-be taken back. Before an analysis that changes data (and once a day), copy `kills.csv`,
-`config.yaml`, recipes, styles and the shorts' small files to `work/backup-<date>/`; keep the
-last 10; list them on the disk page with *Go back to this…*.
-- Where: new `bf6/backup.py`; called from `home.analyse` and `run.cmd_analyse`; `disk.classify`
-  already keeps `backup*`; `disk.html`.
-- Size M, complexity medium (going back must hold `DATA_LOCK` and rebuild `moments.csv`), risk low
-  for the copies, medium for going back. Value high: that work can't be made again.
+~~**P3. Automatic backups of what you did by hand.**~~ Done 2026-12-23 (`bf6/backup.py`; *Your
+corrections* on the disk page). `kills.csv`, `config.yaml`, recipes, styles and the shorts' small
+files are copied to `work/backup-<date>-<time>/` before an analysis that finds or redoes kills
+(`pipeline.run_all`, once it has planned what to do), else by the first analysis of a day; not when
+nothing changed. The last 10 stay; backup folders made by hand are never touched. *Go back to this…*
+first backs up how things are now. Clips analyzed since keep their kills, and shorts, recipes and
+styles made since stay. Not included: `icons/`, kill images and videos.
 
 ![Backups on the disk page](docs/ideas/backups.jpg)
 

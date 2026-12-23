@@ -89,6 +89,8 @@ Windows paths and Edge above and below:
 - A rendered cut (`work/cuts/`) can be the only copy of a clip that's gone, and is found by its name:
   raising `RENDER_VERSION` or changing what `build.cut_file` hashes loses it, unless `plan_short` also
   looks for the old name (see `before_v012`, and `last_build` for corrected weapons).
+- Backups (`bf6/backup.py`) hold what was done by hand. A new file of that kind in a short's folder
+  goes in its `SHORT_HAND`, or going back won't restore it.
 - Moment ids are `<clip>_<first kill in centiseconds>`: re-detection that moves a first
   kill changes the id, and cut lists that use it show "missing moment".
 - detect.py runs two trackers side by side (steady and swaying HUD) and picks per clip.
