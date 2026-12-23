@@ -387,3 +387,21 @@ def test_undo_never_writes_over_or_removes_another_icon(lib, st):
     assert (ROOT / "icons" / "SCW-10 (2).png").read_bytes() == first
     KR.decide(st, lib(10), None, True)                     # that decision's own icon goes, not the other
     assert (ROOT / "icons" / "SCW-10.png").exists() and not (ROOT / "icons" / "SCW-10 (2).png").exists()
+
+
+# ---------------------------------------------------------------- on the command line
+def test_naming_a_group_makes_no_icon_of_a_kill_corrected_since(lib):
+    """`fix` leaves the groups as they are: naming the group saved that kill's icon, another weapon's,
+    as this weapon's."""
+    rows = K.load()
+    for r in rows:
+        if K.key(r) == lib(10):                     # the group's representative
+            atomic_imwrite(K.crop_path(CLIP, 10.0), icon("pistol"))
+            r.update(weapon="PW7A2", method="manual", manual="true")
+    K.save(rows)
+    assert W.apply_group_name("group_01", "M4A1") == 2
+    assert weapons()[lib(10)][0] == "PW7A2" and weapons()[lib(20)][0] == "M4A1"
+    pistol, rifle = W.feature(icon("pistol")), W.feature(icon("rifle"))
+    saved = [f for name, f, *_ in W.load_templates() if name == "M4A1"]
+    assert saved and all(W.similarity(f, rifle) > W.similarity(f, pistol) for f in saved)
+    assert all(float(r["confidence"]) >= 0.85 for r in K.load() if r["weapon"] == "M4A1" and r["method"] == "icon-group")

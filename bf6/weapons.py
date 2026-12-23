@@ -572,11 +572,15 @@ def apply_group_name(group_id: str, name: str) -> int:
     name = name.strip()          # names you give are used exactly as typed
     rows = K.load()
     by_key = {K.key(r): r for r in rows}
+    # A kill corrected since (`fix` leaves the groups) shows another weapon: no icon of it for this one.
+    members = [r for k in g["members"] if (r := by_key.get(k)) and not K.is_true(r["manual"])]
     rep = by_key.get(g["rep"])
+    if rep not in members:
+        rep = members[0] if members else None
     if name.lower() != "skip":
         # Save the representative plus up to four varied members (e.g. on bright backgrounds)
         # so later kills of this weapon match without asking.
-        imgs = [imread(K.crop_path(by_key[k]["clip"], by_key[k]["timestamp"])) for k in g["members"] if k in by_key]
+        imgs = [imread(K.crop_path(r["clip"], r["timestamp"])) for r in members]
         rep_img = imread(K.crop_path(rep["clip"], rep["timestamp"])) if rep else None
         if rep_img is not None:
             keep = [rep_img]
@@ -590,19 +594,14 @@ def apply_group_name(group_id: str, name: str) -> int:
     if rep:
         ri = imread(K.crop_path(rep["clip"], rep["timestamp"]))
         rf, ra = feature(ri), aspect(ri)
-    n = 0
-    for k in g["members"]:
-        r = by_key.get(k)
-        if not r or K.is_true(r["manual"]):
-            continue
+    for r in members:
         img = imread(K.crop_path(r["clip"], r["timestamp"]))
         sim = similarity(feature(img), rf, aspect(img), ra) if img is not None else 0.0
         _set_weapon(r, "unknown" if name.lower() == "skip" else name, "icon-group", max(sim, 0.85))
-        n += 1
     K.save(rows)
     groups = [x for x in groups if x["id"] != group_id]
     atomic_write_json(GROUPS_JSON, groups)
-    return n
+    return len(members)
 
 
 def label_leftovers(force: bool = False) -> int:
