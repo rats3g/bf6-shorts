@@ -1456,9 +1456,11 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'o' || e.key === 'O') setOut();
   else if (e.key === 'p' || e.key === 'P') playCut();
   else if (e.key === ' ') { e.preventDefault(); vid.paused ? vid.play() : vid.pause(); }
-  else if (e.key === 'ArrowLeft') vid.currentTime = Math.max(0, vid.currentTime - (e.shiftKey ? 1 : 1 / 30));
-  else if (e.key === 'ArrowRight') vid.currentTime += e.shiftKey ? 1 : 1 / 30;
-});
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault(); e.stopPropagation();   // a focused video seeks on these itself, much further
+    vid.currentTime = Math.max(0, vid.currentTime + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / 30));
+  }
+}, true);      // before the video gets the key
 load();
 </script>
 </body>

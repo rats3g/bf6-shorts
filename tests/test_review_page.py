@@ -938,3 +938,16 @@ def test_browser_shortcuts_do_not_change_the_cut(page: Page, review):
     page.wait_for_timeout(200)
     assert page.evaluate("vid.paused")
     assert float(cutlist(review)[0]["in"]) == first["in"]
+
+
+def test_the_arrow_keys_step_one_frame_with_the_video_focused(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 0)
+    page.focus("#ev")
+    for key, was in (("ArrowRight", 9.0), ("ArrowLeft", 9.0)):
+        page.evaluate("t => new Promise(r => { vid.onseeked = () => { vid.onseeked = null; r(); }; vid.currentTime = t; })", was)
+        page.keyboard.press(key)
+        page.wait_for_timeout(300)                                        # the video's own keys seek too
+        assert abs(page.evaluate("vid.currentTime") - was) == pytest.approx(1 / 30, abs=0.01)
+    page.keyboard.press("Space")                                          # and Space plays, once
+    page.wait_for_function("!vid.paused")
