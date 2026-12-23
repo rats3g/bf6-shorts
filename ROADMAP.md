@@ -363,6 +363,8 @@ later on, is still tried again by every analysis.
   *Change how it looks* opens the second one for a short that exists. All of it is saved with that short: the
   phone can't change recipes or styles, and its server refuses paths of files (music, intro, outro, watermark
   picture), which it can only switch off and on for a short whose style has them.
+  The title and description under the built video can be changed there too, one at a time back to the suggested
+  one (`phone.set_text`, the same `upload.json` as on the PC). Tags are only on the PC.
   The card you pick from also shows and sets the star, and says "streak of 7" and "posted in friday".
   Tested in Chrome at common phone sizes; not yet on a real iPhone or Android phone.
   Not done: https (the phone's own share sheet needs it, and it would stop listening in); a review of whole

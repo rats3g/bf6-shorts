@@ -110,6 +110,7 @@ Windows paths and Edge above and below:
   makes Windows ask about its firewall.
 - The review page saves its whole cut list: a change made to it elsewhere (the phone) must call
   `RV.changed_by_phone`, or an open page undoes it. The same goes for its style changes (`api/style_changes`).
+  Titles, descriptions and stars are saved one by one: those only count (`RV.text_by_phone`, `starred_by_phone`).
 - The phone's *New short* and look screens (`web/phone-new.js`, `phone.make` and `phone.set_look`) write only in the
   short's folder. A recipe or style is taken by its listed name (`phone._listed`), never by path, and a setting in
   `presets.FILES` is refused: the phone only switches such a file off, and the short's `switched-off.json` keeps

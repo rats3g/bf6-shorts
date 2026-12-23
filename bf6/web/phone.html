@@ -158,7 +158,8 @@
   #l-form input:out-of-range { border-color: var(--bad); }
   body.barred main { padding-bottom: 110px; }
 
-  textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 16px/1.4 system-ui, sans-serif; resize: none; display: block; margin-bottom: 8px; }
+  textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 16px/1.4 system-ui, sans-serif; resize: none; display: block; margin: 8px 0; }
+  .plain[id^=t-] { margin-top: 4px; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -234,14 +235,16 @@
         <ol id="steps"></ol>
       </div>
       <div class="panel">
-        <h2><label for="t-title">Title</label></h2>
-        <textarea id="t-title" rows="2" readonly></textarea>
+        <div class="split"><h2><label for="t-title">Title</label></h2><span class="sub" id="t-title-n"></span></div>
+        <textarea id="t-title" rows="2" maxlength="1000" enterkeyhint="done"></textarea>
         <button data-copy="t-title">Copy title</button>
+        <button class="plain" id="t-title-again" hidden>Use the suggested title</button>
       </div>
       <div class="panel">
-        <h2><label for="t-desc">Description</label></h2>
-        <textarea id="t-desc" rows="6" readonly></textarea>
+        <div class="split"><h2><label for="t-desc">Description</label></h2><span class="sub" id="t-desc-n"></span></div>
+        <textarea id="t-desc" rows="6" maxlength="15000"></textarea>
         <button data-copy="t-desc">Copy description</button>
+        <button class="plain" id="t-desc-again" hidden>Use the suggested description</button>
       </div>
     </div>
   </section>

@@ -401,12 +401,13 @@ def own_text(name: str) -> dict:
 
 def save_text(name: str, data: dict) -> dict:
     """Keeps the changed ones of title, description and tags for the short; one that is the
-    suggestion again follows it from then on. {"again": True}: back to every suggestion."""
-    own = {}
-    if not data.get("again"):
+    suggestion again follows it from then on. {"again": True}: back to every suggestion;
+    {"again": "title"}: only that one's."""
+    own, again = {}, data.get("again")
+    if not again or again in TEXTS:
         suggested = suggest(_rows(name)[0], with_streaks())
         own = {**own_text(name), **{k: data[k] for k in TEXTS if isinstance(data.get(k), str)}}
-        own = {k: v for k, v in own.items() if k not in data or v != suggested[TEXTS[k]]}
+        own = {k: v for k, v in own.items() if k != again and (k not in data or v != suggested[TEXTS[k]])}
     f = R.short_dir(name) / "upload.json"
     if own:
         atomic_write_json(f, own)
