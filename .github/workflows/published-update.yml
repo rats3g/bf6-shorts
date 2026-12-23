@@ -1,0 +1,38 @@
+# The published releases updating themselves on Windows, from GitHub, as a user's copy does
+# (packaging/test_published_update.py). Run it by hand (Actions tab > Published update) when an
+# update seems broken; it changes and publishes nothing. Also runs when the test itself changes.
+name: Published update
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "The installed version to update from, like v0.11.0"
+        required: true
+  push:
+    paths:
+      - .github/workflows/published-update.yml
+      - packaging/test_published_update.py
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - run: python -m pip install --disable-pip-version-check -q "playwright>=1.49,<2"
+
+      - name: Update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from || 'v0.11.0' }}
+        shell: bash
+        run: python -u packaging/test_published_update.py --from "$FROM"
