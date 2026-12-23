@@ -112,6 +112,8 @@ The console window prints the same lines, so you can also follow it there.
   short's review page. Review, build, play the video or open its folder from its card.
   *Rename* changes a short's name, its folder's and its video's (also at the top of its review
   page); not while that short builds.
+  *Sequel*, once a short is built, starts a new short from the moments it left over (also
+  beside *Build* on its review page): see [Sequels](#sequels).
   *Delete* (after asking) moves the short's folder (cut list, built video) to the Recycle
   Bin, where you can restore it; your clips, kills and moments stay, and a new short can pick
   the same moments again. Not while that short builds.
@@ -319,6 +321,7 @@ containing:
 - `recipe.yaml`: its own copy of the recipe.
 - `cutlist.csv`: `order, moment_id, in, out, transition, audio`.
 - `skipped.txt`: rejected moment ids.
+- `used.txt`: only in a [sequel](#sequels), the moments the shorts before it used.
 - `style.yaml`: this short's own changes to its style, once you make any (see [Reviewing](#reviewing)).
 - `<name>.mp4`: written later by `build`.
 
@@ -422,6 +425,20 @@ rest, with the same form as the *Recipes and styles* page.
 Only the changed settings are written, to the short's `style.yaml`; the style itself and other
 shorts stay as they are. The rest keeps following the style, and picking another style keeps the
 changes on top of it.
+
+### Sequels
+
+A recipe often matches many more moments than fit in one short. **Sequel**, on a built short's
+home page card and beside *Build* on its review page, starts another short from the rest: the
+same recipe (time range and weapons too) and the style the short has now, with an empty cut
+list. The short's own *Customize* changes stay with it: the sequel starts from the plain style.
+It's named after the short (`friday 2`, then `friday 3`; *Rename* changes it).
+
+Moments in the first short's cut list are not offered again, nor are those of the shorts before
+it when it is a sequel itself. What you skipped stays skipped; *Restore N skipped* brings it
+back. The list of used moments is made when you press Sequel: changing the first short later
+doesn't change the sequel, and two sequels of the same short start from the same moments, so
+press it on the latest one to keep going.
 
 ### Audio tracks
 
@@ -582,7 +599,7 @@ the video again when you want it, for example after uploading one you won't chan
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, backups |
-| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, the built `<name>.mp4` and its `timeline.json` (where each cut starts in it) |
+| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
 

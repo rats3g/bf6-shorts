@@ -784,6 +784,7 @@ def test_triage_candidates_in_the_preview_player(page: Page, review):
     page.goto(review.url)
     modal, pos, info = page.locator("#modal"), page.locator("#mpos"), page.locator("#minfo")
     plays = "id => { const v = document.getElementById('mvideo'); return v.src.includes(id) && v.currentTime > 0.2; }"
+    expect(page.locator(".card")).to_have_count(3)                        # all() doesn't wait for them
     ids = [c.get_attribute("id")[2:] for c in page.locator(".card").all()]   # triple, single, quad
     page.locator(".card .media").first.click()
     expect(modal).to_have_class("modal on")

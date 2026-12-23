@@ -68,7 +68,7 @@
   .short .meta { padding: 10px 12px 4px; flex: 1; }
   .short .n { font-weight: 600; word-break: break-word; }
   .short .actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 12px; }
-  .short .actions .del { margin-left: auto; background: none; border-color: transparent; color: var(--muted); }
+  .short .actions .del { margin-left: auto; padding: 3px 2px; background: none; border-color: transparent; color: var(--muted); }
   .short .actions .del:hover:not(:disabled) { color: var(--bad); border-color: #5a2a2a; }
   .b.danger { background: #5a2020; border-color: #7a2c2c; }
   .b.danger:hover { border-color: #a03a3a; }
@@ -438,6 +438,9 @@ function renderShorts() {
         <a class="b small accept" href="${shortUrl(s.name)}">Review</a>
         <button class="b small" data-act="build" onclick="buildShort(this)" ${s.cuts ? '' : 'disabled title="Accept moments on the review page first"'}>${b ? 'Build again' : 'Build'}</button>
         ${s.video ? '<button class="b small" onclick="playShort(this)">Play</button>' : ''}
+        ${b ? `<button class="b small" data-act="sequel" onclick="sequel(this)" ${s.candidates ? '' : 'disabled '}title="${s.candidates
+          ? `New short with the same recipe and style, from the ${plural(s.candidates, 'moment')} this one left over`
+          : 'No moments left: this short used or skipped all that match its recipe'}">Sequel</button>` : ''}
         <button class="b small" onclick="openFolder(this)" title="Show the short's folder">Folder</button>
         <button class="b small" data-act="rename" onclick="askRename(this)" title="Rename this short, its folder and its video">Rename</button>
         <button class="b small del" data-act="delete" onclick="askDelete(this)" title="Move this short's folder to ${esc(L.deletes_to)}">Delete</button>
@@ -478,6 +481,13 @@ async function buildShort(el) {
   poll();
 }
 async function openFolder(el) { await postJSON('/api/open', {short: shortOf(el).name}); }
+// A sequel: a new short with this one's recipe and style, from the moments it left over.
+async function sequel(el) {
+  el.disabled = true;
+  const {ok, res} = await postJSON('/api/sequel', {short: shortOf(el).name});
+  if (!ok) { el.disabled = false; alert(res.error || 'Could not make a sequel'); return; }
+  location.href = res.url;
+}
 // Deleting: the short's folder goes to the Recycle Bin (shorts/.deleted/ when the tool runs
 // elsewhere than Windows); its clips, kills and moments stay.
 let deleting = null;

@@ -568,3 +568,41 @@ def test_rename_a_short_on_its_review_page(page: Page, make_home):
     expect(page.locator("#sort")).to_have_value("newest")
     page.goto(home.url + "short/demo/")
     expect(page.locator("#gone")).to_contain_text("This short was deleted or renamed.")
+
+
+def test_sequel_from_the_card_and_the_review_page(page: Page, make_home):
+    """Build a short, start a sequel from its card, build that, and go on from its review page
+    until nothing is left."""
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url + "short/demo/")
+    expect(page.locator("#nc")).to_have_text("(3)")
+    expect(page.locator("#sequelbtn")).to_be_hidden()               # not built yet
+    page.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
+    expect(page.locator("#nc")).to_have_text("(2)")
+    page.click("#buildbtn")
+    expect(page.locator("#sequelbtn")).to_be_visible(timeout=60000)      # once it's built
+    expect(page.locator("#sequelbtn")).to_be_enabled()
+
+    page.goto(home.url)
+    page.locator('.short[data-name="demo"]').get_by_role("button", name="Sequel").click()
+    expect(page.locator("#title")).to_have_text("Short: demo 2")
+    expect(page.locator(".card .badge")).to_have_text(["single", "quad"])
+    expect(page.locator("#used")).to_have_text("1 used before")
+    page.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
+    expect(page.locator("#nc")).to_have_text("(1)")
+    page.click("#buildbtn")
+    expect(page.locator("#sequelbtn")).to_be_visible(timeout=60000)      # once it's built
+    expect(page.locator("#sequelbtn")).to_be_enabled()
+
+    page.click("#sequelbtn")
+    expect(page.locator("#title")).to_have_text("Short: demo 3")
+    expect(page.locator(".card .badge")).to_have_text(["quad"])
+
+    page.goto(home.url + "short/demo%202/")
+    page.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
+    expect(page.locator("#nc")).to_have_text("(0)")
+    expect(page.locator("#sequelbtn")).to_be_disabled()
+    page.goto(home.url)
+    expect(page.locator('.short[data-name="demo 2"] [data-act=sequel]')).to_be_disabled()
+    expect(page.locator('.short[data-name="demo 3"] [data-act=sequel]')).to_have_count(0)

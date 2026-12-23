@@ -103,6 +103,7 @@ def test_enter_in_the_weapon_box_or_on_the_page_confirms_the_weapon(page: Page, 
     # Nothing focused: Enter still confirms the weapon shown.
     expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:30.0")
     # Typing an N (the "Not a kill" shortcut) in the box types it.
+    expect(page.locator("#wpn")).to_have_value("SCW-10")     # the suggestion, which loads after the kill
     page.fill("#wpn", "")
     page.locator("#wpn").press_sequentially("NSW-4")
     expect(page.locator("#wpn")).to_have_value("NSW-4")

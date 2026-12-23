@@ -460,6 +460,14 @@ def rename_short(name, new) -> dict:
     return {"ok": True, "name": new, "url": f"/short/{quote(new)}/"}
 
 
+def sequel_short(name) -> dict:
+    """A new short from the moments this one left over (shorts.sequel)."""
+    if not isinstance(name, str) or name not in {s["name"] for s in R.list_shorts()}:
+        raise LookupError(f"no short {name!r}")
+    new, n = RV.sequel(name)
+    return {"ok": True, "name": new, "moments": n, "url": f"/short/{quote(new)}/"}
+
+
 def clean_disk() -> dict:
     """Deletes unused cache files (disk.clean). Not while analysis or a build runs: they make
     and use those files. Holding the jobs' lock, so none starts meanwhile."""
@@ -660,6 +668,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(rename_short(data.get("short"), data.get("name")))
                 except LookupError as e:
                     return self._json({"error": str(e)}, 404)
+            if path == "/api/sequel":
+                try:
+                    return self._json(sequel_short(data.get("short")))
+                except LookupError as e:
+                    return self._json({"error": str(e)}, 404)
             if path == "/api/open":
                 name = data.get("short", "")
                 if not short_known(name):
@@ -695,6 +708,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(build_status(name))
             if rest == "/api/rename":
                 return self._json(rename_short(name, data.get("name")))
+            if rest == "/api/sequel":
+                return self._json(sequel_short(name))
             if rest in ("/api/style", "/api/style_changes", "/api/style_save_as"):
                 job = JOBS.builds.get(name)
                 if job and job.state == "running":   # it read the old style; the video would look current

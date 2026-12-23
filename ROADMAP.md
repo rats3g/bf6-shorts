@@ -47,6 +47,9 @@ Pick one per work session; update this file when something is done or decided.
   page; the folder and built video move together (`shorts.rename`). On the home page the shorts
   now come first, and *Analyze new clips* became *Check for new clips* (not green): new users
   took it for the button that starts a short.
+- **Sequel** (2026-12-22): a button on a built short's card and review page starts a new short
+  from the moments it left over: same recipe and style, skips kept, moments used so far listed
+  in the new short's `used.txt`. Not "Clone": the candidates differ.
 - **Delete a short** (2026-12-18): *Delete* on a home page card, after a dialog that says what
   happens: the folder goes to the Recycle Bin (shell `SHFileOperationW`, no new packages;
   elsewhere than Windows and with `BF6_RECYCLE=0`, the tests, to `shorts/.deleted/`); clips,
