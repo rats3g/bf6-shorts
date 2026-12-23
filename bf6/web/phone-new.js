@@ -47,7 +47,7 @@ function picksShown() {
     ...list.map(w => ({text: w, on: has(draft.weapons, w), tap: () => {
       draft.weapons = has(draft.weapons, w) ? draft.weapons.filter(x => x.toLowerCase() !== w.toLowerCase()) : [...draft.weapons, w];
       picksShown();
-    }})), ...(list.length < every.length ? [{text: `${every.length - list.length} more…`, tap: () => { draft.all = true; picksShown(); }}] : [])]);
+    }})), ...(list.length < every.length ? [{text: `Show all ${every.length}`, tap: () => { draft.all = true; picksShown(); }}] : [])]);
   count();
 }
 function chips(box, list) {

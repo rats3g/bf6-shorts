@@ -459,6 +459,26 @@ def test_a_new_short_from_the_phone(tool, page: Page, phone: Page):
     expect(m.locator(".short")).to_have_count(2)                               # not to the two screens
 
 
+def test_the_weapons_of_a_big_library(tool, phone: Page):
+    """The ten most used and those chosen at first, then all of them; the page says where they come from."""
+    m, f = phone, tool.root / "kills.csv"
+    lines = f.read_text(encoding="utf-8").splitlines()
+    row = next(r for r in lines if ",M4A1," in r)
+    lines += [row.replace(",M4A1,", f",Gun {i:02},") for i in range(1, 21) for _ in range(40 - i)]
+    f.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    m.locator("#new").tap()
+    expect(m.locator("#w-from")).to_contain_text("weapons in your clips")
+    chips = m.locator("#w-weapons button")
+    expect(chips).to_have_count(12)                                            # Any weapon, ten, Show all
+    assert chips.all_text_contents()[:3] == ["Any weapon", "Gun 01", "Gun 02"]
+    m.get_by_role("button", name=re.compile("Show all")).tap()
+    expect(m.get_by_role("button", name="Gun 20")).to_be_visible()
+    m.get_by_role("button", name="SCW-10").tap()
+    expect(m.get_by_role("button", name="SCW-10")).to_have_attribute("aria-pressed", "true")
+    expect(m.locator("#bar-text")).to_have_text("1 moment matches")
+    assert m.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def test_changing_how_a_short_looks_later(tool, phone: Page):
     m, before = phone, own_presets(tool)
     open_short(m, "video")

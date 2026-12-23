@@ -111,6 +111,7 @@
   .chips button { min-height: 44px; padding: 8px 14px; border-radius: 22px; }
   #w-when button { padding: 8px 10px; }
   .chips button[aria-pressed=true] { background: #1d3b6e; border-color: var(--accent); }
+  #w-from { margin: -2px 0 10px; }
   .panel .chips + .sub, .panel select + .sub { margin: 10px 0 0; } .panel .sub:empty { display: none; }
   .split { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .split h2 { margin: 0; }
   .step { display: flex; align-items: center; gap: 4px; }
@@ -168,7 +169,7 @@
     <div class="panel"><h2>When</h2><div class="chips" id="w-when" role="group" aria-label="When"></div><p class="sub" id="w-time"></p></div>
     <div class="panel split"><h2 id="w-kl">Kills at least</h2>
       <div class="step"><button id="w-less" aria-label="Fewer kills">&#8722;</button><output id="w-kills" aria-labelledby="w-kl"></output><button id="w-more" aria-label="More kills">+</button></div></div>
-    <div class="panel"><h2>Weapons</h2><div class="chips" id="w-weapons" role="group" aria-label="Weapons"></div></div>
+    <div class="panel"><h2>Weapons</h2><p class="sub" id="w-from">The weapons in your clips, most used first. Tap one or more.</p><div class="chips" id="w-weapons" role="group" aria-label="Weapons" aria-describedby="w-from"></div></div>
     <p class="sub" id="w-bad"></p>
   </section>
 
