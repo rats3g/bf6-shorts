@@ -280,7 +280,10 @@ def short_view(ph: Phone, who: SignedIn, q: dict) -> dict:
         except (Exception, SystemExit):      # the home page says what is wrong with the style
             seconds = sum(c["seconds"] for c in cuts if not c["missing"])
     return {"name": name, "rev": rev(rows), "length": round(seconds, 1), "skipped": s["skipped"],
-            "moments": [{"id": c["id"], **_moment({**c, **low}), "used_in": c["used_in"]} for c in s["candidates"]],
+            "moments": [{"id": c["id"], **_moment({**c, **low}), "starred": c["starred"],
+                         "streak": c["streak"] if (c["streak"] or 0) > c["kills"] else None,       # of a longer one
+                         "posted_in": [n for n in c["used_in"] if n in s["posted"]],
+                         "used_in": [n for n in c["used_in"] if n not in s["posted"]]} for c in s["candidates"]],
             "cuts": cuts, "undo": {"id": undo["id"], "text": undo["text"], "what": undo["what"]} if undo else None,
             **build_view(ph, name)}
 
@@ -329,6 +332,21 @@ def skip(ph, who, data) -> dict:
             RV.post(name, "skip", {"id": mid})
             RV.changed_by_phone(name)
             _remember(who, name, "skip", "Skipped " + _about(m), moment=mid)
+        return short_view(ph, who, data)
+
+
+def star(ph, who, data) -> dict:
+    """Stars a moment (on: true) or takes its star away: the PC's stars, for every short. Not in this phone's
+    undo, as on the PC: tapping it again is that."""
+    name, mid, on = short_named(data.get("name")), data.get("id"), data.get("on")
+    if type(on) is not bool:
+        raise Sorry("Send on: true or false", 400)
+    with RV.changing():
+        if not isinstance(mid, str) or mid not in with_streaks():
+            raise Sorry("That moment is gone: its clip was analyzed again")
+        if "error" in RV.post(name, "star", {"id": mid, "on": on}):
+            raise Sorry("That moment can't have a star", 400)
+        RV.starred_by_phone()
         return short_view(ph, who, data)
 
 
@@ -675,7 +693,7 @@ class Handler(Replies):
     GET = {"/api/shorts": shorts_view, "/api/short": short_view, "/api/text": text_view, "/api/start": start_view,
            "/api/count": count_view, "/api/look": look_view,
            "/api/build": lambda ph, who, q: build_view(ph, short_named(q.get("name")))}
-    POST = {"/api/accept": accept, "/api/skip": skip, "/api/order": order, "/api/remove": remove, "/api/undo": undo,
+    POST = {"/api/accept": accept, "/api/skip": skip, "/api/star": star, "/api/order": order, "/api/remove": remove, "/api/undo": undo,
             "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/look": set_look}
     # Its pages' files. The last two are the PC's too: the style form with its preview, and the fonts.
     PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/favicon.ico": "favicon.svg",

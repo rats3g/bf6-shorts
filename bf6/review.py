@@ -34,6 +34,7 @@ MIXES = WORK / "mix"
 
 
 _phone_changes: dict[str, int] = {}
+_phone_stars = 0
 
 
 def changed_by_phone(name: str):
@@ -45,6 +46,17 @@ def changed_by_phone(name: str):
 
 def phone_changes(name: str) -> int:
     return _phone_changes.get(name, 0)
+
+
+def starred_by_phone():
+    """Counts a star put or taken on the phone. An open review page shows it when you go back to it, but nothing
+    it saves could undo it, so unlike changed_by_phone nothing is refused."""
+    global _phone_stars
+    _phone_stars += 1
+
+
+def phone_stars() -> int:
+    return _phone_stars
 
 
 def all_phone_changes() -> int:
@@ -124,7 +136,8 @@ def _state(name: str, order: str | None) -> dict:
             "skipped": len(set(short["skipped"])), "used": len(used), "xfade_types": XFADE_TYPES, **default_transition(own["data"]),
             "default_audio": default_audio, "low_confidence": low_confidence, "style": R.style_of(recipe),
             "styles": R.styles(), "own_style": own, "style_choices": PR.CHOICES,
-            "watermark_defaults": PR.WATERMARK_DEFAULTS, "phone_changes": phone_changes(name)}
+            "watermark_defaults": PR.WATERMARK_DEFAULTS, "phone_changes": phone_changes(name),
+            "phone_stars": phone_stars()}
 
 
 def default_transition(style: dict) -> dict:

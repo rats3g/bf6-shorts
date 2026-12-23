@@ -345,9 +345,10 @@ later on, is still tried again by every analysis.
   *Change how it looks* opens the second one for a short that exists. All of it is saved with that short: the
   phone can't change recipes or styles, and its server refuses paths of files (music, intro, outro, watermark
   picture), which it can only switch off and on for a short whose style has them.
+  The card you pick from also shows and sets the star, and says "streak of 7" and "posted in friday".
   Tested in Chrome at common phone sizes; not yet on a real iPhone or Android phone.
   Not done: https (the phone's own share sheet needs it, and it would stop listening in); a review of whole
-  streaks, stars, filters and sort on the phone; trimming; *Cancel* for a running
+  streaks, filters (also of stars) and sort on the phone; trimming; *Cancel* for a running
   build on the PC's pages; the thumbnail (P33). Left out on purpose: deleting and renaming shorts, backups, updates, settings.
 - **P33. Make the thumbnail on the phone.** Unknown whether it's worth it. The PC's review page makes one (the
   biggest moment's last kill with text over it, *Save thumbnail*); the phone page doesn't. To find out first, on

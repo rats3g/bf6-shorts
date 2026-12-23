@@ -1502,7 +1502,7 @@ const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' +
 const exporting = () => Object.values(S.exports).some(x => x.job && ['running', 'waiting'].includes(x.job.state));
 const busy = () => building() || exporting();
 function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.exports = b.exports; renderBuild();
-  if (b.phone_changes > S.phone_changes && !cutUnsaved && !txTimer) takePhones('Up to date with what you did on your phone'); }
+  if ((b.phone_changes > S.phone_changes || b.phone_stars > S.phone_stars) && !cutUnsaved && !txTimer) takePhones('Up to date with what you did on your phone'); }
 async function refreshBuild() { applyBuild(await (await req('api/build')).json()); }
 async function build(e) {
   if (e.detail > 1) return;      // a double-click must not take it out of the line again

@@ -495,7 +495,7 @@ def video_url(name: str) -> str | None:
 
 def build_status(name: str) -> dict:
     job, exports, made = JOBS.builds.get(name), JOBS.exports.get(name, {}), EX.made(name)
-    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), "phone_changes": RV.phone_changes(name),
+    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), "phone_changes": RV.phone_changes(name), "phone_stars": RV.phone_stars(),
             "exports": {k: {"job": exports[k].view() if k in exports else None, "made": made[k]} for k in EX.KINDS}}
 
 

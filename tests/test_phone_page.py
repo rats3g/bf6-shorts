@@ -181,6 +181,52 @@ def test_watch_accept_and_skip_with_the_buttons(tool, phone: Page):
     assert cuts(tool) == [] and not (tool.short / "skipped.txt").read_text().split()
 
 
+def test_star_streak_and_posted_on_the_card(tool, page: Page, phone: Page):
+    m, f = phone, tool.root / "moments.csv"
+    first = read_csv(f)[0]["id"]
+    shutil.copytree(tool.short, tool.root / "shorts" / "friday")
+    page.goto(tool.url + "short/demo/")
+    expect(page.locator(".card")).to_have_count(3)
+    page.evaluate("""async id => { for (const [url, body] of [['/short/friday/api/accept', {id}], ['/api/posted', {short: 'friday'}]])
+        await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); }""", first)
+    m.locator(".short[data-name=demo]").tap()
+    expect(m.locator("#p-n")).to_have_text("Triple · M4A1, M67")
+    expect(m.locator("#p-s")).to_contain_text("· streak of 4")                 # with the single after it
+    expect(m.locator("#p-w")).to_have_text("Posted in friday")
+    star = m.locator("#star")
+    expect(star).to_have_attribute("aria-pressed", "false")
+    star.tap()
+    expect(star).to_have_text("★")
+    wait_until(lambda: first in (tool.root / "stars.txt").read_text(encoding="utf-8") if (tool.root / "stars.txt").exists() else False, what="the star")
+    assert m.evaluate("pv.paused") and cuts(tool) == []                        # it neither plays nor picks
+    page.evaluate("window.dispatchEvent(new Event('focus'))")                  # back at the PC
+    expect(page.locator(".star[aria-pressed=true]")).to_have_count(1)
+    m.reload()
+    expect(star).to_have_attribute("aria-pressed", "true")
+    star.tap()
+    wait_until(lambda: first not in (tool.root / "stars.txt").read_text(encoding="utf-8"), what="the star to go")
+    expect(star).to_have_text("☆")
+    m.locator("#skip").tap()
+    expect(m.locator("#p-n")).to_contain_text("Single")
+    m.locator("#skip").tap()
+    expect(m.locator("#p-n")).to_contain_text("Quad")                          # a streak of its own four: nothing to add
+    expect(m.locator("#p-s")).not_to_contain_text("streak")
+    expect(m.locator("#p-w")).to_have_text("")
+
+
+@pytest.mark.parametrize("size", ["iPhone SE (1st)", "iPhone 14"])
+def test_a_card_with_every_note_keeps_the_buttons_in_view(phones, size):
+    m = phones()
+    m.set_viewport_size(dict(zip(("width", "height"), SIZES[size])))
+    open_short(m)
+    m.evaluate("Object.assign(S.moments[0], {streak: 12, posted_in: ['friday'], used_in: ['monday-multi-kills', 'b36a4-only'], unsure: true}); now = null; render()")
+    expect(m.locator("#p-s")).to_contain_text("· streak of 12")
+    expect(m.locator("#p-w")).to_have_text("Posted in friday, used in monday-multi-kills, b36a4-only · weapon uncertain")
+    assert m.evaluate("document.documentElement.scrollWidth <= innerWidth && $('accept').getBoundingClientRect().bottom <= $('tabs').getBoundingClientRect().top")
+    box = m.evaluate("(r => [r.width, r.height])($('star').getBoundingClientRect())")
+    assert min(box) >= 44
+
+
 def test_the_next_moment_waits_for_the_card_to_be_gone(tool, phone: Page):
     """Also when the PC answers at once: its text isn't on the card that flies off, which can't be swiped yet."""
     m = phone

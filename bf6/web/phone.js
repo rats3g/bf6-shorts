@@ -175,11 +175,14 @@ function renderPick() {
     return;
   }
   $('p-left').textContent = `${S.moments.length} left · swipe right to accept, left to skip`;
+  starShown(m);
   if (now && now.id === m.id) return;
   now = m;
   $('p-n').textContent = [cap(m.label), weapons(m)].filter(Boolean).join(' · ');
-  $('p-s').textContent = [when(m.recorded_at), `${m.seconds} s`].join(' · ');
-  $('p-w').textContent = [m.used_in.length ? 'Used in ' + m.used_in.join(', ') : '', m.unsure ? 'The weapon name may be wrong' : ''].filter(Boolean).join(' · ');
+  $('p-s').textContent = [when(m.recorded_at), `${m.seconds} s`, m.streak ? `streak of ${m.streak}` : ''].filter(Boolean).join(' · ');
+  const used = [m.posted_in.length ? 'posted in ' + m.posted_in.join(', ') : '', m.used_in.length ? 'used in ' + m.used_in.join(', ') : ''].filter(Boolean).join(', ');
+  $('p-u').textContent = cap(used);        // on a small phone this one is cut short, so Skip and Accept stay in view
+  $('p-x').textContent = !m.unsure ? '' : used ? ' · weapon uncertain' : 'The weapon name may be wrong';
   const span = Math.max(0.1, m.to - m.from);
   $('track').innerHTML = '<i></i>' + m.kill_times.map(t => `<u style="left:${((t - m.from) / span * 100).toFixed(1)}%"></u>`).join('');
   play(pv, m, mayPlay);
@@ -208,6 +211,21 @@ requestAnimationFrame(function tick() {
   if (now && bar) bar.style.width = Math.min(100, Math.max(0, (pv.currentTime - now.from) / Math.max(0.1, now.to - now.from) * 100)) + '%';
   requestAnimationFrame(tick);
 });
+
+// The star is the PC's, for every short. It shows at once; until the PC has it, an older answer doesn't take it back.
+let starring = null;        // {id, on} on its way to the PC
+function starShown(m) {
+  if (starring && starring.id === m.id) m.starred = starring.on;
+  $('star').textContent = m.starred ? '★' : '☆';
+  $('star').setAttribute('aria-pressed', m.starred);
+}
+$('star').onclick = e => {
+  const m = S && S.moments[0];
+  if (!m || starring || card.className === 'away' || e.timeStamp - swiped < 300) return;
+  const mine = starring = {id: m.id, on: !m.starred};
+  starShown(m);
+  change('/api/star', mine, () => { starring = null; });
+};
 
 function decide(yes) {
   const m = now;

@@ -19,6 +19,7 @@ from bf6 import home as H
 from bf6 import phone as PH
 from bf6 import review as RV
 from bf6 import shorts as R
+from bf6 import stars as ST
 from bf6.util import ROOT
 from conftest import free_port
 from test_home import call, data, jobs, server, slow_builds  # noqa: F401  (fixtures)
@@ -296,7 +297,7 @@ def test_an_open_connection_ends_with_the_sign_in(access, phone):
 def test_a_phone_has_its_own_actions_only():
     """Adding one is a decision: no deleting, renaming, trimming, backups, updates or settings here. (make and look: tests/test_phone_new.py.)"""
     assert set(PH.Handler.GET) == {"/api/shorts", "/api/short", "/api/text", "/api/build", "/api/start", "/api/count", "/api/look"}
-    assert set(PH.Handler.POST) == {"/api/accept", "/api/skip", "/api/order", "/api/remove", "/api/undo", "/api/build", "/api/cancel",
+    assert set(PH.Handler.POST) == {"/api/accept", "/api/skip", "/api/star", "/api/order", "/api/remove", "/api/undo", "/api/build", "/api/cancel",
                                      "/api/make", "/api/look"}
 
 
@@ -385,6 +386,37 @@ def test_accept_skip_and_undo(phone):
     assert ids() == [] and R.load_short("a")["skipped"] == [] and s["undo"] is None and len(s["moments"]) == 3
     assert phone.json("/api/accept", {"name": "a", "id": "gone"})[0] == 409
     assert phone.json("/api/skip", {"name": "a", "id": ["x"]})[0] == 409
+
+
+def test_a_star_is_the_pcs(access, phone):
+    page = call(access + "short/a/api/state")[1]
+    st, s = phone.json("/api/star", {"name": "a", "id": "c1_4000", "on": True})
+    assert st == 200 and [m["starred"] for m in s["moments"]] == [False, True, False] and s["undo"] is None
+    assert ST.load() == ["c1_4000"]
+    now = call(access + "short/a/api/build")[1]
+    assert now["phone_stars"] > page["phone_stars"]                                    # an open review page shows it,
+    assert call(access + "short/a/api/cutlist", {"items": [], "phone_changes": page["phone_changes"]})[0] == 200      # and can go on
+    phone.json("/api/skip", {"name": "a", "id": "c1_4000"})
+    assert ST.load() == ["c1_4000"]
+    assert phone.json("/api/star", {"name": "a", "id": "c1_4000", "on": False})[0] == 200 and ST.load() == []
+    for bad, want in (({"id": "gone", "on": True}, 409), ({"id": "x\ny", "on": True}, 409), ({"id": ["x"], "on": True}, 409), ({"id": "c1_1000"}, 400),
+                      ({"id": "c1_1000", "on": "yes"}, 400)):
+        assert phone.json("/api/star", {"name": "a", **bad})[0] == want
+    assert ST.load() == []
+
+
+def test_where_a_moment_was_used_and_its_streak(phone, monkeypatch):
+    for n in ("friday", "monday"):
+        R.new_short(n, "all")
+        RV.post(n, "accept", {"id": "c1_1000"})
+    R.set_posted("friday")
+    m = phone.json("/api/short?name=a")[1]["moments"]
+    assert (m[0]["posted_in"], m[0]["used_in"], m[1]["posted_in"], m[1]["used_in"]) == (["friday"], ["monday"], [], [])
+    state = RV.state("a")
+    for c, n in zip(state["candidates"], (7, 1, None)):
+        c.update(streak=n, kills=1)
+    monkeypatch.setattr(RV, "state", lambda name: state)
+    assert [x["streak"] for x in phone.json("/api/short?name=a")[1]["moments"]] == [7, None, None]        # only of a longer one
 
 
 def cut(mid, a=7.0, b=12.0, **more):
