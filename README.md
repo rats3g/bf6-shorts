@@ -99,6 +99,8 @@ python run.py home          # the Windows release opens it when you double-click
 A local page at `http://127.0.0.1:8765/` (the next free port if that one is taken; starting
 it again while it runs just opens the page). It analyzes new clips as soon as it starts and
 shows how far it is: the stage, a progress bar and the time left, with the log underneath.
+While it stays open, it also analyzes new recordings by itself, but
+[never while you play](#while-you-play).
 The console window prints the same lines, so you can also follow it there.
 
 - **Clips** (below the shorts): *Check for new clips* (also makes previews that are missing),
@@ -106,7 +108,8 @@ The console window prints the same lines, so you can also follow it there.
   *Re-detect all kills* (as long as the first analysis). Weapon names you corrected are kept.
   Recordings that can't be read (empty, cut off before they finished, damaged) are listed with the
   reason and a link to the file, and left alone until the file's size or time changes.
-  Recordings still being written are named too, and left for the next check.
+  Recordings still being written are named too, and left until they're finished.
+  Below that: what was found in the last new recordings ("28 kills in 8 new clips: 1 quad, 3 triples").
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
   the page offers the kill check page. *Later* waits until there are more. The Kills panel
   opens it any time, or lists every kill of one weapon, and leads to
@@ -149,9 +152,28 @@ The console window prints the same lines, so you can also follow it there.
   to look right away (Windows release).
 
 Analysis and a build can run at the same time; the kill check page can be used while
-analysis runs. `--no-analyze` skips the analysis on start, `--port` picks another port,
+analysis runs. `--no-analyze` skips the analysis on start and of new recordings, `--port` picks another port,
 `--no-browser` doesn't open the browser. `review` and `review-kills` open the same server at
 their page.
+
+## While you play
+
+Leave the tool open while you play: it does nothing until you close the game.
+
+- While Battlefield 6 runs, no analysis starts and your clip folders aren't read. An analysis that runs when you
+  start the game pauses within seconds and lets go of the graphics card.
+- A minute after you close the game it goes on where it was, or analyzes what you recorded. At other
+  times it looks for new recordings once a minute.
+- When it found kills, Windows shows a notification: "28 kills in 8 new clips: 1 quad, 3 triples".
+- *Check for new clips*, *Re-detect all kills* and *Continue now* do work during a game, when you press them. So does
+  building a short: that never waits for the game.
+- Analysis runs at a lower priority than your other programs. To keep it off the graphics card altogether,
+  set `hwaccel: none` (slower).
+
+The tool sees the game by its name in Windows' list of running programs (as Task Manager does) and doesn't touch
+the game itself. In `config.yaml`: `game_process` for other games (a name or a list; `[]` to never wait),
+`auto_analyze: false` to only analyze when the tool starts or you ask for it, and `notify: false` for no notifications.
+This is for the home page: `python run.py` in a terminal analyzes right away.
 
 ## On your phone
 
@@ -255,6 +277,7 @@ player_name: YourName
 
 Optional settings: `moment_gap` (8 s, the BF6 multi-kill window), `pad_before` (3 s), `pad_after` (2 s),
 `preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto), `hud_sway` (auto),
+`auto_analyze` (true), `game_process` (bf6.exe) and `notify` (true; all three: see [While you play](#while-you-play)),
 `update_check` (true; Windows release only, see [Updating](#updating)).
 
 `hud_sway`: some players' HUD sways with their movement, so kill-feed lines wobble by a few
@@ -263,7 +286,7 @@ Set `true` or `false` only if the automatic check gets it wrong for you.
 
 ## Adding clips
 
-Drop new clips into a source folder and start the [home page](#home-page), or run:
+Drop new clips into a source folder with the [home page](#home-page) open (or start it), or run:
 
 ```powershell
 python run.py
@@ -274,7 +297,7 @@ This runs the analysis stages and only does slow work for clips it hasn't finish
 1. **Inventory**: `clips.json`. Each clip is identified by a fingerprint (size + hash of
    its first 4 MB), so renamed or moved clips aren't reprocessed. Clips that vanish are
    marked `missing`, and their data is kept. A recording that is still being written (open in
-   another program, or changed less than a minute ago) is left for the next run. One that has
+   another program, or changed less than a minute ago) is left for a later run. One that has
    grown since it was analyzed stays the same clip and is analyzed again: weapon names you
    corrected, and its cuts in your shorts, are kept.
 2. **Kill detection**: samples the kill feed 3 times a second and records each new feed

@@ -7,7 +7,7 @@ import subprocess
 import cv2
 import numpy as np
 
-from .util import find_tool
+from .util import find_tool, program_flags
 
 
 def _tesseract(img: np.ndarray, *args: str) -> str:
@@ -16,7 +16,7 @@ def _tesseract(img: np.ndarray, *args: str) -> str:
     ok, png = cv2.imencode(".png", img)
     p = subprocess.run([find_tool("tesseract"), "stdin", "stdout", *args], input=png.tobytes(), capture_output=True,
                        env={**os.environ, "OMP_THREAD_LIMIT": "1"},
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                       creationflags=program_flags())
     return p.stdout.decode("utf-8", "replace")
 
 

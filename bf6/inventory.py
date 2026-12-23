@@ -30,8 +30,9 @@ def _expand(entry: str) -> str:
     return os.path.expandvars(os.path.expanduser(str(entry)))
 
 
-def discover(sources: list[str], exclude: list[str], extensions: list[str]) -> list[tuple[Path, str]]:
-    """Return (path, source) pairs in source order. Warn on empty or missing sources."""
+def discover(sources: list[str], exclude: list[str], extensions: list[str], quiet: bool = False) -> list[tuple[Path, str]]:
+    """Return (path, source) pairs in source order. Warn on empty or missing sources, unless `quiet`."""
+    warn = (lambda text: None) if quiet else log
     exts = {"." + e.lower().lstrip(".") for e in extensions}
     out: list[tuple[Path, str]] = []
     for src in sources:
@@ -48,11 +49,11 @@ def discover(sources: list[str], exclude: list[str], extensions: list[str]) -> l
             elif p.is_file():
                 found = [p]
             else:
-                log(f"  warning: source {src!r} does not exist")
+                warn(f"  warning: source {src!r} does not exist")
                 continue
         found = [f for f in found if not _excluded(f, exclude)]
         if not found:
-            log(f"  warning: source {src!r} matched no clips")
+            warn(f"  warning: source {src!r} matched no clips")
         out += [(f.resolve(), src) for f in sorted(found)]
     return out
 
