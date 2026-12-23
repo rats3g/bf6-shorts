@@ -110,6 +110,9 @@ Windows paths and Edge above and below:
   never over a file). tests/test_icon_names.py checks icons/. Don't bring `~` back into any
   shipped file name. NTFS name tunneling: a file created with the short name of one deleted
   in the last ~15 s gets that file's long name.
+- Windows can't replace, rename or delete a file that anything has open. Save with `util.atomic_write_*` or
+  `util.replace_file` (they wait a moment), and don't hold a file open while waiting for a browser
+  (`home.Handler._file` opens it for each piece).
 - Victim names are OCR'd roughly ("+5" is a real player's name): never decide much on them.
 - Windows console code pages can't print every character: use `util.log`, not print.
 - Shorts audio: -14 LUFS, true peak <= -1 dBTP measured on the encoded AAC (bf6/build.py
