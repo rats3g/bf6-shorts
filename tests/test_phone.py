@@ -298,7 +298,7 @@ def test_a_phone_has_its_own_actions_only():
     """Adding one is a decision: no deleting, renaming, trimming, backups, updates or settings here. (make and look: tests/test_phone_new.py.)"""
     assert set(PH.Handler.GET) == {"/api/shorts", "/api/short", "/api/text", "/api/build", "/api/start", "/api/count", "/api/look"}
     assert set(PH.Handler.POST) == {"/api/accept", "/api/skip", "/api/star", "/api/order", "/api/remove", "/api/undo", "/api/build", "/api/cancel",
-                                     "/api/make", "/api/look"}
+                                     "/api/make", "/api/look", "/api/text"}
 
 
 SHARED = {"/style.js", "/fonts.css"}        # the style form and the fonts: the program's own files, the same for both
@@ -481,6 +481,31 @@ def test_the_text_and_the_video_to_save(phone):
     b = phone.json("/api/build?name=na%C3%AFve%20cut")[1]["built"]
     assert phone.ask(b["video"]).body == b"film" and "Content-Disposition" not in phone.ask(b["video"]).headers
     assert phone.ask(b["save"]).headers["Content-Disposition"] == "attachment; filename=\"na_ve cut.mp4\"; filename*=UTF-8''na%C3%AFve%20cut.mp4"
+
+
+def test_changing_the_title_and_description(access, phone):
+    R.save_cutlist("a", [cut("c2_1000")])
+    f = R.short_dir("a") / "upload.json"
+    f.write_text('{"tags": "mine"}', encoding="utf-8")            # typed on the PC, where the tags are
+    was = phone.json("/api/text?name=a")[1]
+    assert was["own"] == [] and was["limits"] == {"title": 100, "description": 5000}
+    page = call(access + "short/a/api/upload")[1]
+    st, got = phone.json("/api/text", {"name": "a", "title": "My\ntitle", "tags": "not from here"})
+    assert st == 200 and (got["title"], got["description"], got["own"]) == ("My title", was["description"], ["title"])
+    assert json.loads(f.read_text(encoding="utf-8")) == {"tags": "mine", "title": "My title"}
+    assert call(access + "short/a/api/upload")[1]["title"] == "My title"
+    now = call(access + "short/a/api/build")[1]
+    assert now["phone_texts"] > page["phone_texts"]                          # an open review page shows it,
+    assert call(access + "short/a/api/cutlist", {"items": [], "phone_changes": 0})[0] == 200         # and can go on
+    R.save_cutlist("a", [cut("c2_1000")])
+    phone.json("/api/text", {"name": "a", "description": ""})                # emptied is a change too
+    got = phone.json("/api/text", {"name": "a", "again": "title"})[1]
+    assert (got["title"], got["description"], got["own"]) == (was["title"], "", ["description"])
+    assert json.loads(f.read_text(encoding="utf-8")) == {"tags": "mine", "description": ""}
+    before = files()
+    for bad in ({"title": 5}, {"description": None}, {"again": True}, {"again": "tags"}, {"again": ["title"]}):
+        assert phone.json("/api/text", {"name": "a", **bad})[0] == 400, bad
+    assert files() == before
 
 
 def test_build_and_cancel(access, phone, slow_builds):  # noqa: F811
