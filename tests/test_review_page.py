@@ -1364,6 +1364,44 @@ def test_the_arrow_keys_step_one_frame_with_the_video_focused(page: Page, review
     page.wait_for_function("!vid.paused")
 
 
+def test_the_arrow_keys_step_a_frame_of_a_60_fps_recording(page: Page, review):
+    clips = json.loads((review.root / "clips.json").read_text(encoding="utf-8"))
+    for c in clips.values():
+        c["fps"] = 59.94
+    (review.root / "clips.json").write_text(json.dumps(clips), encoding="utf-8")
+    accept_all(review)
+    open_cut(page, review, 0)
+    page.evaluate("vid.currentTime = 9")
+    for _ in range(6):
+        page.keyboard.press("ArrowRight")
+    assert page.evaluate("vid.currentTime") - 9 == pytest.approx(6 / 59.94, abs=0.017)
+    for _ in range(6):
+        page.keyboard.press("ArrowLeft")
+    assert page.evaluate("vid.currentTime") == pytest.approx(9, abs=0.017)
+    page.keyboard.press("Shift+ArrowRight")
+    assert page.evaluate("vid.currentTime") == pytest.approx(10, abs=0.017)
+
+
+def test_space_presses_a_button_reached_with_tab_else_plays_the_cut(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 0)
+    page.locator(".controls").get_by_role("button", name="+0.5").first.click()       # it keeps the focus
+    expect(page.locator("#tin")).to_have_text("0:07.5")
+    page.keyboard.press("Space")
+    page.wait_for_function("!vid.paused")
+    expect(page.locator("#tin")).to_have_text("0:07.5")                    # not pressed again
+    page.keyboard.press("Space")
+    page.wait_for_function("vid.paused")
+
+    page.locator(".item").nth(0).locator("select").focus()
+    remove = page.locator(".item").nth(0).get_by_role("button", name="Remove")
+    page.keyboard.press("Tab")                                             # (its length is off: a plain cut)
+    expect(remove).to_be_focused()
+    page.keyboard.press("Space")
+    expect(page.locator("#toastt")).to_contain_text("Removed triple")
+    assert len(cutlist(review)) == 2
+
+
 def test_the_live_preview_counts_the_kills_the_cut_shows(page: Page, review):
     accept_all(review)                                                    # kills at 10, 12.5 and 15
     api(review, "api/cutlist", {"items": [{**c, "moment_id": c["moment_id"], "in": 11 if i == 0 else c["in"]}

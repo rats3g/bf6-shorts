@@ -408,7 +408,8 @@ straight to the short folder.
     shows it as you type, and the page says so when it's too wide. Each part of a split cut can
     have its own; splitting a cut leaves its text on the first part. No emoji: the build can't
     draw them.
-  - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.
+  - Play cut (`P`). Space plays and pauses (on a button you went to with Tab it presses that
+    button); ←/→ step one frame of the recording, Shift+←/→ step one second.
   - Per cut, you can override the transition into it or remove the cut. **Undo** (`U`, in the
     note that shows, until the next change) puts a removed cut back where it was, with its
     trims, transition, audio pick and text.

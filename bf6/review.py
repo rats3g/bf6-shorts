@@ -59,6 +59,7 @@ def _state(name: str, order: str | None) -> dict:
                 and not used & set(moments[streak_cut_id(m["streak_id"])]["moments"]),
                 "min_confidence": float(m["min_confidence"] or 0),
                 "kill_times": [float(t) for t in m["kill_times"].split(";")],
+                "fps": float(clips.get(m["clip"], {}).get("fps") or 30),        # the arrow keys step one frame
                 "preview_start": float(m["preview_start"]), "preview_end": float(m["preview_end"]),
                 "default_in": a, "default_out": b,
                 "thumb": f"/media/{m['thumbnail']}", "preview": f"/media/{m['preview']}"}

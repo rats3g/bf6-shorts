@@ -280,10 +280,9 @@ later on, is still tried again by every analysis.
   page does. Intro and outro aren't counted, there or here.
 - **P19. `?` lists the keys of the page.** Each page has its own keys, shown in different places or
   only on buttons. Where: a shared `web/keys.js`. Size S, complexity low, risk low. Value low to medium.
-- **P20. Keyboard in the cut list.** Space plays the cut even when a button has the focus (so Tab
-  and Space can't press *Remove*), and the arrow keys step 1/30 s in 60 fps recordings. Where:
-  the last `keydown` handler of `review.html`; the frame rate from `clips.json`. Size S, complexity
-  low, risk low. Value low.
+- ~~**P20. Keyboard in the cut list.**~~ Done 2026-12-23: Space presses a button you went to with Tab
+  (*Remove*, say); after a mouse click on a button it still plays the cut. The arrow keys step one frame
+  of the recording, whatever its frame rate (`fps` in `clips.json`; it was always 1/30 s).
 - **P21. Keep my upload text.** Changes to the suggested title, description and tags are gone on
   reload. Where: `loadUpload` in `review.html`, a file beside `timeline.json`. Size S, complexity low,
   risk low (a rebuilt short must offer the new suggestion). Value low to medium.

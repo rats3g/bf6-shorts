@@ -1747,8 +1747,20 @@ async function openFolder() {
   status(r.ok ? 'Opened the folder' : 'Could not open the folder');
 }
 
+// Space on a button you went to with Tab presses that button, as anywhere else. A button clicked with
+// the mouse has the focus too: there Space still plays the cut.
+let tabbed = false;
+document.addEventListener('keydown', e => { if (e.key === 'Tab') tabbed = true; }, true);
+document.addEventListener('pointerdown', () => tabbed = false, true);
+// One frame of the recording on or back (its preview has the same frames). A hair past the frame's
+// start: right on it, rounding can show the one before.
+function stepFrame(d) {
+  const fps = S.cutlist[sel].fps, n = Math.floor(vid.currentTime * fps + 0.02) + d;
+  vid.currentTime = Math.max(0, n / fps + 0.0005);
+}
 document.addEventListener('keydown', e => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === ' ' && tabbed && e.target.closest?.('button')) return;
   if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); stopAll(); }
   if (tab !== 'l' || sel === null || !vid) return;
   if (e.key === 'i' || e.key === 'I') setIn();
@@ -1758,7 +1770,8 @@ document.addEventListener('keydown', e => {
   else if (e.key === ' ') { e.preventDefault(); vid.paused ? vid.play() : vid.pause(); }
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault(); e.stopPropagation();   // a focused video seeks on these itself, much further
-    vid.currentTime = Math.max(0, vid.currentTime + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / 30));
+    const d = e.key === 'ArrowLeft' ? -1 : 1;
+    if (e.shiftKey) vid.currentTime = Math.max(0, vid.currentTime + d); else stepFrame(d);
   }
 }, true);      // before the video gets the key
 load();
