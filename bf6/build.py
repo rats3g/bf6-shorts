@@ -219,7 +219,8 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
 # ---------------------------------------------------------------- step 2: join
 def concat_copy(files: list[Path], dst: Path):
     lst = dst.with_suffix(".txt")
-    lst.write_text("".join(f"file '{f.as_posix()}'\n" for f in files), encoding="utf-8")
+    # Quoted, a ' is written '\'': the folder's name can have one.
+    lst.write_text("".join("file '{}'\n".format(f.as_posix().replace("'", r"'\''")) for f in files), encoding="utf-8")
     run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-f", "concat", "-safe", "0", "-i", lst,
          "-c", "copy", "-movflags", "+faststart", dst])
     lst.unlink()
