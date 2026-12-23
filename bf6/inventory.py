@@ -48,16 +48,17 @@ def in_source(src: str, exclude: list[str], extensions: list[str]) -> list[Path]
     return [f for f in found if not _excluded(f, exclude)]
 
 
-def discover(sources: list[str], exclude: list[str], extensions: list[str]) -> list[tuple[Path, str]]:
-    """Return (path, source) pairs in source order. Warn on empty or missing sources."""
+def discover(sources: list[str], exclude: list[str], extensions: list[str], quiet: bool = False) -> list[tuple[Path, str]]:
+    """Return (path, source) pairs in source order. Warn on empty or missing sources, unless `quiet`."""
+    warn = (lambda text: None) if quiet else log
     out: list[tuple[Path, str]] = []
     for src in sources:
         found = in_source(src, exclude, extensions)
         if found is None:
-            log(f"  warning: source {src!r} does not exist")
+            warn(f"  warning: source {src!r} does not exist")
             continue
         if not found:
-            log(f"  warning: source {src!r} matched no clips")
+            warn(f"  warning: source {src!r} matched no clips")
         out += [(f.resolve(), src) for f in sorted(found)]
     return out
 

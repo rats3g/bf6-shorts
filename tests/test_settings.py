@@ -261,6 +261,17 @@ def test_saving_stops_the_search_and_analyzes(server, config, search, monkeypatc
     wait_until(lambda: ran == ["rats3g"], what="the analysis")
     code, got = call(server + "api/settings/save", {"name": "other", "folders": ["a"]})
     assert code == 409 and "analysis has finished" in got["error"] and load_config()["player_name"] == "rats3g"
+    assert H.JOBS.current["analyse"].anyway                # a button was pressed: not paused for a game
+    go.set()
+
+
+def test_an_analysis_that_was_first_is_the_one_asked_for(server, config, search, monkeypatch):  # noqa: F811
+    """New recordings are analyzed by themselves (bf6/watch.py) from the moment the name is saved."""
+    go, real = threading.Event(), SE.save
+    monkeypatch.setattr(H, "analyse", lambda mode: go.wait(10))
+    monkeypatch.setattr(SE, "save", lambda *a: (real(*a), H.start_analysis("new"))[0])
+    code, got = call(server + "api/settings/save", {"name": "rats3g", "folders": ["a"]})
+    assert code == 200 and got["analyzing"] is True and "why" not in got
     go.set()
 
 

@@ -52,6 +52,9 @@ DEFAULTS = {
     "sample_fps": 3,
     "low_confidence": 0.7,
     "hwaccel": "auto",
+    "auto_analyze": True,
+    "game_process": "bf6.exe",
+    "notify": True,
 }
 
 
@@ -270,7 +273,89 @@ class Stop:
         return True
 
 
-working = threading.local()      # .stop: the Stop of what this thread does, if it can be stopped
+class Pause:
+    """Lets another thread hold the work of those that have `working.pause` set to this: they wait where they
+    call `wait_while_paused`, or stop what they do when they see `paused`."""
+
+    def __init__(self):
+        self.going = threading.Event()
+        self.going.set()
+        self.since, self.before = 0.0, 0.0       # when it was held, and the seconds of the times before
+
+    @property
+    def held(self) -> bool:
+        return not self.going.is_set()
+
+    def hold(self):
+        if not self.held:
+            self.since = time.monotonic()
+            self.going.clear()
+
+    def go(self):
+        if self.held:
+            self.before += time.monotonic() - self.since
+            self.going.set()
+
+    def seconds(self) -> float:
+        """How long it was held, all together."""
+        return self.before + (time.monotonic() - self.since if self.held else 0)
+
+
+# Of what this thread does: .stop, the Stop when it can be stopped; .pause, the Pause when it can wait; .low, True
+# when it gives way to other programs (give_way).
+working = threading.local()
+
+
+def paused() -> bool:
+    pause = getattr(working, "pause", None)
+    return pause is not None and pause.held
+
+
+def wait_while_paused():
+    pause = getattr(working, "pause", None)
+    if pause is not None:
+        pause.going.wait()
+
+
+def busy_clock() -> float:
+    """time.monotonic, standing still while the thread's work is paused."""
+    pause = getattr(working, "pause", None)
+    return time.monotonic() - (pause.seconds() if pause else 0)
+
+
+def give_way():
+    """From here on this thread, and the programs it starts, give way to other programs."""
+    working.low = True
+    try:
+        if sys.platform == "win32":        # (the programs: program_flags)
+            k32 = ctypes.WinDLL("kernel32")
+            k32.GetCurrentThread.restype = ctypes.c_void_p
+            k32.SetThreadPriority.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            k32.SetThreadPriority(k32.GetCurrentThread(), -1)      # THREAD_PRIORITY_BELOW_NORMAL
+        elif sys.platform == "linux":      # of this thread only; what it starts has the same
+            me = threading.get_native_id()
+            os.setpriority(os.PRIO_PROCESS, me, max(5, os.getpriority(os.PRIO_PROCESS, me)))
+    except OSError:
+        pass        # it only runs at the usual priority
+
+
+def program_flags(window: bool = False) -> int:
+    """subprocess's creationflags (Windows; 0 elsewhere): no console window, and below normal priority for a
+    thread that gives way."""
+    low = getattr(working, "low", False)
+    return (0 if window else getattr(subprocess, "CREATE_NO_WINDOW", 0)) \
+        | (getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if low else 0)
+
+
+def as_here():
+    """An initializer for a thread pool: its threads can be paused, and give way, as the one that makes it."""
+    pause, low = getattr(working, "pause", None), getattr(working, "low", False)
+
+    def begin():
+        working.pause = pause
+        if low:
+            give_way()
+    return begin
 
 
 def finishing():
@@ -302,6 +387,7 @@ def _run_stoppable(stop: Stop, cmd: list[str], capture: bool, kw: dict) -> subpr
 def run(cmd: list, check=True, capture=True, **kw) -> subprocess.CompletedProcess:
     cmd = [str(c) for c in cmd]
     stop = getattr(working, "stop", None)
+    kw.setdefault("creationflags", program_flags(window=True))
     p = _run_stoppable(stop, cmd, capture, kw) if stop else subprocess.run(cmd, capture_output=capture, **kw)
     if check and p.returncode != 0:
         raise CommandFailed(cmd, p.returncode, p.stderr.decode("utf-8", "replace") if capture and p.stderr else "")
@@ -336,9 +422,9 @@ def _local(t: datetime) -> datetime:
 
 class Progress:
     """Estimates time left from the work done so far (weights, e.g. clip durations, or 1 per
-    item). Works with parallel workers: it goes by elapsed wall-clock time."""
+    item). Works with parallel workers: it goes by elapsed wall-clock time (less any pauses)."""
 
-    def __init__(self, total: float, clock=time.monotonic):
+    def __init__(self, total: float, clock=busy_clock):
         self.total, self.done, self.clock, self.t0 = float(total), 0.0, clock, clock()
 
     def step(self, weight: float = 1.0) -> str:

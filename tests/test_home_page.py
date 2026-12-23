@@ -126,6 +126,48 @@ def test_a_running_analysis_shows_its_stage_and_time_left(page: Page, make_home)
     expect(page.locator("#achip")).to_have_text("Analysis stopped")
 
 
+def test_a_paused_analysis_and_what_the_last_one_found(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    job = {"id": 99, "lane": "analyse", "title": "Analyzing new clips", "short": None, "state": "running", "paused": True,
+           "error": "", "result": None, "phase": "Stage 2 of 6: kill detection", "progress": 0.4, "left": "about 3 min left",
+           "last": "", "lines": [], "started": 0, "ended": None, "seconds": 60}
+    watch, asked = {"on": True, "game": "Battlefield 6"}, []
+    found = {"at": "2026-12-23T21:40:00", "clips": 8, "kills": 28, "title": "28 kills in 8 new clips",
+             "text": "1 quad, 3 triples", "naming": ""}
+
+    def fake(route):
+        s = json.loads(route.fetch().text())
+        s["jobs"]["analyse"], s["watch"] = job, watch
+        s["last_analysis"]["found"] = found
+        route.fulfill(json=s)
+
+    def anyway(route):
+        asked.append(route.request.method)
+        job["paused"] = False
+        route.fulfill(json={})
+
+    page.route("**/api/home*", fake)
+    page.route("**/api/analyse-anyway", anyway)
+    page.goto(home.url)
+    expect(page.locator("#astate")).to_have_text("Paused while Battlefield 6 is running")
+    expect(page.locator("#asub")).to_have_text("Analyzing new clips · Stage 2 of 6: kill detection · 40% · continues a minute after you close the game")
+    expect(page.locator("#achip")).to_have_text("Analysis paused 40%")
+    expect(page).to_have_title("bf6-shorts")
+    page.get_by_role("button", name="Continue now").click()
+    expect(page.locator("#astate")).to_have_text("Analyzing new clips: Stage 2 of 6: kill detection")
+    expect(page.get_by_role("button", name="Continue now")).to_be_hidden()
+    assert asked == ["POST"]
+
+    job["state"] = "done"
+    expect(page.locator("#afound")).to_contain_text("28 kills in 8 new clips: 1 quad, 3 triples")
+    expect(page.locator("#anote")).to_have_text("Battlefield 6 is running: new recordings are analyzed after you close it.")
+    watch["game"] = ""
+    expect(page.locator("#anote")).to_contain_text("New recordings are analyzed by themselves", timeout=10000)
+    watch["on"] = False
+    expect(page.locator("#anote")).to_have_text("New clips are also checked for each time the tool starts.", timeout=10000)
+
+
 def test_kills_without_a_weapon_name_suggest_the_kill_page(page: Page, make_home):
     home = make_home(unnamed=2)
     page.goto(home.url)

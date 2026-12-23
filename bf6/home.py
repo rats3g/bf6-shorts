@@ -10,7 +10,8 @@ One local server (standard library only) for every page:
 The home page also asks for the clip folders and the player's name (bf6/settings.py).
 The phone page is another server (bf6/phone.py), which this one switches on and off.
 
-Analysis starts when the home page does. It and builds run in background threads, one of each
+Analysis starts when the home page does, and by itself when there are new recordings; it waits while the
+game runs (bf6/watch.py). It and builds run in background threads, one of each
 at a time (more builds wait in line, and exports, bf6/export.py, wait in the same one); everything they log still goes to the console, for whoever doesn't open the page,
 and the page shows it too. kill_review's decisions and the analysis take turns on the data
 files (util.DATA_LOCK).
@@ -43,6 +44,7 @@ from . import export as EX
 from . import kill_review as KR
 from . import kills as K
 from . import looks as L
+from . import notify as N
 from . import phone as PH
 from . import pipeline as P
 from . import presets as PR
@@ -53,17 +55,19 @@ from . import shorts as R
 from . import stats as ST
 from . import update as U
 from . import upload as UP
-from .moments import NOT_KILLS, load as load_moments, used_weapons
+from . import watch as WA
+from .inventory import load_clips
+from .moments import NOT_KILLS, load as load_moments, tally, used_weapons
 from .serving import Refused, Replies
 from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS_CSV, LOG_SINKS, MOMENTS_CSV,
-                   PROGRESS_SINKS, ROOT, SHORTS, WORK, Stop, Stopped, atomic_write_json, atomic_write_text, load_config, log,
-                   read_csv, read_json, working)
+                   PROGRESS_SINKS, ROOT, SHORTS, WORK, Pause, Stop, Stopped, atomic_write_json, atomic_write_text, give_way,
+                   load_config, log, read_csv, read_json, working)
 
 WEB = RV.WEB
 PORT = 8765
 APP_ID = "bf6-shorts"
 LANES = ("analyse", "build", "update")
-STATE_JSON = WORK / "home.json"      # when analysis last finished
+STATE_JSON = WORK / "home.json"      # when analysis last finished, and what it last found in new clips
 STAGE_RE = re.compile(r"Stage (\d): ([^(]+?)\s*(?:\(|$)")
 MODES = {"new": "Analyzing new clips", "redetect": "Re-detecting every kill", "weapons": "Re-identifying weapons"}
 RANGE_RE = re.compile(r"\d+[hdw]")
@@ -95,6 +99,7 @@ class Job:
     def __init__(self, lane: str, title: str, short: str | None = None, kind: str = "build"):
         self.id, self.lane, self.title, self.short = next(Job._ids), lane, title, short
         self.stop, self.over = Stop(), threading.Event()      # (only builds are asked to stop)
+        self.pause, self.anyway = Pause(), False      # (only analysis is); anyway: not for a game that runs
         self.before: Job | None = None     # the short's one of that kind before
         self.kind = kind            # in the build lane: build, or an export (one of export.KINDS)
         self.state, self.error, self.result = "running", "", None    # or waiting, done, failed
@@ -123,7 +128,7 @@ class Job:
 
     def view(self) -> dict:
         return {"id": self.id, "lane": self.lane, "kind": self.kind, "title": self.title, "short": self.short, "state": self.state,
-                "position": self.position,
+                "position": self.position, "paused": self.state == "running" and self.pause.held,
                 "error": self.error, "details": self.details, "cut": self.cut, "result": self.result, "phase": self.phase,
                 "progress": round(self.done / self.total, 3) if self.total else None, "left": self.left,
                 "last": self.lines[-1] if self.lines else "", "lines": list(self.lines)[-12:],
@@ -233,6 +238,10 @@ class Jobs:
         state = "failed"
         try:
             working.stop = job.stop
+            if job.lane == "analyse":
+                working.pause = job.pause
+            if job.lane in ("analyse", "names"):
+                give_way()
             job.result = fn(job)
             state = "done"
         except Stopped:
@@ -353,11 +362,21 @@ def serve(port: int = PORT, path: str = "/", open_browser: bool = True, analyse:
     log(f"bf6-shorts is open at {url}" + ("  (opened in your browser)" if open_browser else ""))
     log("Keep this window open while you use the page. Close it, or press Ctrl+C, to stop.\n")
     threading.Thread(target=keep_checking, daemon=True).start()
-    if analyse:
+    WATCH.auto = analyse
+    if not config_problem():
+        try:
+            WATCH.look_for_game(load_config(), time.monotonic())
+        except OSError as e:
+            log(f"Could not see whether a game runs: {e}")
+    if analyse and WATCH.game:
+        WATCH.owed = True
+        log(f"{WATCH.game} is running: new clips are analyzed after you close it.")
+    elif analyse:
         try:
             start_analysis("new")
         except Refused as e:
             log(f"Not analyzing: {e}")
+    threading.Thread(target=WATCH.keep, args=(lambda: bool(JOBS.blocked),), daemon=True).start()
     if open_browser:
         webbrowser.open(url)
     try:
@@ -444,9 +463,10 @@ def save_settings(data: dict) -> dict:
     got = SE.save(data.get("name"), data.get("folders"))
     stop_finding()
     try:
-        start_analysis("new")
+        start_analysis("new").anyway = True      # asked for, also while a game runs
     except Refused as e:     # saved all the same
-        return {**got, "analyzing": False, "why": str(e)}
+        if not analysis_running():               # (WATCH can have been first, with these settings)
+            return {**got, "analyzing": False, "why": str(e)}
     return {**got, "analyzing": True}
 
 
@@ -459,14 +479,60 @@ def start_analysis(mode: str = "new") -> Job:
     return JOBS.start("analyse", MODES[mode], lambda job: analyse(mode))
 
 
+def analyse_anyway() -> dict:
+    """The page's Continue now: the analysis goes on while the game runs."""
+    job = analysis_running()
+    if job:
+        job.anyway = True
+        job.pause.go()
+    return status()
+
+
+def analysis_running() -> Job | None:
+    job = JOBS.current.get("analyse")
+    return job if job and job.state == "running" else None
+
+
+WATCH = WA.Watch(start=lambda: start_analysis("new"), job=lambda: analysis_running(), refused=Refused,
+                 ready=lambda: not (JOBS.blocked or JOBS.running("update") or config_problem()))
+
+
+def analyzed() -> dict[str, str]:
+    """The clips searched for kills, and when."""
+    return {cid: c["stages"]["detect"].get("done", "") for cid, c in load_clips().items()
+            if (c.get("stages") or {}).get("detect")}
+
+
+def what_was_found(clips: set[str], unnamed: int) -> dict:
+    """What there is in newly analyzed clips, for the page and the notification."""
+    ms = [m for m in load_moments() if m["clip"] in clips]
+    kills = sum(int(m["kills"]) for m in ms)
+    title = (f"{kills or 'No'} kill{'s' if kills != 1 else ''} in {len(clips)} new clip{'s' if len(clips) != 1 else ''}")
+    naming = f"{unnamed} kill{'s need' if unnamed != 1 else ' needs'} a weapon name" if unnamed else ""
+    return {"at": datetime.now().isoformat(timespec="seconds"), "clips": len(clips), "kills": kills, "title": title,
+            "text": tally(ms), "naming": naming}
+
+
+def tell(cfg: dict, found: dict):
+    if found["kills"] and cfg.get("notify") is not False:
+        N.notify(found["title"], ". ".join(filter(None, (found["text"], found["naming"]))) or "Ready to pick from.")
+
+
 def analyse(mode: str) -> dict:
     cfg = load_config()
+    WATCH.note(cfg)
+    before = analyzed()
     hint = base_url() + "kills/"
     if mode == "weapons":   # stage 3 for every clip, then moments, review list and previews
         P.run_all(cfg, stage=3, redo="all", hint=hint)
     writing = P.run_all(cfg, redo="all" if mode == "redetect" else None, hint=hint)
     unnamed = P.unnamed_kills()
-    atomic_write_json(STATE_JSON, {"finished": datetime.now().isoformat(timespec="seconds"), "mode": mode})
+    new = {cid for cid, done in analyzed().items() if before.get(cid) != done} if mode == "new" else set()
+    found = what_was_found(new, unnamed) if new else (read_json(STATE_JSON, None) or {}).get("found")
+    atomic_write_json(STATE_JSON, {"finished": datetime.now().isoformat(timespec="seconds"), "mode": mode, "found": found})
+    if new:
+        log(f"{found['title']}{': ' if found['text'] else ''}{found['text']}")
+        tell(cfg, found)
     log(f"Done. Home page: {base_url()}\n")
     return {"unnamed": unnamed, "writing": writing}
 
@@ -829,7 +895,7 @@ def library() -> dict:
 def status(since: int = 0) -> dict:
     return {"app": APP_ID, "version": U.current(), "frozen": FROZEN, "cmd": CMD, "root": str(ROOT),
             "url": base_url(), "update": update_status(), "config": config_status(),
-            "jobs": {lane: JOBS.view(lane) for lane in LANES},      # (not "names": the form follows that one)
+            "jobs": {lane: JOBS.view(lane) for lane in LANES}, "watch": {"on": WATCH.on, "game": WATCH.game},      # (jobs: not "names": the form follows that one)
             "builds": {name: j.view() for name, j in list(JOBS.builds.items())},
             "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_json(STATE_JSON, None),
             "counts": counts(), "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
@@ -999,7 +1065,11 @@ class Handler(Replies):
                 return self._json(release_notes())
         else:
             if path == "/api/analyse":
-                return self._json(start_analysis(data.get("mode", "new")).view())
+                job = start_analysis(data.get("mode", "new"))
+                job.anyway = bool(WATCH.game)       # asked for while it runs
+                return self._json(job.view())
+            if path == "/api/analyse-anyway":
+                return self._json(analyse_anyway())
             if path == "/api/phone":
                 return self._json(phone_action(data.get("do"), data))
             # What a folder on this PC holds: asked with POST, which no page elsewhere can.
