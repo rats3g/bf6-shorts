@@ -425,7 +425,7 @@ When it's done, the **Video** tab plays the short, with a button to open its fol
 later change to the cut list the page says the video is out of date; *Build again* renders it
 again, reusing the cuts that didn't change.
 When a build fails, a red bar under the header says why ("Cut 3 (quad · B36A4) couldn't be made:
-its recording is cut off at 0:41. Remove that cut or trim it."), with *Go to cut 3* and *Details*,
+its recording is cut off at 0:41. Remove that cut to build the rest."), with *Go to cut 3* and *Details*,
 what ffmpeg said. It stays until the next build, or until you close it.
 
 **Upload help**, on the Video tab beside the short, suggests what to type into YouTube: a

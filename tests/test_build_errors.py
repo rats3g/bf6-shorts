@@ -62,13 +62,20 @@ def clip(tmp_path_factory):
     return out
 
 
+def test_only_a_cut_with_picture_left_can_be_trimmed(monkeypatch):
+    e = CommandFailed(["ffmpeg"], 0, B.NO_PICTURE)
+    monkeypatch.setattr(B, "picture_end", lambda src: 20.0)
+    assert B.source_problem("x.mp4", 15.0, e) == ("its recording is damaged there", "Remove that cut or trim it.")
+    assert B.source_problem("x.mp4", 25.0, e) == ("its recording is cut off at 0:20.0", "Remove that cut to build the rest.")
+
+
 @pytest.mark.media
 def test_a_recording_cut_off_before_the_cut(clip, tmp_path):
     half = tmp_path / "half.mp4"
     half.write_bytes(clip.read_bytes()[:clip.stat().st_size // 2])
     seg = {**SEG, "src": str(half), "src_id": "half", "in": 15.0, "out": 18.0, "kill_times": [16.0]}
     dst = B.cut_file(seg, STYLE)
-    with pytest.raises(B.NotBuilt, match=r"is cut off at 0:(09|10)\.\d\. Remove that cut or trim it"), \
+    with pytest.raises(B.NotBuilt, match=r"is cut off at 0:(09|10)\.\d\. Remove that cut to build the rest"), \
             B.explained("Cut 3 couldn't be made", B.cut_named(seg)):
         B.render_segment(seg, STYLE)
     assert not dst.exists() and not list(B.CUTS.glob("*.part.mp4"))      # nothing empty to use next time

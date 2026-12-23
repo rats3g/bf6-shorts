@@ -89,8 +89,9 @@ def source_problem(src, start: float, e: CommandFailed) -> tuple[str, str]:
     if NO_PICTURE not in e.stderr and "Invalid data found" not in e.stderr:
         return "", ""
     end = picture_end(src)
-    return (f"its recording is cut off at {fmt_time(end)}" if end <= start else "its recording is damaged there",
-            "Remove that cut or trim it.")
+    if end <= start:  # nothing of the cut is there: trimming it can't help
+        return f"its recording is cut off at {fmt_time(end)}", "Remove that cut to build the rest."
+    return "its recording is damaged there", "Remove that cut or trim it."
 
 
 @contextmanager

@@ -415,7 +415,7 @@ def test_a_failed_build_says_which_cut_and_why(page: Page, make_home):
     page.locator("#buildbtn").click()
     expect(page.locator("#bfail")).to_be_visible(timeout=60000)
     expect(page.locator("#bftext")).to_have_text(re.compile(
-        r"^Cut 2 \(quad · B36A4.*\) couldn't be made: its recording is cut off at 0:1\d\.\d\. Remove that cut or trim it\.$"))
+        r"^Cut 2 \(quad · B36A4.*\) couldn't be made: its recording is cut off at 0:1\d\.\d\. Remove that cut to build the rest\.$"))
     expect(page).to_have_title("✗ demo not built")
     expect(page.locator("#bfwhy")).to_be_hidden()
     page.get_by_role("button", name="Details").click()
