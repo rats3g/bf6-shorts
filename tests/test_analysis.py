@@ -88,3 +88,24 @@ def test_identifying_weapons_again(clips):
     assert got[manual] == ("PW7A2", "manual")
     assert got[text] == ("SCW-10", "text")                         # the kill feed said so: no icon can tell better
     assert all(method != "icon-match" for k, (_, method) in got.items() if k not in (text, manual))    # no icons here
+
+@pytest.mark.parametrize("plan, stage, what", [
+    ({"redo": ["a", "b"]}, None, "before finding the kills in 2 clips again"),
+    ({"redo": ["a"]}, 3, "before identifying the weapons in 1 clip again"),
+    ({"redo": ["a"]}, 4, None),
+    ({"detect": ["a"]}, 2, "before analyzing 1 new clip"),
+    ({"deaths": ["a", "b"]}, None, "before looking for deaths in 2 clips"),
+    ({"detect": ["a"]}, 5, None),
+    ({}, None, None),
+])
+def test_what_an_analysis_backs_up_for(plan, stage, what):
+    assert P.what_changes({"redo": [], "detect": [], "deaths": [], **plan}, stage and "all", stage) == what
+
+
+def test_an_analysis_without_the_players_name_stops_there(clips, monkeypatch):
+    monkeypatch.setattr("bf6.names.ensure", lambda *a, **k: False)
+    monkeypatch.setattr(P, "detect_clip", lambda *a, **k: pytest.fail("looked for kills"))
+    before = weapons(), crops()
+    with pytest.raises(SystemExit) as e:
+        P.run_all(CFG, redo="all")
+    assert e.value.code == 1 and (weapons(), crops()) == before
