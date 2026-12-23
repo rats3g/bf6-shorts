@@ -599,7 +599,7 @@ the video again when you want it, for example after uploading one you won't chan
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, backups |
-| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it) |
+| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
 

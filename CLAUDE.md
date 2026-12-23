@@ -86,6 +86,9 @@ Windows paths and Edge above and below:
   live preview: `drawStyled` mirrors build.py's `framing_filters` and `cut_filters`. Change them
   together, and compare the preview with a built frame.
 - A short builds with `shorts.short_style` (its style plus its own `style.yaml`), not `find_style`.
+- A rendered cut (`work/cuts/`) can be the only copy of a clip that's gone, and is found by its name:
+  raising `RENDER_VERSION` or changing what `build.cut_file` hashes loses it, unless `plan_short` also
+  looks for the old name (see `before_v012`, and `last_build` for corrected weapons).
 - Moment ids are `<clip>_<first kill in centiseconds>`: re-detection that moves a first
   kill changes the id, and cut lists that use it show "missing moment".
 - detect.py runs two trackers side by side (steady and swaying HUD) and picks per clip.
