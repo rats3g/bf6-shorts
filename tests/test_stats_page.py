@@ -65,3 +65,8 @@ def test_three_views_dashboard_first(page: Page, home):
     expect(page).to_have_url(home + "stats/#v=c&d=30")
     expect(page.locator(".rec").first).to_be_visible()
     assert errors == []
+
+
+def test_the_tables_view_counts_one_of_something_right(page: Page, home):
+    page.goto(home + "stats/#v=b")
+    expect(page.locator(".summary div").filter(has_text="session")).to_have_text("1session")     # (a margin between)

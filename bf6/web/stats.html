@@ -359,10 +359,10 @@ function renderB() {
     S.multis.map(m => `<tr><td>${capLabel(m.label)}</td><td class="num">${m.moments}</td><td class="num"><span class="share"><i style="width:${m.moments / Math.max(...S.multis.map(x => x.moments)) * 80}px"></i>${pct(m.moments / (t.moments || 1))}</span></td><td class="num">${m.moments * m.kills}</td></tr>`).join('') + '</tbody></table>';
   return `${caveat}
     <section class="panel"><div class="summary">
-      <div><b>${t.kills.toLocaleString()}</b>kills</div><div><b>${t.deaths}</b>deaths</div><div><b>${t.kpd ?? '–'}</b>K/D</div>
+      <div><b>${t.kills.toLocaleString()}</b>kills</div><div><b>${t.deaths}</b>${t.deaths === 1 ? 'death' : 'deaths'}</div><div><b>${t.kpd ?? '–'}</b>K/D</div>
       <div><b>${t.multis}</b>multi-kills</div><div><b>${pct(t.kills_in_multis / (t.kills || 1))}</b>of kills in one</div>
       <div><b>${t.longest_streak}</b>longest streak</div><div><b>${t.kills_per_life ?? '–'}</b>kills per life</div>
-      <div><b>${t.sessions}</b>sessions</div><div><b>${t.kills_per_min ?? '–'}</b>kills per minute of video</div></div></section>
+      <div><b>${t.sessions}</b>${t.sessions === 1 ? 'session' : 'sessions'}</div><div><b>${t.kills_per_min ?? '–'}</b>kills per minute of video</div></div></section>
     <section class="panel"><div class="tabs">${tabs.map(([k, n, c]) => `<button class="${state.tab === k ? 'on' : ''}" onclick="setTab('${k}')">${n}<span class="cnt">${c}</span></button>`).join('')}</div>
       ${state.tab === 'weapons' || state.tab === 'sessions' ? '<div class="sub" style="margin:-4px 0 8px">Click a column to sort, a row for more.</div>' : ''}${body}</section>`;
 }
