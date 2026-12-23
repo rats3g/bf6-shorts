@@ -472,9 +472,35 @@ def test_change_a_shorts_style_from_the_review_page(server, monkeypatch):
     call(server + "short/a/api/build", {})
     st, res = call(server + "short/a/api/style", {"style": "vertical-4k"})
     assert st == 409 and res["error"] == "Wait until the build has finished"
+    assert call(server + "short/a/api/style_changes", {"changes": {"output": {"fps": 30}}})[0] == 409
+    assert call(server + "short/a/api/style_save_as", {"name": "x"})[0] == 409
     go.set()
     wait_until(lambda: call(server + "short/a/api/build")[1]["job"]["state"] == "done", what="build")
     assert R.load_yaml(f)["style"] == "vertical-2k"
+
+
+def test_a_shorts_own_style_changes(server):
+    R.new_short("a", "all", hint=False)
+    url = server + "short/a/api/"
+    R.video("a").write_bytes(b"mp4")
+    earlier = time.time() - 60
+    for f in ("recipe.yaml", "cutlist.csv"):
+        os.utime(R.short_dir("a") / f, (earlier, earlier))
+    assert R.built("a")["stale"] is False
+
+    st, res = call(url + "style_changes", {"changes": {"transition": {"type": "fade", "duration": 1}}})
+    assert (st, res["default_transition"], res["transition_duration"]) == (200, "fade:1", 1.0)
+    assert R.built("a")["stale"] is True
+    state = call(url + "state")[1]
+    assert state["default_transition"] == "fade:1" and state["own_style"]["data"]["transition"]["type"] == "fade"
+    assert state["own_style"]["base"]["transition"]["type"] == "cut"
+
+    st, res = call(url + "style_changes", {"changes": {"output": {"width": 1081}}})
+    assert (st, res["error"]) == (400, "Width and height must be even numbers")
+    assert call(url + "style_save_as", {"name": "no spaces"})[0] == 400
+    assert call(url + "style_save_as", {"name": "faded"}) == (200, {"ok": True, "style": "faded"})
+    state = call(url + "state")[1]
+    assert state["style"] == "faded" and state["own_style"]["base"] == state["own_style"]["data"]
 
 
 def test_open_folder_shows_the_built_video(server, monkeypatch):

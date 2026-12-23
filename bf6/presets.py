@@ -16,6 +16,7 @@ from pathlib import Path
 import yaml
 
 from . import shorts as R
+from .shorts import FLOW, merged
 from .util import RECIPES, ROOT, SHORTS, STYLES, atomic_write_text, parse_dt
 
 KINDS = {"recipe": RECIPES, "style": STYLES}
@@ -59,6 +60,7 @@ TRANSITIONS = ("cut", "fade", "fadeblack", "fadewhite", "fadegrays", "dissolve",
                "vertopen", "vertclose", "horzopen", "horzclose", "radial", "pixelize", "distance", "hblur",
                "zoomin", "squeezeh", "squeezev", "diagtl", "diagtr", "diagbl", "diagbr", "hlslice", "hrslice",
                "vuslice", "vdslice")
+CHOICES = {"positions": POSITIONS, "framings": FRAMINGS, "presets": PRESETS, "transitions": TRANSITIONS}   # for the form
 PLACEHOLDERS = {"label": "Triple", "kills": 3, "weapons": "M4A1"}
 
 # Comments written with each setting: (lines above it, comment after it).
@@ -100,8 +102,7 @@ COMMENTS = {
         "audio.target_lufs": ([], "YouTube plays everything at about -14 LUFS"),
     },
 }
-# Mappings written on one line ({x: 48, y: 560}); others are written as blocks.
-FLOW = {"recorded", "margin"}
+# FLOW: mappings written on one line ({x: 48, y: 560}); others are written as blocks.
 
 _NAME = re.compile(r"[A-Za-z0-9][\w.-]{0,59}")
 SINCE = re.compile(r"\d+[hdw]")
@@ -138,17 +139,6 @@ def normalized(kind: str, data: dict) -> dict:
 
 def defaults(kind: str) -> dict:
     return copy.deepcopy(RECIPE_DEFAULTS if kind == "recipe" else STYLE_DEFAULTS)
-
-
-def merged(base: dict, over: dict) -> dict:
-    """base with over's values on top, mapping by mapping (over's own keys come after base's)."""
-    out = copy.deepcopy(base)
-    for k, v in (over or {}).items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in FLOW:
-            out[k] = merged(out[k], v)
-        else:
-            out[k] = copy.deepcopy(v)
-    return out
 
 
 def path_of(kind: str, name: str) -> Path | None:
@@ -204,8 +194,7 @@ def listing() -> dict:
     """The editor page's lists and choices."""
     return {"recipes": R.recipes(), "styles": [{**s, "users": users(s["name"])} for s in R.styles()],
             "defaults": {"recipe": defaults("recipe"), "style": defaults("style"), "watermark": WATERMARK_DEFAULTS},
-            "orders": {k: v[0] for k, v in R.ORDERS.items()}, "positions": POSITIONS, "framings": FRAMINGS,
-            "presets": PRESETS, "transitions": TRANSITIONS}
+            "orders": {k: v[0] for k, v in R.ORDERS.items()}, **CHOICES}
 
 
 # ---------------------------------------------------------------- checking
@@ -429,6 +418,84 @@ def save(kind: str, name: str, data: dict, about: str = "", new: bool = False, b
     target.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(target, text)
     return {"ok": True, "name": target.stem, "saved": datetime.now().isoformat(timespec="seconds")}
+
+
+# ---------------------------------------------------------------- one short's own changes
+SHORT_ABOUT = "This short's own changes to its style (named in recipe.yaml); everything else follows that style."
+
+
+def diff(base: dict, full: dict) -> dict:
+    """The settings of full that differ from base: merged(base, diff(base, full)) == full."""
+    out = {}
+    for k, v in full.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict) and k not in FLOW:
+            sub = diff(base[k], v)
+            if sub:
+                out[k] = sub
+        elif k not in base or base[k] != v:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def _complete(raw: dict) -> dict:
+    """A style with every setting. A watermark without a text is none: the build draws nothing
+    (a short's change to the size of a watermark that its style has since dropped, say)."""
+    s = normalized("style", merged(defaults("style"), raw))
+    wm = s["overlays"].get("watermark")
+    if not (isinstance(wm, dict) and str(wm.get("text") or "").strip()):
+        s["overlays"]["watermark"] = None
+    return s
+
+
+def _base_of(recipe: dict) -> dict:
+    base = _complete(R.find_style(recipe.get("style", R.DEFAULT_STYLE)))
+    try:      # written as save_for_short writes a value, so an equal one isn't a change
+        return check_style(copy.deepcopy(base))
+    except Invalid:
+        return base
+
+
+def for_short(name: str, recipe: dict) -> dict:
+    """The review page's Style panel: {base: its style's settings, data: the short's (both with
+    every setting), problem: why they can't be read ('' when they can)}."""
+    problem = ""
+    try:
+        base = _base_of(recipe)
+    except (Exception, SystemExit) as e:
+        return {"base": defaults("style"), "data": defaults("style"), "problem": f"The style can't be read: {e}"}
+    try:
+        data = _complete(merged(base, R.style_changes(name)))
+    except (Exception, SystemExit) as e:
+        data, problem = copy.deepcopy(base), f"{e}. A change here replaces it."
+    return {"base": base, "data": data, "problem": problem}
+
+
+def save_for_short(name: str, recipe: dict, changes: dict) -> dict:
+    """Makes changes ({setting: value}, nested like a style) the short's own, in place of the
+    ones it had. Only what differs from its style is written; {} goes back to the style."""
+    if not isinstance(changes, dict):
+        raise Invalid("send the changes as a mapping")
+    base = _base_of(recipe)
+    own = diff(base, check_style(normalized("style", merged(base, changes))))
+    f = R.style_file(name)
+    text = dump("style", own, SHORT_ABOUT)
+    assert (yaml.safe_load(text) or {}) == own, "the written file must read back as saved"
+    # Without changes the file stays, empty: its time says the built video is out of date.
+    if f.is_file() and f.read_text(encoding="utf-8") != text or own and not f.is_file():
+        atomic_write_text(f, text)
+    return own
+
+
+def save_short_as(name: str, recipe: dict, new_name: str) -> str:
+    """Saves the short's style, its changes included, as a new style in styles/, and makes the
+    short use it (with no changes of its own any more). Returns the new style's name."""
+    got = for_short(name, recipe)
+    if got["problem"]:
+        raise Invalid(got["problem"])
+    saved = save("style", new_name, got["data"], f"Made for the short {name}, from {R.style_of(recipe)}.", new=True)["name"]
+    R.set_style(name, saved)
+    save_for_short(name, {**recipe, "style": saved}, {})
+    return saved
 
 
 def delete(kind: str, name: str) -> dict:

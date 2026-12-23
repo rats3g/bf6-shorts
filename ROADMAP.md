@@ -37,6 +37,12 @@ Pick one per work session; update this file when something is done or decided.
 - **Change a short's style** (2026-12-18): a Style menu beside *Build* on the review page
   rewrites the short's `recipe.yaml` style line (comments kept); not while that short builds.
   A short with a retired style shows the style it builds with.
+- **A style of its own for a short** (2026-12-22): *Customize* on the review page, a Style panel
+  over the cut list. The short's `style.yaml` holds only what differs from its style
+  (`presets.save_for_short`, `shorts.short_style`); the form is shared with the presets page and
+  the cut shows live in the style beside the recording (`web/style.js`, `drawStyled`, which
+  mirrors `build.cut_filters`). *Save as new style…* keeps it for other shorts. Not done:
+  dragging the texts on the preview, previewing transitions and music, a style per cut.
 - **Rename a short** (2026-12-22): *Rename* on a home page card and at the top of the review
   page; the folder and built video move together (`shorts.rename`). On the home page the shorts
   now come first, and *Analyze new clips* became *Check for new clips* (not green): new users

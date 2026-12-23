@@ -9,6 +9,7 @@ import re
 import urllib.request
 
 import pytest
+import yaml
 from playwright.sync_api import Page, expect
 
 from conftest import wait_until
@@ -256,7 +257,7 @@ def test_play_all_plays_the_cuts_in_order_then_stops(page: Page, review):
         if (window.seen[window.seen.length - 1] !== i) window.seen.push(i);
         if (ea && ea.dataset.tracks) window.mix[i] = ea.dataset.tracks; }, 40); }""")
     btn = page.locator("#playall")
-    expect(btn).to_have_attribute("title", re.compile("transitions and overlays only show in the build"))
+    expect(btn).to_have_attribute("title", re.compile("transitions, music, intro and outro are only in the build"))
     btn.click()
     expect(btn).to_contain_text("Stop")
     expect(page.locator(".item").nth(0)).to_have_class(re.compile(r"\bplaying\b"))
@@ -374,6 +375,95 @@ def test_style_menu_changes_the_shorts_style(page: Page, review):
     expect(page.locator("#bstyle")).to_have_value("vertical-4k")
 
 
+def own_style(review) -> dict:
+    f = review.short / "style.yaml"
+    return yaml.safe_load(f.read_text(encoding="utf-8")) or {} if f.exists() else {}
+
+
+def pixel(page: Page, x: float, y: float) -> list[int]:
+    """The live preview's color at a fraction of its width and height."""
+    return page.evaluate("""([x, y]) => { const c = document.getElementById('sv');
+        return [...c.getContext('2d').getImageData(c.width * x, c.height * y, 1, 1).data].slice(0, 3); }""", [x, y])
+
+
+def test_customize_the_style_for_this_short(page: Page, review):
+    accept_all(review)
+    shipped = (review.root / "styles" / "vertical-1080p.yaml").read_text(encoding="utf-8")
+    page.goto(review.url)
+    page.locator("#bchg").click()                                          # from any tab: the panel, on the first cut
+    expect(page).to_have_url(review.url + "#cut/0/style")
+    page.wait_for_function("() => vid && vid.readyState >= 2 && !vid.seeking")
+    wait_until(lambda: sum(pixel(page, .5, .05)) > 100, what="the cropped picture")
+
+    page.select_option("#s-framing", "fit")                                # black bars, at once
+    wait_until(lambda: sum(pixel(page, .5, .05)) < 30, what="the black bar")
+    assert sum(pixel(page, .25, .5)) > 100
+    wait_until(lambda: own_style(review) == {"output": {"framing": "fit"}}, what="the change")
+    expect(page.locator("#bchg")).to_have_text("1 change")
+
+    page.check("#s-kc")                                                    # paused before the kills: goes to one
+    page.wait_for_function("() => !vid.seeking && drawStage().counter")
+    page.check("#s-tc")
+    page.wait_for_function("() => !vid.seeking && drawStage().title")
+    page.select_option("#s-tr", "fade")
+    wait_until(lambda: own_style(review).get("transition") == {"type": "fade"}, what="the transition")
+    page.locator("#side-c").click()                                        # the cuts follow the short's transition
+    expect(page.locator(".item select option").first).to_have_text("default (fade:0.5)")
+    expect(page.locator("#cuttotal")).to_have_text("3 cuts · 25.0 s")
+
+    page.goto(review.url + "#cut/1/style")
+    page.reload()
+    expect(page.locator("#stcut")).to_have_text("Cut 2 of 3")
+    expect(page.locator("#s-framing")).to_have_value("fit")
+    page.get_by_role("button", name="Reset framing").click()
+    wait_until(lambda: "output" not in own_style(review), what="the reset")
+    expect(page.locator("#s-framing")).to_have_value("crop")
+
+    page.locator("#streset").click()
+    wait_until(lambda: own_style(review) == {}, what="no changes")
+    expect(page.locator("#bchg")).to_have_text("Customize")
+    page.locator("#toast button").click()
+    wait_until(lambda: set(own_style(review)) == {"overlays", "title_cards", "transition"}, what="the undo")
+    assert (review.root / "styles" / "vertical-1080p.yaml").read_text(encoding="utf-8") == shipped
+
+
+def test_a_style_change_that_cant_be_saved_says_why(page: Page, review):
+    accept_all(review)
+    page.goto(review.url + "#cut/0/style")
+    page.fill("#s-fps", "")
+    expect(page.locator("#sterr")).to_have_text("Frames per second must be a number")
+    page.locator("#buildbtn").click()                                      # not with something else than shown
+    expect(page.locator("#buildbtn")).to_have_text("Build")
+    page.fill("#s-fps", "30")
+    expect(page.locator("#sterr")).to_be_hidden()
+    wait_until(lambda: own_style(review) == {"output": {"fps": 30}}, what="the fixed value")
+
+
+def test_save_the_shorts_style_as_a_new_one(page: Page, review):
+    accept_all(review)
+    page.goto(review.url + "#cut/0/style")
+    page.select_option("#s-framing", "blur")
+    page.on("dialog", lambda d: d.accept("mine"))
+    page.locator("#stsave").click()
+    expect(page.locator("#bstyle")).to_have_value("mine")
+    expect(page.locator("#bchg")).to_have_text("Customize")
+    assert own_style(review) == {}
+    assert "framing: blur" in (review.root / "styles" / "mine.yaml").read_text(encoding="utf-8")
+
+
+def test_renaming_right_after_a_style_change_keeps_it(page: Page, review):
+    accept_all(review)
+    page.goto(review.url + "#cut/0/style")
+    page.wait_for_function("() => own")
+    page.evaluate("""() => { const f = document.getElementById('s-framing');
+        f.value = 'fit'; f.dispatchEvent(new Event('change', {bubbles: true}));
+        askRename(); document.getElementById('renname').value = 'renamed'; renameShort(); }""")
+    page.wait_for_url("**/short/renamed/#cut/0/style")
+    expect(page.locator("#s-framing")).to_have_value("fit")
+    text = (review.short.parent / "renamed" / "style.yaml").read_text(encoding="utf-8")
+    assert yaml.safe_load(text) == {"output": {"framing": "fit"}}
+
+
 def test_upload_help_on_the_video_tab(page: Page, review):
     import re
     import shutil
@@ -434,7 +524,7 @@ def test_thumbnail_text(page: Page, review):
     shutil.copy(review.root / "work" / "previews" / f"{cut[0]['moment_id']}.mp4", review.short / "demo.mp4")
     page.goto(review.url + "#video")
     expect(page.locator("#upthumb")).to_have_js_property("width", 1080)
-    text = page.get_by_label("Text", exact=True)
+    text = page.locator("#thopts").get_by_label("Text", exact=True)
     expect(text).to_have_value("demo")                       # the short's name
 
     def pixels(color: str) -> list[int]:
@@ -450,7 +540,7 @@ def test_thumbnail_text(page: Page, review):
     text.fill("WWWWW")
     page.locator("#th-background").fill("#7a3b12")
     for position, lo, hi in (("top", 240, 500), ("middle", 800, 1100), ("bottom", 1400, 1690)):
-        page.get_by_label("Position").select_option(position)
+        page.locator("#thopts").get_by_label("Position").select_option(position)
         rows = pixels("#7a3b12")
         assert rows and lo < rows[0] and rows[-1] < hi, position
     short = len(rows)
@@ -466,14 +556,14 @@ def test_thumbnail_text(page: Page, review):
 
     # Kept with the short.
     text.fill("M44 is\nINSANE")
-    page.get_by_label("Font").select_option("Anton")
+    page.locator("#thopts").get_by_label("Font").select_option("Anton")
     f = review.short / "thumbnail.json"
     wait_until(lambda: f.exists() and json.loads(f.read_text(encoding="utf-8")) == {
         "text": "M44 is\nINSANE", "font": "Anton", "face": "", "size": 200, "color": "#7a3b12", "background": "#7a3b12",
         "opacity": 0, "position": "bottom"}, 5, "the thumbnail's text")
     page.reload()
     expect(text).to_have_value("M44 is\nINSANE")
-    expect(page.get_by_label("Font")).to_have_value("Anton")
+    expect(page.locator("#thopts").get_by_label("Font")).to_have_value("Anton")
     page.wait_for_function("() => document.fonts.check('40px \"T Anton\"')")
 
 
@@ -494,7 +584,7 @@ def test_thumbnail_fonts_of_this_pc(page: Page, review):
         const q = navigator.permissions.query.bind(navigator.permissions);
         navigator.permissions.query = d => d.name === 'local-fonts' ? Promise.resolve({state: 'prompt'}) : q(d); }""")
     page.goto(review.url + "#video")
-    font, note = page.get_by_label("Font"), page.locator("#th-note")
+    font, note = page.locator("#thopts").get_by_label("Font"), page.locator("#th-note")
     expect(font).to_have_value("Roboto")
     expect(font.locator("optgroup")).to_have_count(1)
     font.select_option(label="More fonts from this PC…")
@@ -532,7 +622,7 @@ def test_thumbnail_fonts_refused_or_not_supported(page: Page, review):
     page.add_init_script("""window.queryLocalFonts = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
         navigator.permissions.query = () => Promise.resolve({state: window.fontState || 'prompt'});""")
     page.goto(review.url + "#video")
-    font, note = page.get_by_label("Font"), page.locator("#th-note")
+    font, note = page.locator("#thopts").get_by_label("Font"), page.locator("#th-note")
     font.select_option(label="More fonts from this PC…")
     expect(note).to_contain_text("hasn't allowed")
     expect(font).to_have_value("Roboto")
