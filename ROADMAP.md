@@ -296,8 +296,8 @@ later on, is still tried again by every analysis.
   and weapons even when the style shows neither, so a corrected weapon renders it again. Size S,
   complexity medium (old names must still be found, see `before_v012` and `last_build`), risk medium
   (the only copies of gone clips). Value low: some seconds per cut.
-- **P24. The kill page's "low" color** uses 0.7 whatever `low_confidence` is. Where: `kills.html`
-  `show`, `kill_review.payload`. Size S, complexity low, risk none. Value low.
+- ~~**P24. The kill page's "low" color**~~ Done 2026-12-23: it follows `low_confidence` in
+  `config.yaml`, as the list of kills to check does (it was always 0.7).
 - ~~**P25. Recordings still being written.**~~ Done 2026-12-23 (`inventory.being_written`, `grown`): a
   growing .mkv analyzed three times became three clips with the same kill three times. Files changed in
   the last minute, or open for writing in another program (Windows), are left for the next run; the

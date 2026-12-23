@@ -23,6 +23,7 @@ from .util import MOMENTS_CSV, ROOT, imread, locked, read_json, write_csv
 class State:
     def __init__(self, cfg: dict, weapon: str | None, clip: str | None):
         self.cfg, self.weapon, self.clip = cfg, weapon, clip
+        self.low = float(cfg.get("low_confidence", 0.7))
         self.templates = W.load_templates()
         self.reviewed: dict[str, str] = {}      # key -> decision made in this session
         self.added_icon: dict[str, object] = {} # key -> icon file saved for that decision
@@ -34,7 +35,6 @@ class State:
         self.queue = self._queue()
 
     def _queue(self) -> list[str]:
-        th = float(self.cfg.get("low_confidence", 0.7))
         clips = load_clips()
         rows = K.load()
         if self.weapon:
@@ -45,7 +45,7 @@ class State:
         else:
             # Kills without a weapon name (icons no saved icon matches) and low-confidence ones.
             pick = [r for r in rows if not K.is_true(r["manual"])
-                    and (not (r.get("weapon") or "").strip() or float(r.get("confidence") or 0) < th)
+                    and (not (r.get("weapon") or "").strip() or float(r.get("confidence") or 0) < self.low)
                     and (r.get("weapon") or "").lower() not in NOT_KILLS]
             # Unnamed kills first, look-alike icons together, so a run of them is Enter, Enter, ...
             groups = read_json(W.GROUPS_JSON, []) or []
@@ -308,7 +308,8 @@ def payload(st: State) -> dict:
     """What the page shows: the kills on the list, in order, and the weapon names to pick from."""
     rows = {K.key(r): r for r in K.load()}
     st.rows = {k: rows[k] for k in st.queue if k in rows}
-    return {"title": st.title(), "kills": views(st, st.rows), "weapons": weapon_names()}
+    return {"title": st.title(), "kills": views(st, st.rows), "weapons": weapon_names(),
+            "low_confidence": st.low}
 
 
 def views(st: State, keys) -> list[dict]:

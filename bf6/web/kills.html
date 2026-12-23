@@ -200,7 +200,7 @@ function show(i) {
         <div class="current">
           <div class="c">Current label</div>
           <div class="w">${esc(k.decision ?? (k.weapon || 'none'))}</div>
-          <div class="c ${k.confidence < 0.7 ? 'low' : ''}">confidence ${k.confidence.toFixed(2)} · detection ${k.detect_conf.toFixed(2)} · ${esc(k.method || '')}${k.manual ? ' · manual' : ''}</div>
+          <div class="c ${k.confidence < D.low_confidence ? 'low' : ''}">confidence ${k.confidence.toFixed(2)} · detection ${k.detect_conf.toFixed(2)} · ${esc(k.method || '')}${k.manual ? ' · manual' : ''}</div>
           ${k.auto && !done(k) ? '<div class="c">Named from an icon you confirmed on this page.</div>' : ''}
         </div>
         <h3>${k.weapon_text ? "This kill's weapon text" : "This kill's icon"}</h3>

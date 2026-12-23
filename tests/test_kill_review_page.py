@@ -60,6 +60,18 @@ def test_confirming_an_icon_names_its_look_alikes(page: Page, kills_page):
     expect(page.locator(".current")).to_contain_text("Named from an icon you confirmed")
 
 
+def test_the_low_color_follows_low_confidence(page: Page, kills_page, tmp_path):
+    import re
+    page.goto(kills_page + "?weapon=M4A1")                          # one kill, confidence 0.50
+    line = page.locator(".current .c", has_text="confidence 0.50")
+    expect(line).to_have_class(re.compile(r"\blow\b"))
+    with open(tmp_path / "config.yaml", "a", encoding="utf-8") as f:
+        f.write("\nlow_confidence: 0.4\n")
+    page.reload()
+    expect(line).to_be_visible()
+    expect(line).not_to_have_class(re.compile(r"\blow\b"))
+
+
 def saved_weapon(root, t: float) -> tuple[str, str]:
     """(weapon, manual) of the kill at `t` seconds in kills.csv under `root`."""
     import csv
