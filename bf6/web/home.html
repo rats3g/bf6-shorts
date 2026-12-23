@@ -458,11 +458,14 @@ async function loadLibrary() {
 }
 function openFromHash() {
   // #new&recipe=..&style=..: back from the recipe and style page, New short open with those picked.
+  // &weapon=..&from=<day>&to=<day>: from a weapon's or session's detail on the stats page.
   const h = new URLSearchParams(location.hash.slice(1));
   if (!h.has('new')) return;
   history.replaceState(null, '', location.pathname);
   if (L.recipes.some(r => r.name === h.get('recipe'))) $('nrecipe').value = h.get('recipe');
   if (L.styles.some(s => s.name === h.get('style'))) $('nstyle').value = h.get('style');
+  if (h.has('weapon')) { $('nweapons').value = 'pick'; picked = h.getAll('weapon'); renderPicked(); }
+  if (h.has('from') || h.has('to')) { $('nrange').value = 'custom'; $('nfrom').value = h.get('from') || ''; $('nto').value = h.get('to') || ''; }
   toggleNew(true);
 }
 function recipeSummary(r) {

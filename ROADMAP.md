@@ -256,10 +256,10 @@ later on, is still tried again by every analysis.
 
   ![Tab titles](docs/ideas/tab-titles.jpg)
 
-- **P14. New short from the stats page.** A button in a weapon's or session's detail that opens New
-  short with that weapon and those days filled in. `/#new&recipe=…&style=…` already does it for recipe
-  and style. Where: `stats.html` `weaponDetail`, `sessionDetail`; `home.html` `openFromHash`. Size S,
-  complexity low, risk low. Value medium.
+- ~~**P14. New short from the stats page.**~~ Done 2026-12-23 (`/#new&weapon=…&from=…&to=…`): a button in
+  a weapon's or session's detail (*Tables*) opens New short with the recipe `all`, that weapon and the
+  days counted there (none for a weapon over all time), or the session's days. New short takes whole
+  days, so another session on the same day comes along.
 
   ![Button in a weapon's detail](docs/ideas/short-from-stats.jpg)
 

@@ -70,3 +70,40 @@ def test_three_views_dashboard_first(page: Page, home):
 def test_the_tables_view_counts_one_of_something_right(page: Page, home):
     page.goto(home + "stats/#v=b")
     expect(page.locator(".summary div").filter(has_text="session")).to_have_text("1session")     # (a margin between)
+
+
+def test_a_new_short_from_a_weapon_or_a_session(page: Page, home):
+    page.goto(home + "stats/#v=b")
+    row = page.locator("tbody tr").filter(has_text="SCW-10")
+    row.click()
+    new = page.locator("tr.detail a.b")
+    expect(page.locator("tr.detail .new .sub")).to_have_text("opens New short with SCW-10 picked")       # all time
+    new.click()
+    expect(page.locator("#newform")).to_be_visible()
+    expect(page.locator("#nrecipe")).to_have_value("all")
+    expect(page.locator(".wchip")).to_have_text(["SCW-10×"])
+    expect(page.locator("#nrange")).to_have_value("all")
+    expect(page.locator("#nmatch")).to_have_text("1 moment matches")
+    expect(page).to_have_url(home)                                       # a reload starts afresh
+
+    page.goto(home + "stats/#v=b&d=30")                                  # the days the table counts
+    row.click()
+    expect(page.locator("tr.detail .new .sub")).to_have_text("opens New short with SCW-10 and 15 Dec 2026 picked")
+    new.click()
+    expect(page.locator("#nrange")).to_have_value("custom")
+    expect(page.locator("#nfrom")).to_have_value("2026-12-15")
+    expect(page.locator("#nto")).to_have_value("2026-12-15")
+    expect(page.locator("#nmatch")).to_have_text("1 moment matches")
+
+    page.goto(home + "stats/#v=b")
+    page.get_by_role("button", name="Sessions").click()
+    page.locator("tbody tr").first.click()
+    expect(new).to_have_text("New short from this session…")
+    new.click()
+    expect(page.locator("#nweapons")).to_have_value("")
+    expect(page.locator("#nfrom")).to_have_value("2026-12-15")
+    expect(page.locator("#nmatch")).to_have_text("3 moments match")
+    page.locator("#nname").fill("that evening")
+    page.locator("#ncreate").click()
+    expect(page).to_have_url(home + "short/that%20evening/")
+    expect(page.locator(".card")).to_have_count(3)

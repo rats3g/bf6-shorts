@@ -133,6 +133,8 @@ The console window prints the same lines, so you can also follow it there.
   death and kill streaks, as a dashboard, sortable tables or a page of records with your best
   moments; for all time or the last 90 or 30 days of clips. Counted in your clips, which are
   highlights rather than whole matches, so kills per death and streaks are what the clips show.
+  In *Tables*, click a weapon or a session, then *New short with these kills…* or *New short from
+  this session…*: New short opens with that weapon and those days filled in.
 - **Disk use**: the corner shows what the tool's files take; it opens a page that breaks it
   down and cleans up (see [Disk use](#disk-use)), and lists the [backups](#backups) of your
   weapon names, shorts and settings.

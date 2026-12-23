@@ -131,6 +131,9 @@
   .wcard .facts { display: flex; gap: 12px; font-size: 12px; color: var(--muted); margin-top: 4px; }
   .wcard .facts b { color: var(--text); font-weight: 600; }
   .playable { cursor: pointer; }
+  .detail .new { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .b.accept { display: inline-block; background: #1f4d34; color: var(--text); border: 1px solid #2c6b48; border-radius: 6px; padding: 6px 12px; text-decoration: none; white-space: nowrap; }
+  .b.accept:hover { border-color: #46505e; }
 </style>
 </head>
 <body>
@@ -337,15 +340,27 @@ function table(kind, rows, colsDef, detail) {
 window.sortBy = (kind, k) => { const [key, dir] = state.sort[kind]; state.sort[kind] = [k, key === k ? -dir : (k === 'weapon' ? 1 : -1)]; render(); };
 window.toggle = id => { state.open = state.open === id ? null : id; render(); };
 window.setTab = t => { state.tab = t; state.open = null; render(); };
+// New short on the home page (its openFromHash), with a weapon and days picked. Recipe "all": every
+// moment of them, whatever the recipe picked there last.
+function newShort(what, weapon, from, to) {
+  const q = new URLSearchParams({recipe: 'all'});
+  if (weapon) q.set('weapon', weapon);
+  if (from) { q.set('from', from.slice(0, 10)); q.set('to', to.slice(0, 10)); }
+  const days = !from ? '' : from.slice(0, 10) === to.slice(0, 10) ? day(from) : `${day(from)} – ${day(to)}`;
+  return `<div class="new"><a class="b accept" href="/#new&amp;${esc(q)}">${what}</a>
+    <span class="sub">opens New short with ${esc([weapon, days].filter(Boolean).join(' and '))} picked</span></div>`;
+}
 function weaponDetail(w) {
   return `<div style="display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:start">${thumb(w.top, w.top?.label)}
     <div><div><b>${esc(w.weapon)}</b>: ${plural(w.kills, 'kill')}, ${w.in_multi} of them in multi-kills. Best moment ${w.best_moment} kills${w.top?.clip_name ? ` (${esc(w.top.clip_name)})` : ''}.</div>
     <div class="sub" style="margin:6px 0 4px">Kills per session, all sessions in the range</div>
-    <div class="timeline">${cols(S.sessions.map((s, i) => ({ s, v: w.by_session[i] })), { value: x => x.v, caps: false, grid: false, tipOf: x => `<b>${day(x.s.start)}</b><br>${plural(x.v, 'kill')} with ${esc(w.weapon)} of ${x.s.kills}` })}${monthRow(S.sessions)}</div></div></div>`;
+    <div class="timeline">${cols(S.sessions.map((s, i) => ({ s, v: w.by_session[i] })), { value: x => x.v, caps: false, grid: false, tipOf: x => `<b>${day(x.s.start)}</b><br>${plural(x.v, 'kill')} with ${esc(w.weapon)} of ${x.s.kills}` })}${monthRow(S.sessions)}</div></div>
+    ${newShort('New short with these kills…', w.weapon, state.d ? S.totals.first : '', S.totals.last)}</div>`;
 }
 function sessionDetail(s) {
   return `<div style="display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:start">${thumb(s.top, s.top?.label)}
-    <div>${sessionTip(s)}</div></div>`;
+    <div>${sessionTip(s)}</div>
+    ${s.kills ? newShort('New short from this session…', '', s.start, s.end) : ''}</div>`;
 }
 function renderB() {
   const t = S.totals;
