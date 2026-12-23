@@ -73,6 +73,15 @@ jobs:
       - name: Test the updater
         run: python packaging/test_update_exe.py build/dist/bf6-shorts
 
+      # Every published release that can update itself, to this build: from a terminal and with the
+      # Update button in Edge.
+      - name: Test updating from every earlier release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ env.RELEASE || 'dev' }}
+        run: python -u packaging/test_published_update.py --to "build/bf6-shorts-$VERSION-win64.zip" --part command button --jobs 3
+
       - name: Upload build (no version)
         if: env.RELEASE == ''
         uses: actions/upload-artifact@v4

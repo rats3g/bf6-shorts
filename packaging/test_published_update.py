@@ -40,7 +40,8 @@ from test_update_exe import EXE, Quiet, free_port, get_json, leftovers, manifest
 API = "https://api.github.com/repos/rats3g/bf6-shorts/releases"
 FIRST = (0, 3, 0)             # the first release that can update itself
 SINCE = {"command": FIRST, "button": (0, 6, 0), "look": (0, 6, 0), "phone": (0, 12, 0)}
-OLD_PAGE = (0, 12, 0)         # up to this release, the page can miss that the tool restarts with the new version
+OLD_PAGE = (0, 12, 0)         # up to this release, the page can miss that the tool restarts with the new version;
+                              # releases after it make such a page load again
 FAILED: list[str] = []
 OUT, LINES = threading.Lock(), threading.local()
 
@@ -196,7 +197,7 @@ def command(dist: Path, at: Path, env: dict, have: str, new: str):
     check(leftovers(app) == [] and not (app / "work" / "update").exists(), "next start cleans up", str(leftovers(app)))
 
 
-def button(dist: Path, at: Path, env: dict, have: str, new: str, phone: bool = False):
+def button(dist: Path, at: Path, env: dict, have: str, new: str, reloads: bool, phone: bool = False):
     from playwright.sync_api import sync_playwright
 
     app = install(dist, at)
@@ -234,9 +235,11 @@ def button(dist: Path, at: Path, env: dict, have: str, new: str, phone: bool = F
             check(version(app, env) == f"bf6-shorts {new}", f"{new} is installed")
             check_files(app, before)
             lost = [t for t in said if "isn't answering" in t]
-            for ok, good, bad in ((not old, "the page loaded again by itself", "the page did NOT load again by itself"),
-                                  (not lost, "the page knew the tool was restarting", "the page said the tool isn't answering")):
-                if not ok and parse(have) <= OLD_PAGE:
+            mine = parse(have) > OLD_PAGE
+            for ok, must, good, bad in (
+                    (not old, mine or reloads, "the page loaded again by itself", "the page did NOT load again by itself"),
+                    (not lost, mine, "the page knew the tool was restarting", "the page said the tool isn't answering")):
+                if not ok and not must:
                     say(f"  note  {bad} (fixed after v{'.'.join(map(str, OLD_PAGE))})")
                 else:
                     check(ok, good)
@@ -247,8 +250,8 @@ def button(dist: Path, at: Path, env: dict, have: str, new: str, phone: bool = F
 PARTS = {"command": command, "button": button, "phone": partial(button, phone=True), "look": look}
 
 
-def one(rel: dict, parts: list[str], work: Path, env: dict, new: str, ready: Path | None = None):
-    """Every part for one installed release."""
+def one(rel: dict, parts: list[str], work: Path, env: dict, new: str, reloads: bool, ready: Path | None = None):
+    """Every part for one installed release (ready: its program folder). reloads: the new one has an old page load again."""
     have, LINES.all = rel["tag_name"], []
     at = work / have
     try:
@@ -259,7 +262,8 @@ def one(rel: dict, parts: list[str], work: Path, env: dict, new: str, ready: Pat
             start, folder = time.monotonic(), at / f"{part} é"        # a folder's name can have spaces and accents
             say(f"\n{have} -> {new}: {part}")
             try:
-                PARTS[part](dist, folder / "bf6-shorts", env, have, new)
+                more = {"reloads": reloads} if part in ("button", "phone") else {}
+                PARTS[part](dist, folder / "bf6-shorts", env, have, new, **more)
             except (Exception, SystemExit) as e:
                 FAILED.append(f"{have} -> {new}: {part}: {(str(e) or type(e).__name__).splitlines()[0]}")
                 say(f"  {e}" if isinstance(e, SystemExit) else traceback.format_exc())
@@ -299,11 +303,12 @@ def main():
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     port = httpd.server_address[1]
     env = {k: v for k, v in os.environ.items() if k not in ("BF6_ROOT", "BF6_UPDATE_API")}
-    dist = None
+    dist, reloads = None, parse(newest["tag_name"]) > OLD_PAGE
     try:
         if a.to:
             build = download(newest, work / "to") if a.to == "next" else unpack(Path(a.to), work / "to")
             new = manifest(build)["version"]
+            reloads = not parse(new) or parse(new) > OLD_PAGE
             if a.to != "next" and parse(new):         # as it will be published
                 z = Path(shutil.copy(a.to, srv))
             else:                                     # the same files, one version up from the newest
@@ -331,7 +336,7 @@ def main():
         if not olds:
             sys.exit("No version to update from")
         with ThreadPoolExecutor(a.jobs) as pool:
-            list(pool.map(lambda t: one(rels[t], a.part, work, env, new, dist), olds))
+            list(pool.map(lambda t: one(rels[t], a.part, work, env, new, reloads, dist), olds))
     finally:
         httpd.shutdown()
         shutil.rmtree(work, ignore_errors=True)
