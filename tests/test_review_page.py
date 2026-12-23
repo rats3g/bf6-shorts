@@ -1551,7 +1551,7 @@ def test_change_what_the_short_picks(page: Page, review):
     files = {n: (review.short / n).read_bytes() for n in ("cutlist.csv", "skipped.txt")}
     page.goto(review.url + "#cut/0")
     text, change, panel, says = (page.locator(s) for s in ("#filter", "#pickbtn", "#picks", "#pickn"))
-    expect(text).to_have_text("All moments Change… · Restore 1 skipped")
+    expect(text).to_have_text("All moments Change… Restore 1 skipped")
     expect(change).to_have_class("b small")                               # a button like Rename
     change.click()                                                        # from the cut list too: over the candidates
     expect(page.locator("#view-c")).to_be_visible()
@@ -1582,7 +1582,7 @@ def test_change_what_the_short_picks(page: Page, review):
     expect(says).to_have_text("1 moment matches (3 now)")
     page.get_by_role("button", name="Save", exact=True).click()
     expect(panel).to_be_hidden()
-    expect(text).to_have_text("2+ kills · B36A4 · from 2026-12-15 22:00 Change… · Restore 1 skipped")
+    expect(text).to_have_text("2+ kills · B36A4 · from 2026-12-15 22:00 Change… Restore 1 skipped")
     expect(page.locator(".card .badge")).to_have_text(["quad"])
     r = yaml.safe_load(f.read_text(encoding="utf-8"))
     assert (r["kills_min"], r["weapons"], r["padding"], r["end_before_death"]) == (2, ["B36A4"], {"before": 3, "after": 1.5}, True)
@@ -1601,6 +1601,9 @@ def test_the_change_panel_keeps_settings_you_dont_touch(page: Page, review):
     f.write_text("recorded: {from: '2026-12-15T21:46:58', to: '2026-12-15T23:59:59'}\nconfidence_min: 0.8\nweapons: M4A1\n", encoding="utf-8")
     page.goto(review.url)
     expect(page.locator("#filter")).to_have_text("M4A1 · confidence 0.8+ · from 2026-12-15 21:46:58 · to 2026-12-15 23:59:59 Change…")
+    text, change = page.locator("#picktext").bounding_box(), page.locator("#pickbtn").bounding_box()
+    assert text["height"] > 25 and change["x"] >= text["x"] + text["width"]       # it wraps, with the button still beside it
+    assert text["y"] < change["y"] + change["height"] / 2 < text["y"] + text["height"]
     page.locator("#pickbtn").click()
     expect(page.locator("#r-conf")).to_have_value("0.8")
     page.fill("#r-streak", "2")

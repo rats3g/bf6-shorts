@@ -28,10 +28,12 @@
   .tabs button { background: none; border: 0; color: var(--muted); padding: 8px 12px; font: inherit; cursor: pointer;
                  border-bottom: 2px solid transparent; }
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-  .filter { color: var(--muted); font-size: 12px; flex: 3 1 170px; text-align: right; }
+  .filter { color: var(--muted); font-size: 12px; flex: 3 1 170px; text-align: right;
+            display: flex; align-items: center; justify-content: flex-end; gap: 8px; }   /* long texts wrap, beside the button */
   .filter:empty { display: none; }
-  .filter button { white-space: nowrap; }
-  #pickbtn { margin-left: 6px; vertical-align: middle; }
+  .filter > * { line-height: 1.25; }
+  .filter .lnk { text-align: right; }
+  #pickbtn { flex: none; white-space: nowrap; }
   button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
   button.lnk:hover { text-decoration: underline; }
   /* These two texts change all the time: they count with a fixed width, so that the header doesn't
@@ -506,10 +508,10 @@ async function load() {
   const rec = r.recorded || {};
   if (rec.from || rec.since) f.push('from ' + String(rec.from || rec.since).replace('T', ' '));
   if (rec.to) f.push('to ' + String(rec.to).replace('T', ' '));
-  $('filter').innerHTML = [`${esc(f.join(' · ')) || 'All moments'} <button class="b small" id="pickbtn" onclick="askPicks()" title="Change which moments this short picks">Change…</button>`,
+  $('filter').innerHTML = [`<span id="picktext">${esc(f.join(' · ')) || 'All moments'}</span> <button class="b small" id="pickbtn" onclick="askPicks()" title="Change which moments this short picks">Change…</button>`,
     S.skipped ? `<button class="lnk" onclick="unskipAll()" title="Show the skipped moments as candidates again">Restore ${S.skipped} skipped</button>` : '',
     S.used ? `<span id="used" title="This is a sequel: moments in the shorts before it are not offered again">${S.used} used before</span>` : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' ');
   $('nc').textContent = `(${S.candidates.length})`;
   $('nl').textContent = `(${S.cutlist.length})`;
   if (!load.done) {
