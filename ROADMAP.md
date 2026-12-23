@@ -348,7 +348,12 @@ later on, is still tried again by every analysis.
   Tested in Chrome at common phone sizes; not yet on a real iPhone or Android phone.
   Not done: https (the phone's own share sheet needs it, and it would stop listening in); a review of whole
   streaks, stars, filters and sort on the phone; trimming; *Cancel* for a running
-  build on the PC's pages. Left out on purpose: deleting and renaming shorts, backups, updates, settings.
+  build on the PC's pages; the thumbnail (P33). Left out on purpose: deleting and renaming shorts, backups, updates, settings.
+- **P33. Make the thumbnail on the phone.** Unknown whether it's worth it. The PC's review page makes one (the
+  biggest moment's last kill with text over it, *Save thumbnail*); the phone page doesn't. To find out first, on
+  a real phone: does the YouTube Studio app let you set a Short's thumbnail straight from an image file? If not,
+  one saved on the phone is of no use there and this goes to *Decided against*. If it does: a panel under the
+  built video with the PC's options, saved with the short (`thumbnail.json`) as on the PC.
 
 ## Decided against
 
