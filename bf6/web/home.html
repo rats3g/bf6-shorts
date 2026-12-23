@@ -149,7 +149,7 @@
     <h2>Shorts <span class="right"><button class="b accept" id="newbtn" onclick="toggleNew()">New short</button></span></h2>
     <div class="form" id="newform" hidden>
       <label for="nrecipe">Recipe</label>
-      <div><select id="nrecipe" onchange="formChanged()"></select><a class="ed" id="nrecipe-edit" title="Change this recipe">Edit</a><a class="ed" id="nrecipe-new" title="Make a new recipe, starting from this one">New</a><span class="hint" id="nrecipe-about"></span></div>
+      <div><select id="nrecipe" onchange="startPick(); formChanged()"></select><a class="ed" id="nrecipe-edit" title="Change this recipe">Edit</a><a class="ed" id="nrecipe-new" title="Make a new recipe, starting from this one">New</a><span class="hint" id="nrecipe-about"></span></div>
       <label for="nrange">Recorded</label>
       <div>
         <select id="nrange" onchange="formChanged()">
@@ -164,7 +164,7 @@
       </div>
       <label for="nweapons">Weapons</label>
       <div>
-        <select id="nweapons" onchange="formChanged()">
+        <select id="nweapons" onchange="startPick(); formChanged()">
           <option value="">the recipe's weapons</option>
           <option value="any">Any weapon</option>
           <option value="pick">Only these…</option>
@@ -767,14 +767,17 @@ function formChanged(fromName) {
   $('ncustom').hidden = $('nrange').value !== 'custom';
   const rw = r.weapons || 'any';
   $('nweapons').options[0].textContent = `the recipe's weapons (${rw === 'any' ? 'any' : rw.join(', ')})`;
-  const pick = $('nweapons').value === 'pick';
-  if (pick && !picked.length && rw !== 'any') { picked = [...rw]; renderPicked(); }   // start from the recipe's list
-  $('npick').hidden = !pick;
+  $('npick').hidden = $('nweapons').value !== 'pick';
   if (!nameTouched) $('nname').value = suggestName();
   $('nerr').textContent = '';
   if (fromName) return;
   clearTimeout(matchT);
   matchT = setTimeout(countMatches, 150);
+}
+// Picking weapons starts from the recipe's own.
+function startPick() {
+  const rw = (L.recipes.find(x => x.name === $('nrecipe').value) || {}).weapons || 'any';
+  if ($('nweapons').value === 'pick' && !picked.length && rw !== 'any') { picked = [].concat(rw); renderPicked(); }
 }
 function addWeapon() {
   const t = $('nwpn').value.trim();

@@ -239,6 +239,27 @@ def test_new_short_with_other_weapons_than_the_recipe(page: Page, make_home):
     expect(page.locator("#nerr")).to_have_text("Pick at least one weapon")
 
 
+def test_new_short_with_a_recipe_that_has_weapons(page: Page, make_home):
+    """Its weapons are there to start from. Removing the last of them brought them all back."""
+    home = make_home()
+    post(home, "presets/api/save", {"kind": "recipe", "name": "rifles", "new": True, "data": {"weapons": ["M4A1", "SCW-10"]}})
+    page.goto(home.url)
+    page.get_by_role("button", name="New short").click()
+    page.select_option("#nrecipe", "rifles")
+    expect(page.locator("#nweapons option").first).to_have_text("the recipe's weapons (M4A1, SCW-10)")
+    page.select_option("#nweapons", "pick")
+    expect(page.locator(".wchip")).to_have_text(["M4A1×", "SCW-10×"])
+    page.get_by_role("button", name="Remove M4A1").click()
+    page.get_by_role("button", name="Remove SCW-10").click()
+    expect(page.locator("#nmatch")).to_have_text("Pick at least one weapon")
+    expect(page.locator(".wchip")).to_have_count(0)
+    page.fill("#nwpn", "m4a1")
+    page.keyboard.press("Enter")
+    page.fill("#nwpn", "M4A1")                                            # twice is once
+    page.keyboard.press("Enter")
+    expect(page.locator(".wchip")).to_have_text(["M4A1×"])
+
+
 def test_edit_a_recipe_from_new_short(page: Page, make_home):
     home = make_home()
     page.goto(home.url)
