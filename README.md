@@ -668,7 +668,7 @@ in `work/names/`; only the "▸" marker images in `assets/` ship with the projec
 
 ```powershell
 .venv\Scripts\python -m pip install -r requirements-dev.txt   # pytest and Playwright
-.venv\Scripts\python -m pytest                                # all tests, about a minute
+.venv\Scripts\python -m pytest -n 4 --dist worksteal          # all tests, four at a time
 .venv\Scripts\python -m pytest -m "not browser and not media" # unit tests only
 ```
 
