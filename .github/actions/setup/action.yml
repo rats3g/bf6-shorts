@@ -1,4 +1,4 @@
-# Python, the packages and ffmpeg on a Windows runner, for the jobs of tests.yml.
+# Python, the packages, ffmpeg and Tesseract on a Windows runner, for the jobs of tests.yml.
 name: Set up the tools
 inputs:
   requirements:
@@ -32,3 +32,15 @@ runs:
         7z x -y -bso0 -bsp0 ffmpeg.zip
         cygpath -w "$PWD/$name/bin" >> "$GITHUB_PATH"
         "$name/bin/ffmpeg" -hide_banner -version | head -1
+
+    # The version the release bundles too (packaging/build.ps1): OCR results differ a little between versions.
+    - name: Tesseract
+      shell: pwsh
+      run: |
+        $url = "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe"
+        $setup = Join-Path $env:RUNNER_TEMP "tesseract-setup.exe"
+        Invoke-WebRequest $url -OutFile $setup
+        $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+        if ($hash -ne "C885FFF6998E0608BA4BB8AB51436E1C6775C2BAFC2559A19B423E18678B60C9") { throw "SHA-256 is $hash" }
+        $p = Start-Process $setup -ArgumentList "/S" -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
