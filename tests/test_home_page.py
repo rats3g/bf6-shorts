@@ -606,3 +606,16 @@ def test_sequel_from_the_card_and_the_review_page(page: Page, make_home):
     page.goto(home.url)
     expect(page.locator('.short[data-name="demo 2"] [data-act=sequel]')).to_be_disabled()
     expect(page.locator('.short[data-name="demo 3"] [data-act=sequel]')).to_have_count(0)
+
+
+def test_escape_closes_the_naming_dialog(page: Page, make_home):
+    home = make_home(unnamed=2)
+    wait_analysed(home)
+    page.goto(home.url)
+    dialog = page.locator("#dlg")
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    page.reload()                                          # as "Later" does: not asked again for these
+    expect(page.locator("#suggest")).to_be_visible()
+    expect(dialog).to_be_hidden()

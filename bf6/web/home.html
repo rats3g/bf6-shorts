@@ -651,7 +651,9 @@ function fmtSize(n) {
 window.addEventListener('pageshow', e => { if (e.persisted && L) { loadLibrary(); loadDisk(); } });   // back from another page
 window.addEventListener('hashchange', () => { if (L) openFromHash(); });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename(); }
+  if (e.key !== 'Escape') return;
+  $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename();
+  if ($('dlg').classList.contains('on')) laterNaming();
 });
 poll();
 setTimeout(loadDisk, 1500);
