@@ -34,6 +34,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python dev\record_demo.py --list     # captioned videos of a feature (record-demo skill)
 .venv\Scripts\python dev\eval_detection.py        # detection on 24 regression clips (eval-detection skill)
 .venv\Scripts\python dev\eval_weapons.py          # weapon naming on kills with a known weapon (tests/eval/weapons)
+.venv\Scripts\python dev\resolve_test.py          # a zip to check the DaVinci Resolve export by hand, in Resolve
 pwsh packaging/build.ps1                          # Windows build -> build/dist/bf6-shorts
 .venv\Scripts\python packaging\test_update_exe.py build\dist\bf6-shorts   # the built exe updating itself
 ```
@@ -100,6 +101,8 @@ Windows paths and Edge above and below:
   share. A new recipe setting goes there, in `presets.PICKS` if a short can change it, and in
   `presets.RECIPE_DEFAULTS`.
 - A short builds with `shorts.short_style` (its style plus its own `style.yaml`), not `find_style`.
+- The Resolve export (`bf6/export.py`) can't be tested here: after a change to the timeline file, send
+  the owner the zip of `dev/resolve_test.py` to open in Resolve.
 - A rendered cut (`work/cuts/`) can be the only copy of a clip that's gone, and is found by its name:
   raising `RENDER_VERSION` or changing what `build.cut_file` hashes loses it, unless `plan_short` also
   looks for the old name (see `before_v012`, and `last_build` for corrected weapons).

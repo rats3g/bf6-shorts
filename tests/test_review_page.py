@@ -1339,7 +1339,7 @@ def test_the_header_fits_in_half_a_screen(page: Page, review):
     page.set_viewport_size({"width": 900, "height": 500})
     open_cut(page, review, 0)
     # As once it's built: the date, Build again and Sequel make the header its widest.
-    page.evaluate("applyBuild({job: null, video: null, built: {built: '2026-12-23T02:25:00', file: 'demo.mp4', size: 1, stale: false}})")
+    page.evaluate("applyBuild({job: null, video: null, built: {built: '2026-12-23T02:25:00', file: 'demo.mp4', size: 1, stale: false}, exports: S.exports})")
     page.evaluate("$('tab-v').hidden = false")
     box = lambda s: page.locator(s).bounding_box()  # noqa: E731
     restore = page.locator("#filter").get_by_role("button", name="Restore 1 skipped")
@@ -1853,3 +1853,54 @@ def test_only_a_moment_can_get_a_star(review):
     with pytest.raises(urllib.error.HTTPError, match="404"):
         api(review, "api/star", {"id": "nope", "on": True})
     assert not (review.root / "stars.txt").exists()
+
+
+def test_export_for_an_editor(page: Page, review):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(review.url)
+    menu, line = page.locator("#expbox .menu"), page.locator("#exports")
+    button = page.get_by_role("button", name="Export")
+    expect(button).to_be_disabled()                               # nothing in the cut list yet
+    accept_all(review)
+    page.reload()
+    button.click()
+    expect(menu).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+
+    button.click()
+    page.get_by_role("menuitem", name="For DaVinci Resolve").click()
+    expect(menu).to_be_hidden()
+    expect(line).to_contain_text("Exported demo.xml", timeout=15000)
+    expect(line).to_contain_text("File > Import > Timeline")
+    assert (review.short / "demo.xml").read_text(encoding="utf-8").count("<marker>") == 8
+
+    button.click()
+    expect(page.locator("#exp-resolve")).to_contain_text("Last exported")
+    page.get_by_role("menuitem", name="One video per cut").click()
+    expect(line).to_contain_text("Exporting one video per cut")
+    expect(page.locator("#renbtn")).to_be_disabled()
+    expect(line).to_contain_text("Exported 3 videos", timeout=60000)
+    expect(page.locator("#renbtn")).to_be_enabled()
+    assert sorted(p.name for p in (review.short / "cuts").iterdir()) == \
+        ["01 triple M4A1, M67.mp4", "02 single SCW-10.mp4", "03 quad B36A4, M4A1.mp4"]
+    for _ in range(2):
+        line.get_by_role("button", name="Hide this").first.click()
+    expect(line).to_be_hidden()
+
+    # One that fails says why, and what to do.
+    clips = json.loads((review.root / "clips.json").read_text(encoding="utf-8"))
+    clip = next(c for c in clips.values() if "22-07-53" in c["name"])       # (its path is the library's all tests share)
+    bad = review.root / "cut off.mp4"
+    with open(clip["path"], "rb") as f:
+        bad.write_bytes(f.read(50000))
+    clip["path"] = str(bad)
+    (review.root / "clips.json").write_text(json.dumps(clips), encoding="utf-8")
+    button.click()
+    page.get_by_role("menuitem", name="One video per cut").click()
+    expect(line).to_contain_text("Not exported. Cut 3 (quad · B36A4, M4A1) couldn't be made", timeout=60000)
+    line.get_by_role("button", name="Details").click()
+    expect(line.locator("pre")).to_contain_text("moov atom not found")
+    expect(page.locator("#bfail")).to_be_hidden()                  # that bar is about builds
+    assert errors == []

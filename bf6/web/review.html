@@ -18,7 +18,7 @@
   /* One line where it fits, else Build and what goes with it move to a second one (and the filter
      text, in a very narrow window, to one of its own). What sticks under it uses its height,
      --head (set in the script). */
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 18px; background: var(--panel);
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 18px; background: var(--panel);
            border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
   header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
   .name { max-width: 100%; }
@@ -26,7 +26,7 @@
   .name input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; width: 240px; }
   .name .bad { color: var(--bad); font-size: 12px; }
   .tabs { white-space: nowrap; }
-  .tabs button { background: none; border: 0; color: var(--muted); padding: 8px 12px; font: inherit; cursor: pointer;
+  .tabs button { background: none; border: 0; color: var(--muted); padding: 8px 9px; font: inherit; cursor: pointer;
                  border-bottom: 2px solid transparent; }
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
   .filter { color: var(--muted); font-size: 12px; flex: 3 1 170px; text-align: right;
@@ -40,7 +40,7 @@
   /* These two texts change all the time: they count with a fixed width, so that the header doesn't
      go to two lines and back, and take the room there is. */
   #status, #bstat { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #status { flex: 1 1 0; width: 0; min-width: 60px; }
+  #status { flex: 1 1 0; width: 0; min-width: 40px; }
   #bstat { flex: 1 1 0; width: 0; min-width: 155px; max-width: 340px; }
   @media (max-width: 700px) { #status:empty { display: none; } }
   main { padding: 18px; }
@@ -94,6 +94,7 @@
   .split .menu button { display: block; width: 100%; text-align: left; white-space: nowrap; background: none; border: 0;
                         color: var(--text); font: inherit; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
   .split .menu button:hover { background: var(--panel); }
+  .split .menu button:disabled { opacity: .45; cursor: default; }
   .split .menu small { display: block; color: var(--muted); }
   .empty { color: var(--muted); padding: 40px; text-align: center; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
@@ -210,10 +211,27 @@
   #bfail .lnk:last-child { margin-left: auto; text-decoration: none; }
   #bfwhy { margin: 8px 0 2px; padding: 8px 10px; max-height: 40vh; overflow: auto; background: #0006; border-radius: 6px;
            font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* Export: its menu, and a line under the header for each export that runs, waits or has ended */
+  #expbox > button.b { border-radius: 6px; }
+  #expbox .menu { bottom: auto; top: calc(100% + 4px); left: auto; right: 0; width: 330px; max-width: calc(100vw - 36px); }
+  #expbox .menu button { white-space: normal; padding: 8px 10px; }
+  #expbox .menu small { font-size: 12px; margin-top: 2px; }
+  #expbox .menu small + small:empty { display: none; }
+  #exports { flex: 1 0 calc(100% + 36px); margin: 4px -18px -10px; font-size: 14px; }
+  #exports > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 9px 18px; background: var(--panel2); border-top: 1px solid var(--line); }
+  #exports > .done { border-top-color: var(--ok); } #exports > .failed { background: #4a2020; border-top-color: var(--bad); }
+  #exports .sub { flex: 1 0 100%; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } #exports .sub.warn { color: var(--warn); }
+  #exports .bar { background: var(--line); }
+  #exports .lnk { color: var(--text); text-decoration: underline; font-size: 14px; }
+  #exports .lnk.x { margin-left: auto; text-decoration: none; }
+  #exports pre { flex: 1 0 100%; margin: 4px 0 2px; padding: 8px 10px; max-height: 40vh; overflow: auto; background: #0006; border-radius: 6px;
+                 font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #bfail:not([hidden]) + #exports { margin-top: 0; }
   #offline { background: #4a2020; border-bottom: 1px solid var(--bad); padding: 9px 18px; font-size: 14px; }
-  .build { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 10px; }
+  .build { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 8px; }
   .build button { white-space: nowrap; }
   .build label { color: var(--muted); font-size: 13px; }
+  @media (max-width: 1700px) { .build label { position: absolute; clip-path: inset(50%); } }      /* only read out: the menu's title says it too */
   .build select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
                   padding: 4px 6px; font: inherit; font-size: 13px; }
   #bstat:empty { display: none; }
@@ -311,6 +329,13 @@
     <select id="bstyle" onchange="setStyle(this.value)"></select>
     <button class="lnk" id="bchg" onclick="openStyle()" title="Change the style for this short only">Customize</button>
     <button class="b accept" id="buildbtn" onclick="build(event)" title="Render the cut list into a video">Build</button>
+    <div class="split" id="expbox"><button class="b" id="expbtn" onclick="toggleExport(event)" aria-haspopup="menu" aria-expanded="false"
+        title="Go on with this short in a video editor">Export &#9662;</button>
+      <div class="menu" role="menu" aria-label="Export">
+        <button role="menuitem" id="exp-resolve" onclick="exportAs('resolve')">For DaVinci Resolve
+          <small>A timeline file: your cuts in order, linked to the recordings, with every audio track and a marker at each kill</small><small></small></button>
+        <button role="menuitem" id="exp-cuts" onclick="exportAs('cuts')">One video per cut
+          <small>The full picture with your trims and every audio track, no texts or transitions</small><small></small></button></div></div>
     <button class="b" id="sequelbtn" onclick="sequel()" hidden>Sequel</button>
     <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
   </div>
@@ -321,6 +346,7 @@
       <button class="lnk" onclick="hushed = S.job.id; renderBuild()" title="Hide this" aria-label="Hide this">&times;</button></div>
     <pre id="bfwhy" hidden></pre>
   </div>
+  <div id="exports" hidden></div>
 </header>
 <div id="offline" role="alert" hidden>The tool isn't answering, so changes aren't saved. Is its window still open?</div>
 <main>
@@ -456,7 +482,8 @@ Keys.list([
   {title: 'Cut list', keys: [['I', 'set In at the playhead'], ['O', 'set Out at the playhead'], ['X', 'split here'], ['P', 'play the cut'],
     ['Space', 'play or pause; on a button you went to with Tab: press it'], ['← →', 'a frame back or on'], ['Shift+← →', 'a second back or on'],
     ['Esc', 'stop Play all']]},
-  {title: 'Every tab', keys: [['U or Ctrl+Z', 'undo the last accept, skip, removed or split cut, or style reset, until the next change']]},
+  {title: 'Every tab', keys: [['U or Ctrl+Z', 'undo the last accept, skip, removed or split cut, or style reset, until the next change'],
+    ['Esc', 'close the Export menu']]},
   {title: 'In a field', keys: [['Enter or Esc', "done with the Weapon filter or a cut's text"], ['Enter', 'save the new name (Rename), or what the short picks (Change…)'],
     ['Esc', 'leave it as it was (Rename, Change…)']]},
 ]);
@@ -515,7 +542,7 @@ async function load() {
     fillStyle();
     readHash();
     if (early) early();
-    if (building()) pollBuild();
+    if (busy()) pollBuild();
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
   if (picks) countPicks();
@@ -1462,7 +1489,9 @@ function followVideo() {
 const building = () => !!S.job && ['running', 'waiting'].includes(S.job.state);
 const inLine = n => n === 1 ? 'Next in line' : `Waiting (${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'} in line)`;
 const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
-function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; renderBuild(); }
+const exporting = () => Object.values(S.exports).some(x => x.job && ['running', 'waiting'].includes(x.job.state));
+const busy = () => building() || exporting();
+function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.exports = b.exports; renderBuild(); }
 async function refreshBuild() { applyBuild(await (await req('api/build')).json()); }
 async function build(e) {
   if (e.detail > 1) return;      // a double-click must not take it out of the line again
@@ -1479,7 +1508,7 @@ async function build(e) {
   const res = await r.json();
   if (!r.ok) { $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not start the build'; return; }
   applyBuild(res);
-  if (building()) pollBuild(); else clearTimeout(pollBuild.t);
+  if (busy()) pollBuild(); else clearTimeout(pollBuild.t);
 }
 // A new short with this one's recipe and style, from the moments it left over.
 async function sequel() {
@@ -1494,8 +1523,69 @@ async function pollBuild() {
   const was = building() && S.job.id;
   await refreshBuild();
   clearTimeout(pollBuild.t);
-  if (building()) pollBuild.t = setTimeout(pollBuild, 700);
-  else if (was && S.job && S.job.id === was && S.job.state === 'done') show('v');
+  if (busy()) pollBuild.t = setTimeout(pollBuild, 700);
+  if (was && !building() && S.job && S.job.id === was && S.job.state === 'done') show('v');
+}
+// Export: for a video editor (api/export, bf6/export.py), in line with the builds. A line under the
+// header follows each kind; how one ended stays until its x, and is only said where it was seen running.
+const EXPORTS = {resolve: 'the timeline for DaVinci Resolve', cuts: 'one video per cut'};
+const exSeen = new Set(), exHushed = new Set(), exOpen = new Set();       // ids of jobs
+function toggleExport(e) {
+  e.stopPropagation();
+  const on = $('expbox').classList.toggle('open');
+  $('expbtn').setAttribute('aria-expanded', on);
+}
+function closeExport() { $('expbox').classList.remove('open'); $('expbtn').setAttribute('aria-expanded', false); }
+document.addEventListener('click', closeExport);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('expbox').classList.contains('open')) { e.stopImmediatePropagation(); closeExport(); $('expbtn').focus(); }
+}, true);
+async function exportAs(kind, cancel) {
+  closeExport();
+  if (!cancel) {
+    if (txTimer) saveText();
+    await saving;        // it exports the cut list as saved
+  }
+  const r = await req(cancel ? 'api/export-cancel' : 'api/export', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({kind})});
+  const res = await r.json();
+  if (!r.ok) { status(res.error || 'Could not start the export'); return; }
+  if (!cancel && res.exports[kind].job) exSeen.add(res.exports[kind].job.id);
+  applyBuild(res);
+  if (busy()) pollBuild(); else clearTimeout(pollBuild.t);
+}
+async function openExport(kind) {
+  await req('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({export: kind})});
+}
+function exportLine(kind, j) {
+  const what = EXPORTS[kind], x = `<button class="lnk x" onclick="exHushed.add(${j.id}); renderExports()" title="Hide this" aria-label="Hide this">&times;</button>`;
+  if (j.state === 'waiting') return `<div><span>${inLine(j.position)}: <b>${what}</b></span>
+    <button class="lnk" onclick="exportAs('${kind}', true)">Don't export</button></div>`;
+  if (j.state === 'running') return `<div><span>Exporting <b>${what}</b></span>
+    <div class="bar ${j.progress == null ? 'busy' : ''}"><i style="width:${j.progress == null ? '' : (j.progress * 100).toFixed(0) + '%'}"></i></div>
+    <span>${esc(j.left || (j.last || 'Starting…').trim())}</span></div>`;
+  if (j.state === 'failed') return `<div class="failed" role="alert"><span><b>Not exported.</b> ${esc(j.error)}</span>
+    ${j.details ? `<button class="lnk" aria-expanded="${exOpen.has(j.id)}" onclick="exOpen.delete(${j.id}) || exOpen.add(${j.id}); renderExports()">Details</button>` : ''}${x}
+    ${j.details && exOpen.has(j.id) ? `<pre>${esc(j.details)}</pre>` : ''}</div>`;
+  const got = j.result, whys = {};
+  for (const c of got.left_out) (whys[c.why] = whys[c.why] || []).push(c.n);
+  const left = Object.entries(whys).map(([why, ns]) => `Cut ${ns.join(', ')} left out: ${why}.`).join(' ');
+  return `<div class="done" role="status"><span><b>Exported</b> ${kind === 'cuts' ? `${got.files} video${got.files === 1 ? '' : 's'} to the short's folder <b>cuts</b>` : `<b>${esc(got.file)}</b>`}</span>
+    <button class="lnk" onclick="openExport('${kind}')">Open folder</button>${x}
+    ${kind === 'resolve' ? `<div class="sub">In Resolve: File &gt; Import &gt; Timeline, and pick this file.${got.tracks ? ` Audio tracks: ${esc(got.tracks)}.` : ''} Audio your cuts don't use is there too, but switched off.</div>` : ''}
+    ${left ? `<div class="sub warn">${esc(left)}</div>` : ''}</div>`;
+}
+function renderExports() {
+  let html = '';
+  for (const [kind, {job: j, made}] of Object.entries(S.exports)) {
+    const on = j && ['running', 'waiting'].includes(j.state);
+    if (on) exSeen.add(j.id);
+    if (j && !exHushed.has(j.id) && (on || j.state === 'failed' || exSeen.has(j.id))) html += exportLine(kind, j);
+    $('exp-' + kind).disabled = !!on;
+    $('exp-' + kind).lastElementChild.textContent = made ? 'Last exported ' + when(made) : '';
+  }
+  $('expbtn').disabled = !S.cutlist.length;
+  $('exports').hidden = !html;
+  if ($('exports').dataset.html !== html) { $('exports').dataset.html = html; $('exports').innerHTML = html; }     // not at every poll: a button keeps its focus
 }
 // Why the last build failed: a bar under the header, until the next build or its x.
 let hushed = null;       // the failed build whose bar was closed
@@ -1539,7 +1629,7 @@ function renderBuild() {
   sq.disabled = running || !left;
   sq.title = left ? `New short with the same recipe and style, from the ${left} moment${left > 1 ? 's' : ''} this one left over`
     : 'No moments left: this short used or skipped all that match its recipe';
-  $('renbtn').disabled = $('rengo').disabled = running || wait;
+  $('renbtn').disabled = $('rengo').disabled = running || wait || exporting();
   $('bstyle').disabled = running;
   $('stfs').disabled = running;   // the build has read the style
   renderStyleHead();
@@ -1553,7 +1643,7 @@ function renderBuild() {
   else if (S.built && S.built.stale) { st.className = 'warn'; st.textContent = 'Changed since the last build'; st.title = ''; }
   else if (S.built) { st.textContent = 'Built ' + when(S.built.built); st.title = S.built.file; }
   else st.textContent = '';
-  renderFailed(); renderTitle();
+  renderFailed(); renderExports(); renderTitle();
   $('tab-v').hidden = !S.video;
   if (S.video) {
     const v = $('bv');
