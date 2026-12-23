@@ -185,7 +185,7 @@ def test_log_and_progress_reach_the_sinks(monkeypatch):
 # ---------------------------------------------------------------- analysis
 def test_analysis_waits_for_player_name(data, jobs):
     (ROOT / "config.yaml").write_text("clip_sources: [clips/]\n", encoding="utf-8")
-    with pytest.raises(H.Refused, match="Set player_name"):
+    with pytest.raises(H.Refused, match="your name on the home page"):
         H.start_analysis("new")
     assert not jobs.current
 

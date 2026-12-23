@@ -12,11 +12,13 @@ Ideas under *Proposed* are not agreed yet.
    weapons (added 2026-12-18) and style; build, play, open folder; Update button. One server for all pages
    (`/short/<name>/`, `/kills/`, `/presets/`). Not done: stopping a running analysis from the page
    (close the window; it resumes next time).
-2. **First-run setup.** Choose clip folders with a folder picker instead of editing
-   `config.yaml` in Notepad, and find the player's name automatically: `bf6/names.py`
-   already finds the "▸" marker and reads the name after it, so it can list the most common
-   names in the clips for the player to confirm. The home page shows a notice until
-   `player_name` is set; this would replace it.
+2. ~~**First-run setup.**~~ Done 2026-12-23 (`bf6/settings.py`, `web/settings.js`): until a name is set the
+   home page starts with a form: clip folders (one named after the game is there already, others are
+   offered, a picker on the page) and the name, read after the "▸" marker in the newest clips
+   (`names.suggest`) and shown with a picture of the feed, to pick, correct or type. *Change…* in the Clips
+   panel opens it later. On the regression clips (`dev/eval_names.py`) both players' names come first; of
+   24 clips alone 21 give the right one, 2 show no name and 1, with the name still drawn green, a
+   misspelled one that is marked as unsure. Not done: subfolders of a folder (a `**` pattern in `config.yaml`).
 3. ~~**Build from the review page.**~~ Done 2026-12-17: Build button with progress; the
    Video tab plays the short and opens its folder; says when the cut list changed since.
 - ~~**Recipes and styles from the page.**~~ Done 2026-12-18 (`/presets/`, `bf6/presets.py`):

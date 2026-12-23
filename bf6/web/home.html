@@ -139,6 +139,23 @@
   #ph-list { margin-bottom: 14px; } #ph-list > div { display: flex; gap: 8px; align-items: center; padding: 4px 0; } #ph-list .lnk { margin-left: auto; }
   #ph-help { margin: 0 0 14px; } #ph-help ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; } #ph-help li { margin-bottom: 6px; }
   #ph-help select { min-width: 0; }
+  #setup .step { padding: 4px 0 16px; } #setup .step > b { display: block; margin-bottom: 8px; font-size: 15px; }
+  .fold { display: flex; gap: 12px; align-items: baseline; padding: 5px 10px; margin-bottom: 6px; background: var(--panel2); border-radius: 6px; }
+  .fold .p { overflow-wrap: anywhere; } .fold .lnk { margin-left: auto; font-size: 12px; white-space: nowrap; }
+  #st-suggest { margin: 0 0 8px; } #st-suggest .b { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  #st-finding { max-width: 480px; margin-bottom: 10px; }
+  #st-names { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; } #st-names:empty { display: none; }
+  .nm { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; color: var(--text);
+        font: inherit; text-align: left; cursor: pointer; max-width: 100%; }
+  .nm:hover { border-color: #46505e; } .nm[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .nm img { height: 42px; max-width: 100%; object-fit: cover; object-position: left; border-radius: 4px; } .nm .sub { margin-left: 8px; }
+  #st-hint { font-size: 13px; margin-top: 6px; min-height: 18px; } #st-err { margin-left: 4px; }
+  #pickdlg .dialog { width: min(620px, 92vw); max-width: none; }
+  #pk-form { display: flex; gap: 8px; margin-bottom: 10px; } #pk-path { flex: 1; min-width: 0; }
+  #pk-list { height: 300px; max-height: 45vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px; margin-bottom: 10px; }
+  #pk-list button { display: block; width: 100%; background: none; border: 0; border-radius: 4px; padding: 6px 10px; color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+  #pk-list button::before { content: "\1F4C1"; margin-right: 8px; } #pk-list button:hover { background: var(--panel2); } #pk-list .sub { padding: 8px 10px; }
+  #cfgline { margin-top: 8px; overflow-wrap: anywhere; }
   #offline { display: none; }
   #offline.on { display: block; }
 </style>
@@ -161,6 +178,32 @@
 <main>
   <div class="notice" id="offline">The tool isn't answering. Is its window still open?</div>
   <div class="notice" id="config" hidden></div>
+  <section class="panel" id="setup" style="scroll-margin-top:64px" hidden>
+    <h2 id="st-t"></h2>
+    <form id="st-form">
+      <div class="step">
+        <b>Where are your clips?</b>
+        <div id="st-folders"></div>
+        <div class="row" id="st-suggest"></div>
+        <button type="button" class="b" id="st-add">Add a folder…</button>
+      </div>
+      <div class="step">
+        <b><label for="st-name">Your name, as the kill feed shows it</label></b>
+        <div id="st-finding" hidden><div class="sub" id="st-clip" role="status"></div><div class="bar" id="st-bar"><i></i></div></div>
+        <div id="st-names"></div>
+        <div class="row">
+          <input type="text" id="st-name" maxlength="64" placeholder="Your name" spellcheck="false" autocomplete="off">
+          <button type="button" class="b" id="st-find">Find it in my clips</button>
+        </div>
+        <div id="st-hint"></div>
+      </div>
+      <div class="row">
+        <button class="b accept" id="st-save">Save</button>
+        <button type="button" class="b" id="st-cancel">Cancel</button>
+        <span class="bad" id="st-err"></span>
+      </div>
+    </form>
+  </section>
   <div class="suggest" id="suggest" hidden>
     <div><div class="t" id="sg-t"></div><div class="sub" id="sg-s"></div></div>
     <a class="b accept" href="/kills/" id="sg-go">Name them</a>
@@ -215,6 +258,7 @@
     <div id="astate">Loading…</div>
     <div class="bar" id="abar" hidden><i></i></div>
     <div class="sub" id="asub"></div>
+    <div class="unread" id="st-note" hidden></div>
     <div class="unread" id="writing" hidden></div>
     <div class="unread" id="unread" hidden></div>
     <div class="row abuttons">
@@ -223,6 +267,7 @@
       <button class="b" id="a-redetect" onclick="analyse('redetect')" title="Find the kills in every clip again (as long as the first analysis)">Re-detect all kills</button>
     </div>
     <div class="sub" style="margin-top:8px">New clips are also checked for each time the tool starts.</div>
+    <div class="sub" id="cfgline" hidden><span id="cfgtext"></span> <button class="lnk" id="cfgedit" onclick="Settings.open()">Change…</button></div>
     <details id="logbox"><summary>Log</summary><pre id="log"></pre></details>
   </section>
 
@@ -270,6 +315,22 @@
       <button class="b" onclick="closeDelete()">Cancel</button>
       <button class="b danger" id="del-go" onclick="deleteShort()">Delete</button>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="pickdlg">
+  <div class="dialog" role="dialog" aria-labelledby="pk-t">
+    <h3 id="pk-t">Add a clip folder</h3>
+    <form id="pk-form">
+      <button type="button" class="b" id="pk-up" title="The folder above this one">Up</button>
+      <input type="text" id="pk-path" aria-label="Folder" placeholder="Paste a path, or click through the folders" spellcheck="false" autocomplete="off">
+      <button class="b">Go</button>
+    </form>
+    <p class="bad" id="pk-err" hidden></p>
+    <div id="pk-list"></div>
+    <div class="row"><span class="sub" id="pk-n" style="margin-right:auto"></span>
+      <button type="button" class="b" id="pk-cancel">Cancel</button>
+      <button type="button" class="b accept" id="pk-use">Use this folder</button></div>
   </div>
 </div>
 
@@ -338,8 +399,9 @@
 </div>
 
 <script src="/keys.js"></script>
+<script src="/settings.js"></script>
 <script>
-Keys.list([{title: 'Home page', keys: [['Esc', 'close the video or dialog that is open'], ['Enter', 'save (Rename, Mark as posted); in Add a weapon: add it']]}]);
+Keys.list([{title: 'Home page', keys: [['Esc', 'close the video or dialog that is open'], ['Enter', 'save (Rename, Mark as posted, your name); in Add a weapon: add it; in Add a clip folder: go to that path']]}]);
 let H = null, L = null, logSeq = 0, seen = {}, pollT = null, restarting = false, nameTouched = false, matchT = null, picked = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -438,8 +500,12 @@ function render() {
   else st.textContent = '';
 
   const cfg = $('config');
-  cfg.hidden = !H.config.problem;
-  cfg.innerHTML = H.config.problem ? `<b>Before the first analysis:</b> ${esc(H.config.problem)}` : '';
+  cfg.hidden = !H.config.problem || H.config.setup;      // (the form below says it)
+  cfg.textContent = H.config.problem;
+  Settings.update(H.config);
+  $('cfgline').hidden = !!H.config.problem;
+  $('cfgtext').textContent = `Your name: ${H.config.name} · Clip folder${H.config.folders.length === 1 ? '' : 's'}: ${H.config.folders.join(', ')}`;
+  $('cfgedit').disabled = running(H.jobs.analyse);
 
   const c = H.counts, sg = $('suggest');
   sg.hidden = !(c.unnamed || c.lowconf);
@@ -1054,7 +1120,7 @@ window.addEventListener('pageshow', e => { if (e.persisted && L) { loadLibrary()
 window.addEventListener('hashchange', () => { if (L) openFromHash(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename(); closePosted(); closePhone(); closeNotes();
+  $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename(); closePosted(); closePhone(); closeNotes(); Settings.closePicker();
   if ($('dlg').classList.contains('on')) laterNaming();
 });
 poll();

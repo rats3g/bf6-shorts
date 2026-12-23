@@ -210,9 +210,9 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
                     r.update(weapon="", method="", confidence=r.get("detect_conf", r["confidence"]))
             K.save(rows)
     if stage in (None, 2) and (p["detect"] or p["deaths"]):
-        from .names import ensure
+        from .names import ensure, not_found
         if not ensure(cfg, clips, p["detect"] + p["deaths"]):
-            raise SystemExit(1)
+            raise SystemExit(not_found(cfg["player_name"]))
     if stage in (None, 2):
         run_detection(clips, p["detect"], cfg, workers)
         run_detection(clips, p["deaths"], cfg, workers, deaths_only=True)

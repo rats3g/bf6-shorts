@@ -93,8 +93,8 @@ def load_config() -> dict:
     if not CONFIG.exists():
         if CONFIG_EXAMPLE.exists():
             atomic_write_text(CONFIG, CONFIG_EXAMPLE.read_text(encoding="utf-8"))
-            log(f"Created {CONFIG}.\nOpen it, set clip_sources (your clip folders) and player_name"
-                f" (your name as the kill feed shows it), then run {CMD} again.")
+            log(f"Created {CONFIG}.\nRun `{CMD} home`: the page asks for your clip folders and your name. Or open the file,"
+                f" set clip_sources and player_name (your name as the kill feed shows it), then run {CMD} again.")
             sys.exit(0)
         else:
             atomic_write_text(CONFIG, "clip_sources: [clips/]\n")

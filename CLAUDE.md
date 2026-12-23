@@ -36,6 +36,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python dev\explore.py prove tests/test_x.py::test_y   # fails without the uncommitted fix, passes with it? (explore skill)
 .venv\Scripts\python dev\eval_detection.py        # detection on 24 regression clips (eval-detection skill)
 .venv\Scripts\python dev\eval_weapons.py          # weapon naming on kills with a known weapon (tests/eval/weapons)
+.venv\Scripts\python dev\eval_names.py            # the name the first-run setup suggests, on the regression clips
 .venv\Scripts\python dev\resolve_test.py          # a zip to check the DaVinci Resolve export by hand, in Resolve
 pwsh packaging/build.ps1                          # Windows build -> build/dist/bf6-shorts
 .venv\Scripts\python packaging\test_update_exe.py build\dist\bf6-shorts   # the built exe updating itself
@@ -98,6 +99,9 @@ Windows paths and Edge above and below:
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).
+- The first-run form (bf6/settings.py, `web/settings.js`) changes config.yaml only through `with_setting`, which
+  keeps its comments. Its `api/settings...` are POST only: a GET with a path could be sent by any web page.
+  `BF6_VIDEOS` is where it looks for folders to suggest (tests/conftest.py: an empty place).
 - The phone page is another server (bf6/phone.py), on a home network address, plain http. It has only the
   actions in its `Handler.GET` and `Handler.POST` and gets three functions of home.py (`H.PHONE`): never hand it
   home's `Handler` or `/media/`. Everything but the sign-in page needs the cookie; tests/test_phone.py tries every
