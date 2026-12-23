@@ -296,6 +296,11 @@ def test_rendered_cuts_keep_their_file_names():
     assert B.cut_file(seg, {}).stem == "d19d42c1620574a9"
     assert B.cut_file(seg, drawn).stem == "ca238516e154a6f8"
     assert B.cut_file({**seg, "in": 10.5, "continues": True}, drawn).stem == "d7dc33fc3fcafd1f"
+    punch = {"enabled": True, "zoom": 12, "duration": 0.35}
+    assert B.cut_file(seg, {"punch_in": {**punch, "enabled": False}}).stem == "d19d42c1620574a9"
+    assert B.cut_file({**seg, "in": 7.0}, {"punch_in": punch}).stem != "d19d42c1620574a9"
+    no_kill = {**seg, "in": 11.5}                                          # nothing to zoom in on
+    assert B.cut_file(no_kill, {"punch_in": punch}) == B.cut_file(no_kill, {})
 
 
 def test_a_missing_clips_trimmed_cut_keeps_its_rendered_file(lib):

@@ -188,13 +188,10 @@ beside the filter text at the top of the review page.
 
 ![A panel to change the short's filter](docs/ideas/change-what-a-short-picks.jpg)
 
-**P6. Punch-in on each kill.** A style option: a quick zoom (say 12%) at every kill that eases back
-in a third of a second. Tried with ffmpeg on one 6 s cut at 1080x1920: 4.6 s to render, 4.0 s without.
-- Where: `build.cut_filters` and its twin `drawStyled` in `web/style.js`; `presets.py` for the
-  setting and its form. Off by default, and out of `cut_file`'s key while off, so nothing already
-  rendered is lost.
-- Size M, complexity medium (preview and build must match), risk low while off. Value high: the
-  usual look of kill shorts, now only possible in another editor.
+~~**P6. Punch-in on each kill.**~~ Done 2026-12-23: *Punch-in on kills* in a style's form (`punch_in`:
+zoom 12%, back in 0.35 s; `build.punch_filters`), for a style or one short, live in the preview. Off by
+default; cuts rendered without it keep their files. It zooms the framed picture, not the texts, and
+costs no noticeable time (6 s at 1080x1920: 4.8 s with and without). Only at the kills of the cut's own moment.
 
 ![The same frame without and with the zoom](docs/ideas/punch-in-on-kills.jpg)
 

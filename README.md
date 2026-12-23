@@ -431,12 +431,12 @@ style of your own), at any time after the short was made. It's written to the sh
 `recipe.yaml`; the page then says the video is out of date until you build again.
 
 **Customize**, beside it (or the *Style* tab over the cut list), changes that style for this
-short only: framing, size, title cards, kill counter, watermark, transitions, music and the
+short only: framing, size, punch-in on kills, title cards, kill counter, watermark, transitions, music and the
 rest, with the same form as the *Recipes and styles* page.
 
-- Beside the recording, the cut editor shows the cut in the short's style, live: framing, title
-  card, kill counter and watermark change as you edit, also while it plays. Editing a title card
-  or the kill counter while paused jumps to where it shows; ◀ ▶ go to another cut. Transitions,
+- Beside the recording, the cut editor shows the cut in the short's style, live: framing, punch-in,
+  title card, kill counter and watermark change as you edit, also while it plays. Editing the
+  punch-in, a title card or the kill counter while paused jumps to where it shows; ◀ ▶ go to another cut. Transitions,
   sound settings, intro and outro are only in the build.
 - Changes are saved as you make them. Changed settings are blue, with ↺ to go back to the
   style's; *Reset all* drops every change (*Undo* brings them back).
@@ -523,7 +523,7 @@ vertical at 60 fps with hard cuts, center-cropped, and nothing added on top of t
 - `vertical-2k`: 1440×2560.
 - `vertical-4k`: 2160×3840.
 
-Title cards, a kill counter, a watermark, transitions or music: make a style of your own on
+A punch-in on kills, title cards, a kill counter, a watermark, transitions or music: make a style of your own on
 the *Recipes and styles* page, starting from one of these. Shorts made with the styles of
 earlier versions (`shorts`, `shorts-plain`, `montage`, `clean`) build with `vertical-1080p`
 once an update has removed them; one of those you edited is kept and still used.
@@ -540,6 +540,8 @@ Settings:
   - `fit`: the whole frame with black bars.
 - **transition**: any ffmpeg xfade type (`fade`, `wipeleft`, `slideup`, `circleopen`, …)
   with a duration, or `cut`.
+- **punch_in**: a quick zoom at every kill (`zoom: 12` is 12% closer) that eases back within
+  `duration` seconds. Off unless you turn it on; texts on top don't zoom.
 - **intro / outro**: optional clips added at the start and end.
 - **title_cards**: text using `{label}`, `{kills}` and `{weapons}`, plus position, size,
   duration and `margin` (a number or `{x, y}`, in pixels at 1080p). On a vertical short,

@@ -1596,7 +1596,7 @@ function styleEdited(e) {
   if (!c || c.missing || !vid || !vid.paused || !e) return;
   const at = t => vid.currentTime = Math.max(0, t - c.preview_start), id = e.target.id;
   if (id.startsWith('s-tc') && (d.title_cards.enabled || (c.text || '').trim()) && !shown.title) at(c.in);
-  else if (id.startsWith('s-kc') && d.overlays.kill_counter.enabled && !shown.counter) {
+  else if (id.startsWith('s-kc') && d.overlays.kill_counter.enabled && !shown.counter || id.startsWith('s-pi') && d.punch_in.enabled && !shown.punch) {
     const ks = c.kill_times.filter(t => t >= c.in && t < c.out);
     if (ks.length) at(ks[ks.length - 1] + 0.05);
   }

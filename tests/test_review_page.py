@@ -646,6 +646,26 @@ def test_customize_the_style_for_this_short(page: Page, review):
     assert (review.root / "styles" / "vertical-1080p.yaml").read_text(encoding="utf-8") == shipped
 
 
+def test_the_live_preview_punches_in_on_a_kill(page: Page, review):
+    accept_all(review)                                                    # kills at 10, 12.5 and 15
+    page.goto(review.url + "#cut/0/style")
+    page.wait_for_function("() => vid && vid.readyState >= 2 && !vid.seeking")
+    page.check("#s-pi")                                                   # paused before the kills: goes to one
+    page.wait_for_function("() => !vid.seeking && drawStage().punch")
+    wait_until(lambda: own_style(review) == {"punch_in": {"enabled": True}}, what="the change")
+    page.locator("#s-piz").fill("50")
+    page.locator("#s-pid").fill("1")
+    zoom = """t => { const g = CanvasRenderingContext2D.prototype, f = g.setTransform, z = [];
+        g.setTransform = function (...a) { z.push(a[0]); return f.apply(this, a); };
+        const cv = document.getElementById('sv'), c = S.cutlist[0], shown = drawStyled(cv, vid, own.data, {...c, offset: 0}, t);
+        g.setTransform = f; return [+(z[1] / z[0]).toFixed(3), shown.punch, z[2] === z[0]]; }"""
+    assert page.evaluate(zoom, 9.9) == [1, False, True]
+    assert page.evaluate(zoom, 10) == [1.5, True, True]                   # the texts after it aren't zoomed
+    assert page.evaluate(zoom, 10.5) == [1.125, True, True]               # as build.punch_filters: 1 + .5 * (1 - .5)^2
+    assert page.evaluate(zoom, 11) == [1, False, True]
+    assert page.evaluate(zoom, 12.5) == [1.5, True, True]
+
+
 def test_the_live_preview_keeps_its_picture_while_the_video_jumps(page: Page, review):
     accept_all(review)
     open_cut(page, review, 0)

@@ -132,10 +132,35 @@ def margins(cfg: dict, default: int, s: float) -> tuple[int, int]:
     return int(float(m) * s), int(float(m) * s)
 
 
+def punch_kills(style: dict, seg: dict) -> list[float]:
+    """The kills a cut zooms in on (style: punch_in), from its start. Also one just before it that is
+    still easing back: a cut split right after a kill plays on as it did."""
+    pi = style.get("punch_in") or {}
+    if not pi.get("enabled"):
+        return []
+    first = seg["in"] - float(pi.get("duration", 0.35))
+    return [t - seg["in"] for t in sorted(seg.get("kill_times") or []) if first < t < seg["out"]]
+
+
+def punch_filters(style: dict, seg: dict, W: int, H: int) -> list[str]:
+    """The zoom on each kill, on the framed picture (texts go on top, unzoomed): at once to its
+    full size, then back, slower and slower. A next kill meanwhile starts it again."""
+    kills = punch_kills(style, seg)
+    if not kills:
+        return []
+    pi = style["punch_in"]
+    d = float(pi.get("duration", 0.35))
+    ends = [min(t + d, n) for t, n in zip(kills, kills[1:] + [math.inf])]
+    z = "+".join(f"gte(t,{t:.3f})*lt(t,{e:.3f})*pow(1-(t-{t:.3f})/{d:.3f},2)" for t, e in zip(kills, ends))
+    z = f"(1+{float(pi.get('zoom', 12)) / 100:.4f}*({z}))"
+    return [f"scale=w='{W}*{z}':h='{H}*{z}':eval=frame", f"crop={W}:{H}", "setsar=1"]
+
+
 def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool) -> str:
     s = min(W, H) / 1080          # text scales with the short side, so vertical output isn't oversized
     out = style.get("output") or {}
     vf = [framing_filters(out, W, H), "setsar=1", f"fps={fps}", "format=yuv420p"]
+    vf += punch_filters(style, seg, W, H)
     if overlays:
         font = font_path()
         dur = seg["out"] - seg["in"]
@@ -192,6 +217,8 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
     trimmed = any(t < seg["in"] for t in seg.get("kill_times") or [])
     if counter and trimmed and not before_v012:
         key["counts"] = "shown"         # v0.11 counted kills trimmed off the start too
+    if punch_kills(style, seg):
+        key["punch_in"] = [float(style["punch_in"].get(k, v)) for k, v in (("zoom", 12), ("duration", 0.35))]
     if seg.get("text") and overlays:
         key["text"] = seg["text"]       # in place of the title card, also on a split cut's next part
     elif seg.get("continues") and overlays and (style.get("title_cards") or {}).get("enabled"):
