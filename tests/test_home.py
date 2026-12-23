@@ -1012,8 +1012,8 @@ def test_update_from_the_page_installs_and_hands_over(data, jobs, monkeypatch):
     monkeypatch.setattr(H, "FROZEN", True)
     monkeypatch.setattr(U, "current", lambda: "v0.5.0")
     monkeypatch.setattr(H, "_latest", {"tag": "v0.6.0", "page": "https://example.invalid/notes"})
-    assert H.update_status() == {"current": "v0.5.0", "available": "v0.6.0", "page": "https://example.invalid/notes",
-                                 "note": ""}
+    assert H.update_status() == {"current": "v0.5.0", "available": "v0.6.0", "can_check": True,
+                                 "page": "https://example.invalid/notes", "note": ""}
     installed, handed = [], []
     monkeypatch.setattr(U, "install", lambda info: installed.append(info["tag"]))
     monkeypatch.setattr(U, "run_new", lambda argv: handed.append(argv) or 0)
@@ -1038,6 +1038,51 @@ def test_update_from_the_page_installs_and_hands_over(data, jobs, monkeypatch):
     assert handed == [["home", "--no-browser", "--port", str(port)]]
     with pytest.raises(H.Refused, match="Restarting"):
         jobs.start("analyse", "Analyzing new clips", lambda job: None)
+
+
+def test_check_for_updates_asks_github_right_away(server, monkeypatch, tmp_path):
+    st, res = call(server + "api/check-update", {})
+    assert st != 200 and "git pull" in res["error"]                      # from source
+    monkeypatch.setattr(H, "FROZEN", True)
+    monkeypatch.setattr(U, "current", lambda: "v0.5.0")
+    monkeypatch.setattr(H, "_latest", {})
+    monkeypatch.setattr(U, "CHECK_FILE", tmp_path / "update-check.json")
+    U.CHECK_FILE.write_text(json.dumps({"tag": "v0.5.0", "checked": time.time(), "declined": "v0.4.0"}))
+    release = {"tag": "v0.5.0", "url": "", "size": 0, "sha256": "", "page": "https://example.invalid/notes"}
+    monkeypatch.setattr(U, "latest", lambda timeout=15: dict(release))
+    st, res = call(server + "api/check-update", {})
+    assert st == 200 and res["available"] is None
+    release["tag"] = "v0.6.0"                                            # out since the check just now
+    st, res = call(server + "api/check-update", {})
+    assert st == 200 and res["available"] == "v0.6.0" and H.update_status() == res
+    saved = json.loads(U.CHECK_FILE.read_text())
+    assert saved["tag"] == "v0.6.0" and saved["declined"] == "v0.4.0"
+
+    def offline(timeout=15):
+        raise OSError("no network")
+
+    monkeypatch.setattr(U, "latest", offline)
+    st, res = call(server + "api/check-update", {})
+    assert st != 200 and "Could not reach GitHub" in res["error"]
+    assert H.update_status()["available"] == "v0.6.0"                    # still known
+
+
+def test_an_open_home_page_checks_again_until_an_update_installs(jobs, monkeypatch):
+    checks = []
+
+    def check():
+        checks.append(1)
+        if len(checks) == 1:
+            raise PermissionError("work/ is read-only")                  # doesn't end the checking
+        if len(checks) == 3:
+            jobs.blocked = "Restarting with the new version ..."
+
+    monkeypatch.setattr(H, "check_update", check)
+    monkeypatch.setattr(H, "LOOK_EVERY", 0)
+    t = threading.Thread(target=H.keep_checking, daemon=True)
+    t.start()
+    t.join(10)
+    assert not t.is_alive() and len(checks) == 3
 
 
 def test_update_refused_from_source_or_when_up_to_date(monkeypatch):

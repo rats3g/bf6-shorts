@@ -21,6 +21,9 @@
   #analysis { scroll-margin-top: 64px; }
   #ustat { font-size: 12px; color: var(--muted); }
   #ustat.bad { color: var(--bad); }
+  #ucheck { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+  #ucheck:hover { color: var(--text); }
+  #ucheck:disabled { text-decoration: none; cursor: default; }
   main { max-width: 1180px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
   .panel h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .04em;
@@ -133,6 +136,7 @@
 <header>
   <h1>bf6-shorts</h1>
   <span class="chip" id="version"></span>
+  <button id="ucheck" onclick="checkUpdate()" title="Ask GitHub now whether a newer version is out" hidden>Check for updates</button>
   <a class="b small" href="/stats/">Stats</a>
   <button class="b small" id="phbtn" onclick="openPhone()" title="Pick moments and build on your phone, on the same Wi-Fi">Use my phone</button>
   <a class="chip" id="achip" href="#analysis" hidden></a>
@@ -400,11 +404,13 @@ function render() {
   const u = H.update, uj = H.jobs.update, btn = $('ubtn'), st = $('ustat');
   btn.hidden = !u.available || running(uj) || !!restarting;
   btn.textContent = `Update to ${u.available}`;
+  $('ucheck').hidden = !u.can_check || !!u.available || running(uj) || !!restarting;
   $('unotes').hidden = btn.hidden || !u.page;
   if (u.page) $('unotes').href = u.page;
   st.className = '';
   if (restarting) st.textContent = 'Restarting with the new version…';
   else if (running(uj)) st.textContent = `${uj.title}: ${(uj.last || '').trim()}`;
+  else if (checked) { st.className = checked.bad ? 'bad' : ''; st.textContent = checked.text; }
   else if (uj && uj.state === 'failed') { st.className = 'bad'; st.textContent = 'Update failed: ' + uj.error; }
   else st.textContent = '';
 
@@ -917,6 +923,27 @@ async function createShort() {
 }
 
 // ------------------------------------------------------------ update
+let checked = null;      // what the last Check for updates said, for a few seconds
+async function checkUpdate() {
+  const btn = $('ucheck');
+  btn.disabled = true;
+  btn.textContent = 'Checking…';
+  checked = null;
+  let mine;
+  try {
+    const {ok, res} = await postJSON('/api/check-update');
+    if (!ok) mine = {bad: true, text: res.error || 'Could not check for updates'};
+    else {
+      H.update = res;
+      if (!res.available) mine = {text: `You have the latest version (${res.current})`};
+    }
+  } catch (e) { mine = {bad: true, text: "Could not check for updates: the tool isn't answering"}; }
+  btn.disabled = false;
+  btn.textContent = 'Check for updates';
+  checked = mine || null;
+  render();
+  if (mine) setTimeout(() => { if (checked === mine) { checked = null; render(); } }, mine.bad ? 15000 : 6000);
+}
 async function update() {
   const tag = H.update.available;
   if (!confirm(`Install bf6-shorts ${tag} now? Your clips, kills, shorts and settings are kept.\n\nThe tool restarts, and this page reloads when it's back.`)) return;

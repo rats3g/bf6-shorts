@@ -125,6 +125,13 @@ def cached_latest() -> dict | None:
     return info
 
 
+def check_now() -> dict:
+    """The newest release, asking GitHub however recent the last check was. Raises when that fails."""
+    info = latest()
+    atomic_write_json(CHECK_FILE, {**(read_json(CHECK_FILE, {}) or {}), **info, "checked": time.time()})
+    return info
+
+
 # ---------------------------------------------------------------- start-up
 def cleanup():
     """Deletes what an update left behind (the old program and the download)."""
@@ -189,12 +196,11 @@ def command(check_only: bool = False, force: bool = False):
     if not FROZEN:
         sys.exit("You're running from source: update with  git pull  (and pip install -r requirements.txt).")
     try:
-        info = latest()
+        info = check_now()
     except UpdateError as e:
         sys.exit(f"Update failed: {e}")
     except Exception as e:
         sys.exit(f"Could not reach GitHub to check for updates: {e}")
-    atomic_write_json(CHECK_FILE, {**(read_json(CHECK_FILE, {}) or {}), **info, "checked": time.time()})
     have = current()
     if not force and parse(have) is None:
         log(f"This build has no version number ({have}), so it can't tell whether {info['tag']} is newer. "

@@ -803,6 +803,40 @@ def test_the_update_button(page: Page, make_home):
     assert posted == ["POST"]
 
 
+def test_check_for_updates(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    update = {"current": "v0.5.0", "available": None, "can_check": True, "page": "", "note": ""}
+    answers = [(409, {"error": "Could not reach GitHub to check for updates: offline"}), (200, dict(update)),
+               (200, {**update, "available": "v0.6.0"})]
+
+    def fake_home(route):
+        s = json.loads(route.fetch().text())
+        s.update(version="v0.5.0", update=dict(update))
+        route.fulfill(json=s)
+
+    def fake_check(route):
+        code, res = answers.pop(0)
+        if code == 200:
+            update.update(res)
+        route.fulfill(status=code, json=res)
+
+    page.goto(home.url)
+    expect(page.locator("#version")).to_have_text("from source")
+    expect(page.locator("#ucheck")).to_be_hidden()
+    page.route("**/api/home*", fake_home)
+    page.route("**/api/check-update", fake_check)
+    page.goto(home.url)
+    page.locator("#ucheck").click()
+    expect(page.locator("#ustat")).to_have_text("Could not reach GitHub to check for updates: offline")
+    page.locator("#ucheck").click()
+    expect(page.locator("#ustat")).to_have_text("You have the latest version (v0.5.0)")
+    page.locator("#ucheck").click()
+    expect(page.locator("#ubtn")).to_have_text("Update to v0.6.0")
+    expect(page.locator("#ucheck")).to_be_hidden()
+    expect(page.locator("#ustat")).to_have_text("")
+
+
 def test_the_shorts_come_before_checking_for_clips(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

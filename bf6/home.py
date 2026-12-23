@@ -347,7 +347,7 @@ def serve(port: int = PORT, path: str = "/", open_browser: bool = True, analyse:
     url = srv.url + path.lstrip("/")
     log(f"bf6-shorts is open at {url}" + ("  (opened in your browser)" if open_browser else ""))
     log("Keep this window open while you use the page. Close it, or press Ctrl+C, to stop.\n")
-    threading.Thread(target=check_update, daemon=True).start()
+    threading.Thread(target=keep_checking, daemon=True).start()
     if analyse:
         try:
             start_analysis("new")
@@ -444,6 +444,7 @@ def counts() -> dict:
 
 # ---------------------------------------------------------------- updates
 _latest: dict = {}
+LOOK_EVERY = 3600       # seconds; how often an open home page looks whether the day's check is due
 
 
 def check_update():
@@ -452,17 +453,46 @@ def check_update():
         return
     info = U.cached_latest()
     if info:
-        _latest.clear()
         _latest.update(info)
+
+
+def keep_checking():
+    """check_update at the start, and again each day the tool stays open. Not from the moment an
+    update installs: the old process may not import anything then."""
+    while not JOBS.blocked:
+        if not JOBS.running("update"):
+            try:
+                check_update()
+            except OSError as e:   # work/ can't be written: try again later
+                log(f"Could not check for updates: {e}")
+        time.sleep(LOOK_EVERY)
+
+
+def check_update_now() -> dict:
+    """The page's Check for updates: asks GitHub right away, also with update_check: false."""
+    st = update_status()
+    if not st["can_check"]:
+        raise Refused(st["note"] or f"This build has no version number ({st['current']}), so it can't tell what is newer.")
+    if JOBS.blocked or JOBS.running("update"):
+        raise Refused(JOBS.blocked or "Updating; wait until it's done")
+    try:
+        _latest.update(U.check_now())
+    except U.UpdateError as e:
+        raise Refused(f"Could not check for updates: {e}")
+    except Exception as e:
+        raise Refused(f"Could not reach GitHub to check for updates: {e}")
+    return update_status()
 
 
 def update_status() -> dict:
     cur = U.current()
     if not FROZEN:
-        return {"current": cur, "available": None, "note": "Running from source: update with git pull."}
+        return {"current": cur, "available": None, "can_check": False,
+                "note": "Running from source: update with git pull."}
     tag = _latest.get("tag")
     avail = tag if tag and U.newer(tag, cur) else None
-    return {"current": cur, "available": avail, "page": _latest.get("page", "") if avail else "", "note": ""}
+    return {"current": cur, "available": avail, "can_check": U.parse(cur) is not None,
+            "page": _latest.get("page", "") if avail else "", "note": ""}
 
 
 def start_update() -> Job:
@@ -876,6 +906,8 @@ class Handler(Replies):
                 return self._json(phone_action(data.get("do"), data))
             if path == "/api/new":
                 return self._json(new_short(data))
+            if path == "/api/check-update":
+                return self._json(check_update_now())
             if path == "/api/update":
                 return self._json(start_update().view())
             if path == "/api/delete-short":

@@ -36,7 +36,8 @@ folder.
 
 When a new release is out, the tool says so when it starts (it asks GitHub at most once a day).
 The home page shows an *Update* button: it installs the release, restarts the tool and reloads
-the page. A command started by double-clicking asks *Update now?* in its window instead: press
+the page. While it stays open it looks again each day, and *Check for updates* beside the version
+number asks right away. A command started by double-clicking asks *Update now?* in its window instead: press
 Enter and it updates, then continues with the new version. From a terminal, run:
 
 ```powershell
@@ -48,7 +49,7 @@ Enter and it updates, then continues with the new version. From a terminal, run:
 Updating replaces the program in place and keeps everything of yours: `config.yaml`,
 `kills.csv`, `stars.txt`, `work/`, `shorts/`, and the icons, recipes and styles you added, edited, renamed or
 deleted. Close review pages and other bf6-shorts windows first. Set `update_check: false` in
-`config.yaml` to stop the startup check. Releases before v0.3.0 can't update themselves:
+`config.yaml` to stop the daily check (*Check for updates* still works). Releases before v0.3.0 can't update themselves:
 unzip the new version, copy your files over once (`config.yaml`, `kills.csv`, `moments.csv`,
 `clips.json`, `work/`, `shorts/`, `icons/`, and `recipes/` and `styles/` if you changed them),
 and use `update` from then on.
@@ -144,7 +145,8 @@ The console window prints the same lines, so you can also follow it there.
 - **Disk use**: the corner shows what the tool's files take; it opens a page that breaks it
   down and cleans up (see [Disk use](#disk-use)), and lists the [backups](#backups) of your
   weapon names, shorts and settings.
-- **Update**: a button in the corner when a newer release is out (Windows release).
+- **Update**: a button in the corner when a newer release is out, and *Check for updates* beside the version number
+  to look right away (Windows release).
 
 Analysis and a build can run at the same time; the kill check page can be used while
 analysis runs. `--no-analyze` skips the analysis on start, `--port` picks another port,

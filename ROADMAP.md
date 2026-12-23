@@ -44,6 +44,8 @@ Ideas under *Proposed* are not agreed yet.
   the cut shows live in the style beside the recording (`web/style.js`, `drawStyled`, which
   mirrors `build.cut_filters`). *Save as new style…* keeps it for other shorts. Not done:
   dragging the texts on the preview, previewing transitions and music, a style per cut.
+- **Check for updates** (2026-12-23): a link beside the home page's version number asks GitHub right
+  away (`home.check_update_now`); an open home page repeats the daily check (`home.keep_checking`).
 - **Rename a short** (2026-12-22): *Rename* on a home page card and at the top of the review
   page; the folder and built video move together (`shorts.rename`). On the home page the shorts
   now come first, and *Analyze new clips* became *Check for new clips* (not green): new users
