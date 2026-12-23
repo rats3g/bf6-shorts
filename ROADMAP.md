@@ -321,9 +321,6 @@ later on, is still tried again by every analysis.
 - **P30. Continue in a real editor.** Export the cut list as FCPXML or EDL for DaVinci Resolve or
   Premiere. Where: new `bf6/export.py`, a button by *Build*. Size M, complexity medium (testing needs
   those programs), risk none. Value medium, only if you use one.
-- **P31. Blur names.** Blur the kill feed and chat areas as a style option. Where:
-  `build.framing_filters`, `drawStyled`. Size M, complexity medium (areas per HUD scale), risk low. Value
-  low to medium.
 - **P32. Review on your phone.** The server only listens on this PC. Listening on the home network with
   a code to sign in, and pages that fit 390 px (they scroll sideways now). Where: `home.bind`,
   `Handler`, all pages. Size L, complexity high, risk high (anyone on the network could reach it if
@@ -331,6 +328,7 @@ later on, is still tried again by every analysis.
 
 ## Decided against
 
+- **Blur names** (P31, 2026-12-23), the kill feed and chat areas blurred as a style option: not needed.
 - **Correct a weapon without rendering again** (P23, 2026-12-23): `build.cut_file` names a cut after its
   label and weapons even when the style shows neither, so a corrected weapon renders it again. Leaving
   them out would save about 4 seconds per corrected cut, and could lose the only copy of cuts whose
