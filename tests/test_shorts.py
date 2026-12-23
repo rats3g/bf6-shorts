@@ -131,3 +131,14 @@ def test_to_date_includes_that_day(tmp_path, given, to):
     recipe = tmp_path / "all.yaml"
     recipe.write_text("kills_min: 1\n", encoding="utf-8")
     assert R.make_recipe(str(recipe), to_date=given)[2]["recorded"] == {"to": to}
+
+
+def test_a_cuts_own_text_is_saved_on_one_line_and_old_cut_lists_still_load(tmp_path, monkeypatch):
+    monkeypatch.setattr(R, "SHORTS", tmp_path)
+    (tmp_path / "s").mkdir()
+    (tmp_path / "s" / "recipe.yaml").write_text("kills_min: 1\n", encoding="utf-8")
+    old = {"moment_id": "a_100", "in": "1.00", "out": "2.00"}
+    write_csv(tmp_path / "s" / "cutlist.csv", [{**old, "order": 1}], ["order", "moment_id", "in", "out", "transition", "audio"])
+    assert not R.load_short("s")["cutlist"][0].get("text")
+    R.save_cutlist("s", [{**old, "text": '  wait, "for"\n the   grenade '}, old, {**old, "text": "x" * 150}])
+    assert [r["text"] for r in R.load_short("s")["cutlist"]] == ['wait, "for" the grenade', "", "x" * R.CUT_TEXT_MAX]

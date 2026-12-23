@@ -19,7 +19,9 @@ from .moments import with_streaks
 from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
                    read_json, recycle, write_csv)
 
-CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio"]   # audio: "" = config default
+# audio: "" = config default; text: shown at the start of the cut, in place of its title card.
+CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
+CUT_TEXT_MAX = 100                   # review.html's field has the same limit
 DEFAULT_STYLE = "vertical-1080p"     # a recipe without a style uses it
 # Styles shipped up to v0.6 -> the shipped style that took their place.
 RETIRED_STYLES = {"clean": DEFAULT_STYLE, "montage": DEFAULT_STYLE, "shorts": DEFAULT_STYLE,
@@ -521,7 +523,8 @@ def load_short(name: str) -> dict:
 def save_cutlist(name: str, items: list[dict]):
     rows = [{"order": i + 1, "moment_id": it["moment_id"], "in": f"{float(it['in']):.2f}",
              "out": f"{float(it['out']):.2f}", "transition": it.get("transition") or "",
-             "audio": it.get("audio") or ""}
+             "audio": it.get("audio") or "",
+             "text": " ".join(str(it.get("text") or "").split())[:CUT_TEXT_MAX]}
             for i, it in enumerate(items)]
     write_csv(short_dir(name) / "cutlist.csv", rows, CUT_FIELDS)
 

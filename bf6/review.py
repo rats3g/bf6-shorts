@@ -70,7 +70,8 @@ def state(name: str, order: str | None = None) -> dict:
     for r in short["cutlist"]:
         m = moments.get(r["moment_id"])
         item = {"moment_id": r["moment_id"], "in": float(r["in"]), "out": float(r["out"]),
-                "transition": r.get("transition") or "", "audio": A.text(r.get("audio")), "missing": m is None}
+                "transition": r.get("transition") or "", "audio": A.text(r.get("audio")), "text": r.get("text") or "",
+                "missing": m is None}
         if m:
             item.update(view(m))
             path = clips.get(m["clip"], {}).get("path", "")
@@ -130,7 +131,7 @@ def post(name: str, action: str, data: dict) -> dict:
 
         def cut(m):
             a, b = R.default_in_out(recipe, m)
-            return {"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": ""}
+            return {"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": "", "text": ""}
 
         if action == "accept":
             by_id = with_streaks()

@@ -140,9 +140,11 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
         font = font_path()
         dur = seg["out"] - seg["in"]
         tc = style.get("title_cards") or {}
-        if tc.get("enabled") and not seg.get("continues"):
+        text = seg.get("text") or ""        # the cut's own, as typed; also with title cards off
+        if not text and tc.get("enabled") and not seg.get("continues"):
             text = str(tc.get("text", "{label}")).format(label=seg["label"].capitalize(), kills=seg["kills"],
                                                          weapons=seg["weapons"].replace(";", ","))
+        if text:
             td = min(float(tc.get("duration", 2.0)), dur)
             x, y = pos_xy(tc.get("position", "top-left"), *margins(tc, 48, s))
             size = int(int(tc.get("size", 48)) * s)
@@ -190,7 +192,9 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
     trimmed = any(t < seg["in"] for t in seg.get("kill_times") or [])
     if counter and trimmed and not before_v012:
         key["counts"] = "shown"         # v0.11 counted kills trimmed off the start too
-    if seg.get("continues") and overlays and (style.get("title_cards") or {}).get("enabled"):
+    if seg.get("text") and overlays:
+        key["text"] = seg["text"]       # in place of the title card, also on a split cut's next part
+    elif seg.get("continues") and overlays and (style.get("title_cards") or {}).get("enabled"):
         key["continues"] = True         # no title card
     return CUTS / f"{hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]}.mp4"
 
@@ -448,14 +452,14 @@ def plan_short(name: str, quiet: bool = False) -> dict:
         if notes and not quiet:
             log(f"  {r['moment_id']}: {'; '.join(notes)} (tracks: {A.describe(info['path'])})")
         # The next part of a split cut goes on where the one before it stopped: no second title
-        # card, and the counter counts on.
+        # card (a text of its own does show), and the counter counts on.
         prev = segs[-1] if segs and segs[-1]["id"] == m["id"] else None
         offset = total_kills if short_mode else 0
         if prev and counter.get("enabled") and not short_mode:
             offset = prev["counter_offset"] + sum(1 for t in kt if prev["in"] <= t <= prev["out"])
         seg = {"src": info.get("path", ""), "src_id": m["clip"], "in": a, "out": b, "label": m["label"],
                "audio": picked, "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
-               "transition": r.get("transition") or "", "counter_offset": offset, "continues": prev is not None,
+               "transition": r.get("transition") or "", "text": r.get("text") or "", "counter_offset": offset, "continues": prev is not None,
                "clip_gone": gone}
         seg["file"] = cut_file(seg, style)
         if gone and not seg["file"].exists():       # what an older version rendered is all there is,

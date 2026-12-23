@@ -387,10 +387,16 @@ straight to the short folder.
     parts ("1 of 2", "2 of 2") are cuts like any other, with their own trims, transition and
     audio, and can be split again; the timeline shows the other parts and what is left out.
     Next to each other they still count as one: one title card, a kill counter that counts on.
+  - **Your own text** on a cut ("wait for the grenade") shows at its start, in place of the title
+    card there, and also when the short has no title cards. It has the title card's position, size
+    and time: set them under *Title cards* in the *Style* tab. The picture beside the recording
+    shows it as you type, and the page says so when it's too wide. Each part of a split cut can
+    have its own; splitting a cut leaves its text on the first part. No emoji: the build can't
+    draw them.
   - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.
   - Per cut, you can override the transition into it or remove the cut. **Undo** (`U`, in the
     note that shows, until the next change) puts a removed cut back where it was, with its
-    trims, transition and audio pick.
+    trims, transition, audio pick and text.
   - Audio, for a recording with several audio tracks: check the tracks to mix for this cut.
     Solo plays the cut with one track only, Default goes back to `audio_tracks` from
     `config.yaml`, and Play cut plays the chosen mix.
@@ -538,6 +544,7 @@ Settings:
 - **title_cards**: text using `{label}`, `{kills}` and `{weapons}`, plus position, size,
   duration and `margin` (a number or `{x, y}`, in pixels at 1080p). On a vertical short,
   keep text clear of the YouTube overlay (top bar, and caption and channel at the bottom).
+  A cut's own text, typed on the review page, uses these settings too, also with `enabled: false`.
 - **overlays**: `kill_counter` (`mode: cut` counts within each cut, `mode: short` keeps
   counting across the whole short), and a text `watermark`.
 - **audio**: `game_volume`; an optional `music` track, which lowers the game audio to

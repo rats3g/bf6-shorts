@@ -206,12 +206,11 @@ line isn't saved: closing the tool forgets it.
 
 ![Two shorts waiting for their turn](docs/ideas/builds-in-line.jpg)
 
-**P8. Your own text on a cut.** The title card is one template for the whole short ("Triple").
-A text field on each cut that replaces it there ("wait for the grenade").
-- Where: a `text` column in `cutlist.csv` (`shorts.CUT_FIELDS`, `save_cutlist`), `build.cut_filters`,
-  `cut_file`'s key only when there is a text, `drawStyled`, `review.html` `renderCut`.
-- Size M, complexity low to medium, risk low. Value high: a hook in the first seconds, without
-  another editor.
+~~**P8. Your own text on a cut.**~~ Done 2026-12-23: a field on each cut in the cut list (`text` in
+`cutlist.csv`), shown live and built in place of the title card, also with title cards off, with the
+title card's position, size and time (*Title cards* in the *Style* tab shows them once a cut has a text).
+On a split cut the text stays on the first part, and every part can have its own. Not done: text on more
+than one line (the page says when one is too wide), other fonts and colors (P27).
 
 ![A text field on the cut, shown in the preview](docs/ideas/text-on-a-cut.jpg)
 
