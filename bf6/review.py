@@ -38,12 +38,18 @@ _phone_changes: dict[str, int] = {}
 
 def changed_by_phone(name: str):
     """Counts a change the phone page made to a short (holding `changing`). The review page saves its whole
-    cut list: one that hasn't seen the phone's last change would undo it, so `post` refuses that."""
+    cut list and all the short's changes to its style: one that hasn't seen the phone's last change would
+    undo it, so `post` refuses that."""
     _phone_changes[name] = phone_changes(name) + 1
 
 
 def phone_changes(name: str) -> int:
     return _phone_changes.get(name, 0)
+
+
+def all_phone_changes() -> int:
+    """Those of every short: the home page lists the shorts again when there are more."""
+    return sum(_phone_changes.values())
 
 
 def state(name: str, order: str | None = None) -> dict:
@@ -166,6 +172,8 @@ def post(name: str, action: str, data: dict) -> dict:
             a, b = R.default_in_out(recipe, m)
             return {"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": "", "text": ""}
 
+        if action in ("cutlist", "style_changes") and phone_changes(name) > data.get("phone_changes", phone_changes(name)):
+            return {"error": "changed on your phone meanwhile", "phone": True}
         if action == "accept":
             by_id = with_streaks()
             m = by_id.get(data.get("id"))
@@ -214,8 +222,6 @@ def post(name: str, action: str, data: dict) -> dict:
         elif action == "unskip_all":
             R.save_skipped(name, [])
         elif action == "cutlist":
-            if phone_changes(name) > data.get("phone_changes", phone_changes(name)):
-                return {"error": "changed on your phone meanwhile", "phone": True}
             R.save_cutlist(name, data["items"])
         elif action == "style":     # the next build uses it
             return {"ok": True, "style": R.set_style(name, data.get("style") or "")}

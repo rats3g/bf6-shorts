@@ -285,6 +285,16 @@ def test_a_review_page_open_on_the_pc_follows_the_phone(tool, page: Page, phones
     expect(page.locator("#nl")).to_have_text("(2)")
     page.evaluate("saveCut()")                                               # and its own changes are saved again
     expect(page.locator("#status")).to_have_text("Saved")
+    # A look saved on the phone isn't undone by a style change of a page that doesn't know it yet.
+    m.locator("[data-tab=video]").tap()
+    m.locator("#b-look").tap()
+    switch(m, COUNTER)
+    m.locator("#bar-go").tap()
+    expect(m.locator("#b-go")).to_be_visible()
+    page.evaluate("own.changes = {punch_in: {enabled: true}}; saveStyle()")
+    expect(page.locator("#status")).to_contain_text("on your phone")
+    text = (tool.short / "style.yaml").read_text(encoding="utf-8")
+    assert "kill_counter" in text and "punch_in" not in text
 
 
 # ---------------------------------------------------------------- the video
@@ -352,12 +362,195 @@ def test_it_fits_common_phones(phones, size):
     for t in ("cuts", "video"):
         m.locator(f"[data-tab={t}]").tap()
         assert m.evaluate(fits)
+    m.locator("#b-look").tap()                    # and how it looks, with every option there is
+    expect(m.locator("#film")).to_be_visible()
+    m.evaluate("L.watermark.text = 'rats3g'; StyleForm.fill(L.data); $('l-all').open = true")
+    for s in ("s-tc", "s-kc", "s-pi"):
+        m.locator(f".sw:has([data-for={s}])").tap()
+    m.locator("#s-wm").tap()
+    expect(m.locator("#s-wmo")).to_be_visible()
+    assert m.evaluate(fits) and m.evaluate("innerWidth") == width
+    box = m.locator("#bar-go").bounding_box()
+    assert box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
+    m.evaluate("L = null; go('#/new')")
+    expect(m.locator("#bar-go")).to_be_enabled()
+    assert m.evaluate(fits)
+
+
+# ---------------------------------------------------------------- a new short, and how a short looks
+def own_presets(tool):
+    """The owner's own recipe and style, with music from the PC."""
+    (tool.root / "song.mp3").write_bytes(b"song")
+    r, s = ((tool.root / d).read_text(encoding="utf-8") for d in ("recipes/all.yaml", "styles/vertical-1080p.yaml"))
+    (tool.root / "recipes" / "my-m4.yaml").write_text(r.replace("weapons: any ", "weapons: [M4A1] ").replace("style: vertical-1080p", "style: my-style")
+                                                      .replace("# Every kill, oldest first.", "# My M4A1."), encoding="utf-8")
+    (tool.root / "styles" / "my-style.yaml").write_text(s.replace("music: null", "music: song.mp3").replace("framing: crop\n", "framing: blur\n"), encoding="utf-8")
+    return {p: p.read_bytes() for d in ("recipes", "styles") for p in (tool.root / d).iterdir()}
+
+
+def switch(m: Page, of: str):
+    m.locator(f".sw:has({of})").tap()
+
+
+COUNTER = "[data-for=s-kc]"
+
+
+def test_a_new_short_from_the_phone(tool, page: Page, phone: Page):
+    m, before = phone, own_presets(tool)
+    m.locator("#new").tap()
+    expect(m.locator("#bar-text")).to_have_text("3 moments match")
+    m.locator("#w-more").tap()
+    m.locator("#w-more").tap()
+    m.locator("#w-more").tap()
+    expect(m.locator("#bar-text")).to_have_text("1 moment matches")
+    m.locator("#w-more").tap()
+    expect(m.locator("#bar-text")).to_have_text("No moments match")
+    expect(m.locator("#bar-go")).to_be_disabled()
+    m.locator("#w-recipe").select_option("my-m4")
+    expect(m.locator("#w-about")).to_have_text("My M4A1.")
+    expect(m.get_by_role("button", name="M4A1")).to_have_attribute("aria-pressed", "true")
+    expect(m.locator("#bar-text")).to_have_text("2 moments match")
+    m.get_by_role("button", name="SCW-10").tap()
+    expect(m.locator("#bar-text")).to_have_text("3 moments match")
+    m.get_by_role("button", name="Last session").tap()
+    expect(m.locator("#w-time")).not_to_be_empty()
+    m.locator("#w-more").tap()
+    expect(m.locator("#bar-text")).to_have_text("2 moments match")
+    m.locator("#bar-go").tap()
+
+    expect(m.locator("#film")).to_be_visible()
+    expect(m.locator("#l-style")).to_have_value("my-style")                    # the recipe's
+    expect(m.locator("#l-name")).to_have_value(re.compile(r"^my-m4-\d{4}-\d\d-\d\d$"))
+    switch(m, COUNTER)
+    m.locator("summary").tap()
+    expect(m.locator("#l-form input[data-k='audio.music'], #l-form input[type=text]:not([data-k='title_cards.text']):not([data-w=text])")).to_have_count(0)
+    expect(m.locator("#s-mv")).to_be_visible()
+    switch(m, "#s-mu")
+    expect(m.locator("#s-mv")).to_be_hidden()
+    m.locator("#s-crf").fill("99")
+    expect(m.locator("#bar-err")).to_have_text("Video, Quality (crf): from 0 to 51")
+    expect(m.locator("#bar-go")).to_be_disabled()
+    m.locator("#s-crf").fill("23")
+    # Back to the first screen and here again: nothing is lost.
+    m.locator("#back").tap()
+    expect(m.locator("#w-kills")).to_have_text("2")
+    m.locator("#bar-go").tap()
+    expect(m.locator(COUNTER)).to_be_checked()
+    m.locator("#l-name").fill("demo")
+    m.locator("#bar-go").tap()
+    expect(m.locator("#bar-err")).to_have_text("There is already a short called demo")
+    m.locator("#l-name").fill("from the couch")
+    page.goto(tool.url)
+    expect(page.locator("#grid .short")).to_have_count(1)
+    m.locator("#bar-go").tap()
+
+    expect(m.locator("#p-n")).to_have_text("Triple · M4A1, M67")               # straight to picking
+    expect(m.locator("#title")).to_have_text("from the couch")
+    short = tool.root / "shorts" / "from the couch"
+    text = (short / "style.yaml").read_text(encoding="utf-8")
+    assert "crf: 23" in text and "music: null" in text and "kill_counter" in text
+    assert "kills_min: 2" in (short / "recipe.yaml").read_text(encoding="utf-8")
+    assert {p: p.read_bytes() for d in ("recipes", "styles") for p in (tool.root / d).iterdir()} == before
+    expect(page.locator("#grid .short")).to_have_count(2, timeout=10_000)       # and there on the PC
+    if "Android" in m.evaluate("navigator.userAgent"):
+        m.go_back()
+    else:
+        m.locator("#back").tap()
+    expect(m.locator(".short")).to_have_count(2)                               # not to the two screens
+
+
+def test_changing_how_a_short_looks_later(tool, phone: Page):
+    m, before = phone, own_presets(tool)
+    open_short(m, "video")
+    m.locator("#b-look").tap()
+    expect(m.locator("#film")).to_be_visible()
+    expect(m.locator("#l-named")).to_be_hidden()
+    switch(m, "[data-for=s-tc]")
+    m.locator("#l-style").select_option("my-style")                            # with what was changed here
+    expect(m.locator("#s-mu")).to_be_checked()
+    expect(m.locator("[data-for=s-tc]")).to_be_checked()
+    m.locator("#bar-go").tap()
+    expect(m.locator("#b-go")).to_be_visible()
+    assert "/video" in m.url
+    assert "enabled: true" in (tool.short / "style.yaml").read_text(encoding="utf-8")
+    assert "style: my-style" in (tool.short / "recipe.yaml").read_text(encoding="utf-8")
+    m.locator("#b-look").tap()
+    expect(m.locator("[data-for=s-tc]")).to_be_checked()
+    m.locator("summary").tap()
+    m.locator("#s-tcs").fill("90")
+    m.get_by_role("button", name="Reset text size").tap()
+    expect(m.locator("#s-tcs")).to_have_value("48")
+    switch(m, COUNTER)
+    asked = []
+    m.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+    m.locator("#back").tap()
+    expect(m.locator("#film")).to_be_visible()
+    assert asked == ["Leave without saving the changes?"]
+    m.once("dialog", lambda d: d.accept())
+    m.locator("#back").tap()
+    expect(m.locator("#b-go")).to_be_visible()
+    assert "kill_counter" not in (tool.short / "style.yaml").read_text(encoding="utf-8")
+    assert {p: p.read_bytes() for d in ("recipes", "styles") for p in (tool.root / d).iterdir()} == before
+
+
+# How many pixels of the preview differ from the ones before.
+PIXELS = "[...$('lc').getContext('2d').getImageData(0, 0, $('lc').width, $('lc').height).data]"
+
+
+def test_the_preview_follows_the_options(tool, phone: Page):
+    m = phone
+    open_short(m, "video")
+    m.locator("#b-look").tap()
+    expect(m.locator("#film")).to_be_visible()
+    wait_until(lambda: m.evaluate("hasPlayed && !lv.paused && lv.currentTime > 7.1"), what="the moment to play")
+    m.evaluate("lv.pause(); lv.currentTime = 12.8")
+    wait_until(lambda: m.evaluate("!lv.seeking && lv.readyState >= 2"), what="the frame")
+    changed = "was => { let n = 0; const now = " + PIXELS + "; for (let i = 0; i < now.length; i += 4) n += Math.abs(now[i] - was[i]) > 40; return n; }"
+    seen = m.evaluate(PIXELS)
+    m.evaluate("showWhere = () => {}")
+    switch(m, COUNTER)
+    n = m.evaluate(changed, seen)
+    assert 50 < n < len(seen) / 4 / 5                          # a text in a corner
+    m.evaluate("$('l-all').open = true")
+    m.locator("#s-size").select_option("1920x1080")
+    assert abs(m.evaluate("$('lc').width / $('lc').height") - 16 / 9) < 0.02
+
+
+def test_the_preview_without_a_playing_video(tool, phones):
+    """An iPhone that saves power doesn't start it: the moment's picture then, with the texts on it."""
+    m = phones(IPHONE)
+    m.route("**/preview/**", lambda r: r.abort())
+    open_short(m, "video")
+    m.locator("#b-look").tap()
+    expect(m.locator("#film")).to_be_visible()
+    wait_until(lambda: m.evaluate("still.naturalWidth > 0"), what="the picture")
+    before = m.evaluate("drawLook(); $('lc').toDataURL()")
+    switch(m, COUNTER)
+    assert m.evaluate("$('lc').toDataURL()") != before and not m.evaluate("hasPlayed")
+
+
+def test_the_blurred_frame_without_a_canvas_filter(tool, phones):
+    """Safari's canvas has none: made another way there, about as blurred and as dark."""
+    m = phones(IPHONE)
+    open_short(m, "video")
+    m.locator("#b-look").tap()
+    expect(m.locator("#film")).to_be_visible()
+    got = m.evaluate("""async () => {
+        lv.pause(); hasPlayed = false; await still.decode();
+        L.data.output.framing = 'blur';
+        const seen = f => { blurred.filters = f; drawLook(); return """ + PIXELS + """; };
+        const a = seen(true), b = seen(false);
+        L.data.output.framing = 'fit'; const c = seen(true);
+        const off = (x, y) => { let n = 0; for (let i = 0; i < x.length; i++) n += Math.abs(x[i] - y[i]); return n / x.length; };
+        return [off(a, b), off(a, c)];
+    }""")
+    assert got[0] < 6 < got[1] / 3, got
 
 
 def test_the_page_counts_on_nothing_that_needs_https():
-    js = (WEB / "phone.js").read_text(encoding="utf-8") + (WEB / "phone-sign-in.js").read_text(encoding="utf-8")
+    js = "".join((WEB / f).read_text(encoding="utf-8") for f in ("phone.js", "phone-new.js", "style.js")) + (WEB / "phone-sign-in.js").read_text(encoding="utf-8")
     html = (WEB / "phone.html").read_text(encoding="utf-8")
     assert not re.findall(r"navigator\.(clipboard|share|canShare|serviceWorker|wakeLock)|crypto\.(subtle|randomUUID)|showSaveFilePicker", js)
     videos = re.findall(r"<video[^>]*>", html)
-    assert len(videos) == 2 and all(" playsinline" in v for v in videos) and "cv.playsInline = true" in js
-    assert not re.findall(r"\son\w+=", html)                  # its Content-Security-Policy refuses those
+    assert len(videos) == 3 and all(" playsinline" in v for v in videos) and "cv.playsInline = true" in js
+    assert not re.findall(r"\son\w+=", html + (WEB / "style.js").read_text(encoding="utf-8"))                  # its Content-Security-Policy refuses those

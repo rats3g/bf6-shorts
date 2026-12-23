@@ -489,6 +489,49 @@ def save(kind: str, name: str, data: dict, about: str = "", new: bool = False, b
     return {"ok": True, "name": target.stem, "saved": datetime.now().isoformat(timespec="seconds")}
 
 
+# ---------------------------------------------------------------- settings one by one (the phone page)
+def flat(d: dict, pre: str = "") -> dict:
+    """A style's settings by their path: {"output.crf": 18, "title_cards.margin": {...}, ...}."""
+    out = {}
+    for k, v in d.items():
+        if isinstance(v, dict) and v and k not in FLOW:
+            out |= flat(v, f"{pre}{k}.")
+        else:
+            out[f"{pre}{k}"] = v
+    return out
+
+
+def put(d: dict, path: str, v):
+    """Sets one of them."""
+    *sections, last = path.split(".")
+    for k in sections:
+        if not isinstance(d.get(k), dict):
+            d[k] = {}
+        d = d[k]
+    d[last] = v
+
+
+def nested(settings: dict) -> dict:
+    """The reverse of flat."""
+    out: dict = {}
+    for path, v in settings.items():
+        put(out, path, copy.deepcopy(v))
+    return out
+
+
+STYLE_PATHS = {*flat(STYLE_DEFAULTS), *flat({"overlays": {"watermark": WATERMARK_DEFAULTS}})}      # every setting
+WATERMARK, PICTURE = "overlays.watermark", "overlays.watermark.picture"
+FILES = {"intro": "Intro", "outro": "Outro", "audio.music": "Music", PICTURE: "Watermark picture"}      # those that name a file on the PC
+
+
+def file_works(path: str, v: str) -> bool:
+    """Whether the file that one of FILES names can be used."""
+    try:
+        return bool(_picture(v) if path == PICTURE else _clip(v, FILES[path]))
+    except Invalid:
+        return False
+
+
 # ---------------------------------------------------------------- one short's own changes
 SHORT_ABOUT = "This short's own changes to its style (named in recipe.yaml); everything else follows that style."
 
@@ -506,7 +549,7 @@ def diff(base: dict, full: dict) -> dict:
     return out
 
 
-def _complete(raw: dict) -> dict:
+def complete(raw: dict) -> dict:
     """A style with every setting. A watermark without a text or picture is none: the build draws nothing
     (a short's change to the size of a watermark that its style has since dropped, say)."""
     s = normalized("style", merged(defaults("style"), raw))
@@ -523,18 +566,24 @@ def build_settings(style: dict) -> str:
         if isinstance(v, dict):
             return {str(k): plain(x) for k, x in v.items()}
         return float(v) if isinstance(v, int) and not isinstance(v, bool) else v
-    own = diff(_complete({}), _complete(style))
+    own = diff(complete({}), complete(style))
     if (own.get("overlays") or {}).get("watermark"):       # new as a whole, so with its own defaults
         own["overlays"]["watermark"] = L.as_before(own["overlays"]["watermark"])
     return json.dumps(plain(own), sort_keys=True, default=str)
 
 
 def _base_of(recipe: dict) -> dict:
-    base = _complete(R.find_style(recipe.get("style", R.DEFAULT_STYLE)))
+    base = complete(R.find_style(recipe.get("style", R.DEFAULT_STYLE)))
     try:      # written as save_for_short writes a value, so an equal one isn't a change
         return check_style(copy.deepcopy(base))
     except Invalid:
         return base
+
+
+def look(style: str, own: dict) -> tuple[dict, dict]:
+    """A style's settings, and those with a short's own changes on top."""
+    base = _base_of({"style": style})
+    return base, complete(merged(base, own))
 
 
 def for_short(name: str, recipe: dict) -> dict:
@@ -546,7 +595,7 @@ def for_short(name: str, recipe: dict) -> dict:
     except (Exception, SystemExit) as e:
         return {"base": defaults("style"), "data": defaults("style"), "problem": f"The style can't be read: {e}"}
     try:
-        data = _complete(merged(base, R.style_changes(name)))
+        data = complete(merged(base, R.style_changes(name)))
     except (Exception, SystemExit) as e:
         data, problem = copy.deepcopy(base), f"{e}. A change here replaces it."
     return {"base": base, "data": data, "problem": problem}

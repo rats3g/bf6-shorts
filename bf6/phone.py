@@ -22,18 +22,24 @@ import threading
 import time
 import traceback
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import cv2
 
+from . import looks as L
+from . import presets as PR
 from . import review as RV
 from . import shorts as R
+from . import stats as ST
 from . import upload as UP
-from .moments import with_streaks
+from .inventory import load_clips
+from .moments import used_weapons, with_streaks
 from .serving import Refused, Replies
-from .util import ROOT, SHORTS, WORK, log
+from .shorts import merged
+from .util import ROOT, SHORTS, WORK, atomic_write_json, log, parse_since, read_json
 
 WEB = RV.WEB
 PORT = 8790
@@ -404,17 +410,279 @@ def cancel(ph, who, data) -> dict:
     return build_view(ph, name)
 
 
+# ---------------------------------------------------------------- a new short, and how a short looks
+# Both change the short's own folder only: its copy of the recipe (recipe.yaml) and its own changes to the
+# style (style.yaml). recipes/ and styles/ are only read, and only by the names in their lists: the tool's own
+# finders (shorts.find_recipe, style_path) take a path too.
+LAST = {"7d": "7d", "30d": "30d"}
+_CARD_FIELDS = re.compile(r"\{\{|\}\}|\{(label|kills|weapons)\}")
+CARD_TEXT_MAX = 200
+
+
+def _listed(kind: str, name) -> str:
+    """name, when a recipe or style that can be read is called exactly that."""
+    if isinstance(name, str) and any(x["name"] == name for x in (R.recipes() if kind == "recipe" else R.styles())):
+        return name
+    raise Sorry(f"That {kind} is gone, or can't be read: see the PC", 404)
+
+
+def _last_session() -> dict | None:
+    """The last session (as the stats page counts them) that has moments: from its first to its last."""
+    spans, moments = ST.session_spans(load_clips()), R.select({})
+    begun = {m["clip"]: spans[m["clip"]][0] for m in moments if m["clip"] in spans}
+    if not begun:
+        return None
+    last = max(begun.values())
+    times = [datetime.fromisoformat(m["recorded_at"]) for m in moments if begun.get(m["clip"]) == last]
+    return {"from": min(times).replace(microsecond=0).isoformat(), "to": (max(times).replace(microsecond=0) + timedelta(seconds=1)).isoformat()}
+
+
+def _suggested(recipe: str) -> str:
+    """A name for a new short, as the PC's home page suggests it."""
+    base = f"{re.sub(r'[^\w .-]', '', recipe).strip(' .-')[:60] or 'short'}-{datetime.now():%Y-%m-%d}"
+    n, i = base, 2
+    while R.short_dir(n).exists():
+        n, i = f"{base}-{i}", i + 1
+    return n
+
+
+def start_view(ph, who, q) -> dict:
+    """What a new short can be made of."""
+    (recipes, bad), styles = R.read_recipes(), R.styles()
+    names = {s["name"].lower(): s["name"] for s in styles}
+    usual = names.get(R.DEFAULT_STYLE) or next(iter(names.values()), None)
+    return {"recipes": [{"name": r["name"], "about": r["about"], "kills": r["kills_min"], "streak": r["streak_min"],
+                         "weapons": [] if r["weapons"] == "any" else r["weapons"], "own_time": bool(r["recorded"]),
+                         "style": names.get(R.style_of(r).lower(), usual), "suggest": _suggested(r["name"])} for r in recipes],
+            "unreadable": [b["name"] for b in bad], "weapons": used_weapons(), "session": _last_session()}
+
+
+def _picks(d: dict) -> tuple[str, dict, dict]:
+    """What the first screen picks: (the recipe's file, the settings in place of its own, the two together)."""
+    path = PR.path_of("recipe", _listed("recipe", d.get("recipe")))
+    recipe, when, weapons = R.load_yaml(path), d.get("when") or "recipe", d.get("weapons")
+    want = {}
+    if "kills" in d:
+        want["kills_min"] = d["kills"]
+    if weapons is not None:
+        if not isinstance(weapons, str):
+            raise Sorry("Send the weapons as one text", 400)
+        want["weapons"] = "any" if weapons == "any" else weapons.split(";")
+    if when == "session":
+        want["recorded"] = _last_session()
+        if not want["recorded"]:
+            raise Sorry("There is no last session: no clip with moments has a date")
+    elif when in LAST:              # fixed from now on, as on the PC: what the short picks doesn't change by the day
+        want["recorded"] = {"from": (datetime.now() - parse_since(LAST[when])).replace(microsecond=0).isoformat()}
+    elif when == "all":
+        want["recorded"] = {}
+    elif when != "recipe":
+        raise Sorry("Unknown time range", 400)
+    full = PR.with_picks(recipe, want)
+    return str(path), {k: full[k] for k in want}, full
+
+
+def _sample(m: dict, recipe: dict) -> dict:
+    """A moment to show a style on."""
+    a, b = R.default_in_out(recipe, m)
+    return _moment({**m, "default_in": a, "default_out": b, "kills": int(m["kills"]), "kill_times": [float(t) for t in m["kill_times"].split(";")],
+                    "preview_start": float(m["preview_start"]), "preview_end": float(m["preview_end"]), "min_confidence": 1, "low_confidence": 0})
+
+
+def count_view(ph, who, q) -> dict:
+    """How many moments the first screen's choices match, and one of them."""
+    recipe = _picks(q)[2]
+    found = R.select(recipe)
+    return {"moments": len(found), "sample": _sample(found[0], recipe) if found else None}
+
+
+# -- the look: the short's style, and its own changes to it
+def _switched_off(name: str) -> dict:
+    """What the phone switched off of the short's own changes: {setting: what it was}."""
+    try:
+        got = read_json(R.switched_off_file(name), {})
+    except ValueError:
+        got = {}
+    got = got if isinstance(got, dict) else {}
+    return {k: v for k, v in got.items() if k in PR.FILES and isinstance(v, str) or k == PR.WATERMARK and isinstance(v, dict)}
+
+
+def _at(settings: dict, path: str):
+    """A setting of a style; None too when its section isn't there (no watermark)."""
+    for k in path.split("."):
+        settings = settings.get(k) if isinstance(settings, dict) else None
+    return settings
+
+
+def _files(base: dict, now: dict, off: dict) -> dict:
+    """The files on the PC the look has, on or switched off: {setting: (path or None, whether it's on)}. They
+    are the style's or the short's own; the phone switches them, and can't name another."""
+    out = {k: (now[k], True) if k in now and now[k] else (off.get(k) or base[k], False) for k in ("intro", "outro")}
+    music = _at(now, "audio.music")
+    out["audio.music"] = (music or off.get("audio.music") or _at(base, "audio.music"), bool(music))
+    wm = _at(now, PR.WATERMARK) or _start_watermark(base, off)
+    out[PR.PICTURE] = (wm.get("picture") or off.get(PR.PICTURE) or _at(off.get(PR.WATERMARK), "picture") or _at(base, PR.PICTURE),
+                       bool(wm.get("picture")))
+    return out
+
+
+def _start_watermark(base: dict, off: dict) -> dict:
+    """The watermark that comes when it's switched on: the one that was switched off, or the style's."""
+    return merged(PR.WATERMARK_DEFAULTS, off.get(PR.WATERMARK) or _at(base, PR.WATERMARK) or {})
+
+
+def _plain(settings: dict) -> dict:
+    """The settings of a style (or some of them) that the phone gets and can set: no files, and nothing this version doesn't know."""
+    return PR.nested({k: v for k, v in PR.flat(settings).items() if k in PR.STYLE_PATHS and k not in PR.FILES})
+
+
+def _look_of(name: str) -> tuple[dict, dict, dict, str]:
+    """A short's look: (its recipe, its own changes to the style, what was switched off, a stamp to notice a
+    change made on the PC meanwhile)."""
+    recipe = R.load_short(name)["recipe"]
+    got = PR.for_short(name, recipe)
+    if got["problem"]:
+        raise Sorry("This short's style can't be read. Put that right on the PC first.")
+    own = PR.diff(got["base"], got["data"])
+    stamp = hashlib.sha1(json.dumps([R.style_of(recipe), own], sort_keys=True, default=str).encode()).hexdigest()[:12]
+    return recipe, own, _switched_off(name), stamp
+
+
+def look_view(ph, who, q) -> dict:
+    """A style as the second screen shows it; with a short's name, with that short's own changes."""
+    name, style, own, off, more = q.get("name"), q.get("style"), {}, {}, {}
+    if name is not None:
+        with RV.changing():
+            recipe, own, off, stamp = _look_of(short_named(name))
+            s = RV.state(name)
+        style = style or R.style_of(recipe)
+        shown = next((c for c in s["cutlist"] if not c["missing"]), None) or next(iter(s["candidates"]), None)
+        more = {"stamp": stamp, "sample": {**_moment({**shown, "low_confidence": 0}), "text": shown.get("text", "")} if shown else None}
+    style = _listed("style", style)
+    base, now = PR.look(style, own)
+    files = {}
+    for k, (path, on) in _files(base, now, off).items():
+        if path:
+            files[k] = {"name": re.split(r"[\\/]", path)[-1], "on": on, "works": PR.file_works(k, path)}
+    return {"style": style, "base": _plain(base), "changes": _plain(PR.diff(base, now)), "watermark": _plain({"overlays": {"watermark": _start_watermark(base, off)}})["overlays"]["watermark"],
+            "files": files, "styles": R.styles(), "choices": PR.CHOICES, **more}
+
+
+def _from_phone(sent) -> dict:
+    """The changes a phone sent, {path: value}. Only settings the style form has, and never a file."""
+    if not isinstance(sent, dict):
+        raise Sorry("Send the changes as settings", 400)
+    got = PR.flat(sent)
+    for k, v in got.items():
+        if any(k == f or k.startswith(f + ".") for f in PR.FILES):
+            raise Sorry("A file on the PC can't be picked from the phone", 400)
+        if k not in PR.STYLE_PATHS or (k == PR.WATERMARK and v is not None):
+            raise Sorry("Unknown setting", 400)
+        if k.endswith(".margin"):
+            if not isinstance(v, dict) or set(v) != {"x", "y"} or any(isinstance(x, (dict, list)) for x in v.values()):
+                raise Sorry("A margin is an x and a y", 400)
+        elif isinstance(v, (dict, list)):
+            raise Sorry("Unknown setting", 400)
+    text = str(got.get("title_cards.text") or "")
+    if re.search(r"[{}]", _CARD_FIELDS.sub("", text)):
+        raise Sorry("Title card text: write { and } only around label, kills or weapons", 400)
+    if max(len(text), len(str(got.get("overlays.watermark.text") or ""))) > CARD_TEXT_MAX:
+        raise Sorry(f"A text can have {CARD_TEXT_MAX} characters at most", 400)
+    return got
+
+
+def _new_look(style: str, data: dict, own: dict, off: dict) -> dict:
+    """The style's settings with the phone's changes (`changes`: all the short's, in place of the ones it had) and
+    its switches (`files`: {setting: on}), checked as the PC's form is."""
+    changes, switches = _from_phone(data.get("changes", {})), data.get("files", {})
+    if not isinstance(switches, dict) or any(k not in PR.FILES or not isinstance(v, bool) for k, v in switches.items()):
+        raise Sorry("A file on the PC can only be switched on or off here", 400)
+    base, now = PR.look(style, own)
+    kept = {k: v for k, v in PR.flat(own).items() if k not in PR.STYLE_PATHS}       # settings this version doesn't know
+    new = merged(base, PR.nested({**kept, **changes}))
+    for k, (path, on) in _files(base, now, off).items():
+        if k == PR.PICTURE and not isinstance(_at(new, PR.WATERMARK), dict):
+            continue
+        on = switches.get(k, on)
+        if on and not path:
+            raise Sorry(f"{PR.FILES[k]}: there is none to switch on. It may have been changed on the PC.")
+        if on and not PR.file_works(k, path):
+            raise Sorry(f"{PR.FILES[k]}: the PC can't find or read that file any more. Switch it off here, or pick another one on the PC.")
+        PR.put(new, k, path if on else None)
+    return PR.check_style(PR.complete(new))
+
+
+def _now_off(own: dict, now: dict, new: dict, off: dict) -> dict:
+    """What to remember as switched off once `now` has become `new`: only what was the short's own (its style's
+    is in the style)."""
+    out = {}
+    for k in ("intro", "outro", "audio.music"):
+        if not _at(new, k) and (was := _at(own, k) or off.get(k)):
+            out[k] = was
+    wm, had = _at(new, PR.WATERMARK), _at(now, PR.WATERMARK)
+    whole = had if _at(own, PR.WATERMARK) else off.get(PR.WATERMARK)
+    if not wm and whole:
+        out[PR.WATERMARK] = whole
+    if not _at(wm, "picture") and (was := _at(own, PR.PICTURE) or off.get(PR.PICTURE) or _at(whole, "picture")):
+        out[PR.PICTURE] = was
+    return out
+
+
+def make(ph, who, data) -> dict:
+    """A new short from the two screens. Everything is checked before the first file is written."""
+    with RV.changing():
+        recipe, picks, _ = _picks(data)
+        style = _listed("style", data.get("style"))
+        look = _new_look(style, data, {}, {})
+        name = R.check_name(data["name"] if isinstance(data.get("name"), str) else "")
+        if R.short_dir(name).exists():
+            raise Sorry(f"There is already a short called {name}")
+        R.new_short(name, recipe, style=style, hint=False, picks=picks)
+        PR.save_for_short(name, {"style": style}, look)
+        RV.changed_by_phone(name)
+    return {"name": name}
+
+
+def set_look(ph, who, data) -> dict:
+    """Changes how a short looks: its style, and its own changes to that."""
+    name = short_named(data.get("name"))
+    style = _listed("style", data.get("style"))
+    if (ph.job(name) or {}).get("state") == "running":           # as on the PC
+        raise Sorry("Wait until the build is done, then save")
+    with RV.changing():
+        recipe, own, off, stamp = _look_of(name)
+        if data.get("stamp") != stamp:
+            raise Sorry("The style was changed on the PC meanwhile. Go back and open it again.")
+        new, now = _new_look(style, data, own, off), PR.look(R.style_of(recipe), own)[1]
+        rest, f = _now_off(own, now, new, off), R.switched_off_file(name)
+        if rest:             # first: nothing is lost if the next step fails
+            atomic_write_json(f, rest)
+        if style != R.style_of(recipe):
+            R.set_style(name, style)
+        PR.save_for_short(name, {**recipe, "style": style}, new)
+        if not rest:
+            f.unlink(missing_ok=True)
+        RV.changed_by_phone(name)
+        return short_view(ph, who, data)
+
+
 # ---------------------------------------------------------------- HTTP
 class Handler(Replies):
     protocol_version = "HTTP/1.1"
     server_version, sys_version = "bf6-shorts", ""
     timeout = 20                 # a connection that says nothing for this long is closed
     # All there is, and all of it only when signed in. Each gets (phone access, who asks, what was sent).
-    GET = {"/api/shorts": shorts_view, "/api/short": short_view, "/api/text": text_view,
+    GET = {"/api/shorts": shorts_view, "/api/short": short_view, "/api/text": text_view, "/api/start": start_view,
+           "/api/count": count_view, "/api/look": look_view,
            "/api/build": lambda ph, who, q: build_view(ph, short_named(q.get("name")))}
     POST = {"/api/accept": accept, "/api/skip": skip, "/api/order": order, "/api/remove": remove, "/api/undo": undo,
-            "/api/build": build, "/api/cancel": cancel}
+            "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/look": set_look}
+    # Its pages' files. The last two are the PC's too: the style form with its preview, and the fonts.
+    PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/favicon.ico": "favicon.svg",
+             "/style.js": "style.js", "/fonts.css": "fonts.css"}
+    FONT = re.compile(r"/fonts/([a-z-]+\.woff2)")
     MEDIA = re.compile(r"/(thumb|preview|video|save)/([^/]+)\.(jpg|mp4)")
+    PICTURE = re.compile(r"/picture/([^/]+)\.png")          # the watermark's of a style (?short=: with that short's changes)
 
     def do_GET(self):
         self._handle("GET")
@@ -424,7 +692,7 @@ class Handler(Replies):
 
     def end_headers(self):
         self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                         "img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                         "img-src 'self'; font-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
@@ -476,6 +744,8 @@ class Handler(Replies):
             self._route(method, urlparse(self.path), data)
         except Refused as e:
             self._json({"error": str(e)}, getattr(e, "code", 409))
+        except PR.Invalid as e:           # a setting outside its limits
+            self._json({"error": str(e)}, 400)
         except SystemExit as e:           # the tool's own "can't do that"
             self._json({"error": e.code if isinstance(e.code, str) else "That didn't work"}, 409)
         except (ConnectionError, TimeoutError):
@@ -494,15 +764,19 @@ class Handler(Replies):
             if method == "GET" and path == "/sign-in.js":
                 return self._page("phone-sign-in.js")
             return self._json({"error": "Not signed in"}, 401)
-        if method == "GET" and path in ("/", "/phone.js", "/favicon.ico"):
-            return self._page({"/": "phone.html", "/phone.js": "phone.js", "/favicon.ico": "favicon.svg"}[path])
-        do = (self.GET if method == "GET" else self.POST).get(path)
+        if method == "GET" and path in self.PAGES:
+            return self._page(self.PAGES[path])
+        if method == "GET" and (m := self.FONT.fullmatch(path)) and (WEB / "fonts" / m[1]).is_file():
+            return self._file(WEB / "fonts" / m[1], "font/woff2")
+        do, q = (self.GET if method == "GET" else self.POST).get(path), {k: v[0] for k, v in parse_qs(u.query).items()}
         if do:
-            q = {k: v[0] for k, v in parse_qs(u.query).items()}
             return self._json(do(self.phone, who, data if method == "POST" else q))
         m = self.MEDIA.fullmatch(path) if method == "GET" else None
         if m:
             return self._media(m[1], unquote(m[2]))
+        m = self.PICTURE.fullmatch(path) if method == "GET" else None
+        if m:
+            return self._picture(unquote(m[1]), q.get("short"))
         self._json({"error": "Not found"}, 404)
 
     def _sign_in(self, data: dict):
@@ -520,9 +794,19 @@ class Handler(Replies):
         self.wfile.write(body)
 
     def _page(self, file: str):
-        types = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}
+        types = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
         f = WEB / file
         self._bytes(f.read_bytes(), types[f.suffix])
+
+    def _picture(self, style: str, short: str | None):
+        """The watermark's picture, asked for by what has it, never by its path."""
+        own, off = _look_of(short_named(short))[1:3] if short is not None else ({}, {})
+        base, now = PR.look(_listed("style", style), own)
+        try:
+            png = L.picture_png(_files(base, now, off)[PR.PICTURE][0] or "")
+        except L.NoPicture:
+            raise Sorry("Not found", 404) from None
+        self._bytes(png, "image/png")
 
     def _media(self, kind: str, name: str):
         """A moment's thumbnail or preview by the moment's id, a short's built video by its name."""

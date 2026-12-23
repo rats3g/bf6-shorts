@@ -348,7 +348,9 @@ async function poll() {
   addLog(H.log); logSeq = H.log_seq;
   const done = finished();
   render();
-  if (done.analyse || done.build || !L) loadLibrary();
+  const phones = seen.phones !== undefined && seen.phones !== H.phone_changes;      // a new short, or another cut in one
+  seen.phones = H.phone_changes;
+  if (done.analyse || done.build || !L || phones) loadLibrary();
   if (done.analyse || seen.first === undefined) { seen.first = true; suggestNaming(); }
   if (done.update && H.jobs.update.state === 'done') restarting = H.version;
   const busy = Object.values(H.jobs).some(running) || restarting;

@@ -218,6 +218,12 @@ def style_file(name: str) -> Path:
     return short_dir(name) / "style.yaml"
 
 
+# What the phone page switched off of the short's own changes (its music, intro, outro or watermark), so it
+# can be switched on again there: a file on the PC can't be picked from a phone (bf6/phone.py).
+def switched_off_file(name: str) -> Path:
+    return short_dir(name) / "switched-off.json"
+
+
 def style_changes(name: str) -> dict:
     f = style_file(name)
     if not f.is_file():
@@ -321,7 +327,7 @@ def _recipe(p: Path) -> dict:
     r = check_recipe(load_yaml(p))
     return {"name": p.stem, "about": about(p), "style": r.get("style", DEFAULT_STYLE),
             "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0),
-            "weapons": recipe_weapons(r) or "any"}
+            "weapons": recipe_weapons(r) or "any", "recorded": r.get("recorded") or {}}
 
 
 def _style(p: Path) -> dict:
@@ -384,13 +390,16 @@ def weapons_arg(weapons) -> str | list[str] | None:
 
 
 def make_recipe(template: str, since=None, from_date=None, to_date=None, style=None,
-                weapons=None) -> tuple[Path, str, dict]:
+                weapons=None, picks: dict | None = None) -> tuple[Path, str, dict]:
     """The recipe a new short gets: (source recipe, text to write, parsed recipe). `weapons`
-    replaces the recipe's: "any" or a list of weapon names."""
+    replaces the recipe's: "any" or a list of weapon names. picks: other settings in place of the
+    recipe's, checked (presets.with_picks)."""
     weapons = weapons_arg(weapons)
     src = find_recipe(template)
     text = src.read_text(encoding="utf-8")
     recipe = parse_yaml(text)
+    changed = any(recipe.get(k) != v for k, v in (picks or {}).items())
+    recipe.update(picks or {})
     rec = dict(recipe.get("recorded") or {})
     note = ""
     if since:
@@ -416,7 +425,7 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
         recipe["style"] = style
     if weapons is not None:
         recipe["weapons"] = weapons
-    if rec != (recipe.get("recorded") or {}) or style or weapons is not None:
+    if rec != (recipe.get("recorded") or {}) or style or weapons is not None or changed:
         recipe["recorded"] = rec
         body = yaml.safe_dump(recipe, sort_keys=False, allow_unicode=True)
         text = f"# Copied from {src.name} on {datetime.now():%Y-%m-%d %H:%M}{note}\n" + body
@@ -424,13 +433,13 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
 
 
 def new_short(name: str, template: str, since=None, from_date=None, to_date=None, style=None,
-              hint: bool = True, weapons=None) -> int:
+              hint: bool = True, weapons=None, picks: dict | None = None) -> int:
     """Creates shorts/<name>/ from a recipe. Returns how many moments it matches."""
     name = check_name(name)
     d = short_dir(name)
     if d.exists() and any(d.iterdir()):
         raise SystemExit(f"Short {name!r} already exists at {d}")
-    src, text, recipe = make_recipe(template, since, from_date, to_date, style, weapons)
+    src, text, recipe = make_recipe(template, since, from_date, to_date, style, weapons, picks)
     d.mkdir(parents=True, exist_ok=True)
     atomic_write_text(d / "recipe.yaml", text)
     write_csv(d / "cutlist.csv", [], CUT_FIELDS)

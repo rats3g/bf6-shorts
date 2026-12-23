@@ -196,7 +196,7 @@ def test_the_whole_tool_stays_on_this_pc(access, monkeypatch):
 # ---------------------------------------------------------------- without signing in
 def test_nothing_is_seen_without_signing_in(access, phone):
     v = Visitor(phone.url)
-    paths = [*PH.Handler.GET, *PH.Handler.POST, *pc_routes(), *PC_ONLY, *OTHERS, "/phone.js", "/phone.html", "/favicon.ico", "/api/short?name=a", "/api/build?name=a",
+    paths = [*PH.Handler.GET, *PH.Handler.POST, *pc_routes(), *PC_ONLY, *OTHERS, "/phone.js", "/phone-new.js", "/fonts/anton.woff2", "/picture/vertical-1080p.png", "/phone.html", "/favicon.ico", "/api/short?name=a", "/api/build?name=a",
              "/api/text?name=a", "/thumb/c1_1000.jpg", "/preview/c1_1000.mp4", "/video/a.mp4", "/save/a.mp4", "/nothing"]
     for p in paths:
         if p in ("/", "/index.html"):
@@ -294,9 +294,13 @@ def test_an_open_connection_ends_with_the_sign_in(access, phone):
 
 # ---------------------------------------------------------------- what a signed-in phone can't do
 def test_a_phone_has_its_own_actions_only():
-    """Adding one is a decision: no deleting, renaming, trimming, backups, updates or settings here."""
-    assert set(PH.Handler.GET) == {"/api/shorts", "/api/short", "/api/text", "/api/build"}
-    assert set(PH.Handler.POST) == {"/api/accept", "/api/skip", "/api/order", "/api/remove", "/api/undo", "/api/build", "/api/cancel"}
+    """Adding one is a decision: no deleting, renaming, trimming, backups, updates or settings here. (make and look: tests/test_phone_new.py.)"""
+    assert set(PH.Handler.GET) == {"/api/shorts", "/api/short", "/api/text", "/api/build", "/api/start", "/api/count", "/api/look"}
+    assert set(PH.Handler.POST) == {"/api/accept", "/api/skip", "/api/order", "/api/remove", "/api/undo", "/api/build", "/api/cancel",
+                                     "/api/make", "/api/look"}
+
+
+SHARED = {"/style.js", "/fonts.css"}        # the style form and the fonts: the program's own files, the same for both
 
 
 def test_a_phone_does_not_reach_the_pcs_actions(phone):
@@ -304,7 +308,7 @@ def test_a_phone_does_not_reach_the_pcs_actions(phone):
     assert set(PC_ONLY) - {"/short/a/api/cutlist"} <= routes, "pc_routes no longer finds them"
     before = files()
     # What both have a page at, "/", is the phone's own page. /api/build of the PC is of one short.
-    for p in {*routes, *PC_ONLY, *OTHERS} - {"/", "/favicon.ico"}:
+    for p in {*routes, *PC_ONLY, *OTHERS} - {"/", "/favicon.ico"} - SHARED:
         assert phone.ask(p).status == 404, p
         st, got = phone.json(p, {"short": "a", "name": "b", "do": "off", "backup": "x", "items": []})
         assert (st, got["error"]) == (404, "Not found"), p

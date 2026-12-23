@@ -687,6 +687,7 @@ async function savePicks() {
 // And did the phone page change it?
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !deleted) refreshBuild(); });
 window.addEventListener('focus', () => { if (S && !deleted) refreshBuild(); });
+const PHONE_WAS_FIRST = 'Not saved: you changed this short on your phone meanwhile. This is how it is now.';
 async function takePhones(text) {
   if (takePhones.busy) return;
   takePhones.busy = true;
@@ -704,7 +705,7 @@ async function post(url, body) {
   if (url === 'api/cutlist') cutUnsaved = true;
   const r = await sent;
   if (url === 'api/cutlist') cutUnsaved = false;
-  if (r.status === 409) { takePhones('Not saved: you changed this short on your phone meanwhile. This is how it is now.'); return false; }
+  if (r.status === 409) { takePhones(PHONE_WAS_FIRST); return false; }
   if (url !== 'api/star') offerUndo(null);   // any other change ends the undo
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
@@ -1984,8 +1985,9 @@ function saveStyle() {      // one at a time, in order
   return stBusy = stBusy.then(async () => {
     let r, res;
     try {
-      r = await req('api/style_changes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({changes}), keepalive: true});
+      r = await req('api/style_changes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({changes, phone_changes: S.phone_changes}), keepalive: true});
       res = await r.json();
+      if (res.phone) { stTimer = null; takePhones(PHONE_WAS_FIRST); return; }
     } catch (e) { r = {ok: false}; res = {error: 'Could not save: is bf6-shorts still running?'}; }
     if (seq !== stSeq) return;      // a newer edit is on its way
     stErr = r.ok ? '' : res.error || 'Could not save the style';
@@ -2001,7 +2003,7 @@ function saveStyle() {      // one at a time, in order
 }
 window.addEventListener('pagehide', () => {
   if (deleted) return;
-  if (stTimer) leaveWith('api/style_changes', {changes: own.changes});
+  if (stTimer) leaveWith('api/style_changes', {changes: own.changes, phone_changes: S.phone_changes});
   flushStyle();
 });
 function resetSettings(paths) {

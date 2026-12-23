@@ -12,7 +12,7 @@ from bisect import bisect_right
 
 from . import kills as K
 from .inventory import load_clips
-from .util import MOMENTS_CSV, WORK, locked, log, read_csv, write_csv
+from .util import KILLS_CSV, MOMENTS_CSV, WORK, locked, log, read_csv, write_csv
 
 FIELDS = ["id", "clip", "recorded_at", "start", "end", "kills", "label", "weapons", "min_confidence",
           "thumbnail", "preview", "kill_times", "preview_start", "preview_end", "clip_name", "streak", "streak_id"]
@@ -114,6 +114,16 @@ def run_moments(cfg: dict):
         big = sum(1 for n in lives.values() if n >= 5)
         log(f"  {len(lives)} kill streaks (kills in one life), {big} of 5+ kills, longest {max(lives.values())}")
     return ms
+
+
+def used_weapons() -> list[str]:
+    """The weapons in kills.csv, the most used first."""
+    seen: dict[str, int] = {}
+    for r in read_csv(KILLS_CSV):
+        w = (r.get("weapon") or "").strip()
+        if w and w.lower() not in NOT_KILLS and w != "unknown":
+            seen[w] = seen.get(w, 0) + 1
+    return sorted(seen, key=lambda w: (-seen[w], w.lower()))
 
 
 def load() -> list[dict]:

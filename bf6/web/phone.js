@@ -31,41 +31,53 @@ function problem(e) {
 }
 
 // ------------------------------------------------------------ where you are
-// #/s/<short>/<tab>, else the list. On an iPhone every step replaces the one before: with nothing to go
+// #/s/<short>/<tab> (look: phone-new.js), #/new and #/new/look for a new short, else the list. On an iPhone every step replaces the one before: with nothing to go
 // back to, Safari's swipe from the edge does nothing. On Android the back button should go to the list.
+const NEW = '#new';                   // in `shown` while a new short is being made: no short's name
 let S = null, tab = 'pick', shown = '';
-const place = () => { const m = location.hash.match(/^#\/s\/([^/]+)\/(pick|cuts|video)$/); return m ? {name: decodeURIComponent(m[1]), tab: m[2]} : {}; };
+function place() {
+  const m = location.hash.match(/^#\/s\/([^/]+)\/(pick|cuts|video|look)$/), n = location.hash.match(/^#\/new(\/look)?$/);
+  return m ? {name: decodeURIComponent(m[1]), tab: m[2]} : n ? {name: NEW, tab: n[1] ? 'look' : 'what'} : {};
+}
 function go(hash, deeper) {
   if (deeper && !APPLE) history.pushState({deeper}, '', hash); else history.replaceState(history.state, '', hash);
   route();
 }
 const goTab = t => go(`#/s/${encodeURIComponent(S.name)}/${t}`);
-addEventListener('popstate', () => route());
+// To hash from a step deeper, in the place of the page before: going back from there skips the steps.
+let landing = '';
+function land(hash) { if (history.state && history.state.deeper) { landing = hash; history.back(); } else go(hash); }
+addEventListener('popstate', () => { const to = landing; landing = ''; if (to) go(to); else route(); });
 async function route() {
   const at = place(), key = at.name || '';
   problem(null);
   if (at.tab) tab = at.tab;
   if (key !== shown || !key) {
     shown = key; S = null; stopVideos(); render();
-    if (key) await loadShort(); else await loadList();
+    if (key === NEW) await startNew(); else if (key) await loadShort(); else await loadList();
     return;
   }
   stopVideos(); render(); scrollTo(0, 0);
   if (tab === 'video') loadText();
+  if (tab === 'look') openLook();
 }
 function render() {
-  const inShort = !!shown;
+  const inShort = !!shown, look = tab === 'look' && (shown === NEW ? !!draft : !!S);
   $('back').hidden = !inShort;
-  $('title').textContent = shown || 'Shorts';
-  $('tabs').hidden = !S;
+  $('title').textContent = shown === NEW ? look ? 'How it looks' : 'New short' : look ? `Look: ${shown}` : shown || 'Shorts';
+  $('tabs').hidden = !S || look;
+  $('v-new').hidden = shown !== NEW || look || !draft;
+  $('v-look').hidden = !look;
+  $('bar').hidden = !look && $('v-new').hidden;
   document.body.classList.toggle('tabbed', inShort);
+  document.body.classList.toggle('barred', !$('bar').hidden);
   $('v-list').hidden = inShort;
   for (const t of ['pick', 'cuts', 'video']) $('v-' + t).hidden = !S || tab !== t;
   for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
   if (!S) { $('undo').hidden = true; return; }
   $('n-pick').textContent = S.moments.length;
   $('n-cuts').textContent = S.cuts.length;
-  const undo = tab !== 'video' && S.undo;
+  const undo = tab !== 'video' && !look && S.undo;
   $('undo').hidden = !undo;
   document.body.classList.toggle('undoable', !!undo);
   if (undo) $('u-text').textContent = S.undo.text;
@@ -73,7 +85,11 @@ function render() {
   if (tab === 'cuts') renderCuts();
   if (tab === 'video') renderVideo();
 }
-$('back').onclick = () => { if (history.state && history.state.deeper) history.back(); else go('#/'); };
+$('back').onclick = () => {
+  if (tab === 'look' && shown !== NEW && !leaveLook()) return;
+  if (history.state && history.state.deeper) history.back();
+  else go(tab !== 'look' || !shown ? '#/' : shown === NEW ? '#/new' : `#/s/${encodeURIComponent(shown)}/video`);
+};
 for (const b of $('tabs').children) b.onclick = () => goTab(b.dataset.tab);
 
 // ------------------------------------------------------------ the list
@@ -94,12 +110,13 @@ function renderList() {
     if (s.posted) return '<span class="sub">Posted</span>';
     return s.built ? s.built.stale ? '<span class="sub warn">Changed since it was built</span>' : '<span class="sub ok">Built</span>' : '<span class="sub">Not built yet</span>';
   };
-  $('v-list').innerHTML = (listed.shorts.map(s => `
+  $('v-list').innerHTML = '<button class="go" id="new">New short</button>' + (listed.shorts.map(s => `
     <button class="short" data-name="${esc(s.name)}">
       <span class="pic">${s.thumb ? `<img src="${esc(s.thumb)}" alt="">` : 'No cuts'}</span>
       <span class="meta"><span class="n">${esc(s.name)}</span><br><span class="sub">${plural(s.cuts, 'cut')}${s.length ? ' · ' + len(s.length) : ''} · ${s.left} to pick</span><br>${line(s)}</span>
-    </button>`).join('') || '<div class="empty"><b>No shorts yet</b>Start one on the PC: <i>New short</i> on the home page.</div>')
+    </button>`).join('') || '<div class="empty"><b>No shorts yet</b>Start your first one above.</div>')
     + (listed.unreadable.length ? `<p class="sub">Can't be read, see the PC: ${esc(listed.unreadable.join(', '))}</p>` : '');
+  $('new').onclick = () => go('#/new', true);
   for (const b of $('v-list').querySelectorAll('.short')) b.onclick = () => {
     const s = listed.shorts.find(x => x.name === b.dataset.name);
     const busy = s.job && ['running', 'waiting'].includes(s.job.state);
@@ -122,6 +139,7 @@ function take(got) {
   S.moments = S.moments.filter(m => !onTheirWay.has(m.id));
   render();
   if (first && tab === 'video') loadText();
+  if (first && tab === 'look') openLook();
 }
 // Changes go one after the other: each may depend on the one before.
 let line = Promise.resolve();
@@ -140,7 +158,7 @@ $('u-go').onclick = () => {
 };
 
 // ------------------------------------------------------------ picking: watch, accept, skip
-const onTheirWay = new Set(), pv = $('pv'), card = $('card');
+const onTheirWay = new Set(), pv = $('pv'), lv = $('lv'), card = $('card');
 let now = null, mayPlay = false;        // the moment shown; a tap has allowed sound
 function renderPick() {
   const m = S.moments[0];
@@ -174,7 +192,7 @@ function play(v, m, start) {
   if (start) v.play().catch(() => {});       // refused (iPhone, saving power): the big button is there
 }
 function stop(v) { v.pause(); if (v.hasAttribute('src')) { v.removeAttribute('src'); v.load(); } }
-function stopVideos() { stop(pv); stop(cv); drawn = ''; $('built').pause(); now = null; opened = null; }
+function stopVideos() { stop(pv); stop(cv); stop(lv); drawn = ''; $('built').pause(); now = null; opened = null; }
 function loops(v, box) {
   const from = () => +v.dataset.from, to = () => +v.dataset.to;
   v.addEventListener('loadedmetadata', () => { v.currentTime = from(); });
@@ -351,6 +369,7 @@ function renderVideo() {
   $('b-cancel').hidden = !busy;
   $('b-go').textContent = b ? 'Build again' : 'Build';
   $('b-go').disabled = !S.cuts.length;
+  $('b-look').disabled = st === 'running';
   text.className = '';
   if (busy) text.textContent = jobText(j);
   else if (st === 'failed') { text.className = 'bad'; text.textContent = 'Not built. ' + j.error; }
@@ -386,6 +405,7 @@ async function buildOr(path) {
 }
 $('b-go').onclick = () => buildOr('/api/build');
 $('b-cancel').onclick = () => buildOr('/api/cancel');
+$('b-look').onclick = () => go(`#/s/${encodeURIComponent(S.name)}/look`, true);
 
 // Sharing a file needs https, so saving is a download, and each phone puts those somewhere else.
 const SAVING = APPLE ? /CriOS|FxiOS|EdgiOS/.test(UA) ? [
@@ -436,6 +456,7 @@ function again() {
   clearTimeout(timer);
   if (document.hidden) return;
   const busy = S ? isBusy(S) : listed && !shown && listed.shorts.some(isBusy);
+  if (shown === NEW) return;
   if (busy || !$('offline').hidden) timer = setTimeout(look, busy ? 1000 : 3000);
 }
 async function look() {
@@ -453,15 +474,16 @@ async function look() {
 }
 // Back to the page after a while: things may have changed on the PC.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { pv.pause(); cv.pause(); clearTimeout(timer); return; }
+  if (document.hidden) { pv.pause(); cv.pause(); lv.pause(); clearTimeout(timer); return; }
+  if (tab === 'look' && shown) { lv.play().catch(() => {}); if (shown === NEW) return; }
   if (shown && S) line.then(() => loadShort()); else route();
 });
 
 const code = location.hash.match(/^#([\w-]{20,})$/);
-(async () => {
+addEventListener('DOMContentLoaded', async () => {        // phone-new.js is there by then
   if (code) {      // signed in already, and a new code scanned: it counts for this sign-in
     history.replaceState(null, '', '#/');
     await ask('/api/sign-in', {code: code[1]}).catch(() => {});
   }
   route();
-})();
+});

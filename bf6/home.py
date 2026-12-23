@@ -51,7 +51,7 @@ from . import shorts as R
 from . import stats as ST
 from . import update as U
 from . import upload as UP
-from .moments import NOT_KILLS, load as load_moments
+from .moments import NOT_KILLS, load as load_moments, used_weapons
 from .serving import Refused, Replies
 from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS_CSV, LOG_SINKS, MOMENTS_CSV,
                    PROGRESS_SINKS, ROOT, SHORTS, WORK, Stop, Stopped, atomic_write_json, atomic_write_text, load_config, log,
@@ -442,15 +442,6 @@ def counts() -> dict:
     return value
 
 
-def used_weapons() -> list[str]:
-    seen: dict[str, int] = {}
-    for r in read_csv(KILLS_CSV):
-        w = (r.get("weapon") or "").strip()
-        if w and w.lower() not in NOT_KILLS and w != "unknown":
-            seen[w] = seen.get(w, 0) + 1
-    return sorted(seen, key=lambda w: (-seen[w], w.lower()))
-
-
 # ---------------------------------------------------------------- updates
 _latest: dict = {}
 
@@ -731,7 +722,7 @@ def status(since: int = 0) -> dict:
             "jobs": {lane: JOBS.view(lane) for lane in LANES},
             "builds": {name: j.view() for name, j in list(JOBS.builds.items())},
             "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_json(STATE_JSON, None),
-            "counts": counts(), "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
+            "counts": counts(), "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
 
 
 # ---------------------------------------------------------------- the phone page

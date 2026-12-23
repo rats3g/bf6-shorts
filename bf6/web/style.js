@@ -1,6 +1,7 @@
-// A style's settings as a form, for the two pages that edit them: the recipes and styles page
-// (a style file) and a short's review page (that short's own changes to its style). And
-// drawStyled, the review page's live picture of a cut in a style.
+// A style's settings as a form, for the three pages that edit them: the recipes and styles page
+// (a style file), a short's review page (that short's own changes to its style) and the phone page
+// (the same, phone-new.js). And drawStyled, the live picture of a cut in a style of the last two.
+// No inline handlers here: the phone page's Content-Security-Policy refuses them.
 'use strict';
 const getPath = (o, p) => p.split('.').reduce((a, k) => a == null ? undefined : a[k], o);
 function putPath(o, p, v) {
@@ -18,7 +19,7 @@ const StyleForm = {
   <div class="f">
     <label for="s-size">Size</label>
     <div class="inl">
-      <select id="s-size" onchange="StyleForm.size()">
+      <select id="s-size">
         <option value="1080x1920">Vertical for Shorts, 1080×1920</option>
         <option value="1440x2560">Vertical 2K, 1440×2560</option>
         <option value="2160x3840">Vertical 4K, 2160×3840</option>
@@ -159,6 +160,7 @@ const StyleForm = {
   mount(root, choices, watermark) {
     this.root = root; this.choices = choices; this.wmark = watermark;
     root.innerHTML = this.html;
+    this.$('s-size').addEventListener('change', () => this.size());      // before the page's own, on root
     this.$('s-preset').innerHTML = choices.presets.map(p => `<option>${p}</option>`).join('');
     root.querySelectorAll('select.font').forEach(s => s.innerHTML = choices.fonts.map(f => `<option>${f}</option>`).join(''));
     root.querySelectorAll('select.pos').forEach(s => s.innerHTML = choices.positions.map(p => `<option>${p}</option>`).join(''));
@@ -272,7 +274,7 @@ function pictureUrl(path) {
 }
 const PICTURES = new Map();       // url -> Image
 function picture(path) {          // null until it's there: drawStyled.again() then
-  const url = pictureUrl(path);
+  const url = drawStyled.pictureUrl(path);
   if (!url) return null;
   if (!PICTURES.has(url)) {
     const img = new Image();
@@ -285,6 +287,30 @@ function picture(path) {          // null until it's there: drawStyled.again() t
   return img.complete && img.naturalWidth ? img : null;
 }
 
+// A picture blurred and darkened over the whole output, as framing "blur" has it. Safari's canvas has no
+// filter: there it's made smaller and larger again in steps, which comes to about the same.
+function blurred(g, W, H, px, place) {
+  if (blurred.filters) {
+    place(g);         // under the blur, whose edges fade out
+    g.filter = `blur(${px}px) brightness(.8)`; place(g);      // boxblur=24:2 is about a 20 px Gaussian
+    g.filter = 'none';
+    return;
+  }
+  const small = blurred.smaller;
+  [5, 10, 20, 40].forEach((n, i) => {
+    const c = small[i] = small[i] || document.createElement('canvas'), w = Math.ceil(W / n), h = Math.ceil(H / n), k = c.getContext('2d');
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    k.imageSmoothingQuality = 'high';
+    if (i) { k.drawImage(small[i - 1], 0, 0, w, h); return; }
+    k.setTransform(w / W, 0, 0, h / H, 0, 0); place(k); k.setTransform(1, 0, 0, 1, 0, 0);
+  });
+  for (let i = small.length - 1; i > 0; i--) small[i - 1].getContext('2d').drawImage(small[i], 0, 0, small[i - 1].width, small[i - 1].height);
+  g.drawImage(small[0], 0, 0, W, H);
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 0, W, H);
+}
+blurred.filters = 'filter' in CanvasRenderingContext2D.prototype;
+blurred.smaller = [];
+
 // Draws the video's current frame on the canvas as build.py would render it: framing_filters'
 // framing, punch_filters' zoom on a kill, then cut_filters' title card, kill counter and watermark, in output pixels.
 // cut: {in, out, kill_times, label, kills, weapons, offset: kills counted before this cut, continues:
@@ -292,28 +318,29 @@ function picture(path) {          // null until it's there: drawStyled.again() t
 // Returns what shows at that time: {title, counter, punch}, and of the title, wide: it runs off the picture,
 // standIn: it isn't in the chosen font.
 // A font or picture that isn't loaded yet is left out, and drawStyled.again() called once it is.
+// In place of the video an image or a canvas will do (the phone page, until the video plays).
 const FEED_BOX = [0.72, 0.035, 0.995, 0.19];     // build.FEED_BOX
 const STYLE_FONT = '"Segoe UI", "DejaVu Sans", Arial, sans-serif';     // build.FONT_CANDIDATES, bold
 function drawStyled(canvas, video, d, cut, t) {
   const shown = {title: false, counter: false, punch: false, wide: false, standIn: false};
-  if (!video.videoWidth || video.readyState < 2) return shown;    // jumping to another time: keep the picture
+  const vw = video.videoWidth || video.naturalWidth || (video.getContext ? video.width : 0), vh = video.videoHeight || video.naturalHeight || video.height;
+  if (!vw || video.readyState < 2) return shown;    // jumping to another time: keep the picture
   const out = d.output, W = +out.width || 1080, H = +out.height || 1920, s = Math.min(W, H) / 1080;
   const cw = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))), ch = Math.max(1, Math.round(cw * H / W));
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-  const g = canvas.getContext('2d'), k = cw / W, vw = video.videoWidth, vh = video.videoHeight;
+  const g = canvas.getContext('2d'), k = cw / W;
   g.setTransform(k, 0, 0, k, 0, 0); g.filter = 'none'; g.globalAlpha = 1;
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
   const pi = d.punch_in, since = t - Math.max(...cut.kill_times.filter(x => x <= t));      // the last kill
   const z = pi.enabled && since < +pi.duration ? 1 + (+pi.zoom || 0) / 100 * (1 - since / +pi.duration) ** 2 : 1;
   shown.punch = z > 1;
   g.setTransform(k * z, 0, 0, k * z, cw * (1 - z) / 2, ch * (1 - z) / 2);
-  const place = f => { const w = vw * f, h = vh * f; g.drawImage(video, (W - w) / 2, (H - h) / 2, w, h); };
+  const place = (f, on = g) => { const w = vw * f, h = vh * f; on.drawImage(video, (W - w) / 2, (H - h) / 2, w, h); };
   const cover = Math.max(W / vw, H / vh), contain = Math.min(W / vw, H / vh);
   if (out.framing === 'fit') place(contain);
   else if (out.framing === 'blur') {
-    place(cover);       // under the blur, whose edges fade out
-    g.filter = `blur(${20 * k * z}px) brightness(.8)`; place(cover);      // boxblur=24:2 is about a 20 px Gaussian
-    g.filter = 'none'; place(contain);
+    blurred(g, W, H, 20 * k * z, on => place(cover, on));
+    place(contain);
   } else place(cover);
   if (out.framing === 'crop-feed') {
     const [x0, y0, x1, y1] = FEED_BOX, sw = vw * (x1 - x0), sh = vh * (y1 - y0), fw = W * (+out.feed_width || 0.9);
@@ -370,3 +397,4 @@ function drawStyled(canvas, video, d, cut, t) {
   return shown;
 }
 drawStyled.again = () => {};       // the page's: draws again
+drawStyled.pictureUrl = pictureUrl;       // the phone page has its own: it doesn't know the path
