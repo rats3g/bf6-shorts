@@ -969,3 +969,19 @@ def test_the_live_preview_counts_the_kills_the_cut_shows(page: Page, review):
     assert page.evaluate(shown, 11.5) == []
     assert page.evaluate(shown, 13) == ["x1"]
     assert page.evaluate(shown, 15.5) == ["x2"]
+
+
+def test_a_change_that_cant_reach_the_tool_says_so_and_is_saved_when_its_back(page: Page, review):
+    first = accept_all(review)[0]
+    open_cut(page, review, 0)
+    expect(page.locator("#offline")).to_be_hidden()
+    page.route("**/api/**", lambda r: r.abort())                          # its window was closed
+    page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()
+    expect(page.locator("#offline")).to_be_visible()
+    expect(page.locator("#offline")).to_contain_text("aren't saved")
+    page.wait_for_timeout(1700)                                           # it stays, unlike "Saved"
+    expect(page.locator("#offline")).to_be_visible()
+    assert float(cutlist(review)[0]["in"]) == first["in"]
+    page.unroute("**/api/**")                                             # started again
+    expect(page.locator("#offline")).to_be_hidden(timeout=8000)
+    wait_until(lambda: float(cutlist(review)[0]["in"]) == first["in"] + 0.5, what="the trim made meanwhile")

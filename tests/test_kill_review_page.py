@@ -310,3 +310,16 @@ def test_browser_shortcuts_decide_nothing(page: Page, kills_page, tmp_path):
     page.wait_for_timeout(300)
     expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
     assert (tmp_path / "kills.csv").read_bytes() == before
+
+
+def test_a_decision_that_cant_reach_the_tool_says_so(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    page.route("**/api/decide*", lambda r: r.abort())                     # its window was closed
+    page.keyboard.press("n")
+    expect(page.locator("#status")).to_contain_text("Not saved: the tool isn't answering")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    page.unroute("**/api/decide*")
+    page.keyboard.press("n")
+    expect(page.locator("#status")).to_have_text("Saved: not a kill")
+    assert saved_weapon(tmp_path, 10.0) == ("not a kill", "true")

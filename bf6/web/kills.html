@@ -246,7 +246,10 @@ function play() {
 }
 async function decide(body) {
   const k = D.kills[cur];
-  const r = await fetch('api/decide' + location.search, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: k.key, ...body})});
+  let r;
+  try {
+    r = await fetch('api/decide' + location.search, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: k.key, ...body})});
+  } catch (e) { $('status').textContent = "Not saved: the tool isn't answering. Is its window still open?"; return; }
   const res = await r.json();
   if (!r.ok) { $('status').textContent = res.error || 'Save failed'; return; }
   k.decision = res.weapon;

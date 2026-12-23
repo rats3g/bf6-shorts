@@ -150,6 +150,7 @@
   #gone { max-width: 520px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn);
           border-radius: 8px; padding: 18px 20px; font-size: 15px; }
   #gone a { color: var(--accent); }
+  #offline { background: #4a2020; border-bottom: 1px solid var(--bad); padding: 9px 18px; font-size: 14px; }
   .build { display: flex; align-items: center; gap: 10px; }
   .build label { color: var(--muted); font-size: 13px; }
   .build select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
@@ -258,6 +259,7 @@
     <button class="b" id="sequelbtn" onclick="sequel()" hidden>Sequel</button>
   </div>
 </header>
+<div id="offline" role="alert" hidden>The tool isn't answering, so changes aren't saved. Is its window still open?</div>
 <main>
   <div id="gone" hidden>This short was deleted or renamed. <a href="/">Back to Home</a></div>
   <section id="view-c">
@@ -417,9 +419,22 @@ async function load() {
 // Every request: a short deleted or renamed meanwhile (the home page, perhaps in another tab) answers
 // no_short; then the page says so, and the request never returns (nothing half-done follows).
 async function req(url, opts) {
-  const r = await fetch(url, opts);
+  let r;
+  try { r = await fetch(url, opts); } catch (e) { setOffline(true); throw e; }
+  setOffline(false);
   if (r.status === 404 && (await r.clone().json().catch(() => ({}))).no_short) { gone(); return new Promise(() => {}); }
   return r;
+}
+// The tool's window was closed (or the PC slept): a bar says so until it answers again, asking every
+// 2 s. A cut list that couldn't be saved goes out then: the page still has it.
+let offline = false, cutUnsaved = false;
+function setOffline(on) {
+  if (on === offline) return;
+  offline = on;
+  $('offline').hidden = !on;
+  if (!on) { if (cutUnsaved) saveCut(); return; }
+  const ask = () => { if (offline && !deleted) req('api/build').catch(() => {}).then(() => setTimeout(ask, 2000)); };
+  setTimeout(ask, 2000);
 }
 let deleted = false;
 function gone() {
@@ -474,7 +489,9 @@ async function post(url, body) {
   const opts = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
   const sent = saving.then(() => req(url, opts));
   saving = sent.catch(() => {});       // one that fails doesn't hold up the next
+  if (url === 'api/cutlist') cutUnsaved = true;
   const r = await sent;
+  if (url === 'api/cutlist') cutUnsaved = false;
   offerUndo(null);   // any other change ends the undo
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
