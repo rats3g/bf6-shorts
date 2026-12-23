@@ -1,11 +1,11 @@
 """The published releases updating themselves on Windows, as a user's copy does: every release that has
 an updater, to the newest one or to a build that isn't released yet. (test_update_exe.py tests what can
 go wrong within one build.) The workflow "Published update" runs it for when there's no Windows PC at
-hand, and "Windows release" runs it on a build before publishing it.
+hand, and "Windows release" runs it on a build before publishing it, both with a machine for each version.
 
     python packaging/test_published_update.py                             # every release -> the newest
     python packaging/test_published_update.py --from v0.11.0 v0.9.0       # only these
-    python packaging/test_published_update.py --to build/bf6-shorts-v0.13.0-win64.zip --part command --jobs 3
+    python packaging/test_published_update.py --to build/bf6-shorts-v0.13.0-win64.zip --part command button
     python packaging/test_published_update.py --to next                   # the newest -> itself, one version up
 
 Parts, all of them unless --part names some (it runs each, also after one fails):

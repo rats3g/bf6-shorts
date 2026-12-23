@@ -62,11 +62,12 @@ Never make the release on GitHub's Releases page: users would be offered one wit
 
 ```powershell
 gh run list --workflow "Windows release" --limit 1      # the run for the tag
-gh run watch <id> --exit-status                         # takes about 5 minutes
+gh run watch <id> --exit-status                         # takes about 12 minutes
 ```
 
 The workflow runs the unit tests, builds, runs `packaging/test_update_exe.py` (the real exe
-updating itself) and only then publishes. If it fails: read `gh run view <id> --log-failed`,
+updating itself), updates every earlier release to the build (`packaging/test_published_update.py`,
+a machine for each) and only then publishes. If it fails: read `gh run view <id> --log-failed`,
 fix, and release a new PATCH. Don't move or reuse a published tag.
 
 ## 6. Check the release and write the notes

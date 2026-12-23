@@ -904,7 +904,7 @@ The workflow runs the unit tests first and, after building,
 [packaging/test_update_exe.py](packaging/test_update_exe.py): the built exe updates itself to a
 newer test release (keeping data and edits, swapping program folders, putting everything back
 when the swap fails). Then every published release since v0.3.0 updates itself to the build, from a
-terminal and with the *Update* button in Edge
+terminal and with the *Update* button in Edge, each on a machine of its own
 ([packaging/test_published_update.py](packaging/test_published_update.py)). Nothing is published unless both pass.
 The *Published update* workflow (Actions tab) does the same with the newest published release, for when an
 update seems broken. Running the workflow by hand
