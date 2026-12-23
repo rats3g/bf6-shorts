@@ -293,6 +293,7 @@ counts). You can also play the moment.
 | `N` | not a kill |
 | `←`/`→` | move between kills |
 | `P` | play |
+| `U` | undo the last decision |
 | `/` | search the list (`Esc` clears it, `Enter` shows the first match) |
 
 The search box above the list finds kills by clip name, weapon, moment (`penta`) or time
@@ -304,6 +305,10 @@ added to `icons/` when it would help later matching, and unnamed kills on the li
 match it are named right away (an open green dot; they stay on the list to look at, and
 changing the confirmed kill's weapon unnames them again). *Check for new clips* on the home page
 (or `python run.py`) afterward refreshes previews.
+
+After each decision a note with **Undo** shows for a few seconds (`U` works after it too, until the
+next decision or a reload). It puts the kill back exactly as it was and takes back the icon it
+saved and the kills that icon named. Kills you decided by hand since stay as you left them.
 
 From the command line, `python run.py fix <clip> <time> --weapon NAME | --not-a-kill` does
 the same. Editing the `weapon` column in `kills.csv` by hand works too: the row becomes

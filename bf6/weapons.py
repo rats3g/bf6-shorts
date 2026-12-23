@@ -23,7 +23,8 @@ from rapidfuzz import fuzz, process
 
 from . import kills as K
 from .detect import light_mask
-from .util import ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_json, imread, locked, log, read_json
+from .util import (ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_bytes, atomic_write_json, imread, locked, log,
+                   read_json)
 
 STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
 MATCH_OK = 0.945         # similarity to accept a saved icon (PW7A2 and SGX reach 0.943)
@@ -371,6 +372,18 @@ def save_template(name: str, img: np.ndarray) -> Path:
     return p
 
 
+def restore_icon(p: Path, data: bytes) -> Path:
+    """Puts a removed icon back as it was, under its weapon's next free name if another icon has
+    taken its own since. Returns the file."""
+    base, k = icon_name(p.stem)
+    while p.exists() and p.read_bytes() != data:
+        k += 1
+        p = ICONS / icon_file(base, k)
+    if not p.exists():
+        atomic_write_bytes(p, data)
+    return p
+
+
 # ---------------------------------------------------------------- stage 3
 @locked
 def run_weapons(clips: dict, todo: list[str], hint: str | None = None) -> dict:
@@ -703,14 +716,28 @@ def match_saved_icons(keys=None, templates=None) -> list[tuple[str, str]]:
     if matched:
         K.save(rows)
     if groups:
-        for g in groups:
-            keep = [k for k in g["members"] if k in by_key and not by_key[k].get("weapon")
-                    and not K.is_true(by_key[k]["manual"])]
-            g["members"], g["size"] = keep, len(keep)
-            if keep and g["rep"] not in keep:
-                g["rep"] = keep[0]
-        atomic_write_json(GROUPS_JSON, [g for g in groups if g["members"]])
+        _save_groups(groups, by_key)
     return list(matched.items())
+
+
+def _save_groups(groups: list[dict], by_key: dict[str, dict]):
+    """Saves the icon groups with only their kills that still have no name."""
+    for g in groups:
+        keep = [k for k in g["members"] if k in by_key and not by_key[k].get("weapon")
+                and not K.is_true(by_key[k]["manual"])]
+        g["members"], g["size"] = keep, len(keep)
+        if keep and g["rep"] not in keep:
+            g["rep"] = keep[0]
+    atomic_write_json(GROUPS_JSON, [g for g in groups if g["members"]])
+
+
+def restore_groups(groups: list[dict]):
+    """The icon groups as they were (`groups`), for kills that lost their name again. Not when
+    stage 3 has grouped kills anew since: those groups are others with the same ids."""
+    had = {g["id"]: set(g["members"]) for g in groups}
+    now = read_json(GROUPS_JSON, []) or []
+    if groups and all(set(g["members"]) <= had.get(g["id"], set()) for g in now):
+        _save_groups(groups, {K.key(r): r for r in K.load()})
 
 
 def rematch_pending():

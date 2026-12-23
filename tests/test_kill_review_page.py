@@ -364,3 +364,58 @@ def test_a_weapon_with_an_apostrophe_can_be_picked(page: Page, kills_page, tmp_p
     page.fill("#wpn", "")
     pick.click()
     expect(page.locator("#wpn")).to_have_value("Rat's gun")
+
+
+def test_u_undoes_the_last_decision_and_goes_back_to_the_kill(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    expect(page.locator("#toast")).to_be_hidden()
+    page.fill("#wpn", "SCW-10")
+    page.keyboard.press("Enter")
+    expect(page.locator("#toastt")).to_have_text("Kill at 0:10.0 named SCW-10, and 2 look-alikes")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:30.0")
+    page.locator("#wpn").press("u")                                   # typed, not a shortcut
+    expect(page.locator("#progress")).to_have_text("1 of 6 checked, 2 named from your icons")
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("u")
+    expect(page.locator("#status")).to_have_text("Undone: Kill at 0:10.0 named SCW-10, and 2 look-alikes")
+    expect(page.locator("#toast")).to_be_hidden()
+    expect(page.locator(".q.sel .t")).to_have_text("? · c1 @ 0:10.0")
+    expect(page.locator(".current .w")).to_have_text("none")
+    expect(page.locator("#progress")).to_have_text("0 of 6 checked")
+    expect(page.locator(".dot.auto, .dot.done")).to_have_count(0)
+    assert [saved_weapon(tmp_path, t) for t in (10.0, 20.0, 40.0)] == [("", "false")] * 3
+    assert not list((tmp_path / "icons").glob("*.png"))
+
+
+def test_the_undo_button_takes_back_not_a_kill_and_u_works_after_the_note_is_gone(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    page.keyboard.press("n")
+    expect(page.locator("#toastt")).to_have_text("Kill at 0:10.0 marked not a kill")
+    page.locator("#toast button").click()
+    expect(page.locator(".q.sel .t")).to_have_text("? · c1 @ 0:10.0")
+    assert saved_weapon(tmp_path, 10.0) == ("", "false")
+
+    page.keyboard.press("n")
+    expect(page.locator("#toast")).to_be_visible()
+    expect(page.locator("#toast")).to_be_hidden(timeout=9000)
+    page.keyboard.press("u")
+    expect(page.locator("#status")).to_have_text("Undone: Kill at 0:10.0 marked not a kill")
+    assert saved_weapon(tmp_path, 10.0) == ("", "false")
+    page.keyboard.press("u")                                          # nothing left to undo
+    page.wait_for_timeout(200)
+    expect(page.locator("#progress")).to_have_text("0 of 6 checked")
+
+
+def test_an_undo_that_cant_reach_the_tool_can_be_tried_again(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    page.keyboard.press("n")
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:20.0")
+    page.route("**/api/undo*", lambda r: r.abort())
+    page.keyboard.press("u")
+    expect(page.locator("#status")).to_contain_text("Not undone: the tool isn't answering")
+    page.unroute("**/api/undo*")
+    page.keyboard.press("u")
+    expect(page.locator(".q.sel .t")).to_have_text("? · c1 @ 0:10.0")
+    assert saved_weapon(tmp_path, 10.0) == ("", "false")

@@ -234,11 +234,11 @@ later on, is still tried again by every analysis.
 
 ### Smaller improvements
 
-- **P11. Undo on the kill page.** `N` and `Enter` decide a kill and move on; taking it back means
-  finding the kill again. An Undo message with `U`. Where: `kill_review.decide` (remember the row as it
-  was; the icon it added and the kills that icon named are already taken back when you change
-  your mind), `kills.html` `save`. Size S to M, complexity medium (icons), risk low. Value medium
-  to high: hundreds of quick decisions are made here.
+- ~~**P11. Undo on the kill page.**~~ Done 2026-12-23 (`kill_review.undo`): a note with *Undo* (`U`)
+  after each decision, until the next one or a reload; it goes back to that kill. The kill, the icons,
+  the kills those icons named (also ones an analysis named since), the icon groups and the moments are
+  as they were before it, an earlier decision on the same kill included. Kills decided by hand since
+  (another tab, the command line, `kills.csv`) stay; if that is the kill itself, nothing is undone.
 
   ![Undo on the kill page](docs/ideas/undo-on-the-kill-page.jpg)
 
