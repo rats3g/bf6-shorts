@@ -429,7 +429,7 @@ function renderAnalysis() {
 // Recordings the last analysis left for the next one.
 function renderWriting(names) {
   $('writing').hidden = !names.length;
-  $('writing').innerHTML = `<div><b>${plural(names.length, 'recording is', 'recordings are')} still being written</b>
+  $('writing').innerHTML = !names.length ? '' : `<div><b>${plural(names.length, 'recording is', 'recordings are')} still being written</b>
     <span class="muted">or changed less than a minute ago: <i>Check for new clips</i> again when ${names.length === 1 ? "it's" : "they're"} finished</span></div>`
     + names.map(n => `<div>${esc(n)}</div>`).join('');
 }

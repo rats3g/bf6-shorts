@@ -61,15 +61,17 @@ def test_confirming_an_icon_names_its_look_alikes(page: Page, kills_page):
 
 
 def test_the_low_color_follows_low_confidence(page: Page, kills_page, tmp_path):
-    import re
+    """It was always 0.7, and another rule kept the color from showing at all."""
     page.goto(kills_page + "?weapon=M4A1")                          # one kill, confidence 0.50
-    line = page.locator(".current .c", has_text="confidence 0.50")
-    expect(line).to_have_class(re.compile(r"\blow\b"))
+    line, name = page.locator(".current .c", has_text="confidence 0.50"), page.locator(".current .c").first
+    expect(line).to_be_visible()
+    color = lambda of: of.evaluate("e => getComputedStyle(e).color")  # noqa: E731
+    assert color(line) != color(name)
     with open(tmp_path / "config.yaml", "a", encoding="utf-8") as f:
         f.write("\nlow_confidence: 0.4\n")
     page.reload()
     expect(line).to_be_visible()
-    expect(line).not_to_have_class(re.compile(r"\blow\b"))
+    assert color(line) == color(name)
 
 
 def saved_weapon(root, t: float) -> tuple[str, str]:

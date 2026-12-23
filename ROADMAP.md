@@ -293,7 +293,8 @@ later on, is still tried again by every analysis.
   changes no setting (a comment, defaults written out) or is taken back. A video built before this only
   follows its own files until it's built again: what its style was then isn't known.
 - ~~**P24. The kill page's "low" color**~~ Done 2026-12-23: it follows `low_confidence` in
-  `config.yaml`, as the list of kills to check does (it was always 0.7).
+  `config.yaml`, as the list of kills to check does (it was always 0.7, and
+  another rule in the page's CSS kept it from showing at all).
 - ~~**P25. Recordings still being written.**~~ Done 2026-12-23 (`inventory.being_written`, `grown`): a
   growing .mkv analyzed three times became three clips with the same kill three times. Files changed in
   the last minute, or open for writing in another program (Windows), are left for the next run; the
