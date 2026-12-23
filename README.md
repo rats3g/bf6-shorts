@@ -322,6 +322,7 @@ containing:
 - `cutlist.csv`: `order, moment_id, in, out, transition, audio`.
 - `skipped.txt`: rejected moment ids.
 - `used.txt`: only in a [sequel](#sequels), the moments the shorts before it used.
+- `style.yaml`: this short's own changes to its style, once you make any (see [Reviewing](#reviewing)).
 - `<name>.mp4`: written later by `build`.
 
 ## Reviewing
@@ -367,7 +368,7 @@ straight to the short folder.
   short's length (each transition overlaps two cuts), in yellow when it's over 3:00, the
   YouTube Shorts limit. **Play all**, beside it, plays every cut from its In to its Out in
   order, with each cut's audio pick, to watch the short before building it (transitions,
-  intro, outro and text only show in the build); Stop, Esc or clicking a cut ends it.
+  music, intro and outro are only in the build); Stop, Esc or clicking a cut ends it.
   Click an item to trim it:
   - Drag the handles at either end of the blue range on the timeline to move In and Out; the
     video shows the frame under the handle while you drag. Or Set In (`I`) and Set Out (`O`)
@@ -400,12 +401,30 @@ thumbnail frame, the biggest moment's last kill in the built video, with *Save t
 style of your own), at any time after the short was made. It's written to the short's
 `recipe.yaml`; the page then says the video is out of date until you build again.
 
+**Customize**, beside it (or the *Style* tab over the cut list), changes that style for this
+short only: framing, size, title cards, kill counter, watermark, transitions, music and the
+rest, with the same form as the *Recipes and styles* page.
+
+- Beside the recording, the cut editor shows the cut in the short's style, live: framing, title
+  card, kill counter and watermark change as you edit, also while it plays. Editing a title card
+  or the kill counter while paused jumps to where it shows; ◀ ▶ go to another cut. Transitions,
+  sound settings, intro and outro are only in the build.
+- Changes are saved as you make them. Changed settings are blue, with ↺ to go back to the
+  style's; *Reset all* drops every change (*Undo* brings them back).
+- *Save as new style…* makes the result a style in `styles/` for other shorts too, and this
+  short uses it.
+
+Only the changed settings are written, to the short's `style.yaml`; the style itself and other
+shorts stay as they are. The rest keeps following the style, and picking another style keeps the
+changes on top of it.
+
 ### Sequels
 
 A recipe often matches many more moments than fit in one short. **Sequel**, on a built short's
 home page card and beside *Build* on its review page, starts another short from the rest: the
 same recipe (time range and weapons too) and the style the short has now, with an empty cut
-list. It's named after the short (`friday 2`, then `friday 3`; *Rename* changes it).
+list. The short's own *Customize* changes stay with it: the sequel starts from the plain style.
+It's named after the short (`friday 2`, then `friday 3`; *Rename* changes it).
 
 Moments in the first short's cut list are not offered again, nor are those of the shorts before
 it when it is a sequel itself. What you skipped stays skipped; *Restore N skipped* brings it

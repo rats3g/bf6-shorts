@@ -180,6 +180,38 @@
   .upload a.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
                 padding: 6px 12px; text-decoration: none; font-size: 13px; white-space: nowrap; }
   .upload a.b:hover { border-color: #46505e; }
+  /* The cut in its style, beside the whole recording (drawStyled in style.js) */
+  .stage { display: flex; gap: 12px; align-items: center; }
+  .stage video { flex: 1 1 0; min-width: 0; }
+  .stage canvas { flex: none; display: block; background: #000; border-radius: 6px; cursor: pointer; }
+  .stnote { color: var(--muted); font-size: 12px; margin-top: 6px; text-align: right; }
+  /* Cuts | Style, over the left column */
+  .side { display: flex; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .side button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 6px 12px; font: inherit; cursor: pointer; }
+  .side button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .shead { position: sticky; top: 58px; z-index: 3; background: var(--bg); padding: 4px 0 8px; display: flex; flex-direction: column; gap: 8px; }
+  .shead .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .shead .grow { flex: 1; }
+  .shead .sub { color: var(--muted); font-size: 12px; }
+  #sterr { color: var(--bad); font-size: 13px; }
+  #stfs { border: 0; margin: 0; padding: 0; min-width: 0; }
+  #stfs:disabled { opacity: .55; }
+  #f-style fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 8px 12px 12px; min-width: 0; background: var(--panel); }
+  #f-style legend { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 0 6px; }
+  #f-style legend label { color: var(--text); text-transform: none; letter-spacing: 0; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  #f-style .f { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px 10px; align-items: center; }
+  #f-style .f > label { color: var(--muted); font-size: 13px; }
+  #f-style .full { grid-column: 1 / -1; }
+  #f-style .inl { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #f-style .sub, #f-style .hint { color: var(--muted); font-size: 12px; }
+  #f-style .hint { margin-left: 6px; }
+  #f-style select, #f-style input[type=text], #f-style input[type=number] { background: var(--panel2); color: var(--text);
+          border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font: inherit; font-size: 13px; max-width: 100%; }
+  #f-style input[type=number] { width: 72px; }
+  #f-style input[type=text] { width: 100%; }
+  #f-style label.chg { color: var(--accent); }
+  .rst { background: none; border: 0; color: var(--accent); font: inherit; font-size: 15px; line-height: 1; padding: 0 5px; cursor: pointer; }
+  .rst:hover { color: var(--text); }
   .upload button.b.copied { border-color: var(--ok); color: var(--ok); }
 </style>
 </head>
@@ -205,6 +237,7 @@
     <span id="bstat"></span>
     <label for="bstyle">Style</label>
     <select id="bstyle" onchange="setStyle(this.value)"></select>
+    <button class="lnk" id="bchg" onclick="openStyle()" title="Change the style for this short only">Customize</button>
     <button class="b accept" id="buildbtn" onclick="build()" title="Render the cut list into a video">Build</button>
     <button class="b" id="sequelbtn" onclick="sequel()" hidden>Sequel</button>
   </div>
@@ -224,10 +257,27 @@
   </section>
   <section id="view-l" hidden>
     <div class="cutwrap">
-      <div><div class="cuthead"><div class="cuttotal" id="cuttotal"></div>
+      <div>
+        <div class="side"><button id="side-c" class="on" onclick="showSide('c')">Cuts</button>
+          <button id="side-s" onclick="showSide('s')" title="How this short looks and sounds">Style<span id="nst"></span></button></div>
+        <div id="cutside"><div class="cuthead"><div class="cuttotal" id="cuttotal"></div>
         <button class="b small" id="playall" onclick="playAll()" hidden
-                title="Plays the cuts back to back; transitions and overlays only show in the build">&#9654; Play all</button></div>
+                title="Plays the cuts back to back in the short's style; transitions, music, intro and outro are only in the build">&#9654; Play all</button></div>
         <ul class="cutlist" id="cutlist"></ul></div>
+        <div id="styleside" hidden>
+          <div class="shead">
+            <div class="row"><span>For this short only, on top of <b id="stbase"></b></span><span class="sub" id="stcount"></span></div>
+            <div class="row"><button class="b small" id="streset" onclick="resetStyle()" title="Go back to the style as it is">Reset all</button>
+              <button class="b small" id="stsave" onclick="saveStyleAs()" title="Make these settings a style other shorts can use too">Save as new style…</button><span class="grow"></span>
+              <span id="ststep"><button class="b small" id="stprev" onclick="stepCut(-1)" title="Preview on the cut before" aria-label="Preview on the cut before">&#9664;</button>
+                <span class="sub tabnum" id="stcut"></span>
+                <button class="b small" id="stnext" onclick="stepCut(1)" title="Preview on the next cut" aria-label="Preview on the next cut">&#9654;</button></span></div>
+            <div id="sterr" role="alert" hidden></div>
+            <div class="warn" id="stgone" hidden></div>
+          </div>
+          <fieldset id="stfs"><div id="f-style" oninput="styleEdited(event)" onchange="styleEdited(event)"></div></fieldset>
+        </div>
+      </div>
       <div class="editor" id="editor"><div class="empty">Select a cut to trim it.</div></div>
     </div>
   </section>
@@ -286,6 +336,7 @@
   </div>
 </div>
 
+<script src="/style.js"></script>
 <script>
 let S = null, sel = null, tab = 'c';
 const $ = id => document.getElementById(id);
@@ -306,6 +357,8 @@ const confWarn = m => !lowConf(m) ? '' :
 const SORT_KEY = 'bf6-sort:' + location.pathname;
 async function load() {
   const order = localStorage.getItem(SORT_KEY);
+  await flushStyle();
+  const seq = stSeq;
   S = await (await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
   $('title').textContent = 'Short: ' + S.short;
   const r = S.recipe, f = [];
@@ -323,10 +376,13 @@ async function load() {
   $('nl').textContent = `(${S.cutlist.length})`;
   if (!load.done) {
     load.done = true;
+    StyleForm.mount($('f-style'), S.style_choices, S.watermark_defaults);
+    fillStyle();
     readHash();
     if (S.job && S.job.state === 'running') pollBuild();
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
+  if (seq === stSeq) fillStyle();   // not over an edit made meanwhile
 }
 // Every request: a short deleted or renamed meanwhile (the home page, perhaps in another tab) answers
 // no_short; then the page says so, and the request never returns (nothing half-done follows).
@@ -359,6 +415,7 @@ function closeRename() { $('renform').hidden = true; $('title').hidden = $('renb
 async function renameShort() {
   const name = $('renname').value.trim();
   if (name === S.short) { closeRename(); return; }
+  await flushStyle();      // an edit still to be saved goes to the short's old address
   $('rengo').disabled = true;
   const v = $('bv'); v.pause(); v.removeAttribute('src'); v.load();   // Windows can't rename a folder with an open file
   const r = await req('api/rename', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
@@ -390,18 +447,18 @@ function show(t) {
   tab = t;
   for (const v of ['c', 'l', 'v']) { $('view-' + v).hidden = t !== v; $('tab-' + v).classList.toggle('on', t === v); }
   if (t !== 'v') $('bv').pause();
-  if (t !== 'l') stopAll();
+  if (t !== 'l') stopAll(); else drawStage();   // its size is known once it shows
   writeHash();
 }
 // The tab and the selected cut live in the URL, so a reload or Back keeps them: #cut, #cut/N
-// (item N, from 0), #video (the built video); none for Candidates.
+// (item N, from 0), with /style at the end for the Style panel, #video (the built video); none for Candidates.
 function writeHash() {
-  const h = tab === 'l' ? '#cut' + (sel !== null ? '/' + sel : '') : (tab === 'v' ? '#video' : '');
+  const h = tab === 'l' ? '#cut' + (sel !== null ? '/' + sel : '') + (side === 's' ? '/style' : '') : (tab === 'v' ? '#video' : '');
   if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
 }
 function readHash() {
-  const h = location.hash.match(/^#cut(?:\/(\d+))?$/);
-  if (h) { sel = h[1] !== undefined && S.cutlist[+h[1]] ? +h[1] : null; show('l'); }
+  const h = location.hash.match(/^#cut(?:\/(\d+))?(\/style)?$/);
+  if (h) { side = h[2] ? 's' : 'c'; renderSide(); sel = h[1] !== undefined && S.cutlist[+h[1]] ? +h[1] : null; show('l'); }
   else show(location.hash === '#video' && S.video ? 'v' : 'c');
 }
 window.addEventListener('hashchange', () => { if (S && !deleted) { readHash(); renderCut(); } });
@@ -696,7 +753,7 @@ function renderCut() {
       sel = to; saveCut(); renderCut();
     });
   });
-  renderEditor();
+  renderEditor(); renderStyleHead();
 }
 function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist[j], S.cutlist[i]]; if (sel === i) sel = j; else if (sel === j) sel = i; saveCut(); renderCut(); }
 async function removeCut(i) { S.cutlist.splice(i, 1); if (sel === i) sel = null; else if (sel > i) sel--; renderCut(); await saveCut(); load(); }
@@ -712,10 +769,13 @@ function renderEditor() {
   const ed = $('editor');
   const c = sel !== null ? S.cutlist[sel] : null;
   if (!c || c.missing) { ed.innerHTML = '<div class="empty">' + (c ? 'This moment no longer exists (clip re-analyzed?). Remove it.' : 'Select a cut to trim it.') + '</div>'; vid = null; return; }
-  if (vid && ed.dataset.id === c.moment_id) { drawTimeline(); renderAudio(); return; }
+  if (vid && ed.dataset.id === c.moment_id) { drawTimeline(); renderAudio(); drawStage(); return; }
   ed.dataset.id = c.moment_id;
+  const last = $('sv');       // keeps the last cut's picture until this one's first frame
   ed.innerHTML = `
-    <video id="ev" src="${c.preview}" controls preload="auto"></video>
+    <div class="stage"><video id="ev" src="${c.preview}" controls preload="auto"></video>
+      <canvas id="sv" role="img" aria-label="The cut in the short's style" title="How the short's style shows this cut. Click to play or pause" onclick="vid.paused ? vid.play() : vid.pause()"></canvas></div>
+    <div class="stnote">Right: in the short's style, roughly. Transitions, sound settings, intro and outro are only in the build.</div>
     <div class="timeline" id="tl"></div>
     <div class="times tabnum"><span>In <b id="tin"></b></span><span>Out <b id="tout"></b></span><span>Length <b id="tlen"></b></span><span>Playhead <b id="thead"></b></span></div>
     <div class="controls">
@@ -729,7 +789,10 @@ function renderEditor() {
     <div class="warn" id="ewarn"></div>
     <div class="audio" id="aud"></div>
     <audio id="ea" preload="auto"></audio>`;
+  if (last) $('sv').replaceWith(last);
   vid = $('ev');
+  sizeStage();
+  for (const ev of ['loadeddata', 'seeked', 'play', 'pause']) vid.addEventListener(ev, drawStage);
   renderAudio();
   vid.addEventListener('loadedmetadata', () => { vid.currentTime = Math.max(0, c.in - c.preview_start); drawTimeline(); });
   ['play', 'pause', 'seeked', 'ratechange'].forEach(ev => vid.addEventListener(ev, () => multi(S.cutlist[sel]) && followVideo()));
@@ -748,6 +811,26 @@ function renderEditor() {
   $('tl').addEventListener('pointerdown', dragHandle);
   drawTimeline();
 }
+// The cut in the short's style, beside the recording: every frame while it plays, else on a
+// seek or a change to the style, the cut or the order (the counter can count across cuts).
+function sizeStage() {
+  const cv = $('sv'); if (!cv || !own) return;
+  const a = (+own.data.output.width || 1080) / (+own.data.output.height || 1920);
+  cv.style.width = `min(50%, calc(56vh * ${a}))`; cv.style.aspectRatio = a;
+}
+function drawStage() {
+  const cv = $('sv'), c = S.cutlist[sel];
+  if (!cv || !vid || !own || !c || c.missing) return {};
+  let offset = 0;
+  if (own.data.overlays.kill_counter.mode === 'short')
+    for (const p of S.cutlist.slice(0, sel)) if (!p.missing) offset += p.kill_times.filter(t => t >= p.in && t <= p.out).length;
+  if (!vid.paused && !drawStage.on) {
+    drawStage.on = true;
+    requestAnimationFrame(() => { drawStage.on = false; drawStage(); });
+  }
+  return drawStyled(cv, vid, own.data, {...c, offset}, abs());
+}
+window.addEventListener('resize', drawStage);
 // The In and Out handles on the timeline drag with mouse, pen or touch: the video follows the
 // handle so you see the frame, and the cut is saved once, on release (clamped like Set In/Out).
 let dragged = false;
@@ -803,7 +886,7 @@ function clampSave(c) {
   c.in = Math.max(c.preview_start, Math.min(c.in, c.out - 0.5));
   c.out = Math.min(c.preview_end, Math.max(c.out, c.in + 0.5));
   c.in = +c.in.toFixed(2); c.out = +c.out.toFixed(2);
-  drawTimeline(); saveCut(); renderTotal();
+  drawTimeline(); drawStage(); saveCut(); renderTotal();
   const li = document.querySelector(`.item[data-i="${sel}"] .sub`);
   if (li) li.textContent = `${fmt(c.in)} → ${fmt(c.out)} (${(c.out - c.in).toFixed(1)} s)`;
 }
@@ -814,7 +897,7 @@ function resetCut() { const c = S.cutlist[sel]; c.in = c.default_in; c.out = c.d
 function playCut() { stopAll(); solo = null; renderAudio(); const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
 // Play all: each cut from its In to its Out, in order, in the editor's video (with each cut's
 // audio pick, as the editor plays it), selecting each as it plays. Missing moments are skipped;
-// transitions and overlays only show in the build. Stop, Esc or picking a cut ends it.
+// transitions only show in the build. Stop, Esc or picking a cut ends it.
 let playing = null;   // the cut playing (its object: the list can change meanwhile)
 function playAll() { if (playing) stopAll(); else playFrom(0); }
 function playFrom(i) {
@@ -944,6 +1027,8 @@ const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' +
 function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; renderBuild(); }
 async function refreshBuild() { applyBuild(await (await req('api/build')).json()); }
 async function build() {
+  await flushStyle();
+  if (stErr) { openStyle(); return; }
   if (!S.cutlist.length) { status('Accept some moments first'); return; }
   const r = await req('api/build', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
   const res = await r.json();
@@ -977,6 +1062,8 @@ function renderBuild() {
     : 'No moments left: this short used or skipped all that match its recipe';
   $('renbtn').disabled = $('rengo').disabled = running;
   $('bstyle').disabled = running;
+  $('stfs').disabled = running;   // the build has read the style
+  renderStyleHead();
   bar.hidden = !running;
   bar.classList.toggle('busy', running && j.progress == null);
   bar.querySelector('i').style.width = running && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
@@ -992,7 +1079,7 @@ function renderBuild() {
     if (v.dataset.src !== S.video) { v.dataset.src = S.video; v.src = S.video; loadUpload(); }
     $('vname').textContent = S.built.file.split(/[\\/]/).pop();
     $('vmeta').textContent = `Built ${when(S.built.built)} · ${(S.built.size / 1048576).toFixed(1)} MB · ${S.built.file}`;
-    $('vstale').textContent = S.built.stale ? 'The cut list changed since this was built: build again to include the changes.' : '';
+    $('vstale').textContent = S.built.stale ? 'The cut list or style changed since this was built: build again to include the changes.' : '';
   }
 }
 // Upload help: a title, description, tags and thumbnail frame suggested for YouTube (api/upload).
@@ -1041,11 +1128,126 @@ function renderStyle() {
   $('bstyle').title = (s ? s.about + '\n' : '') + 'How the short looks: used the next time you build it';
 }
 async function setStyle(name) {
+  await flushStyle();
   const r = await req('api/style', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({style: name})});
   const res = await r.json();
   if (!r.ok) { $('bstyle').value = S.style; $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not change the style'; return; }
   await load();   // the default transition comes from the style too
-  status('Style ' + res.style + (S.built ? ': build again to use it' : ''));
+  const n = own.paths.length;
+  status('Style ' + res.style + (n ? `, with this short's ${n} change${n > 1 ? 's' : ''}` : '') + (S.built ? ': build again to use it' : ''));
+}
+// ------------------------------------------------------------ the short's own style
+// The Style panel changes the style for this short only: shorts/<name>/style.yaml holds what
+// differs from its style (api/style_changes), saved as you edit like the cut list. A setting
+// that can't be saved says why and stays as typed; the last good ones stay saved.
+let side = 'c', own = null;      // own: {base, data: the form's settings, changes, paths}
+let stTimer = null, stSeq = 0, stBusy = Promise.resolve(), stErr = '';
+function renderSide() {
+  $('cutside').hidden = side !== 'c'; $('styleside').hidden = side !== 's';
+  $('side-c').classList.toggle('on', side === 'c'); $('side-s').classList.toggle('on', side === 's');
+}
+function showSide(s) {
+  side = s;
+  const first = S.cutlist.findIndex(c => !c.missing);
+  if (s === 's' && first >= 0 && (sel === null || S.cutlist[sel].missing)) sel = first;   // a cut to preview it on
+  renderSide(); renderCut();
+}
+function openStyle() { show('l'); showSide('s'); }
+function stepCut(d) {
+  let i = (sel === null ? -1 : sel) + d;
+  while (S.cutlist[i] && S.cutlist[i].missing) i += d;
+  if (S.cutlist[i]) select(i);
+}
+function setOwn(data) {
+  const wm = data.overlays.watermark, blank = wm && !String(wm.text || '').trim();   // no text yet: no watermark
+  own = {base: S.own_style.base, data,
+         ...styleDiff(S.own_style.base, blank ? {...data, overlays: {...data.overlays, watermark: null}} : data)};
+}
+function fillStyle() {
+  setOwn(S.own_style.data); stErr = S.own_style.problem;
+  StyleForm.fill(own.data); styleShown();
+}
+function styleShown() {      // everything that follows the settings
+  StyleForm.refresh(own.data);
+  StyleForm.mark(own.paths, resetSettings);
+  renderStyleHead(); sizeStage(); drawStage();
+}
+function renderStyleHead() {
+  if (!own) return;
+  const n = own.paths.length, running = $('stfs').disabled, words = `${n} change${n === 1 ? '' : 's'}`;
+  $('bchg').textContent = n ? words : 'Customize';
+  $('nst').textContent = n ? ` (${n})` : '';
+  $('stbase').textContent = S.style;
+  $('stcount').textContent = running ? 'Building: wait to change it' : '';
+  $('streset').disabled = $('stsave').disabled = running || !n;
+  $('sterr').hidden = !stErr; $('sterr').textContent = stErr;
+  const cuts = S.cutlist.length, gone = S.cutlist.filter(c => c.clip_gone).length;
+  $('stgone').hidden = !gone;
+  $('stgone').textContent = `The recording of ${gone} cut${gone > 1 ? 's is' : ' is'} missing: changes to the picture or game volume leave ${gone > 1 ? 'them' : 'it'} out of the build.`;
+  $('ststep').hidden = !cuts;
+  $('stcut').textContent = sel === null ? '' : `Cut ${sel + 1} of ${cuts}`;
+  $('stprev').disabled = sel === null || !S.cutlist.slice(0, sel).some(c => !c.missing);
+  $('stnext').disabled = sel === null || !S.cutlist.slice(sel + 1).some(c => !c.missing);
+}
+function styleEdited(e) {
+  const d = StyleForm.collect(own.data);
+  if (JSON.stringify(d) === JSON.stringify(own.data)) return;   // a change event after its input events
+  setOwn(d); styleShown(); queueStyle();
+  // Paused where the text being edited doesn't show: go to where it does.
+  const c = S.cutlist[sel], shown = drawStage();
+  if (!c || c.missing || !vid || !vid.paused || !e) return;
+  const at = t => vid.currentTime = Math.max(0, t - c.preview_start), id = e.target.id;
+  if (id.startsWith('s-tc') && d.title_cards.enabled && !shown.title) at(c.in);
+  else if (id.startsWith('s-kc') && d.overlays.kill_counter.enabled && !shown.counter) {
+    const ks = c.kill_times.filter(t => t >= c.in && t < c.out);
+    if (ks.length) at(ks[ks.length - 1] + 0.05);
+  }
+}
+function queueStyle() { stSeq++; clearTimeout(stTimer); stTimer = setTimeout(saveStyle, 400); }
+function flushStyle() { if (stTimer) saveStyle(); return stBusy; }
+function saveStyle() {      // one at a time, in order
+  clearTimeout(stTimer); stTimer = null;
+  const seq = stSeq, changes = own.changes;
+  return stBusy = stBusy.then(async () => {
+    let r, res;
+    try {
+      r = await req('api/style_changes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({changes}), keepalive: true});
+      res = await r.json();
+    } catch (e) { r = {ok: false}; res = {error: 'Could not save: is bf6-shorts still running?'}; }
+    if (seq !== stSeq) return;      // a newer edit is on its way
+    stErr = r.ok ? '' : res.error || 'Could not save the style';
+    offerUndo(null);
+    status(r.ok ? 'Saved' : 'Not saved');
+    if (r.ok) {
+      S.own_style = res.own_style; S.default_transition = res.default_transition; S.transition_duration = res.transition_duration;
+      renderCut();                  // the cuts' default transition and the length
+      if (S.built) refreshBuild();
+    }
+    renderStyleHead();
+  });
+}
+window.addEventListener('pagehide', () => { if (!deleted) flushStyle(); });
+function resetSettings(paths) {
+  const d = JSON.parse(JSON.stringify(own.data));
+  for (const p of paths) putPath(d, p, getPath(own.base, p));
+  setOwn(d); StyleForm.fill(d); styleShown(); queueStyle();
+}
+async function resetStyle() {
+  const before = own.data, n = own.paths.length;
+  const set = d => { setOwn(d); StyleForm.fill(d); styleShown(); queueStyle(); return flushStyle(); };
+  await set(own.base);
+  if (!stErr) offerUndo(`Reset ${n} style change${n > 1 ? 's' : ''}`, () => set(before));
+}
+async function saveStyleAs() {
+  await flushStyle();
+  if (stErr) return;
+  const name = (prompt('A name for the new style (letters, digits, - and _). This short will use it:', S.style + '-2') || '').trim();
+  if (!name) return;
+  const r = await req('api/style_save_as', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
+  const res = await r.json();
+  if (!r.ok) { stErr = res.error || 'Could not save the style'; renderStyleHead(); return; }
+  await load();
+  status(`Saved as ${res.style}`);
 }
 async function openFolder() {
   const r = await req('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});

@@ -400,7 +400,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
     (kept by disk clean-up for this reason), and skipped if not."""
     short = R.load_short(name)
     recipe, cut = short["recipe"], short["cutlist"]
-    style = R.find_style(recipe.get("style", R.DEFAULT_STYLE))
+    style = R.short_style(name, recipe)
     moments = with_streaks(load_moments())   # a whole streak can be one cut
     clips = load_clips()
     short_mode = ((style.get("overlays") or {}).get("kill_counter") or {}).get("mode", "cut") in ("short", "reel")
@@ -482,7 +482,8 @@ def build_short(name: str) -> Path:
     if vertical and est > SHORTS_MAX:
         log(f"  warning: about {est:.0f} s long; YouTube Shorts must be {SHORTS_MAX} s or less "
             f"(it would be posted as a regular video)")
-    log(f"Building {name}: {len(segs)} cuts, style {recipe.get('style', R.DEFAULT_STYLE)}")
+    log(f"Building {name}: {len(segs)} cuts, style {recipe.get('style', R.DEFAULT_STYLE)}"
+        + (" with this short's changes" if R.style_changes(name) else ""))
     # Steps: each cut, intro and outro, then joining and the audio (each about as long as a cut).
     prog = Progress(len(segs) + len(plan["extras"]) + 2)
     files = []

@@ -130,7 +130,9 @@ def test_a_sequel_offers_what_the_short_left_over(library):
     a = short("top 10", "# mine\nkills_min: 1\nstyle: vertical-2k\n")
     RV.post(a, "accept", {"id": "c1_001000"})
     RV.post(a, "skip", {"id": "c1_009000"})
+    (R.short_dir(a) / "style.yaml").write_text("fps: 30\n", encoding="utf-8")       # its own changes
     assert R.sequel(a) == ("top 10 2", 1)
+    assert not (R.short_dir("top 10 2") / "style.yaml").exists()     # the base style, plain
     s = R.load_short("top 10 2")
     assert (s["cutlist"], s["skipped"], s["used"]) == ([], ["c1_009000"], ["c1_001000"])
     assert (s["dir"] / "recipe.yaml").read_text() == (R.short_dir(a) / "recipe.yaml").read_text()

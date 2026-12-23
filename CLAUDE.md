@@ -80,6 +80,10 @@ Windows paths and Edge above and below:
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).
+- `web/style.js` (the style form of the presets and review pages) also draws the review page's
+  live preview: `drawStyled` mirrors build.py's `framing_filters` and `cut_filters`. Change them
+  together, and compare the preview with a built frame.
+- A short builds with `shorts.short_style` (its style plus its own `style.yaml`), not `find_style`.
 - Moment ids are `<clip>_<first kill in centiseconds>`: re-detection that moves a first
   kill changes the id, and cut lists that use it show "missing moment".
 - detect.py runs two trackers side by side (steady and swaying HUD) and picks per clip.

@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 from . import audio as A
+from . import presets as PR
 from . import shorts as R
 from .inventory import load_clips
 from . import previews as P
@@ -36,12 +37,7 @@ def state(name: str, order: str | None = None) -> dict:
     plain = load_moments()
     moments = with_streaks(plain)      # and whole streaks, for cuts that hold one
     clips = load_clips()
-    style = {}
-    try:
-        style = R.find_style(recipe.get("style", R.DEFAULT_STYLE))
-    except SystemExit:
-        pass
-    tr = style.get("transition") or {}
+    own = PR.for_short(name, recipe)       # the style, and the short's changes to it
 
     used = set(short["used"])          # a sequel: in the shorts before it
 
@@ -76,17 +72,26 @@ def state(name: str, order: str | None = None) -> dict:
         if m:
             item.update(view(m))
             path = clips.get(m["clip"], {}).get("path", "")
+            item["clip_gone"] = bool(clips.get(m["clip"], {}).get("missing")) or not Path(path).is_file()
             # The clip's audio tracks, and which of them the config default picks for it.
             item["tracks"] = A.tracks(path)
             item["default_tracks"] = A.resolve(path, default_audio)[0]
         cut.append(item)
-    default_tr = "cut" if (tr.get("type") or "cut") == "cut" else f"{tr.get('type')}:{tr.get('duration', 0.5)}"
     return {"short": name, "recipe": recipe, "candidates": cands, "cutlist": cut,
             "order": order, "recipe_order": R.order_of(recipe),
             "orders": [{"key": k, "label": v[0]} for k, v in R.ORDERS.items()],
-            "skipped": len(set(short["skipped"])), "used": len(used), "default_transition": default_tr, "xfade_types": XFADE_TYPES,
-            "transition_duration": float(tr.get("duration") or 0.5),   # of an xfade picked without one
-            "default_audio": default_audio, "low_confidence": low_confidence, "style": R.style_of(recipe), "styles": R.styles()}
+            "skipped": len(set(short["skipped"])), "used": len(used), "xfade_types": XFADE_TYPES, **default_transition(own["data"]),
+            "default_audio": default_audio, "low_confidence": low_confidence, "style": R.style_of(recipe),
+            "styles": R.styles(), "own_style": own, "style_choices": PR.CHOICES,
+            "watermark_defaults": PR.WATERMARK_DEFAULTS}
+
+
+def default_transition(style: dict) -> dict:
+    """How the page says what a cut without its own transition gets."""
+    tr = style.get("transition") or {}
+    typ, dur = tr.get("type") or "cut", tr.get("duration", 0.5)
+    return {"default_transition": "cut" if typ == "cut" else f"{typ}:{dur}",
+            "transition_duration": float(dur or 0.5)}      # of an xfade picked without one
 
 
 def mix_audio(moment_id: str, picked: list[int]) -> Path:
@@ -114,7 +119,8 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
 
 def post(name: str, action: str, data: dict) -> dict:
     """The review page's changes to short `name`: accept, accept_streak, skip, unskip (undo of
-    one skip), unskip_all, cutlist or style."""
+    one skip), unskip_all, cutlist, style, style_changes (the short's own changes to its style)
+    or style_save_as (those as a new style)."""
     with _lock:
         short = R.load_short(name)
         recipe = short["recipe"]
@@ -170,6 +176,12 @@ def post(name: str, action: str, data: dict) -> dict:
             R.save_cutlist(name, data["items"])
         elif action == "style":     # the next build uses it
             return {"ok": True, "style": R.set_style(name, data.get("style") or "")}
+        elif action == "style_changes":
+            PR.save_for_short(name, recipe, data.get("changes"))
+            own = PR.for_short(name, recipe)
+            return {"ok": True, "own_style": own, **default_transition(own["data"])}
+        elif action == "style_save_as":
+            return {"ok": True, "style": PR.save_short_as(name, recipe, data.get("name") or "")}
         else:
             return {"error": "not found"}
     return {"ok": True}
