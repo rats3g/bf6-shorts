@@ -462,6 +462,21 @@ When a build fails, a red bar under the header says why ("Cut 3 (quad · B36A4) 
 its recording is cut off at 0:41. Remove that cut to build the rest."), with *Go to cut 3* and *Details*,
 what ffmpeg said. It stays until the next build, or until you close it.
 
+**Export**, beside *Build*, is for going on in a video editor. Exports wait in line like builds, and a
+line under the header follows them. Two choices:
+
+- **For DaVinci Resolve**: a timeline file, `<name>.xml` in the short's folder. In Resolve, *File >
+  Import > Timeline* opens it: your cuts in order and trimmed, linked to the original recordings, with
+  a marker at each kill. Every audio track is there; those a cut doesn't use are switched off (select
+  the clip and press D to switch one on). The timeline has the recordings' size and frame rate. Keep
+  the recordings where they are, or Resolve asks where they went.
+- **One video per cut**: the recording's full picture with your trims and every audio track, in the
+  folder `cuts` inside the short's, named like `01 triple M4A1.mp4`. The number is the cut's place in
+  the cut list. Exporting again replaces them, and takes away those of cuts that are gone.
+
+Neither has texts, transitions, music or the style's framing. A cut whose recording is missing is left
+out, and the page says so.
+
 **Upload help**, on the Video tab beside the short, suggests what to type into YouTube: a
 title (the biggest moment, or the multi-kills and weapons, within YouTube's 100 characters), a
 description (a line per cut, total kills, when it was recorded, `#Shorts` and the weapons as
@@ -707,7 +722,7 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `stars.txt` | The moments you starred, by id, one a line |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon> (2).png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
-| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from) |
+| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from); once exported, `<name>.xml`, `cuts/` and `export.json` (what was exported last) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
 

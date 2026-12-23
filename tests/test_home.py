@@ -576,6 +576,41 @@ def test_builds_wait_in_line(server, slow_builds):
     assert not H.JOBS.running() and not H.JOBS.waiting
 
 
+def test_exports_wait_in_line_with_the_builds(server, slow_builds, monkeypatch):
+    ran = []
+    monkeypatch.setattr(H.EX, "export", lambda name, kind: ran.append((name, kind)) or {"file": "cuts", "files": 1, "left_out": [], "tracks": ""})
+    for n in ("a", "b"):
+        R.new_short(n, "all", hint=False)
+
+    def of(name):
+        return {k: x["job"] and (x["job"]["state"], x["job"]["position"]) for k, x in call(server + f"short/{name}/api/build")[1]["exports"].items()}
+    call(server + "short/a/api/build", {})
+    assert of("a") == {"resolve": None, "cuts": None}
+    st, res = call(server + "short/a/api/export", {"kind": "resolve"})         # behind its own build
+    assert st == 200 and res["exports"]["resolve"]["job"]["state"] == "waiting" and res["job"]["state"] == "running"
+    call(server + "short/b/api/build", {})
+    call(server + "short/b/api/export", {"kind": "cuts"})
+    call(server + "short/a/api/export", {"kind": "cuts"})
+    call(server + "short/a/api/export", {"kind": "resolve"})                   # asked twice: keeps its place
+    assert of("a") == {"resolve": ("waiting", 1), "cuts": ("waiting", 4)} and of("b")["cuts"] == ("waiting", 3)
+    assert builds(server)["b"] == ("waiting", 2)
+    assert call(server + "api/home")[1]["exporting"]["a"]["kind"] == "resolve"
+
+    st, res = call(server + "short/a/api/export-cancel", {"kind": "cuts"})      # Don't export: the other stays
+    assert (st, res["exports"]["cuts"]["job"], res["exports"]["resolve"]["job"]["position"]) == (200, None, 1)
+    assert call(server + "short/a/api/export", {"kind": "../x"})[0] == 409
+    call(server + "short/b/api/build-cancel", {})
+    why = "b is waiting to be exported; press Don't export first"
+    assert call(server + "api/delete-short", {"short": "b"}) == (409, {"error": why})
+    assert call(server + "api/rename-short", {"short": "b", "name": "z"}) == (409, {"error": why})
+
+    slow_builds.finish("a")
+    wait_until(lambda: of("b")["cuts"] == ("done", 0), what="the exports")
+    assert ran == [("a", "resolve"), ("b", "cuts")] and call(server + "api/home")[1]["exporting"] == {}
+    assert call(server + "api/rename-short", {"short": "b", "name": "z"})[0] == 200
+    assert of("z")["cuts"] is None                     # what it said was of files under the old name
+
+
 def test_nothing_else_starts_between_two_builds(jobs):
     """While builds wait, an update, a clean-up or going back to a backup is refused throughout."""
     seen, go = [], threading.Event()

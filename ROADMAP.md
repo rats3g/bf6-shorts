@@ -330,9 +330,11 @@ later on, is still tried again by every analysis.
   restart, and leaves what you did by hand since. Not while analysis or a build runs. `run.py rename`
   does the same. Not done: renaming on the tool's own weapon list (`assets/weapons.txt`): names written
   in the kill feed, and icons a later release brings, keep the name listed there (the page says so).
-- **P30. Continue in a real editor.** Export the cut list as FCPXML or EDL for DaVinci Resolve or
-  Premiere. Where: new `bf6/export.py`, a button by *Build*. Size M, complexity medium (testing needs
-  those programs), risk none. Value medium, only if you use one.
+- **P30. Continue in a real editor.** Built 2026-12-23, **not done until the timeline was opened in
+  DaVinci Resolve** (the zip `dev/resolve_test.py` makes): *Export* beside *Build*, a timeline file or
+  one video per cut (`bf6/export.py`). Final Cut Pro 7 XML: Resolve can merge the audio tracks of
+  FCPXML, and an EDL has no file paths. To check there: audio tracks after the first (reported silent
+  in Resolve 18.1, right in later ones), the markers, a 30 fps recording in a 60 fps timeline.
 - **P32. Review on your phone.** The server only listens on this PC. Listening on the home network with
   a code to sign in, and pages that fit 390 px (they scroll sideways now). Where: `home.bind`,
   `Handler`, all pages. Size L, complexity high, risk high (anyone on the network could reach it if

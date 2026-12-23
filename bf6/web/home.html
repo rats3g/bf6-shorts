@@ -591,7 +591,7 @@ function renderBuilds() {
   document.querySelectorAll('.short').forEach(el => {
     const s = L.shorts.find(x => x.name === el.dataset.name); if (!s) return;
     const st = el.querySelector('.st'), bar = el.querySelector('.bar'), btn = el.querySelector('[data-act=build]');
-    const j = H && H.builds[s.name], busy = running(j), wait = waiting(j);
+    const j = H && H.builds[s.name], busy = running(j), wait = waiting(j), ex = H && H.exporting[s.name];
     bar.hidden = !busy;
     bar.classList.toggle('busy', busy && j.progress == null);
     bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
@@ -599,7 +599,8 @@ function renderBuilds() {
     btn.textContent = wait ? "Don't build" : s.built ? 'Build again' : 'Build';
     btn.classList.toggle('wait', !!wait);
     if (s.cuts) btn.title = wait ? 'Take this short out of the line' : '';
-    const hold = busy ? 'Wait until the build has finished' : wait ? "Waiting to be built: press Don't build first" : '';
+    const hold = busy ? 'Wait until the build has finished' : wait ? "Waiting to be built: press Don't build first"
+      : ex ? 'Wait until it is exported' : '';
     const del = el.querySelector('[data-act=delete]');
     del.disabled = !!hold;
     del.title = hold || `Move this short's folder to ${L.deletes_to}`;
@@ -609,6 +610,7 @@ function renderBuilds() {
     st.className = 'sub st';
     if (busy) st.textContent = 'Building… ' + (j.left || '');
     else if (wait) st.textContent = inLine(j.position);
+    else if (ex) st.textContent = waiting(ex) ? inLine(ex.position) + ' to export' : 'Exporting… ' + (ex.left || '');
     else if (j && j.state === 'failed') {
       st.className = 'sub st bad';
       const html = `<b>Not built.</b> ${esc(j.error)} <a href="${shortUrl(s.name)}" title="The short's page says more">Details</a>`;

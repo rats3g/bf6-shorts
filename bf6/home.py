@@ -9,7 +9,7 @@ One local server (standard library only) for every page:
   /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py)
 
 Analysis starts when the home page does. It and builds run in background threads, one of each
-at a time (more builds wait in line); everything they log still goes to the console, for whoever doesn't open the page,
+at a time (more builds wait in line, and exports, bf6/export.py, wait in the same one); everything they log still goes to the console, for whoever doesn't open the page,
 and the page shows it too. kill_review's decisions and the analysis take turns on the data
 files (util.DATA_LOCK).
 """
@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import backup as BK
 from . import build as B
 from . import disk as D
+from . import export as EX
 from . import kill_review as KR
 from . import kills as K
 from . import looks as L
@@ -91,8 +92,9 @@ class LogBook:
 class Job:
     _ids = itertools.count(1)
 
-    def __init__(self, lane: str, title: str, short: str | None = None):
+    def __init__(self, lane: str, title: str, short: str | None = None, kind: str = "build"):
         self.id, self.lane, self.title, self.short = next(Job._ids), lane, title, short
+        self.kind = kind            # in the build lane: build, or an export (one of export.KINDS)
         self.state, self.error, self.result = "running", "", None    # or waiting, done, failed
         self.details = ""           # of the error: what ffmpeg said, or where the tool stopped
         self.cut: dict | None = None        # the cut a build failed on (build.NotBuilt)
@@ -115,7 +117,7 @@ class Job:
         self.done, self.total, self.left = done, total, left
 
     def view(self) -> dict:
-        return {"id": self.id, "lane": self.lane, "title": self.title, "short": self.short, "state": self.state,
+        return {"id": self.id, "lane": self.lane, "kind": self.kind, "title": self.title, "short": self.short, "state": self.state,
                 "position": self.position,
                 "error": self.error, "details": self.details, "cut": self.cut, "result": self.result, "phase": self.phase,
                 "progress": round(self.done / self.total, 3) if self.total else None, "left": self.left,
@@ -126,40 +128,49 @@ class Job:
 
 class Jobs:
     """Background work, one job per lane at a time: analysis and a build may run together; an
-    update runs alone. Builds can wait in line: each starts the moment the one before it ends, so
-    while any waits, one is running."""
+    update runs alone. Builds and exports can wait in line: each starts the moment the one before it
+    ends, so while any waits, one is running."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.current: dict[str, Job] = {}         # lane -> its latest job (running or finished)
         self.builds: dict[str, Job] = {}          # short -> its latest build (perhaps waiting)
-        self.waiting: list[tuple] = []            # builds in line: (job, fn, the short's build before)
+        self.exports: dict[str, dict[str, Job]] = {}      # short -> its latest export of each kind
+        self.waiting: list[tuple] = []            # in line: (job, fn, the short's one of that kind before)
         self.by_thread: dict[int, Job] = {}
         self.blocked = ""                         # set once an update is installed
 
     def running(self, lane: str | None = None) -> bool:
         return any(j.state == "running" for l, j in self.current.items() if lane in (None, l))
 
-    def start(self, lane: str, title: str, fn, short: str | None = None, line: bool = False) -> Job:
-        """line: a build that waits its turn while another short's runs (one that waits already
+    def _latest(self, short: str, kind: str) -> tuple[dict, str]:
+        """Where the short's latest job of that kind is kept: a dict and its key there."""
+        return (self.builds, short) if kind == "build" else (self.exports.setdefault(short, {}), kind)
+
+    def exporting(self, short: str) -> Job | None:
+        """An export of the short that runs or waits."""
+        return next((j for j in self.exports.get(short, {}).values() if j.state in ("running", "waiting")), None)
+
+    def start(self, lane: str, title: str, fn, short: str | None = None, line: bool = False, kind: str = "build") -> Job:
+        """line: a build or export that waits its turn while another runs (one that waits already
         keeps its place)."""
         with self.lock:
             if self.blocked:
                 raise Refused(self.blocked)
-            before = self.builds.get(short) if short else None
+            book, key = self._latest(short, kind) if short else ({}, "")
+            before = book.get(key)
             if before and before.state == "waiting":
                 return before
             cur = self.current.get(lane)
             busy = cur and cur.state == "running"
-            if busy and not (line and cur.short != short):
+            if busy and not (line and (cur.short, cur.kind) != (short, kind)):
                 raise Refused(f"{cur.title} is still running")
             if lane == "update" and self.running():
                 raise Refused("Wait until analysis and builds have finished")
             if lane != "update" and self.running("update"):
                 raise Refused("Updating; wait until it's done")
-            job = Job(lane, title, short)
-            if short:
-                self.builds[short] = job
+            job = Job(lane, title, short, kind)
+            book[key] = job
             if busy:
                 job.state = "waiting"
                 self.waiting.append((job, fn, before))
@@ -177,21 +188,22 @@ class Jobs:
         for i, (job, *_) in enumerate(self.waiting):
             job.position = i + 1
 
-    def leave_line(self, short: str):
-        """Takes a short's build out of the line; its build before that is its latest again."""
+    def leave_line(self, short: str, kind: str = "build"):
+        """Takes a short's build (or export) out of the line; the one before that is its latest again."""
         with self.lock:
-            got = next((w for w in self.waiting if w[0].short == short), None)
+            book, key = self._latest(short, kind)
+            got = next((w for w in self.waiting if (w[0].short, w[0].kind) == (short, kind)), None)
             if got is None:
-                job = self.builds.get(short)
+                job = book.get(key)
                 if job and job.state == "running":
-                    raise Refused(f"{short} is being built already")
+                    raise Refused(f"{short} is being {'built' if kind == 'build' else 'exported'} already")
                 return
             self.waiting.remove(got)
             self._number()
             if got[2]:
-                self.builds[short] = got[2]
+                book[key] = got[2]
             else:
-                self.builds.pop(short, None)
+                book.pop(key, None)
 
     def _run(self, job: Job, fn):
         self.by_thread[threading.get_ident()] = job
@@ -463,8 +475,9 @@ def video_url(name: str) -> str | None:
 
 
 def build_status(name: str) -> dict:
-    job = JOBS.builds.get(name)
-    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name)}
+    job, exports, made = JOBS.builds.get(name), JOBS.exports.get(name, {}), EX.made(name)
+    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name),
+            "exports": {k: {"job": exports[k].view() if k in exports else None, "made": made[k]} for k in EX.KINDS}}
 
 
 def start_build(name: str) -> Job:
@@ -477,8 +490,25 @@ def start_build(name: str) -> Job:
     return JOBS.start("build", f"Building {name}", run, short=name, line=True)
 
 
+def export_kind(data: dict) -> str:
+    if data.get("kind") not in EX.KINDS:
+        raise Refused(f"unknown export {data.get('kind')!r}")
+    return data["kind"]
+
+
+def start_export(name: str, kind: str) -> Job:
+    """Exports a short for a video editor, in line with the builds, and as it is when its turn comes."""
+    return JOBS.start("build", f"Exporting {name}", lambda job: EX.export(name, kind), short=name, line=True, kind=kind)
+
+
 def not_building(name: str) -> Job | None:
-    """Refuses while a short builds or waits to be built (holding JOBS.lock); returns its last build."""
+    """Refuses while a short builds or is exported, or waits for that (holding JOBS.lock); returns its
+    last build."""
+    ex = JOBS.exporting(name)
+    if ex and ex.state == "running":
+        raise Refused(f"{name} is being exported; wait until it's done")
+    if ex:
+        raise Refused(f"{name} is waiting to be exported; press Don't export first")
     job = JOBS.builds.get(name)
     if job and job.state == "running":
         raise Refused(f"{name} is building; wait until it's done")
@@ -501,6 +531,7 @@ def delete_short(name) -> dict:
         not_building(name)
         where = R.trash(folder)
         JOBS.builds.pop(name, None)    # a new short of this name hasn't been built
+        JOBS.exports.pop(name, None)
     log(f"Deleted short {name} (in {where})")
     return {"ok": True, "name": name, "where": where}
 
@@ -513,8 +544,9 @@ def rename_short(name, new) -> dict:
         job = not_building(name)
         new = RV.rename(name, new if isinstance(new, str) else "")
         if new != name:
-            JOBS.builds.pop(name, None)
-            JOBS.builds.pop(new, None)
+            for jobs in (JOBS.builds, JOBS.exports):       # (what an export said is of files that moved)
+                jobs.pop(name, None)
+                jobs.pop(new, None)
             if job:
                 job.short = new
                 JOBS.builds[new] = job
@@ -665,7 +697,8 @@ def status(since: int = 0) -> dict:
     return {"app": APP_ID, "version": U.current(), "frozen": FROZEN, "cmd": CMD, "root": str(ROOT),
             "url": base_url(), "update": update_status(), "config": {"problem": config_problem(), "path": str(CONFIG)},
             "jobs": {lane: JOBS.view(lane) for lane in LANES},
-            "builds": {name: j.view() for name, j in list(JOBS.builds.items())}, "last_analysis": read_json(STATE_JSON, None),
+            "builds": {name: j.view() for name, j in list(JOBS.builds.items())},
+            "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_json(STATE_JSON, None),
             "counts": counts(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
 
 
@@ -852,6 +885,12 @@ class Handler(BaseHTTPRequestHandler):
             if rest == "/api/build-cancel":
                 JOBS.leave_line(name)
                 return self._json(build_status(name))
+            if rest == "/api/export":
+                start_export(name, export_kind(data))
+                return self._json(build_status(name))
+            if rest == "/api/export-cancel":
+                JOBS.leave_line(name, export_kind(data))
+                return self._json(build_status(name))
             if rest == "/api/rename":
                 return self._json(rename_short(name, data.get("name")))
             if rest == "/api/sequel":
@@ -863,7 +902,11 @@ class Handler(BaseHTTPRequestHandler):
                 if job and job.state == "running":   # it read the old style; the video would look current
                     raise Refused("Wait until the build has finished")
             if rest == "/api/open":
-                open_folder(R.short_dir(name), R.video(name))
+                d = R.short_dir(name)
+                if data.get("export") == "cuts":
+                    open_folder(d / "cuts" if (d / "cuts").is_dir() else d)
+                else:
+                    open_folder(d, d / f"{name}.xml" if data.get("export") else R.video(name))
                 return self._json({"ok": True})
             if rest.startswith("/api/"):
                 res = RV.post(name, rest[len("/api/"):], data)
