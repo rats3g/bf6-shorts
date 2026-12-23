@@ -232,13 +232,14 @@ function styleDiff(base, data) {
 const FEED_BOX = [0.72, 0.035, 0.995, 0.19];     // build.FEED_BOX
 const STYLE_FONT = '"Segoe UI", "DejaVu Sans", Arial, sans-serif';     // build.FONT_CANDIDATES, bold
 function drawStyled(canvas, video, d, cut, t) {
+  const shown = {title: false, counter: false};
+  if (!video.videoWidth || video.readyState < 2) return shown;    // jumping to another time: keep the picture
   const out = d.output, W = +out.width || 1080, H = +out.height || 1920, s = Math.min(W, H) / 1080;
   const cw = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))), ch = Math.max(1, Math.round(cw * H / W));
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-  const g = canvas.getContext('2d'), k = cw / W, vw = video.videoWidth, vh = video.videoHeight, shown = {title: false, counter: false};
+  const g = canvas.getContext('2d'), k = cw / W, vw = video.videoWidth, vh = video.videoHeight;
   g.setTransform(k, 0, 0, k, 0, 0); g.filter = 'none'; g.globalAlpha = 1;
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-  if (!vw || video.readyState < 2) return shown;
   const place = f => { const w = vw * f, h = vh * f; g.drawImage(video, (W - w) / 2, (H - h) / 2, w, h); };
   const cover = Math.max(W / vw, H / vh), contain = Math.min(W / vw, H / vh);
   if (out.framing === 'fit') place(contain);
