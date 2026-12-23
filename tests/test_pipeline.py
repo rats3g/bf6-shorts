@@ -22,6 +22,13 @@ def test_keep_manual_prefers_the_weapon_over_a_duplicates_not_a_kill():
     assert sorted(r["weapon"] for r in keep_manual(old, [row(63.83), row(63.84)])) == ["PW7A2", "not a kill"]
 
 
+def test_keep_manual_looks_at_every_correction_within_a_second():
+    """Pairs go by the distance to a tenth, names first: 1.04 s with a name came before 0.96 s without
+    one, and as it's too far, the search ended there."""
+    old = [row(11.04, "M4A1", "true"), row(20.96, "not a kill", "true")]
+    assert [r["weapon"] for r in keep_manual(old, [row(10.0), row(20.0)])] == ["", "not a kill"]
+
+
 def test_keep_manual_can_keep_kills_that_werent_found_again():
     old = [row(10.0, "SCW-10", "true"), row(30.0, "not a kill", "true"), row(50.0, "M4A1")]
     assert keep_manual(old, [row(20.0)]) == [row(20.0)]

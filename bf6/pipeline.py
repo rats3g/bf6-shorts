@@ -72,9 +72,7 @@ def keep_manual(old: list[dict], new: list[dict], keep_all: bool = False) -> lis
                    for i, r in enumerate(new) for j, m in enumerate(manual))
     used_new, used_old = set(), set()
     for _, _, d, i, j in pairs:
-        if d > 1.0:
-            break
-        if i in used_new or j in used_old:
+        if d > 1.0 or i in used_new or j in used_old:
             continue
         used_new.add(i)
         used_old.add(j)
