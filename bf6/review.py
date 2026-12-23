@@ -32,7 +32,13 @@ MIXES = WORK / "mix"
 
 def state(name: str, order: str | None = None) -> dict:
     """What the review page shows. Candidates come in `order` (a key of shorts.ORDERS; default:
-    the recipe's)."""
+    the recipe's). Waits for a change being saved: a page saves its last text as it reloads, and
+    Windows refuses to open a file that is just being replaced."""
+    with _lock:
+        return _state(name, order)
+
+
+def _state(name: str, order: str | None) -> dict:
     short = R.load_short(name)
     recipe = short["recipe"]
     plain = load_moments()

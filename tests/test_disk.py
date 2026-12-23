@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 import shutil
+import threading
+import time
 
 import pytest
 
@@ -11,6 +13,7 @@ from bf6 import audio as A
 from bf6 import build as B
 from bf6 import disk as D
 from bf6 import home as H
+from bf6 import review as RV
 from bf6 import shorts as R
 from bf6 import util
 from bf6.kills import FIELDS as KILL_FIELDS
@@ -285,6 +288,27 @@ def test_a_cuts_own_text_takes_the_place_of_its_title_card(lib, monkeypatch):
     assert counted(plan("first", "", "")) == ["first", "Single"]
     assert counted(plan("first", "then", "")) == ["first", "then", "Single"]
     assert counted(plan("", "then", "last")) == ["Double", "then", "last"]
+
+
+def test_the_review_page_waits_for_a_change_being_saved(lib, monkeypatch):
+    """A reload right after typing a text read the cut list while it was being replaced: Windows
+    refuses that, and the page stayed empty."""
+    saving, save = threading.Event(), R.save_cutlist
+
+    def slow(name, items):
+        f = R.short_dir(name) / "cutlist.csv"
+        f.unlink()                      # can't be read meanwhile
+        saving.set()
+        time.sleep(0.3)
+        save(name, items)
+    monkeypatch.setattr(R, "save_cutlist", slow)
+    t = threading.Thread(target=RV.post, args=("s", "cutlist", {"items": [
+        {"moment_id": "here_1000", "in": 7, "out": 12, "text": "last"}]}))
+    t.start()
+    assert saving.wait(5)
+    got = RV.state("s")["cutlist"]
+    t.join()
+    assert [c["text"] for c in got] == ["last"]
 
 
 def test_rendered_cuts_keep_their_file_names():
