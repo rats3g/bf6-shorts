@@ -356,3 +356,82 @@ def test_same_file_matches_a_short_8dot3_path(tmp_path):
         pytest.skip("this drive makes no 8.3 names")
     assert U.same_file(buf.value, exe)
     assert not U.same_file(str(exe.with_name("other.exe")), exe)
+
+
+# ---------------------------------------------------------------- downloads that go wrong
+class CutOff(QuietHandler):
+    """Promises the whole file and hangs up halfway."""
+    def do_GET(self):
+        data = Path(self.translate_path(self.path)).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data[: len(data) // 2])
+
+
+def test_install_refuses_a_download_that_stopped_halfway(install, tmp_path, server):
+    srv, _ = server
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(CutOff, directory=str(srv)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(U.UpdateError, match="incomplete|download failed"):
+            U.install(publish(tmp_path, srv, f"http://127.0.0.1:{httpd.server_address[1]}", "v0.2.0"))
+    finally:
+        httpd.shutdown()
+    assert text(install / "bf6-shorts.exe") == "exe v0.1.0" and text(install / "recipes/all.yaml") == "all v1"
+
+
+@pytest.mark.parametrize("files, why", [
+    (None, "isn't a valid zip"),
+    ({"something.txt": "else"}, "doesn't look like a bf6-shorts release"),
+    ({"../outside.txt": "x", "bf6-shorts/bf6-shorts.exe": "x"}, "unexpected path"),
+])
+def test_unpack_refuses_what_isnt_a_release(tmp_path, files, why):
+    import zipfile
+    z = tmp_path / "a.zip"
+    if files is None:
+        z.write_text("<html>Sign in to this network</html>")
+    else:
+        with zipfile.ZipFile(z, "w") as f:
+            for name, body in files.items():
+                f.writestr(name, body)
+    with pytest.raises(U.UpdateError, match=why):
+        U._unpack(z, tmp_path / "new" / "app")
+    assert not list(tmp_path.rglob("outside.txt"))
+
+
+def test_install_refuses_without_room_for_it(install, monkeypatch):
+    monkeypatch.setattr(U.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(10, 9, 1))
+    with pytest.raises(U.UpdateError, match="not enough free disk space"):
+        U.install({"tag": "v0.2.0", "url": "http://127.0.0.1:9/none.zip", "size": 1, "sha256": ""})
+
+
+def test_a_release_without_a_windows_zip_or_an_answer(frozen, monkeypatch):
+    srv, _ = frozen
+    (srv / "latest.json").write_text(json.dumps({"tag_name": "v0.2.0", "assets": [{"name": "source.tar.gz"}]}))
+    with pytest.raises(SystemExit, match="release v0.2.0 has no Windows zip"):
+        U.command()
+    monkeypatch.setattr(U, "API", "http://127.0.0.1:9/latest.json")
+    with pytest.raises(SystemExit, match="Could not reach GitHub"):
+        U.command()
+
+
+def test_update_when_the_install_fails_says_what_is_still_there(frozen, tmp_path):
+    publish(tmp_path, *frozen, "v0.2.0", bad_digest=True)
+    with pytest.raises(SystemExit, match="damaged(.|\n)*v0.1.0 is still installed"):
+        U.command()
+
+
+def test_a_build_without_a_version_updates_only_when_told_to(frozen, tmp_path, monkeypatch, capsys):
+    publish(tmp_path, *frozen, "v0.2.0")
+    monkeypatch.setattr(U, "current", lambda: "dev")
+    U.command()
+    assert "no version number" in capsys.readouterr().out and text(U.ROOT / "bf6-shorts.exe") == "exe v0.1.0"
+    U.command(force=True)
+    assert text(U.ROOT / "bf6-shorts.exe") == "exe v0.2.0"
+
+
+def test_from_source_there_is_nothing_to_install(monkeypatch):
+    monkeypatch.setattr(U, "FROZEN", False)
+    with pytest.raises(SystemExit, match="git pull"):
+        U.command()

@@ -343,3 +343,30 @@ def test_a_clip_with_brackets_in_its_path_can_be_excluded(tmp_path):
     assert left(folder / "a [1].mp4") == ["a 1.mp4", "b_trimmed.mp4", "c.mp4"]
     assert left("a [1].mp4") == ["b_trimmed.mp4", "c.mp4"]            # by name, it's both
     assert left("**/*_trimmed.mp4", "[c]*") == ["a 1.mp4", "a [1].mp4"]
+
+
+# ---------------------------------------------------------------- when a clip was recorded
+def _tags(**tags) -> dict:
+    return {"format": {"tags": tags}}
+
+
+@pytest.mark.parametrize("name", ["Battlefield 6 2026.01.07 - 20.30.11.07.DVR", "2026-01-07_20-30-11", "Replay 2026-01-07 20-30-11",
+                                  "clip 2026-01-07T20:30:11 (2)"])
+def test_the_time_in_a_clips_name_is_when_it_was_recorded(tmp_path, name):
+    from bf6.inventory import recorded_at
+    assert recorded_at(tmp_path / f"{name}.mp4", _tags(creation_time="2026-02-02T00:00:00Z")) == ("2026-01-07T20:30:11", "filename")
+
+
+@pytest.mark.parametrize("created, source", [("2026-01-07T20:30:11.000000Z", "creation_time"), ("1970-01-01T00:00:00Z", "mtime"),
+                                             ("1904-01-01T00:00:00Z", "mtime"), ("yesterday", "mtime"), (None, "mtime")])
+@pytest.mark.parametrize("name", ["Night", "Build 2026.13.45 - 99.99.99"])
+def test_without_one_the_files_own_time_counts(tmp_path, name, created, source):
+    from datetime import datetime, timezone
+
+    from bf6.inventory import recorded_at
+    p = tmp_path / f"{name}.mp4"
+    p.write_bytes(b"x")
+    os.utime(p, (1767000000, 1767000000))
+    want = datetime(2026, 1, 7, 20, 30, 11, tzinfo=timezone.utc).timestamp() if source == "creation_time" else 1767000000
+    got = recorded_at(p, _tags(creation_time=created) if created else {})
+    assert got == (datetime.fromtimestamp(want).isoformat(), source)
