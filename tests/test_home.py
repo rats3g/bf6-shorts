@@ -262,7 +262,10 @@ def test_range_args_refuses_anything_else():
 
 
 @pytest.mark.parametrize("name, ok", [("marauders-2026-12-17", True), ("Friday night", True), ("v1.2", True),
-                                      ("../x", False), ("a/b", False), (".hidden", False), ("end.", False), ("", False)])
+                                      ("../x", False), ("a/b", False), (".hidden", False), ("end.", False), ("", False),
+                                      ("aux", False), ("CON", False), ("nul.2026", False), ("com1", False),
+                                      ("LPT9 .x", False), ("com¹", False),       # Windows' own (devices)
+                                      ("auxiliary", True), ("con 2", True), ("com10", True), ("my.aux", True)])
 def test_short_names(name, ok):
     if ok:
         assert R.check_name(name) == name
@@ -276,6 +279,12 @@ def test_new_short_from_the_page(server):
     assert (st, res) == (200, {"moments": 2, "style": "vertical-1080p"})
     st, res = call(server + "api/match?recipe=multi-kills&range=all&style=vertical-4k")
     assert res == {"moments": 2, "style": "vertical-4k"}
+
+    st, res = call(server + "api/match?recipe=all&range=custom&from=2026-12-15&to=2026-12-05T23:59:59")
+    assert st == 400 and res["error"] == 'No moment can match: "from" (2026-12-15) is after "to" (2026-12-05)'
+    st, res = call(server + "api/new", {"name": "back", "recipe": "all", "range": "custom", "from": "2026-12-15",
+                                        "to": "2026-12-05T23:59:59"})
+    assert st == 400 and "is after" in res["error"] and not R.short_dir("back").exists()
 
     body = {"name": "dec", "recipe": "all", "range": "custom", "from": "2026-12-05", "to": "2026-12-15T23:59:59",
             "style": "vertical-4k"}

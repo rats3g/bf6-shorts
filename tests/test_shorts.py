@@ -127,6 +127,23 @@ def test_streak_desc_puts_longest_streaks_first_with_their_moments_together():
     assert got == ["c1", "c2", "b1", "b2", "a1", "a2"]
 
 
+@pytest.mark.parametrize("recorded, frm, to, why", [
+    ("{}", "2026-12-20", "2026-12-10", r'"from" \(2026-12-20\) is after "to" \(2026-12-10\)'),
+    ("{}", "2026-12-20T18:00", "2026-12-20T17:00", r'\(2026-12-20 18:00\) is after "to" \(2026-12-20 17:00\)'),
+    ("{to: 2026-12-10}", "2026-12-20", None, r"after \"to\" \(2026-12-10 in the recipe\)"),
+    ("{}", "2026-12-20", "2026-12-20", None),            # one day
+    ("{}", "2026-12-20", None, None),
+])
+def test_a_range_that_ends_before_it_starts_is_refused(tmp_path, recorded, frm, to, why):
+    recipe = tmp_path / "all.yaml"
+    recipe.write_text(f"recorded: {recorded}\n", encoding="utf-8")
+    if why:
+        with pytest.raises(SystemExit, match=why):
+            R.make_recipe(str(recipe), from_date=frm, to_date=to)
+    else:
+        assert R.make_recipe(str(recipe), from_date=frm, to_date=to)[2]["recorded"]["from"] == "2026-12-20T00:00:00"
+
+
 @pytest.mark.parametrize("given, to", [("2026-12-31", "2026-12-31T23:59:59"), ("2026/12/31", "2026-12-31T23:59:59"),
                                        ("2026-12-31T18:00", "2026-12-31T18:00:00"), ("2026-12-31 00:00", "2026-12-31T00:00:00")])
 def test_to_date_includes_that_day(tmp_path, given, to):

@@ -173,6 +173,8 @@ def test_new_short_from_a_recipe(page: Page, make_home):
     expect(page.locator("#nmatch")).to_have_text("No moments match (yet)")
     page.select_option("#nrange", "custom")
     page.fill("#nfrom", "2026-12-15")
+    page.fill("#nto", "2026-12-14")
+    expect(page.locator("#nmatch")).to_have_text('No moment can match: "from" (2026-12-15) is after "to" (2026-12-14)')
     page.fill("#nto", "2026-12-15")
     expect(page.locator("#nmatch")).to_have_text("2 moments match")
     expect(page.locator("#nstyle option").first).to_have_text("the recipe's style (vertical-1080p)")
@@ -191,6 +193,9 @@ def test_new_short_from_a_recipe(page: Page, make_home):
     page.fill("#nname", "demo")
     page.get_by_role("button", name="Create and review").click()
     expect(page.locator("#nerr")).to_have_text("There is already a short called 'demo'")
+    page.fill("#nname", "aux")
+    page.get_by_role("button", name="Create and review").click()
+    expect(page.locator("#nerr")).to_contain_text("Windows keeps it for itself")
 
 
 def test_new_short_with_other_weapons_than_the_recipe(page: Page, make_home):

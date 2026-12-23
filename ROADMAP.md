@@ -274,10 +274,9 @@ later on, is still tried again by every analysis.
   out of the lists without a word. Show its name and the reason. Where: `shorts.recipes`, `styles`,
   `list_shorts` (their `except: continue`), `home.html`, `presets.html`. Size S, complexity low,
   risk low. Value medium for who edits the files.
-- **P17. New short form checks.** Say so when "from" is after "to" (now: just 0 moments), and refuse
-  names Windows can't use as a folder (`aux`, `con`, `nul`; `aux` was accepted on Linux). Where:
-  `home.range_args`, `shorts.check_name`, `home.html` `countMatches`. Size S, complexity low, risk
-  none. Value low to medium.
+- ~~**P17. New short form checks.**~~ Done 2026-12-23 (`shorts.make_recipe`, `shorts.check_name`): the
+  form says when "from" is after "to" and makes no such short, and names Windows keeps for itself
+  (`aux`, `con`, `nul.x`, `com1`, …) are refused, for *Rename* and the command line too.
 - ~~**P18. The card's length as it will be.**~~ Done 2026-12-23 (`shorts.length`): the home card takes
   off what transitions overlap, leaves out moments that are gone, and warns over 3:00, as the review
   page does. Intro and outro aren't counted, there or here.

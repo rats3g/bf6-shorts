@@ -243,13 +243,18 @@ def styles() -> list[dict]:
 
 
 _NAME = re.compile(r"\w[\w .-]{0,79}")
+# Windows' names for devices: never a file or folder there, whatever comes after a dot.
+_DEVICE = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(\..*)?", re.IGNORECASE)
 
 
 def check_name(name: str) -> str:
-    """A short's name is its folder name: letters, digits, spaces, '.', '-' and '_'."""
+    """A short's name is its folder name: letters, digits, spaces, '.', '-' and '_', and not one
+    that Windows keeps for itself (refused everywhere: the folder may move to a Windows PC)."""
     name = (name or "").strip()
     if not _NAME.fullmatch(name) or name.endswith("."):
         raise SystemExit(f"{name!r} can't be a short's name: use letters, digits, spaces, '-', '_' and '.'")
+    if _DEVICE.fullmatch(name):
+        raise SystemExit(f"{name!r} can't be a short's name: Windows keeps it for itself. Add a word to it")
     return name
 
 
@@ -294,6 +299,13 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
         if re.fullmatch(r"\d+[-/]\d+[-/]\d+", str(to_date).strip()):    # a day: all of it
             to = to.replace(hour=23, minute=59, second=59)
         rec["to"] = to.isoformat()
+    if from_date or to_date:
+        lo, hi = resolve_recorded(rec)
+        if lo and hi and lo > hi:
+            fmt = "%Y-%m-%d" if lo.date() != hi.date() else "%Y-%m-%d %H:%M"
+            whose = lambda given: "" if given else " in the recipe"  # noqa: E731
+            raise SystemExit(f"No moment can match: \"from\" ({lo.strftime(fmt)}{whose(from_date)}) "
+                             f"is after \"to\" ({hi.strftime(fmt)}{whose(to_date)})")
     if style:
         find_style(style)                       # fail early on a typo
         recipe["style"] = style
