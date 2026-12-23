@@ -45,3 +45,16 @@ def test_video_is_copied_untouched(game_clip, tmp_path):
     dst = tmp_path / "short.mp4"
     B.finish_audio(game_clip, dst, {"audio": {}})
     assert abs(B.probe_duration(dst) - B.probe_duration(game_clip)) < 0.1
+
+
+def test_a_silent_short_stays_silent(tmp_path):
+    """Nothing to normalize: the gain to the target used to be infinite, and the short came out
+    with noise at almost full volume."""
+    src, dst = tmp_path / "silent.mp4", tmp_path / "short.mp4"
+    subprocess.run([find_tool("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x240:r=30:d=4",
+                    "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "4", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-c:a", "aac", str(src)], check=True)
+    B.finish_audio(src, dst, {"audio": {"target_lufs": -14}})
+    lufs, peak = loudness(dst)
+    assert lufs < -60 and peak < -60, f"{lufs} LUFS, {peak} dBTP"
+    assert B.has_audio(dst) and abs(B.probe_duration(dst) - 4) < 0.1

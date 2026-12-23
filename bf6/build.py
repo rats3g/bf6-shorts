@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shutil
 from pathlib import Path
@@ -368,7 +369,12 @@ def finish_audio(src: Path, dst: Path, style: dict):
     p0 = run(ff + inputs + ["-filter_complex", f"{pre},loudnorm=print_format=json[out]", "-map", "[out]",
                             "-t", f"{dur:.3f}", "-f", "null", "-"])
     err = p0.stderr.decode("utf-8", "replace")
-    gain = want - float(json.loads(err[err.rindex("{"):err.rindex("}") + 1])["input_i"])
+    level = float(json.loads(err[err.rindex("{"):err.rindex("}") + 1])["input_i"])
+    if not math.isfinite(level):        # silence (recordings without sound): no gain gets that on target
+        log("  note: the short has no sound; loudness left as it is")
+        finish_audio(src, dst, {**style, "audio": {**audio, "loudnorm": False}})
+        return
+    gain = want - level
     ceiling = -1.5
     tries = []                          # (path, loudness, true peak)
     for i in range(LOUDNESS_TRIES):
