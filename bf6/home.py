@@ -604,6 +604,8 @@ class Handler(BaseHTTPRequestHandler):
         path = u.path
         if method == "GET" and path in ("/favicon.svg", "/favicon.ico"):   # browsers ask for .ico unprompted
             return self._file(WEB / "favicon.svg", "image/svg+xml")
+        if method == "GET" and re.fullmatch(r"/fonts/[a-z-]+\.woff2", path):
+            return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
         if method == "GET" and path == "/style.js":   # the style form, on the presets and review pages
             return self._file(WEB / "style.js", "text/javascript; charset=utf-8")
         if method == "GET" and path.startswith("/media/"):

@@ -6,6 +6,11 @@ the build left a timeline (shorts/<name>/timeline.json), else the cut list. The 
 biggest moment's last kill, a moment later: from the built video (its overlays and framing,
 what viewers see) when the timeline says where that is, else from the recording, cropped to
 9:16 (sharper than the 360p preview, which is the last resort).
+
+The thumbnail's text (the short's name until it's edited) and its look are kept in
+shorts/<name>/thumbnail.json; the review page draws it over the frame. Not in recipe.yaml: it
+isn't in the video, so changing it doesn't make a build out of date. A short without its own
+look starts with the last one chosen (work/thumbnail-look.json).
 """
 from __future__ import annotations
 
@@ -17,7 +22,7 @@ from pathlib import Path
 from . import shorts as R
 from .inventory import load_clips
 from .moments import LABELS, NOT_KILLS, with_streaks
-from .util import ROOT, WORK, find_tool, log, parse_dt, read_json, run
+from .util import ROOT, WORK, atomic_write_json, find_tool, log, parse_dt, read_json, run
 
 TITLE_MAX = 100          # YouTube's limits
 DESCRIPTION_MAX = 5000
@@ -30,6 +35,15 @@ END_TAGS = ["FPS", "gaming"]
 NO_WEAPON = {"", "?", "unknown"} | NOT_KILLS
 AFTER_KILL = 0.3         # the frame: this long after the kill (the kill feed and counter show it)
 THUMBS = WORK / "upload"
+LAST_LOOK = WORK / "thumbnail-look.json"
+FONTS = ["Roboto", "Open Sans", "Montserrat", "Oswald", "Anton", "Bebas Neue", "Bangers"]   # web/fonts/
+POSITIONS = ["top", "middle", "bottom"]
+TEXT_MAX = 200
+SIZES = (40, 320)        # pixels on a 1080 wide thumbnail
+LOOK = {"font": "Roboto", "face": "", "size": 130, "color": "#000000", "background": "#ffd92e",
+        "opacity": 100, "position": "top"}      # opacity: of the background, 0 = none
+# font: one of FONTS, or a font family of the user's PC; then face is the PostScript name of the
+# family's font to use (its bold), which the page finds it by.
 NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
@@ -328,6 +342,53 @@ def thumbnail(name: str) -> tuple[Path, str] | None:
     return out, src["from"]
 
 
+def _look(d) -> dict:
+    """The valid settings of a look, others left out."""
+    out = {}
+    if not isinstance(d, dict):
+        return out
+    font, face = d.get("font"), d.get("face")
+    if font in FONTS:
+        out.update(font=font, face="")
+    elif all(isinstance(v, str) and re.fullmatch(r'[^"\\\x00-\x1f]{1,100}', v) for v in (font, face)):
+        out.update(font=font, face=face)
+    if d.get("position") in POSITIONS:
+        out["position"] = d["position"]
+    for k in ("color", "background"):
+        if re.fullmatch(r"#[0-9a-fA-F]{6}", str(d.get(k))):
+            out[k] = d[k].lower()
+    for k, (lo, hi) in (("size", SIZES), ("opacity", (0, 100))):
+        if isinstance(d.get(k), (int, float)) and d[k] == d[k]:      # not NaN
+            out[k] = int(min(max(d[k], lo), hi))
+    return out
+
+
+def _read(path: Path) -> dict:
+    try:
+        d = read_json(path, {})
+    except (OSError, ValueError):      # cut short or edited by hand: as if it weren't there
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def thumbnail_text(name: str) -> dict:
+    """The text on the short's thumbnail ("" for none) and its look."""
+    own = _read(R.short_dir(name) / "thumbnail.json")
+    text = own.get("text")
+    return {**LOOK, **_look(_read(LAST_LOOK)), **_look(own), "text": text if isinstance(text, str) else name}
+
+
+def save_thumbnail_text(name: str, data: dict) -> dict:
+    """Keeps the thumbnail's text and look for the short, and the look for new ones. Text that is
+    the short's name isn't written down, so it follows a rename."""
+    look = {**thumbnail_text(name), **_look(data)}
+    if isinstance(data.get("text"), str):
+        look["text"] = data["text"][:TEXT_MAX]
+    atomic_write_json(R.short_dir(name) / "thumbnail.json", {k: v for k, v in look.items() if k != "text" or v != name})
+    atomic_write_json(LAST_LOOK, {k: look[k] for k in LOOK})
+    return look
+
+
 def for_short(name: str) -> dict:
     """The review page's upload help: suggestions, and the thumbnail's address and source."""
     rows, from_video = _rows(name)
@@ -336,4 +397,5 @@ def for_short(name: str) -> dict:
     v = hashlib.sha1(_key(src).encode()).hexdigest()[:10] if src else ""
     return {**out, "from_video": from_video, "thumbnail": f"api/thumbnail.jpg?v={v}" if src else None,
             "thumbnail_from": src["from"] if src else None, "thumbnail_name": f"{name}-thumbnail.jpg",
+            "thumbnail_text": thumbnail_text(name), "fonts": FONTS,
             "limits": {"title": TITLE_MAX, "description": DESCRIPTION_MAX, "tags": TAGS_MAX}}

@@ -205,6 +205,53 @@ def test_for_short_suggests_from_the_cut_list(short):
     assert s["thumbnail_from"] == "clip" and s["from_video"] is False
 
 
+def test_thumbnail_text_starts_as_the_name_and_is_kept(short):
+    built = (short / "recipe.yaml").stat().st_mtime_ns
+    assert U.for_short("s")["thumbnail_text"] == {**U.LOOK, "text": "s"}
+    U.save_thumbnail_text("s", {"text": "M44 is INSANE", "font": "Anton", "size": 9999, "color": "#FF0000",
+                                "background": "red", "opacity": 50, "position": "left", "other": 1})
+    want = {**U.LOOK, "font": "Anton", "size": U.SIZES[1], "color": "#ff0000", "opacity": 50}   # bad values left out
+    assert U.thumbnail_text("s") == {**want, "text": "M44 is INSANE"}
+    assert (short / "recipe.yaml").stat().st_mtime_ns == built          # the build isn't out of date
+
+    # Another short: its own name in the last look. An emptied text stays empty.
+    R.new_short("s 2", "all", hint=False)
+    assert U.thumbnail_text("s 2") == {**want, "text": "s 2"}
+    U.save_thumbnail_text("s 2", {"text": "", "position": "bottom"})
+    assert U.thumbnail_text("s 2")["text"] == ""
+    assert U.thumbnail_text("s")["position"] == "top"
+
+    # A font of the PC: with the face to use, or not at all.
+    pc = {"font": "Impact", "face": "Impact-Bold"}
+    U.save_thumbnail_text("s", pc)
+    assert pc.items() <= U.thumbnail_text("s").items()
+    for bad in ({"font": "Arial"}, {"font": "Arial", "face": 'a") x'}, {"font": "", "face": "x"}):
+        U.save_thumbnail_text("s", bad)
+        assert pc.items() <= U.thumbnail_text("s").items()
+    U.save_thumbnail_text("s", {"font": "Anton", "face": "Impact"})
+    assert U.thumbnail_text("s")["face"] == ""
+
+    (short / "thumbnail.json").write_text("{", encoding="utf-8")        # broken: the defaults
+    assert U.thumbnail_text("s")["text"] == "s"
+
+
+def test_thumbnail_text_after_a_rename(short):
+    U.save_thumbnail_text("s", {"text": "s", "position": "middle"})       # still the name: follows it
+    R.rename("s", "t")
+    look = U.thumbnail_text("t")
+    assert (look["text"], look["position"]) == ("t", "middle")
+    U.save_thumbnail_text("t", {"text": "my own"})
+    R.rename("t", "s")
+    assert U.thumbnail_text("s")["text"] == "my own"
+
+
+def test_every_font_is_shipped_with_its_license():
+    for f in U.FONTS:
+        stem = f.lower().replace(" ", "-")
+        assert (REPO / "bf6" / "web" / "fonts" / f"{stem}.woff2").is_file()
+        assert (REPO / "bf6" / "web" / "fonts" / f"{stem}-LICENSE.txt").is_file()
+
+
 @pytest.mark.media
 def test_thumbnail_from_the_clip_then_from_the_built_video(short):
     ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=20", "-c:v", "libx264",

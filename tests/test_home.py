@@ -390,6 +390,14 @@ def test_upload_help_routes(server):
     assert res["thumbnail"] is None                       # no clip or preview to take a frame from
     r = raw_get(server, "/short/a/api/thumbnail.jpg")
     assert r.status == 404 and json.load(r)["error"]
+    assert res["thumbnail_text"]["text"] == "a"
+    st, _ = call(server + "short/a/api/thumbnail-text", {"text": "BROKEN", "position": "bottom"})
+    assert st == 200
+    look = call(server + "short/a/api/upload")[1]["thumbnail_text"]
+    assert (look["text"], look["position"]) == ("BROKEN", "bottom")
+    r = raw_get(server, "/fonts/roboto.woff2")
+    assert r.status == 200 and r.getheader("Content-Type") == "font/woff2" and r.read(4) == b"wOF2"
+    assert raw_get(server, "/fonts/../home.html").status == 404
 
 
 def test_build_from_the_review_page(server, monkeypatch):

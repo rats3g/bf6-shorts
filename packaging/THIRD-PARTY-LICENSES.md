@@ -23,6 +23,7 @@ The corresponding FFmpeg source code is available from the links above.
 | SciPy | BSD 3-Clause | https://scipy.org |
 | PyYAML | MIT | https://github.com/yaml/pyyaml |
 | RapidFuzz | MIT | https://github.com/rapidfuzz/RapidFuzz |
+| Fonts for thumbnail text: Anton, Bangers, Bebas Neue, Montserrat, Open Sans, Oswald, Roboto | SIL Open Font License 1.1; license texts in `_internal/bf6/web/fonts/` | https://fontsource.org |
 | PyInstaller bootloader | GPL 2.0 with an exception that allows distribution with any program | https://pyinstaller.org |
 
 ## Game images
