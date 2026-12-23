@@ -98,8 +98,15 @@ def _picks(text: str) -> list[str]:
         return []
 
 
+def _text(f: Path) -> str:
+    """A recipe's text with its own line ends (read_text would turn Windows' into "\\n")."""
+    return f.read_bytes().decode("utf-8")
+
+
 def _other_weapons(text: str, names: dict[str, list[str]]) -> str:
     """A recipe that picks the weapons `names` (in lower case) maps to in their place."""
+    if "\r\n" in text:
+        return _other_weapons(text.replace("\r\n", "\n"), names).replace("\n", "\r\n")
     out: list[str] = []
     for w in _picks(text):
         for x in names.get(w.lower(), [w]):
@@ -115,7 +122,7 @@ def _recipes_with(old: str, new: str) -> dict[str, str]:
     out = {}
     for f in _recipe_files():
         try:
-            text = f.read_text(encoding="utf-8")
+            text = _text(f)
         except (OSError, UnicodeDecodeError):
             continue
         if old.lower() in {w.lower() for w in _picks(text)}:
@@ -329,7 +336,7 @@ def undo() -> dict:
         f = ROOT / rel
         if not f.is_file():
             continue
-        text = f.read_text(encoding="utf-8")
+        text = _text(f)
         if text == then:
             _write_recipe(rel, was)
         elif new.lower() in {w.lower() for w in _picks(text)}:       # changed since: only its weapons

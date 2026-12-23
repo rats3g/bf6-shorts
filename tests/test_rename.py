@@ -196,6 +196,18 @@ def test_undo_puts_everything_back(lib, new):
         RN.undo()
 
 
+def test_a_recipe_keeps_its_windows_line_ends(lib):
+    f = ROOT / "recipes" / "smgs.yaml"
+    f.write_bytes(f.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    before = f.read_bytes()
+    RN.rename("SCW", "SCW-10")
+    now = f.read_bytes()
+    assert picks(f) == ["SCW-10", "M67"] and now.count(b"\r\n") == now.count(b"\n") == before.count(b"\n")
+    assert b"# or a list" in now
+    RN.undo()
+    assert f.read_bytes() == before
+
+
 def test_undo_keeps_what_was_done_since(lib):
     RN.rename("SCW", "SCW-10")
     rows = {K.key(r): r for r in K.load()}

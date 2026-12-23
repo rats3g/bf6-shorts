@@ -62,7 +62,7 @@
 <main>
   <div class="notice" id="err" role="alert" hidden></div>
   <div class="notice" id="busy" hidden>Weapons can't be renamed while analysis or a build runs.</div>
-  <div class="notice good" id="last" role="status" hidden><span id="lastt"></span><button class="b" id="undo" onclick="undoLast()">Undo</button></div>
+  <div class="notice good" id="last" role="status" tabindex="-1" style="outline: none" hidden><span id="lastt"></span><button class="b" id="undo" onclick="undoLast()">Undo</button></div>
   <section class="panel">
     <h2>Your weapons</h2>
     <p class="sub">Rename a weapon, or merge two spellings of one weapon. You see what changes before anything does.</p>
@@ -213,7 +213,7 @@ async function confirmed() {      // (not "go": in the form that is its button)
   if (failed) return load();
   render();
   scrollTo(0, 0);
-  $('undo').focus({preventScroll: true});
+  $('last').focus({preventScroll: true});      // (not on Undo: Enter held down a little long would press it)
 }
 async function undoLast() {
   if (working) return;

@@ -83,6 +83,7 @@ def test_merge_and_undo(page: Page, home):
     assert named(root) == ["B36A4"] * 3 and len(backups() - had) == 1
 
     page.reload()                                                   # it can still be undone
+    expect(page.locator("#last")).to_contain_text("Merged B36 into B36A4", timeout=15000)
     page.get_by_role("button", name="Undo").click()
     expect(b36).to_contain_text("2 kills, 1 named by you")
     expect(page.locator("#last")).to_be_hidden()
@@ -135,3 +136,17 @@ def test_it_fits_a_phone(page: Page, home):
     page.fill("#to", "B36A4")
     expect(page.locator("#go")).to_be_enabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_enter_held_down_doesnt_undo_it_again(page: Page, home):
+    url, root = home
+    page.goto(url + "weapons/#B36")
+    page.fill("#to", "B36A4")
+    expect(page.locator("#go")).to_be_enabled()
+    page.keyboard.down("Enter")
+    expect(page.locator("#last")).to_be_visible()
+    page.keyboard.down("Enter")                                     # the key repeats
+    page.keyboard.up("Enter")
+    page.wait_for_timeout(1000)
+    assert named(root) == ["B36A4"] * 3
+    expect(page.locator("#last")).to_be_visible()
