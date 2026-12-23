@@ -68,6 +68,8 @@ Windows paths and Edge above and below:
 - `dev/synthetic.py` makes a small library from test-pattern clips with named audio tracks
   (kills written directly; moments, previews and a short made by the tool). Used by the
   browser tests and the synthetic demo.
+- `dev/synthetic.py feed_clip` draws a kill feed on a video, for testing detection from start to end
+  (tests/test_detect_feed.py). It says nothing of how well the game's own feed is read: that's dev/eval_detection.py.
 - Browser tests (tests/test_review_page.py) use Playwright with the installed Microsoft
   Edge (`--browser-channel msedge` in pytest.ini): Playwright's Chromium can't play H.264.
 - Tests run in parallel, each process with its own `BF6_ROOT`: use free ports and `tmp_path`, never a
@@ -144,5 +146,9 @@ Windows paths and Edge above and below:
   (`home.Handler._file` opens it for each piece).
 - Victim names are OCR'd roughly ("+5" is a real player's name): never decide much on them.
 - Windows console code pages can't print every character: use `util.log`, not print.
+- Tesseract runs with one thread (`OMP_THREAD_LIMIT`, bf6/ocr.py): several at once with a thread per core
+  each took minutes for seconds of work.
+- Joining with transitions: sound held to its picture's length, overlaps in whole frames (build.join_batch), or
+  the sound drifts a few ms per cut (tests/test_join.py).
 - Shorts audio: -14 LUFS, true peak <= -1 dBTP measured on the encoded AAC (bf6/build.py
   finish_audio; tests/test_build_audio.py).
