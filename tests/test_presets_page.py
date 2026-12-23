@@ -1,0 +1,172 @@
+"""The Recipes and styles page in a real browser (Microsoft Edge via Playwright), on the synthetic
+library: saving, undoing, starting from another one, and not losing changes by leaving. What New short
+opens here is in test_home_page.py."""
+from __future__ import annotations
+
+import pytest
+import yaml
+from playwright.sync_api import Page, expect
+
+pytestmark = pytest.mark.browser
+
+
+@pytest.fixture
+def presets(page: Page, review):
+    """Opens the page at a recipe or style; .root is the library. A page error fails the test."""
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    class Presets:
+        root = review.root
+        url = review.url.split("short/")[0] + "presets/"
+
+        def open(self, hash_=""):
+            page.goto(self.url + hash_)
+            expect(page.locator("#form")).to_be_visible()
+
+        def file(self, kind: str, name: str) -> dict:
+            return yaml.safe_load((self.root / f"{kind}s" / f"{name}.yaml").read_text(encoding="utf-8"))
+
+    yield Presets()
+    assert errors == []
+
+
+def test_save_with_the_button_or_ctrl_s_and_undo(page: Page, presets):
+    presets.open("#recipe=multi-kills")
+    save, undo = page.locator("#bsave"), page.locator("#brevert")
+    expect(save).to_be_disabled()
+    expect(undo).to_be_disabled()
+    expect(page.locator("#enote")).to_contain_text("Shorts already made from this recipe keep their own copy")
+
+    was = page.locator("#r-kills").input_value()
+    page.fill("#r-kills", "4")
+    expect(page.locator("#estat")).to_have_text("Not saved yet")
+    page.fill("#r-kills", was)                              # as it was: nothing to save
+    expect(page.locator("#estat")).to_have_text("")
+    expect(save).to_be_disabled()
+
+    page.fill("#r-kills", "4")
+    undo.click()
+    expect(page.locator("#r-kills")).to_have_value(was)
+    expect(undo).to_be_disabled()
+
+    page.fill("#r-kills", "3")
+    page.fill("#edesc", "Triples and up.")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#estat")).to_have_text("Saved")
+    expect(page.locator("#lrecipes a.on")).to_contain_text("Triples and up.")
+    assert presets.file("recipe", "multi-kills")["kills_min"] == 3
+
+    page.fill("#r-conf", "7")                               # refused: says why, and nothing is saved
+    save.click()
+    expect(page.locator("#estat")).to_contain_text("Confidence at least")
+    expect(page.locator("#r-conf")).to_have_value("7")
+    assert presets.file("recipe", "multi-kills")["confidence_min"] == 0
+
+
+def test_save_as_new_leaves_the_one_it_started_from(page: Page, presets):
+    presets.open("#recipe=multi-kills")
+    before = presets.file("recipe", "multi-kills")
+    page.fill("#r-before", "5")
+    asked = []
+    page.once("dialog", lambda d: (asked.append((d.message, d.default_value)), d.accept("doubles")))
+    page.locator("#bcopy").click()
+    expect(page.locator("#estat")).to_have_text("Saved as doubles; multi-kills is unchanged")
+    expect(page.locator("#etitle")).to_have_text("Recipe: doubles")
+    expect(page).to_have_url(presets.url + "#recipe=doubles")
+    assert asked == [("A name for the new recipe (letters, digits, - and _):", "multi-kills-2")]
+    assert presets.file("recipe", "multi-kills") == before
+    assert presets.file("recipe", "doubles") == {**before, "padding": {**before["padding"], "before": 5}}
+
+    page.once("dialog", lambda d: d.accept("all"))          # taken
+    page.locator("#bcopy").click()
+    expect(page.locator("#estat")).to_have_text("There is already a recipe called 'all'")
+    page.once("dialog", lambda d: d.dismiss())
+    page.locator("#bcopy").click()
+    expect(page.locator("#etitle")).to_have_text("Recipe: doubles")
+
+
+def test_a_new_recipe_starts_from_another_and_keeps_the_name_typed(page: Page, presets):
+    presets.open("#new=recipe")
+    expect(page.locator("#etitle")).to_have_text("New recipe")
+    expect(page.locator("#bdel")).to_be_hidden()
+    page.locator("#bsave").click()
+    expect(page.locator("#estat")).to_have_text("Give it a name first")
+    expect(page.locator("#ename")).to_be_focused()
+
+    page.fill("#ename", "long-lives")
+    page.select_option("#ebase", "kill-streaks-10")
+    expect(page.locator("#r-streak")).to_have_value("10")
+    expect(page.locator("#ename")).to_have_value("long-lives")
+    page.select_option("#ebase", "")
+    expect(page.locator("#r-streak")).not_to_have_value("10")
+    page.select_option("#ebase", "kill-streaks-10")
+    expect(page.locator("#r-streak")).to_have_value("10")
+    page.locator("#bsave").click()
+    expect(page.locator("#estat")).to_have_text("Saved as long-lives")
+    assert presets.file("recipe", "long-lives")["streak_min"] == 10
+
+
+def test_leaving_with_unsaved_changes_asks_first(page: Page, presets):
+    presets.open("#recipe=all")
+    page.fill("#r-after", "4")
+    said = []
+    page.once("dialog", lambda d: (said.append(d.message), d.dismiss()))
+    page.locator('#lrecipes a[data-name="multi-kills"]').click()
+    expect(page).to_have_url(presets.url + "#recipe=all")                # stayed, with the change
+    expect(page.locator("#r-after")).to_have_value("4")
+    assert said == ["Leave without saving your changes?"]
+
+    page.once("dialog", lambda d: d.accept())
+    page.locator('#lrecipes a[data-name="multi-kills"]').click()
+    expect(page.locator("#etitle")).to_have_text("Recipe: multi-kills")
+    page.locator("#lrecipes a").first.click()                            # nothing changed: no question
+    expect(page.locator("#etitle")).to_have_text("Recipe: all")
+    expect(page.locator("#r-after")).to_have_value("2")
+
+
+def test_deleting_a_recipe_opens_the_first(page: Page, presets):
+    presets.open("#recipe=marauders")
+    page.once("dialog", lambda d: d.dismiss())
+    page.locator("#bdel").click()
+    assert (presets.root / "recipes" / "marauders.yaml").exists()
+    page.once("dialog", lambda d: d.accept())
+    page.locator("#bdel").click()
+    expect(page.locator("#etitle")).to_have_text("Recipe: all")
+    expect(page.locator('#lrecipes a[data-name="marauders"]')).to_have_count(0)
+    assert not (presets.root / "recipes" / "marauders.yaml").exists()
+
+    page.goto(presets.url + "#recipe=marauders")            # an old link
+    expect(page.locator("#loading")).to_contain_text("marauders")
+    expect(page.locator("#form")).to_be_hidden()
+
+
+def test_the_sketch_follows_the_frame_and_the_places(page: Page, presets):
+    presets.open("#style=vertical-1080p")
+    sketch = page.locator("#pv")
+    box = lambda sel: page.locator(sel).bounding_box()      # noqa: E731
+    expect(sketch).to_have_css("width", "200px")
+    page.select_option("#s-framing", "crop")
+    expect(sketch.locator(".scene")).to_have_count(1)
+    assert box("#pv .scene")["width"] > box("#pv")["width"]              # the sides are cut off
+    page.select_option("#s-framing", "blur")
+    expect(sketch.locator(".scene")).to_have_count(2)
+    expect(sketch.locator(".scene.blurred")).to_have_count(1)
+    page.select_option("#s-framing", "crop-feed")
+    page.fill("#s-ft", "0.5")
+    feed, frame = box("#pv .feed.pasted"), box("#pv")
+    assert feed["y"] - frame["y"] == pytest.approx(frame["height"] / 2, abs=2)
+
+    page.check("#s-kc")
+    at = {}
+    for place in ("top-left", "center", "bottom-right"):
+        page.select_option("#s-kcp", place)
+        kc, frame = box("#pv .kc"), box("#pv")               # (the page may have scrolled)
+        at[place] = (kc["x"] + kc["width"] / 2 - frame["x"], kc["y"] + kc["height"] / 2 - frame["y"])
+    middle = (frame["width"] / 2, frame["height"] / 2)
+    assert at["center"] == pytest.approx(middle, abs=2)
+    assert at["top-left"] < middle < at["bottom-right"] and at["top-left"][1] < middle[1] < at["bottom-right"][1]
+
+    page.select_option("#s-size", "1920x1080")
+    expect(sketch).to_have_css("width", "300px")
+    expect(sketch.locator(".scene")).to_have_count(1)       # as wide as the recording: nothing to frame
