@@ -28,9 +28,22 @@ XFADE_TYPES = ["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperi
                "slideleft", "slideright", "slideup", "slidedown", "smoothleft", "smoothright", "circleopen",
                "circleclose", "circlecrop", "rectcrop", "radial", "pixelize", "hblur", "zoomin", "distance",
                "diagtl", "diagtr", "diagbl", "diagbr", "squeezeh", "squeezev"]
-_lock = threading.Lock()
+_lock = threading.RLock()       # the phone page holds it around a change and what it says of it (changing)
 _mix_lock = threading.Lock()
 MIXES = WORK / "mix"
+
+
+_phone_changes: dict[str, int] = {}
+
+
+def changed_by_phone(name: str):
+    """Counts a change the phone page made to a short (holding `changing`). The review page saves its whole
+    cut list: one that hasn't seen the phone's last change would undo it, so `post` refuses that."""
+    _phone_changes[name] = phone_changes(name) + 1
+
+
+def phone_changes(name: str) -> int:
+    return _phone_changes.get(name, 0)
 
 
 def state(name: str, order: str | None = None) -> dict:
@@ -105,7 +118,7 @@ def _state(name: str, order: str | None) -> dict:
             "skipped": len(set(short["skipped"])), "used": len(used), "xfade_types": XFADE_TYPES, **default_transition(own["data"]),
             "default_audio": default_audio, "low_confidence": low_confidence, "style": R.style_of(recipe),
             "styles": R.styles(), "own_style": own, "style_choices": PR.CHOICES,
-            "watermark_defaults": PR.WATERMARK_DEFAULTS}
+            "watermark_defaults": PR.WATERMARK_DEFAULTS, "phone_changes": phone_changes(name)}
 
 
 def default_transition(style: dict) -> dict:
@@ -201,6 +214,8 @@ def post(name: str, action: str, data: dict) -> dict:
         elif action == "unskip_all":
             R.save_skipped(name, [])
         elif action == "cutlist":
+            if phone_changes(name) > data.get("phone_changes", phone_changes(name)):
+                return {"error": "changed on your phone meanwhile", "phone": True}
             R.save_cutlist(name, data["items"])
         elif action == "style":     # the next build uses it
             return {"ok": True, "style": R.set_style(name, data.get("style") or "")}

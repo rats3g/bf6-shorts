@@ -1,0 +1,467 @@
+// The phone page (bf6/phone.py serves it, to a phone that signed in). Over plain http the browser has no
+// clipboard, share or wake lock functions: nothing here may count on them.
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const when = t => { const d = new Date(t); return d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
+const len = t => t < 60 ? `${Math.round(t)} s` : `${Math.floor(Math.round(t) / 60)}:${String(Math.round(t) % 60).padStart(2, '0')}`;
+const weapons = m => m.weapons.split(/;\s*/).join(', ');
+const UA = navigator.userAgent, APPLE = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+
+// ------------------------------------------------------------ asking the PC
+async function ask(path, body) {
+  let r;
+  try {
+    r = await fetch(path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  } catch (e) { $('offline').hidden = false; throw e; }
+  $('offline').hidden = true;
+  if (r.status === 401) { location.replace('/'); return new Promise(() => {}); }      // switched off meanwhile, or signed out
+  const res = await r.json().catch(() => ({}));
+  if (r.ok) return res;
+  throw Object.assign(new Error(res.error || "That didn't work"), {said: true, status: r.status});
+}
+const about = name => '?name=' + encodeURIComponent(name);
+function problem(e) {
+  if (e && !e.said) return;         // no answer: #offline says so
+  $('problem').hidden = !e;
+  $('problem').textContent = e ? e.message : '';
+  if (e) scrollTo(0, 0);
+}
+
+// ------------------------------------------------------------ where you are
+// #/s/<short>/<tab>, else the list. On an iPhone every step replaces the one before: with nothing to go
+// back to, Safari's swipe from the edge does nothing. On Android the back button should go to the list.
+let S = null, tab = 'pick', shown = '';
+const place = () => { const m = location.hash.match(/^#\/s\/([^/]+)\/(pick|cuts|video)$/); return m ? {name: decodeURIComponent(m[1]), tab: m[2]} : {}; };
+function go(hash, deeper) {
+  if (deeper && !APPLE) history.pushState({deeper}, '', hash); else history.replaceState(history.state, '', hash);
+  route();
+}
+const goTab = t => go(`#/s/${encodeURIComponent(S.name)}/${t}`);
+addEventListener('popstate', () => route());
+async function route() {
+  const at = place(), key = at.name || '';
+  problem(null);
+  if (at.tab) tab = at.tab;
+  if (key !== shown || !key) {
+    shown = key; S = null; stopVideos(); render();
+    if (key) await loadShort(); else await loadList();
+    return;
+  }
+  stopVideos(); render(); scrollTo(0, 0);
+  if (tab === 'video') loadText();
+}
+function render() {
+  const inShort = !!shown;
+  $('back').hidden = !inShort;
+  $('title').textContent = shown || 'Shorts';
+  $('tabs').hidden = !S;
+  document.body.classList.toggle('tabbed', inShort);
+  $('v-list').hidden = inShort;
+  for (const t of ['pick', 'cuts', 'video']) $('v-' + t).hidden = !S || tab !== t;
+  for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
+  if (!S) { $('undo').hidden = true; return; }
+  $('n-pick').textContent = S.moments.length;
+  $('n-cuts').textContent = S.cuts.length;
+  const undo = tab !== 'video' && S.undo;
+  $('undo').hidden = !undo;
+  document.body.classList.toggle('undoable', !!undo);
+  if (undo) $('u-text').textContent = S.undo.text;
+  if (tab === 'pick') renderPick();
+  if (tab === 'cuts') renderCuts();
+  if (tab === 'video') renderVideo();
+}
+$('back').onclick = () => { if (history.state && history.state.deeper) history.back(); else go('#/'); };
+for (const b of $('tabs').children) b.onclick = () => goTab(b.dataset.tab);
+
+// ------------------------------------------------------------ the list
+let listed = null;
+async function loadList() {
+  try { const got = await ask('/api/shorts'); if (shown) return; listed = got; renderList(); } catch (e) { problem(e); }
+  again();
+}
+function jobText(j) {
+  if (j.state === 'running') return `Building${j.progress != null ? ` ${Math.floor(j.progress * 100)}%` : ''}… ${j.left || ''}`;
+  return j.state === 'waiting' ? `Waiting to be built (${j.position} in line)` : '';
+}
+function renderList() {
+  const line = s => {
+    const j = s.job && jobText(s.job);
+    if (j) return `<span class="sub">${esc(j)}</span>`;
+    if (s.job && s.job.state === 'failed') return '<span class="sub bad">Not built</span>';
+    if (s.posted) return '<span class="sub">Posted</span>';
+    return s.built ? s.built.stale ? '<span class="sub warn">Changed since it was built</span>' : '<span class="sub ok">Built</span>' : '<span class="sub">Not built yet</span>';
+  };
+  $('v-list').innerHTML = (listed.shorts.map(s => `
+    <button class="short" data-name="${esc(s.name)}">
+      <span class="pic">${s.thumb ? `<img src="${esc(s.thumb)}" alt="">` : 'No cuts'}</span>
+      <span class="meta"><span class="n">${esc(s.name)}</span><br><span class="sub">${plural(s.cuts, 'cut')}${s.length ? ' · ' + len(s.length) : ''} · ${s.left} to pick</span><br>${line(s)}</span>
+    </button>`).join('') || '<div class="empty"><b>No shorts yet</b>Start one on the PC: <i>New short</i> on the home page.</div>')
+    + (listed.unreadable.length ? `<p class="sub">Can't be read, see the PC: ${esc(listed.unreadable.join(', '))}</p>` : '');
+  for (const b of $('v-list').querySelectorAll('.short')) b.onclick = () => {
+    const s = listed.shorts.find(x => x.name === b.dataset.name);
+    const busy = s.job && ['running', 'waiting'].includes(s.job.state);
+    go(`#/s/${encodeURIComponent(s.name)}/${busy || !s.left && s.built ? 'video' : s.left ? 'pick' : 'cuts'}`, true);
+  };
+}
+
+// ------------------------------------------------------------ one short
+async function loadShort() {
+  const name = shown;
+  try { const got = await ask('/api/short' + about(name)); if (shown === name) take(got); }
+  catch (e) { if (shown === name) { if (e.status === 404) { go('#/'); } problem(e); } }
+  again();
+}
+// What the PC says is so, less the moments decided on this phone that are still on their way there.
+function take(got) {
+  if (got.name !== shown) return;
+  const first = !S;
+  S = got;
+  S.moments = S.moments.filter(m => !onTheirWay.has(m.id));
+  render();
+  if (first && tab === 'video') loadText();
+}
+// Changes go one after the other: each may depend on the one before.
+let line = Promise.resolve();
+function change(path, body, soon) {
+  const name = shown;
+  const sent = line.then(() => ask(path, {name, ...(typeof body === 'function' ? body() : body)}));
+  line = sent.catch(() => {});
+  return sent.then(got => { if (soon) soon(); if (shown === name) { problem(null); take(got); } },
+                   async e => { if (soon) soon(); if (shown === name) { await loadShort(); problem(e); } });
+}
+$('u-go').onclick = () => {
+  const u = S.undo;
+  if (!u) return;
+  $('undo').hidden = true;
+  change('/api/undo', () => ({undo: S && S.undo ? S.undo.id : u.id}));       // (one accepted just now may still be on its way)
+};
+
+// ------------------------------------------------------------ picking: watch, accept, skip
+const onTheirWay = new Set(), pv = $('pv'), card = $('card');
+let now = null, mayPlay = false;        // the moment shown; a tap has allowed sound
+function renderPick() {
+  const m = S.moments[0];
+  $('picking').hidden = !m;
+  $('picked').hidden = !!m;
+  if (!m) {
+    now = null; stop(pv);
+    $('picked').innerHTML = S.cuts.length || S.skipped
+      ? '<b>All moments looked at</b>Change the order in Cuts, or build the short.<br><button class="go">Go to Video</button>'
+      : '<b>No moments to pick</b>Nothing matches what this short picks. Change that on the PC.';
+    const b = $('picked').querySelector('button');
+    if (b) b.onclick = () => goTab('video');
+    return;
+  }
+  $('p-left').textContent = `${S.moments.length} left · swipe right to accept, left to skip`;
+  if (now && now.id === m.id) return;
+  now = m;
+  $('p-n').textContent = [cap(m.label), weapons(m)].filter(Boolean).join(' · ');
+  $('p-s').textContent = [when(m.recorded_at), `${m.seconds} s`].join(' · ');
+  $('p-w').textContent = [m.used_in.length ? 'Used in ' + m.used_in.join(', ') : '', m.unsure ? 'The weapon name may be wrong' : ''].filter(Boolean).join(' · ');
+  const span = Math.max(0.1, m.to - m.from);
+  $('track').innerHTML = '<i></i>' + m.kill_times.map(t => `<u style="left:${((t - m.from) / span * 100).toFixed(1)}%"></u>`).join('');
+  play(pv, m, mayPlay);
+  if (S.moments[1]) new Image().src = S.moments[1].thumb;
+}
+// Plays a moment's part of its preview, over and over.
+function play(v, m, start) {
+  v.poster = m.thumb;
+  v.src = m.preview;
+  v.dataset.from = m.from; v.dataset.to = m.to;
+  if (start) v.play().catch(() => {});       // refused (iPhone, saving power): the big button is there
+}
+function stop(v) { v.pause(); if (v.hasAttribute('src')) { v.removeAttribute('src'); v.load(); } }
+function stopVideos() { stop(pv); stop(cv); drawn = ''; $('built').pause(); now = null; opened = null; }
+function loops(v, box) {
+  const from = () => +v.dataset.from, to = () => +v.dataset.to;
+  v.addEventListener('loadedmetadata', () => { v.currentTime = from(); });
+  v.addEventListener('timeupdate', () => { if (v.currentTime >= to()) v.currentTime = from(); });
+  v.addEventListener('ended', () => { v.currentTime = from(); v.play().catch(() => {}); });
+  for (const e of ['play', 'pause', 'emptied']) v.addEventListener(e, () => box().classList.toggle('playing', !v.paused));
+}
+function toggle(v) { if (v.paused) { mayPlay = true; v.play().catch(() => {}); } else v.pause(); }
+loops(pv, () => $('screen'));
+requestAnimationFrame(function tick() {
+  const bar = $('track').firstElementChild;
+  if (now && bar) bar.style.width = Math.min(100, Math.max(0, (pv.currentTime - now.from) / Math.max(0.1, now.to - now.from) * 100)) + '%';
+  requestAnimationFrame(tick);
+});
+
+function decide(yes) {
+  const m = now;
+  if (!m || onTheirWay.has(m.id)) return;
+  onTheirWay.add(m.id);
+  // The next one shows at once; the PC hears of it meanwhile.
+  S.moments = S.moments.filter(x => x.id !== m.id);
+  card.className = 'away';
+  card.style.transform = `translateX(${yes ? 110 : -110}%) rotate(${yes ? 8 : -8}deg)`;
+  setTimeout(() => { card.className = ''; card.style.transform = ''; stamps(0); if (S && tab === 'pick') render(); }, 180);
+  change(yes ? '/api/accept' : '/api/skip', {id: m.id}, () => onTheirWay.delete(m.id));
+}
+$('accept').onclick = () => decide(true);
+$('skip').onclick = () => decide(false);
+function stamps(dx) {
+  card.querySelector('.y').style.opacity = Math.max(0, Math.min(1, dx / 90));
+  card.querySelector('.x').style.opacity = Math.max(0, Math.min(1, -dx / 90));
+}
+
+// Swiping. The browser's own gesture, back or forward, starts at the edge of the screen: a touch that begins
+// there is never a swipe of the card, and Safari is told not to act on it either. Sideways is the page's
+// (touch-action: pan-y, preventDefault), up and down stays the browser's.
+const EDGE = 28, FAR = 90;
+let held = null, swiped = -1000;        // {id, x, y, t, dx, side: it goes sideways}; when the last one ended
+// (A click: what an iPhone surely takes for a tap that may start sound.)
+$('screen').onclick = e => { if (e.timeStamp - swiped > 300) toggle(pv); };
+const atEdge = x => x < EDGE || x > innerWidth - EDGE;
+card.addEventListener('touchstart', e => { if (atEdge(e.touches[0].clientX) && e.cancelable) e.preventDefault(); }, {passive: false});
+card.addEventListener('touchmove', e => { if (held && held.side && e.cancelable) e.preventDefault(); }, {passive: false});
+card.addEventListener('pointerdown', e => {
+  if (held || !e.isPrimary || e.button || atEdge(e.clientX) || card.className === 'away') return;
+  held = {id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, dx: 0, side: false};
+});
+card.addEventListener('pointermove', e => {
+  if (!held || e.pointerId !== held.id) return;
+  const dx = e.clientX - held.x, dy = e.clientY - held.y;
+  if (!held.side) {
+    if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+    held.side = true;
+    card.setPointerCapture(held.id);
+  }
+  held.dx = dx;
+  card.className = '';
+  card.style.transform = `translateX(${dx}px) rotate(${dx / 40}deg)`;
+  stamps(dx);
+});
+function letGo(e, cancelled) {
+  if (!held || e.pointerId !== held.id) return;
+  const h = held, fast = Math.abs(h.dx) > 40 && Math.abs(h.dx) / Math.max(1, e.timeStamp - h.t) > 0.6;
+  held = null;
+  if (h.side) swiped = e.timeStamp;
+  if (h.side && !cancelled && (Math.abs(h.dx) > FAR || fast)) { decide(h.dx > 0); return; }
+  if (h.side) { card.className = 'back'; card.style.transform = ''; stamps(0); }
+}
+card.addEventListener('pointerup', e => letGo(e, false));
+card.addEventListener('pointercancel', e => letGo(e, true));       // the system took the gesture
+
+// ------------------------------------------------------------ the cut list
+const cv = document.createElement('video');
+cv.playsInline = true; cv.setAttribute('playsinline', ''); cv.setAttribute('webkit-playsinline', '');
+const screen2 = document.createElement('div');
+screen2.className = 'screen';
+screen2.innerHTML = '<div class="pl"><span>&#9654;</span></div>';
+screen2.prepend(cv);
+screen2.onclick = () => toggle(cv);
+loops(cv, () => screen2);
+let drawn = '';         // what the list shows: drawn again only when it differs, or a tap just then would be lost
+let opened = null, drag = null;         // the cut whose video shows (its place), and the one being moved
+function renderCuts() {
+  if (drag) return;
+  const over = S.length > 180;        // build.SHORTS_MAX
+  $('c-sum').textContent = S.cuts.length ? `${plural(S.cuts.length, 'cut')} · ${len(S.length)}${over ? ', over the 3:00 Shorts limit' : ''} · tap one to watch it, drag ≡ to move it` : '';
+  $('c-sum').classList.toggle('warn', over);
+  if (opened !== null && !(S.cuts[opened] && !S.cuts[opened].missing)) opened = null;
+  const now = JSON.stringify([S.name, S.cuts, opened]);
+  if (now === drawn) { for (const b of $('cuts').querySelectorAll('button')) b.disabled = 'off' in b.dataset; return; }
+  drawn = now;
+  if (opened === null) stop(cv);
+  const plays = !cv.paused;             // out of the page, for a moment, it stops
+  $('cuts').innerHTML = S.cuts.map((c, i) => `
+    <div class="cut" data-i="${i}"><div class="line">
+      <div class="grip" aria-hidden="true">&#8801;</div>
+      <button class="open" aria-expanded="${i === opened}" ${c.missing ? 'disabled data-off' : ''}>
+        <span class="pic">${c.missing ? '?' : `<img src="${esc(c.thumb)}" alt="">`}</span>
+        <span class="meta"><span class="n">${i + 1}. ${c.missing ? 'Missing moment' : esc(cap(c.label))}</span><br>
+          <span class="sub">${esc([c.missing ? '' : weapons(c), c.seconds + ' s'].filter(Boolean).join(' · '))}</span>${c.text ? `<br><span class="sub">“${esc(c.text)}”</span>` : ''}</span>
+      </button>
+      <button class="plain rm" aria-label="Remove cut ${i + 1}">&#10005;</button>
+    </div></div>`).join('') || '<div class="empty"><b>No cuts yet</b>Accept moments in Pick, and they come here.</div>';
+  for (const el of $('cuts').querySelectorAll('.cut')) {
+    const i = +el.dataset.i;
+    el.querySelector('.open').onclick = () => { opened = opened === i ? null : i; renderCuts(); if (opened !== null) { mayPlay = true; play(cv, S.cuts[i], true); } };
+    el.querySelector('.rm').onclick = () => { lock(); opened = null; change('/api/remove', () => ({rev: S.rev, cut: i})); };
+    el.querySelector('.grip').addEventListener('pointerdown', e => grab(e, el, i));
+    if (i === opened) {
+      const two = document.createElement('div');
+      two.className = 'two';
+      two.innerHTML = `<button ${i ? '' : 'disabled data-off'}>&#8593; Move up</button><button ${i < S.cuts.length - 1 ? '' : 'disabled data-off'}>&#8595; Move down</button>`;
+      two.children[0].onclick = () => moveCut(i, i - 1);
+      two.children[1].onclick = () => moveCut(i, i + 1);
+      el.append(screen2, two);
+      if (plays) cv.play().catch(() => {});
+    }
+  }
+}
+const lock = () => { for (const b of $('cuts').querySelectorAll('button')) b.disabled = true; };      // until the PC has it: places change
+function moveCut(i, to) {
+  const all = S.cuts.map((_, k) => k);
+  all.splice(to, 0, ...all.splice(i, 1));
+  // In its new place at once.
+  S.cuts.splice(to, 0, ...S.cuts.splice(i, 1));
+  opened = opened === i ? to : null;
+  renderCuts(); lock();
+  change('/api/order', () => ({rev: S.rev, order: all}));
+}
+// Dragging a cut by its ≡: the others make room; near the top or bottom the page scrolls along.
+function grab(e, el, i) {
+  if (drag || !e.isPrimary || e.button || el.querySelector('.rm').disabled || S.cuts.length < 2) return;
+  if (opened !== null) { opened = null; renderCuts(); el = $('cuts').children[i]; }
+  e.preventDefault();
+  const rows = [...$('cuts').children], tops = rows.map(r => r.offsetTop), high = tops.length > 1 ? tops[1] - tops[0] : 0;
+  drag = {id: e.pointerId, el, i, to: i, y: e.clientY, at: e.clientY, scroll: scrollY};
+  el.classList.add('held');
+  const move = () => {
+    const dy = drag.at - drag.y + scrollY - drag.scroll, mid = tops[i] + el.offsetHeight / 2 + dy;
+    el.style.transform = `translateY(${dy}px)`;
+    drag.to = rows.filter((r, k) => k !== i && tops[k] + r.offsetHeight / 2 < mid).length;
+    rows.forEach((r, k) => {
+      if (k === i) return;
+      r.classList.add('slide');
+      r.style.transform = k > i && k <= drag.to ? `translateY(${-high}px)` : k < i && k >= drag.to ? `translateY(${high}px)` : '';
+    });
+  };
+  const timer = setInterval(() => {
+    const up = 110 - drag.at, down = drag.at - (innerHeight - 170);
+    if (up > 0 || down > 0) { scrollBy(0, up > 0 ? -Math.min(14, up / 4) : Math.min(14, down / 4)); move(); }
+  }, 16);
+  const onMove = ev => { if (ev.pointerId === drag.id) { drag.at = ev.clientY; move(); } };
+  const end = ev => {
+    if (ev.pointerId !== drag.id) return;
+    clearInterval(timer);
+    removeEventListener('pointermove', onMove); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    const to = drag.to;
+    drag = null;
+    drawn = '';
+    if (ev.type === 'pointerup' && to !== i) moveCut(i, to); else renderCuts();
+  };
+  // On the window: the row the finger is on may be drawn again.
+  addEventListener('pointermove', onMove); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+}
+
+// ------------------------------------------------------------ the video: build, watch, save, copy
+let shownVideo = '';
+function renderVideo() {
+  const j = S.job, st = j && j.state, busy = st === 'running' || st === 'waiting', b = S.built, text = $('b-text');
+  $('b-bar').hidden = st !== 'running';
+  $('b-bar').classList.toggle('busy', st === 'running' && j.progress == null);
+  $('b-bar').firstElementChild.style.width = st === 'running' && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
+  $('b-go').hidden = busy;
+  $('b-cancel').hidden = !busy;
+  $('b-go').textContent = b ? 'Build again' : 'Build';
+  $('b-go').disabled = !S.cuts.length;
+  text.className = '';
+  if (busy) text.textContent = jobText(j);
+  else if (st === 'failed') { text.className = 'bad'; text.textContent = 'Not built. ' + j.error; }
+  else if (!S.cuts.length) text.textContent = 'Accept some moments first, then build the short here.';
+  else if (b && b.stale) { text.className = 'warn'; text.textContent = `Changed since it was built (${when(b.built)}). Build again to get the changes.`; }
+  else if (b) text.textContent = `Built ${when(b.built)} · ${(b.size / 1048576).toFixed(1)} MB`;
+  else text.textContent = `${plural(S.cuts.length, 'cut')} · ${len(S.length)}. Not built yet.`;
+  $('done').hidden = !b;
+  const src = b ? b.video : '';
+  if (src !== shownVideo) {
+    shownVideo = src;
+    if (b) { $('built').src = src + '#t=0.1'; $('save').href = b.save; }          // #t: an iPhone shows a frame then
+    else { $('built').removeAttribute('src'); $('built').load(); }
+  }
+}
+async function loadText() {
+  const name = shown;
+  try {
+    const t = await ask('/api/text' + about(name));
+    if (shown !== name) return;
+    $('t-title').value = t.title; $('t-desc').value = t.description;
+    for (const f of [$('t-title'), $('t-desc')]) { f.style.height = ''; f.style.height = f.scrollHeight + 2 + 'px'; }
+  } catch (e) { problem(e); }
+}
+async function buildOr(path) {
+  const name = shown;
+  $('b-go').disabled = $('b-cancel').disabled = true;
+  try { await line; const got = await ask(path, {name}); if (shown === name) { Object.assign(S, got); problem(null); } }
+  catch (e) { problem(e); }
+  $('b-cancel').disabled = false;
+  if (shown === name) renderVideo();
+  again();
+}
+$('b-go').onclick = () => buildOr('/api/build');
+$('b-cancel').onclick = () => buildOr('/api/cancel');
+
+// Sharing a file needs https, so saving is a download, and each phone puts those somewhere else.
+const SAVING = APPLE ? /CriOS|FxiOS|EdgiOS/.test(UA) ? [
+  'Tap <b>Save to this iPhone</b>, and <b>Download</b> if it asks.',
+  'When it is done, tap <b>Open in…</b> (or find it in the <b>Files</b> app).',
+  'Tap <b>Save Video</b>. It is in <b>Photos</b> now.',
+] : [
+  'Tap <b>Save to this iPhone</b>, then <b>Download</b>.',
+  'Open the <b>Files</b> app, then <b>Downloads</b>, and tap the video.',
+  'Tap the share button (a square with an arrow up), then <b>Save Video</b>. It is in <b>Photos</b> now.',
+] : [
+  'Tap <b>Save to this phone</b>.',
+  'If the browser says it can’t be downloaded securely, tap <b>Keep</b>: it comes from your own PC, over your own Wi-Fi.',
+  'It is in the <b>Download</b> folder: in your gallery or Photos app, look for the album <b>Download</b>.',
+];
+$('steps').innerHTML = SAVING.map(s => `<li>${s}</li>`).join('');
+$('save').textContent = APPLE ? 'Save to this iPhone' : 'Save to this phone';
+
+// The old way to copy: the one that works without https. From a field of its own, so the page stays put.
+function copy(text) {
+  const t = document.createElement('textarea');
+  t.value = text;
+  t.readOnly = true;              // no keyboard
+  t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px';
+  document.body.append(t);
+  t.focus({preventScroll: true});
+  t.select();
+  t.setSelectionRange(0, text.length);      // an iPhone needs this one
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { /* not copied */ }
+  t.remove();
+  return ok;
+}
+for (const b of document.querySelectorAll('[data-copy]')) {
+  const says = b.textContent;
+  b.onclick = () => {
+    const field = $(b.dataset.copy), ok = copy(field.value);
+    if (!ok) { field.focus(); field.setSelectionRange(0, field.value.length); }
+    b.textContent = ok ? '✓ Copied' : 'Hold the text above, then tap Copy';
+    clearTimeout(b.t); b.t = setTimeout(() => b.textContent = says, ok ? 2000 : 6000);
+  };
+}
+
+// ------------------------------------------------------------ keeping up with the PC
+let timer = null;
+const isBusy = x => x.job && ['running', 'waiting'].includes(x.job.state);
+function again() {
+  clearTimeout(timer);
+  if (document.hidden) return;
+  const busy = S ? isBusy(S) : listed && !shown && listed.shorts.some(isBusy);
+  if (busy || !$('offline').hidden) timer = setTimeout(look, busy ? 1000 : 3000);
+}
+async function look() {
+  if (!shown || !S || !$('offline').hidden) { await (shown ? loadShort() : loadList()); return; }
+  const name = shown, was = isBusy(S);
+  try {
+    const got = await ask('/api/build' + about(name));
+    if (shown === name && S) {
+      Object.assign(S, got);
+      if (tab === 'video') renderVideo();
+      if (was && !isBusy(S) && tab === 'video') loadText();         // it follows the new video
+    }
+  } catch (e) { problem(e); }
+  again();
+}
+// Back to the page after a while: things may have changed on the PC.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pv.pause(); cv.pause(); clearTimeout(timer); return; }
+  if (shown && S) line.then(() => loadShort()); else route();
+});
+
+const code = location.hash.match(/^#([\w-]{20,})$/);
+(async () => {
+  if (code) {      // signed in already, and a new code scanned: it counts for this sign-in
+    history.replaceState(null, '', '#/');
+    await ask('/api/sign-in', {code: code[1]}).catch(() => {});
+  }
+  route();
+})();

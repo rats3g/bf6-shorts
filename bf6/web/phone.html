@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>bf6-shorts</title>
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#1a1d23">
+<style>
+  :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
+          --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b; --bar: calc(58px + env(safe-area-inset-bottom)); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  /* No going back or forward by dragging the page sideways (Chrome). Safari's own gesture: see phone.js. */
+  html, body { overscroll-behavior-x: none; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 4px; min-height: 52px; background: var(--panel);
+           border-bottom: 1px solid var(--line); padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }
+  h1 { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button, .btn { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; min-height: 48px;
+           padding: 10px 16px; cursor: pointer; touch-action: manipulation; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  button:active, .btn:active { filter: brightness(1.25); }
+  button:disabled { opacity: .45; }
+  .plain { background: none; border-color: transparent; }
+  #back { min-width: 44px; margin-left: -10px; padding: 0; font-size: 26px; }
+  .yes { background: #1f4d34; border-color: #2c6b48; } .go { background: #1d3b6e; border-color: #2d5598; } .no { background: #4a2226; border-color: #6d3036; }
+  main { padding: 12px max(12px, env(safe-area-inset-right)) 24px max(12px, env(safe-area-inset-left)); max-width: 640px; margin: 0 auto; }
+  body.tabbed main { padding-bottom: calc(var(--bar) + 20px); }
+  .sub { color: var(--muted); font-size: 14px; } .warn { color: var(--warn); } .bad { color: var(--bad); } .ok { color: var(--ok); }
+  .notice { margin: 0 0 12px; padding: 10px 14px; background: #2a2416; border-left: 3px solid var(--warn); border-radius: 6px; }
+  .empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+  .empty b { display: block; color: var(--text); font-size: 18px; margin-bottom: 6px; }
+  .empty button { margin-top: 18px; }
+  .bar { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .bar.busy i { width: 30%; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+
+  .short { display: flex; width: 100%; gap: 12px; padding: 10px; margin-bottom: 10px; text-align: left; align-items: center; justify-content: flex-start; background: var(--panel); }
+  .pic { flex: none; width: 112px; aspect-ratio: 16/9; border-radius: 6px; background: #000 center/cover; display: grid; place-items: center; color: var(--muted); font-size: 12px; overflow: hidden; }
+  .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .meta { flex: 1; min-width: 0; }
+  .meta .n { font-weight: 600; overflow-wrap: anywhere; }
+
+  nav { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; display: flex; background: var(--panel); border-top: 1px solid var(--line);
+        padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  nav button { flex: 1; min-height: 57px; border: 0; border-radius: 0; background: none; color: var(--muted); border-top: 2px solid transparent; }
+  nav button[aria-pressed=true] { color: var(--text); border-top-color: var(--accent); }
+  nav .c { font-size: 13px; background: var(--panel2); border-radius: 10px; padding: 1px 8px; }
+
+  #card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; position: relative; touch-action: pan-y;
+          -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; will-change: transform; }
+  #card.back { transition: transform .2s; }
+  #card.away { transition: transform .18s ease-in, opacity .18s; opacity: 0; }
+  .screen { position: relative; aspect-ratio: 16/9; background: #000; }
+  .screen video { width: 100%; height: 100%; display: block; }
+  .screen .pl { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .screen .pl span { width: 68px; height: 68px; border-radius: 50%; background: rgba(0,0,0,.6); display: grid; place-items: center; font-size: 26px; padding-left: 5px; }
+  .screen.playing .pl { display: none; }
+  .track { position: relative; height: 6px; background: var(--panel2); }
+  .track i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+  .track u { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--bad); }
+  .about { padding: 14px 16px 16px; }
+  .about .n { font-size: 21px; font-weight: 600; }
+  .stamp { position: absolute; top: 14px; z-index: 2; font-weight: 700; font-size: 24px; padding: 2px 12px; border-radius: 8px; opacity: 0; background: rgba(0,0,0,.6); border: 3px solid; }
+  .stamp.y { left: 14px; color: var(--ok); } .stamp.x { right: 14px; color: var(--bad); }
+  .two { display: flex; gap: 12px; margin-top: 14px; }
+  .two > * { flex: 1; min-height: 58px; font-size: 18px; }
+  .hint { text-align: center; margin-top: 10px; }
+  #undo { position: fixed; z-index: 6; left: 12px; right: 12px; bottom: calc(var(--bar) + 10px); max-width: 616px; margin: 0 auto; display: flex; align-items: center; gap: 10px;
+          background: var(--panel2); border: 1px solid #46505e; border-radius: 12px; padding: 4px 4px 4px 14px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+  #undo span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #undo button { color: var(--accent); font-weight: 600; }
+  @media (max-height: 600px) {      /* a small iPhone: Undo doesn't cover the buttons */
+    main { padding-top: 8px; } .about { padding: 8px 14px 10px; } .two { margin-top: 10px; } .two > * { min-height: 52px; } .hint { display: none; }
+  }
+  body.undoable main { padding-bottom: calc(var(--bar) + 90px); }
+
+  .cut { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+  .cut.held { position: relative; z-index: 3; box-shadow: 0 8px 24px rgba(0,0,0,.6); border-color: var(--accent); }
+  .cut.slide { transition: transform .15s; }
+  .line { display: flex; align-items: center; gap: 10px; }
+  .grip { flex: none; align-self: stretch; min-height: 64px; width: 44px; display: grid; place-items: center; color: var(--muted); font-size: 22px; touch-action: none; cursor: grab;
+          -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .cut .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0; min-height: 64px; text-align: left; background: none; border: 0; justify-content: flex-start; }
+  .cut .pic { width: 84px; }
+  .cut .rm { min-width: 48px; padding: 0; font-size: 20px; color: var(--muted); }
+  .cut .two { margin: 10px; }
+  .cut .two > * { min-height: 48px; font-size: 16px; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .panel h2 { margin: 0 0 8px; font-size: 16px; }
+  .panel > button, .panel > .btn { width: 100%; }
+  .panel p { margin: 0 0 12px; }
+  .panel .bar { margin: 4px 0 12px; }
+  #built { display: block; width: 100%; max-height: 62vh; max-height: 62svh; border-radius: 10px; background: #000; margin-bottom: 12px; }
+  ol { margin: 12px 0 0; padding-left: 22px; } li { margin-bottom: 6px; }
+  textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 16px/1.4 system-ui, sans-serif; resize: none; display: block; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <button class="plain" id="back" aria-label="All shorts" hidden>&#8249;</button>
+  <h1 id="title">Shorts</h1>
+</header>
+<main>
+  <div class="notice" id="offline" role="alert" hidden>Your PC doesn't answer. Is bf6-shorts still open there, and this phone on the same Wi-Fi?</div>
+  <div class="notice" id="problem" role="alert" hidden></div>
+  <section id="v-list"></section>
+
+  <section id="v-pick" hidden>
+    <div id="picking">
+      <div id="card">
+        <div class="stamp y">ACCEPT</div><div class="stamp x">SKIP</div>
+        <div class="screen" id="screen"><video id="pv" playsinline webkit-playsinline preload="auto"></video><div class="pl"><span>&#9654;</span></div></div>
+        <div class="track" id="track"></div>
+        <div class="about"><div class="n" id="p-n"></div><div class="sub" id="p-s"></div><div class="sub warn" id="p-w"></div></div>
+      </div>
+      <div class="two"><button class="no" id="skip">&#10005; Skip</button><button class="yes" id="accept">&#10003; Accept</button></div>
+      <div class="sub hint" id="p-left"></div>
+    </div>
+    <div class="empty" id="picked" hidden></div>
+  </section>
+
+  <section id="v-cuts" hidden><div class="sub" id="c-sum" style="margin:0 4px 10px"></div><div id="cuts"></div></section>
+
+  <section id="v-video" hidden>
+    <div class="panel" id="b-panel">
+      <p id="b-text"></p>
+      <div class="bar" id="b-bar" hidden><i></i></div>
+      <button class="go" id="b-go">Build</button>
+      <button id="b-cancel" hidden>Cancel</button>
+    </div>
+    <div id="done" hidden>
+      <video id="built" controls playsinline webkit-playsinline preload="metadata"></video>
+      <div class="panel">
+        <a class="btn yes" id="save" download>Save to this phone</a>
+        <ol id="steps"></ol>
+      </div>
+      <div class="panel">
+        <h2><label for="t-title">Title</label></h2>
+        <textarea id="t-title" rows="2" readonly></textarea>
+        <button data-copy="t-title">Copy title</button>
+      </div>
+      <div class="panel">
+        <h2><label for="t-desc">Description</label></h2>
+        <textarea id="t-desc" rows="6" readonly></textarea>
+        <button data-copy="t-desc">Copy description</button>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="undo" role="status" hidden><span id="u-text"></span><button class="plain" id="u-go">Undo</button></div>
+<nav id="tabs" hidden>
+  <button data-tab="pick">Pick <span class="c" id="n-pick"></span></button>
+  <button data-tab="cuts">Cuts <span class="c" id="n-cuts"></span></button>
+  <button data-tab="video">Video</button>
+</nav>
+<script src="/phone.js"></script>
+</body>
+</html>

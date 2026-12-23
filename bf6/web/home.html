@@ -120,6 +120,11 @@
   .dialog p { color: var(--muted); margin: 0 0 14px; }
   .dialog p b { color: var(--text); font-weight: 600; }
   .dialog .row { justify-content: flex-end; }
+  #phbtn.on { color: var(--ok); border-color: #2c6b48; }
+  #ph-qr { display: block; width: 260px; height: 260px; margin: 0 auto 14px; border-radius: 8px; background: #fff; }
+  #ph-list { margin-bottom: 14px; } #ph-list > div { display: flex; gap: 8px; align-items: center; padding: 4px 0; } #ph-list .lnk { margin-left: auto; }
+  #ph-help { margin: 0 0 14px; } #ph-help ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; } #ph-help li { margin-bottom: 6px; }
+  #ph-help select { min-width: 0; }
   #offline { display: none; }
   #offline.on { display: block; }
 </style>
@@ -129,6 +134,7 @@
   <h1>bf6-shorts</h1>
   <span class="chip" id="version"></span>
   <a class="b small" href="/stats/">Stats</a>
+  <button class="b small" id="phbtn" onclick="openPhone()" title="Pick moments and build on your phone, on the same Wi-Fi">Use my phone</button>
   <a class="chip" id="achip" href="#analysis" hidden></a>
   <span class="spacer"></span>
   <a class="chip" id="disk" href="/disk/" title="What the tool's files take on disk, and cleaning up">Disk use</a>
@@ -252,6 +258,31 @@
   </div>
 </div>
 
+<div class="modal" id="phdlg" onclick="if (event.target === this) closePhone()">
+  <div class="dialog" role="dialog" aria-labelledby="ph-t" style="width:420px">
+    <h3 id="ph-t">Use my phone</h3>
+    <div id="ph-scan" hidden>
+      <p>Scan this with your phone's camera and open the link. The phone must be on the same Wi-Fi as this PC.</p>
+      <svg id="ph-qr" role="img" aria-label="The code to scan" shape-rendering="crispEdges"><rect x="-4" y="-4" width="100%" height="100%" fill="#fff"/><path fill="#000"/></svg>
+      <p class="sub">It works once, for one phone. Windows may ask about its firewall now: allow <b>private networks</b>.</p>
+    </div>
+    <p id="ph-old" hidden>That code is too old. <button class="lnk" onclick="newCode()">Show a new one</button></p>
+    <div id="ph-list" hidden></div>
+    <details id="ph-help" hidden><summary>It doesn't open on my phone</summary>
+      <ul>
+        <li>Is the phone on this Wi-Fi, not on mobile data or a guest network? Is a VPN on, on the phone or here?</li>
+        <li>Windows' firewall: <i>Allow an app through firewall</i> must have bf6-shorts (or Python) ticked under <i>Private</i>, and your Wi-Fi must be a <i>Private network</i> in Windows' settings. The README says where to click.</li>
+        <li id="ph-other" hidden>This PC has more than one address. Try another: <select id="ph-addr" aria-label="Address" onchange="phoneAt(this.value)"></select> (signs phones out)</li>
+      </ul></details>
+    <p class="bad" id="ph-err" hidden></p>
+    <div class="row">
+      <button class="b" id="ph-off" onclick="phoneOff()" style="margin-right:auto" hidden>Turn off</button>
+      <button class="b" id="ph-more" onclick="newCode()" hidden>Add another phone</button>
+      <button class="b" onclick="closePhone()">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="rendlg" onclick="if (event.target === this) closeRename()">
   <form class="dialog" role="dialog" aria-labelledby="ren-t" onsubmit="event.preventDefault(); renameShort()">
     <h3 id="ren-t"></h3>
@@ -362,6 +393,8 @@ function addLog(lines) {
 function render() {
   $('version').textContent = H.version === 'dev' ? 'from source' : H.version;
   $('version').title = H.update.note || '';
+  $('phbtn').classList.toggle('on', H.phone.on);
+  $('phbtn').textContent = H.phone.on ? `Phone access is on${H.phone.phones ? ` (${H.phone.phones})` : ''}` : 'Use my phone';
   const u = H.update, uj = H.jobs.update, btn = $('ubtn'), st = $('ustat');
   btn.hidden = !u.available || running(uj) || !!restarting;
   btn.textContent = `Update to ${u.available}`;
@@ -734,6 +767,69 @@ async function renameShort() {
 function playShort(el) { const v = $('mvideo'); v.src = shortOf(el).video; $('vmodal').classList.add('on'); v.play().catch(() => {}); }
 function closeVideo(e) { if (e.target.id === 'mvideo') return; $('mvideo').pause(); $('vmodal').classList.remove('on'); }
 
+// ------------------------------------------------------------ the phone page
+// Phone access goes on when this opens, and stays on after it closes; the code on it stops working then.
+let phCode = null, phTimer = null;
+const phOpen = () => $('phdlg').classList.contains('on');
+async function phone(body) {
+  let ok = false, res = {};
+  try {
+    if (body) ({ok, res} = await postJSON('/api/phone', body));
+    else { const r = await fetch('/api/phone'); ok = r.ok; res = await r.json(); }
+  } catch (e) { res = {error: "The tool isn't answering. Is its window still open?"}; }
+  $('ph-err').hidden = ok;
+  if (!ok) { $('ph-err').textContent = res.error || 'That did not work'; return null; }
+  return res;
+}
+async function openPhone() {
+  $('phdlg').classList.add('on');
+  phCode = null;
+  for (const id of ['ph-scan', 'ph-old', 'ph-list', 'ph-help', 'ph-off', 'ph-more']) $(id).hidden = true;
+  $('ph-help').open = false;
+  const got = await phone({do: 'on'});
+  if (!got) return;
+  if (got.phones.length) renderPhone(got); else await newCode();
+  poll();
+}
+async function newCode() {
+  const got = await phone({do: 'code'});
+  if (!got) return;
+  if (!phOpen()) { phone({do: 'no-code'}); return; }         // closed meanwhile
+  phCode = got.code;
+  const svg = $('ph-qr');
+  svg.setAttribute('viewBox', `-4 -4 ${got.size + 8} ${got.size + 8}`);
+  svg.querySelector('path').setAttribute('d', got.path);
+  renderPhone(got);
+}
+function renderPhone(p) {
+  clearTimeout(phTimer);
+  const scan = p.on && phCode !== null && p.waiting === phCode;
+  $('ph-t').textContent = !p.on ? 'Phone access is off' : p.phones.length && !scan ? 'Phone access is on' : 'Use my phone';
+  $('ph-scan').hidden = !scan;
+  $('ph-old').hidden = !p.on || scan || !!p.phones.length;
+  $('ph-list').hidden = !p.phones.length;
+  $('ph-list').innerHTML = p.phones.map(x => `<div><span class="ok">&#10003;</span> ${esc(x.kind)} <span class="sub">signed in ${when(x.since * 1000)} · ${esc(x.address)}</span>
+    <button class="lnk" onclick="phoneOut(${x.id})">Sign out</button></div>`).join('')
+    + '<div class="sub">Not one of yours? Sign it out. Phone access stays on until you turn it off or close bf6-shorts.</div>';
+  $('ph-help').hidden = !p.on;
+  $('ph-other').hidden = p.addresses.length < 2;
+  if (document.activeElement !== $('ph-addr'))
+    $('ph-addr').innerHTML = p.addresses.map(a => `<option ${a === p.address ? 'selected' : ''}>${esc(a)}</option>`).join('');
+  $('ph-off').hidden = !p.on;
+  $('ph-more').hidden = !p.on || scan || !p.phones.length;
+  if (p.on && phOpen()) phTimer = setTimeout(async () => { const got = phOpen() && await phone(); if (got && phOpen()) renderPhone(got); }, 1000);
+}
+async function phoneAt(address) { const got = await phone({do: 'on', address}); if (got) await newCode(); }
+async function phoneOut(id) { const got = await phone({do: 'sign-out', id}); if (got) renderPhone(got); poll(); }
+async function phoneOff() { const got = await phone({do: 'off'}); if (got) { closePhone(); poll(); } }
+function closePhone() {
+  if (!phOpen()) return;
+  $('phdlg').classList.remove('on');
+  clearTimeout(phTimer);
+  if (phCode !== null) phone({do: 'no-code'});
+  phCode = null;
+}
+
 // ------------------------------------------------------------ new short
 function toggleNew(on) {
   const f = $('newform');
@@ -843,7 +939,7 @@ window.addEventListener('pageshow', e => { if (e.persisted && L) { loadLibrary()
 window.addEventListener('hashchange', () => { if (L) openFromHash(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename(); closePosted();
+  $('mvideo').pause(); $('vmodal').classList.remove('on'); closeDelete(); closeRename(); closePosted(); closePhone();
   if ($('dlg').classList.contains('on')) laterNaming();
 });
 poll();

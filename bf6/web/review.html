@@ -684,18 +684,27 @@ async function savePicks() {
   finally { savePicks.busy = false; }
 }
 // Back to this tab: is the short still there?
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !deleted) req('api/build'); });
-function status(t) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', 1500); }
+// And did the phone page change it?
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !deleted) refreshBuild(); });
+window.addEventListener('focus', () => { if (S && !deleted) refreshBuild(); });
+async function takePhones(text) {
+  if (takePhones.busy) return;
+  takePhones.busy = true;
+  try { offerUndo(null); sel = null; await load(); status(text, 8000); } finally { takePhones.busy = false; }
+}
+function status(t, ms = 1500) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', ms); }
 // Changes are sent one at a time, in order: each cut list save is the whole list, so one that
 // overtook a newer one would undo it.
 let saving = Promise.resolve();
 async function post(url, body) {
+  if (url === 'api/cutlist') body = {...body, phone_changes: S.phone_changes};     // refused when the phone changed it since
   const opts = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
   const sent = saving.then(() => req(url, opts));
   saving = sent.catch(() => {});       // one that fails doesn't hold up the next
   if (url === 'api/cutlist') cutUnsaved = true;
   const r = await sent;
   if (url === 'api/cutlist') cutUnsaved = false;
+  if (r.status === 409) { takePhones('Not saved: you changed this short on your phone meanwhile. This is how it is now.'); return false; }
   if (url !== 'api/star') offerUndo(null);   // any other change ends the undo
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
@@ -1124,7 +1133,7 @@ function editText(i, el) {
 function saveText() { clearTimeout(txTimer); txTimer = null; return saveCut(); }
 window.addEventListener('pagehide', () => {
   if (!txTimer || deleted) return;
-  const body = {items: itemsForSave()};
+  const body = {items: itemsForSave(), phone_changes: S.phone_changes};
   leaveWith('api/cutlist', body);
   fetch('api/cutlist', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), keepalive: true});
 });
@@ -1486,7 +1495,8 @@ const inLine = n => n === 1 ? 'Next in line' : `Waiting (${n}${['th', 'st', 'nd'
 const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
 const exporting = () => Object.values(S.exports).some(x => x.job && ['running', 'waiting'].includes(x.job.state));
 const busy = () => building() || exporting();
-function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.exports = b.exports; renderBuild(); }
+function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.exports = b.exports; renderBuild();
+  if (b.phone_changes > S.phone_changes && !cutUnsaved && !txTimer) takePhones('Up to date with what you did on your phone'); }
 async function refreshBuild() { applyBuild(await (await req('api/build')).json()); }
 async function build(e) {
   if (e.detail > 1) return;      // a double-click must not take it out of the line again

@@ -139,6 +139,8 @@ The console window prints the same lines, so you can also follow it there.
   highlights rather than whole matches, so kills per death and streaks are what the clips show.
   In *Tables*, click a weapon or a session, then *New short with these kills…* or *New short from
   this session…*: New short opens with that weapon and those days filled in.
+- **Use my phone** (top of the page): pick moments and build from the couch, see
+  [On your phone](#on-your-phone).
 - **Disk use**: the corner shows what the tool's files take; it opens a page that breaks it
   down and cleans up (see [Disk use](#disk-use)), and lists the [backups](#backups) of your
   weapon names, shorts and settings.
@@ -148,6 +150,62 @@ Analysis and a build can run at the same time; the kill check page can be used w
 analysis runs. `--no-analyze` skips the analysis on start, `--port` picks another port,
 `--no-browser` doesn't open the browser. `review` and `review-kills` open the same server at
 their page.
+
+## On your phone
+
+A page made for the phone, for at home: iPhone (Safari) and Android (Chrome). bf6-shorts keeps running
+on the PC, and the phone must be on the same Wi-Fi or router.
+
+1. On the home page, press *Use my phone*. Windows may ask about its firewall: see below.
+2. Point the phone's camera at the code and open the link.
+
+- **Pick**: watch a moment (tap it), then *Accept* or *Skip*, or swipe right or left.
+- **Cuts**: tap a cut to watch it, drag it by ≡ (or use *Move up* and *Move down*), remove it with ✕.
+- *Undo* takes back what you did on that phone, one step at a time.
+- **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
+  to tap on yours) and copy the title and description.
+
+Starting, renaming or deleting shorts, trimming, styles, backups and updates stay on the PC. A review page
+left open there follows what you do on the phone when you go back to it.
+
+Phone access is off until you press *Use my phone*, and stays on until you press *Turn off* there or close
+bf6-shorts. Each code signs in one phone, once: it stops working when it's used, when you close
+the dialog, or after 10 minutes. *Add another phone* shows the next one. The dialog lists the phones that are
+signed in. Next time you start bf6-shorts, scan a new code.
+
+### When Windows Firewall asks
+
+The first time, Windows asks whether bf6-shorts (or *Python*, when run from source) may be reached from
+your network. The wording differs per version of Windows:
+
+- With tick boxes: tick **Private networks**, leave **Public networks** unticked, press **Allow access**.
+- Without: press **Allow**. bf6-shorts itself only answers home network addresses.
+
+Windows wants an administrator's yes for this. If you pressed *Cancel*, it doesn't ask again:
+
+1. Open **Windows Security** from the Start menu, then **Firewall & network protection** and
+   **Allow an app through firewall**.
+2. Press **Change settings**, find **bf6-shorts** (or *Python*), tick the box before its name and the one
+   under **Private**, and press **OK**. If it isn't in the list: **Allow another app…** and pick `bf6-shorts.exe`.
+
+Windows 11 treats a new Wi-Fi as *public*, and then a yes for private networks isn't enough. At home, open
+**Settings > Network & internet > Wi-Fi > (your network's) properties** (or **Ethernet**) and choose
+**Private network**. Leave it on public for Wi-Fi that isn't yours.
+
+Still nothing on the phone? It must be on that Wi-Fi, not on mobile data or a guest network, with any VPN off,
+there and on the PC. If the phone asks whether the browser may find devices on your local network, allow it.
+*It doesn't open on my phone* in the dialog offers the PC's other addresses, if it has more than one.
+
+### Is it safe?
+
+The phone gets a small server of its own, which has only the actions above. The full tool answers only on
+the PC itself, phone access on or not. Without a code, a visitor sees a page that says how to sign in, and nothing else.
+
+It uses plain http, as a page on a home network can't easily have https. So use it at home, not on Wi-Fi you share with
+strangers. Someone on your Wi-Fi who knows how to listen in on other devices could see what your phone
+sees, and with more effort pose as your phone while access is on: look at your shorts and moments, accept, skip,
+reorder, remove cuts and build. They could not delete shorts, or reach your other files, settings or the rest of
+the tool. *Turn off* ends it for everyone.
 
 ## Setup
 
@@ -785,6 +843,11 @@ missed kills, extra lines and changed weapons; `--update` accepts results checke
 video. [dev/make_eval_data.py](dev/make_eval_data.py) builds the clips from the originals;
 [tests/eval/clips.csv](tests/eval/clips.csv) says why each is in the set. It runs on every
 push too.
+
+### Trying the phone page
+
+`dev/phone_here.py` starts the home page with phone access that stays on this PC (127.0.0.1), for the tests
+and for a browser window made as small as a phone. Set `BF6_ROOT` to a sandbox first.
 
 ### Trying the review page
 

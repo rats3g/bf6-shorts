@@ -7,6 +7,7 @@ One local server (standard library only) for every page:
   /weapons/        renaming and merging weapons (web/weapons.html, bf6/rename.py)
   /presets/        making and editing recipes and styles (web/presets.html, bf6/presets.py)
   /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py)
+The phone page is another server (bf6/phone.py), which this one switches on and off.
 
 Analysis starts when the home page does. It and builds run in background threads, one of each
 at a time (more builds wait in line, and exports, bf6/export.py, wait in the same one); everything they log still goes to the console, for whoever doesn't open the page,
@@ -17,7 +18,6 @@ from __future__ import annotations
 
 import itertools
 import json
-import mimetypes
 import os
 import re
 import subprocess
@@ -29,7 +29,7 @@ import urllib.request
 import webbrowser
 from collections import deque
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
@@ -42,6 +42,7 @@ from . import export as EX
 from . import kill_review as KR
 from . import kills as K
 from . import looks as L
+from . import phone as PH
 from . import pipeline as P
 from . import presets as PR
 from . import rename as RN
@@ -51,9 +52,10 @@ from . import stats as ST
 from . import update as U
 from . import upload as UP
 from .moments import NOT_KILLS, load as load_moments
+from .serving import Refused, Replies
 from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS_CSV, LOG_SINKS, MOMENTS_CSV,
-                   PROGRESS_SINKS, ROOT, SHORTS, WORK, atomic_write_json, atomic_write_text, load_config, log,
-                   read_csv, read_json)
+                   PROGRESS_SINKS, ROOT, SHORTS, WORK, Stop, Stopped, atomic_write_json, atomic_write_text, load_config, log,
+                   read_csv, read_json, working)
 
 WEB = RV.WEB
 PORT = 8765
@@ -63,10 +65,6 @@ STATE_JSON = WORK / "home.json"      # when analysis last finished
 STAGE_RE = re.compile(r"Stage (\d): ([^(]+?)\s*(?:\(|$)")
 MODES = {"new": "Analyzing new clips", "redetect": "Re-detecting every kill", "weapons": "Re-identifying weapons"}
 RANGE_RE = re.compile(r"\d+[hdw]")
-
-
-class Refused(Exception):
-    """A request that can't be done now (shown on the page as it is)."""
 
 
 # ---------------------------------------------------------------- log and jobs
@@ -94,6 +92,8 @@ class Job:
 
     def __init__(self, lane: str, title: str, short: str | None = None, kind: str = "build"):
         self.id, self.lane, self.title, self.short = next(Job._ids), lane, title, short
+        self.stop, self.over = Stop(), threading.Event()      # (only builds are asked to stop)
+        self.before: Job | None = None     # the short's one of that kind before
         self.kind = kind            # in the build lane: build, or an export (one of export.KINDS)
         self.state, self.error, self.result = "running", "", None    # or waiting, done, failed
         self.details = ""           # of the error: what ffmpeg said, or where the tool stopped
@@ -136,7 +136,7 @@ class Jobs:
         self.current: dict[str, Job] = {}         # lane -> its latest job (running or finished)
         self.builds: dict[str, Job] = {}          # short -> its latest build (perhaps waiting)
         self.exports: dict[str, dict[str, Job]] = {}      # short -> its latest export of each kind
-        self.waiting: list[tuple] = []            # in line: (job, fn, the short's one of that kind before)
+        self.waiting: list[tuple] = []            # in line: (job, fn)
         self.by_thread: dict[int, Job] = {}
         self.blocked = ""                         # set once an update is installed
 
@@ -170,10 +170,11 @@ class Jobs:
             if lane != "update" and self.running("update"):
                 raise Refused("Updating; wait until it's done")
             job = Job(lane, title, short, kind)
+            job.before = before
             book[key] = job
             if busy:
                 job.state = "waiting"
-                self.waiting.append((job, fn, before))
+                self.waiting.append((job, fn))
                 self._number()
             else:
                 self._begin(job, fn)
@@ -200,17 +201,38 @@ class Jobs:
                 return
             self.waiting.remove(got)
             self._number()
-            if got[2]:
-                book[key] = got[2]
-            else:
-                book.pop(key, None)
+            self._never_was(got[0], book, key)
+
+    @staticmethod
+    def _never_was(job: Job, book: dict, key: str):
+        """The one before a cancelled job is the short's latest again."""
+        if job.before:
+            book[key] = job.before
+        elif book.get(key) is job:
+            del book[key]
+
+    def stop_build(self, short: str):
+        """Stops a short's build, or takes it out of the line; the build before that is its latest again.
+        Returns once it has stopped, so the short is as it was before."""
+        with self.lock:
+            job = self.builds.get(short)
+            running = job is not None and job.state == "running"
+        if not running:
+            return self.leave_line(short)
+        if not job.stop.ask():
+            raise Refused(f"{short} is as good as built: too late to cancel")
+        job.over.wait(10)
 
     def _run(self, job: Job, fn):
         self.by_thread[threading.get_ident()] = job
         state = "failed"
         try:
+            working.stop = job.stop
             job.result = fn(job)
             state = "done"
+        except Stopped:
+            state = "stopped"
+            log(f"Stopped: {job.title}")
         except SystemExit as e:   # the tool's own "can't do that" (the reason is logged or in e.code)
             job.error = e.code if isinstance(e.code, str) else "Stopped: see the log"
             job.details, job.cut = getattr(e, "details", ""), getattr(e, "cut", None)
@@ -225,10 +247,15 @@ class Jobs:
             with self.lock:      # in one go: nothing else can start between two builds
                 job.ended = time.time()
                 job.state = state
+                if state == "stopped":     # as if it had never started
+                    book, key = self._latest(job.short, job.kind)
+                    self._never_was(job, book, key)
+                job.before = None
                 if job.lane == "build" and self.waiting:
-                    nxt, nxt_fn, _ = self.waiting.pop(0)
+                    nxt, nxt_fn = self.waiting.pop(0)
                     self._number()
                     self._begin(nxt, nxt_fn)
+            job.over.set()
 
     def mine(self) -> Job | None:
         """The job the calling thread runs, if any."""
@@ -335,6 +362,7 @@ def serve(port: int = PORT, path: str = "/", open_browser: bool = True, analyse:
             log("\nStopped. Analysis picks up where it left off next time.")
             os._exit(0)   # don't wait for the clip being decoded
     finally:
+        PHONE.off()
         srv.server_close()
         for sinks, f in ((LOG_SINKS, _on_log), (PROGRESS_SINKS, _on_progress)):
             if f in sinks:
@@ -476,7 +504,7 @@ def video_url(name: str) -> str | None:
 
 def build_status(name: str) -> dict:
     job, exports, made = JOBS.builds.get(name), JOBS.exports.get(name, {}), EX.made(name)
-    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name),
+    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), "phone_changes": RV.phone_changes(name),
             "exports": {k: {"job": exports[k].view() if k in exports else None, "made": made[k]} for k in EX.KINDS}}
 
 
@@ -484,7 +512,11 @@ def start_build(name: str) -> Job:
     """Builds a short, after the builds asked for before it. It is built as it is when its turn
     comes."""
     def run(job):
-        f = B.build_short(name)
+        try:
+            f = B.build_short(name)
+        except Stopped:
+            B.clear_unfinished(name)
+            raise
         return {"file": str(f)}
 
     return JOBS.start("build", f"Building {name}", run, short=name, line=True)
@@ -699,17 +731,41 @@ def status(since: int = 0) -> dict:
             "jobs": {lane: JOBS.view(lane) for lane in LANES},
             "builds": {name: j.view() for name, j in list(JOBS.builds.items())},
             "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_json(STATE_JSON, None),
-            "counts": counts(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
+            "counts": counts(), "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
+
+
+# ---------------------------------------------------------------- the phone page
+def _build_of(name: str) -> dict | None:
+    job = JOBS.builds.get(name)
+    return job.view() if job else None
+
+
+# Its server gets these three and nothing else of this module.
+PHONE = PH.Phone(build=start_build, cancel=lambda name: JOBS.stop_build(name), job=_build_of)
+
+
+def phone_action(do: str, data: dict) -> dict:
+    """"Use my phone" on the home page."""
+    if do == "on":
+        PHONE.on(data.get("address") or None)
+    elif do == "off":
+        PHONE.off()
+    elif do == "code":
+        return {**PHONE.new_code(), **PHONE.status()}
+    elif do == "no-code":        # the dialog was closed
+        PHONE.cancel_code()
+    elif do == "sign-out":
+        PHONE.sign_out(data.get("id"))
+    else:
+        raise Refused(f"unknown {do!r}")
+    return PHONE.status()
 
 
 # ---------------------------------------------------------------- HTTP
 _kill_states: dict[tuple, KR.State] = {}
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, fmt, *args):
-        pass
-
+class Handler(Replies):
     def do_GET(self):
         self._handle("GET")
 
@@ -815,9 +871,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(library())
             if path == "/api/match":
                 return self._json(match_count(q))
+            if path == "/api/phone":
+                return self._json(PHONE.status())
         else:
             if path == "/api/analyse":
                 return self._json(start_analysis(data.get("mode", "new")).view())
+            if path == "/api/phone":
+                return self._json(phone_action(data.get("do"), data))
             if path == "/api/new":
                 return self._json(new_short(data))
             if path == "/api/update":
@@ -910,7 +970,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             if rest.startswith("/api/"):
                 res = RV.post(name, rest[len("/api/"):], data)
-                return self._json(res, 404 if "error" in res else 200)
+                return self._json(res, 409 if res.get("phone") else 404 if "error" in res else 200)
         self._json({"error": "not found"}, 404)
 
     # -- kill review
@@ -1013,66 +1073,3 @@ class Handler(BaseHTTPRequestHandler):
             if f.is_relative_to(top.resolve()):
                 return self._file(f)
         self.send_error(403)
-
-    def _json(self, obj, code=200):
-        self._bytes(json.dumps(obj).encode(), "application/json", code)
-
-    def _bytes(self, body: bytes, ctype: str, code=200):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _redirect(self, to: str):
-        self.send_response(302)
-        self.send_header("Location", to)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
-
-    def _file(self, f: Path, ctype: str | None = None):
-        if not f.is_file():
-            return self.send_error(404)
-        was = f.stat()
-        size = was.st_size
-        ctype = ctype or mimetypes.guess_type(str(f))[0] or "application/octet-stream"
-        rng = self.headers.get("Range")
-        start, end = 0, size - 1
-        m = re.match(r"bytes=(\d*)-(\d*)", rng or "")
-        if m and (m.group(1) or m.group(2)):
-            if m.group(1):
-                start = int(m.group(1))
-                end = int(m.group(2)) if m.group(2) else size - 1
-            else:
-                start = max(0, size - int(m.group(2)))
-            end = min(end, size - 1)
-            if start > end:
-                self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{size}")
-                self.send_header("Content-Length", "0")
-                return self.end_headers()
-            self.send_response(206)
-            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        else:
-            self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Content-Length", str(max(0, end - start + 1)))
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
-        # Opened for each piece, not while the browser takes its time (it leaves a paused video
-        # half read): Windows can't replace, rename or delete a file that is open.
-        while start <= end:
-            try:
-                with open(f, "rb") as fh:
-                    st = os.fstat(fh.fileno())
-                    if (st.st_size, st.st_mtime_ns) != (was.st_size, was.st_mtime_ns):
-                        raise OSError("another file by now")
-                    fh.seek(start)
-                    chunk = fh.read(min(1 << 18, end - start + 1))
-            except OSError:         # built again or deleted since: the browser asks again if it wants the rest
-                self.close_connection = True
-                return
-            self.wfile.write(chunk)
-            start += len(chunk)
