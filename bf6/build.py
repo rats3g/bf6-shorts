@@ -618,7 +618,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
             skipped.append((r["moment_id"], "the moment no longer exists"))
             continue
         info = clips.get(m["clip"], {})
-        gone = bool(info.get("missing")) or not Path(info.get("path", "")).exists()
+        gone = bool(info.get("missing")) or not Path(info.get("path") or "").is_file()     # "" is this folder
         kt = [float(t) for t in m["kill_times"].split(";")]
         a, b = float(r["in"]), float(r["out"])
         if gone:
