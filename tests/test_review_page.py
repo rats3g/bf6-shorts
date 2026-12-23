@@ -114,6 +114,22 @@ def test_trim_reorder_and_transition_are_saved(page: Page, review):
     wait_until(lambda: len(cutlist(review)) == 2, what="the removal")
 
 
+def test_quick_changes_are_saved_in_order(page: Page, review):
+    first = accept_all(review)[0]
+    open_cut(page, review, 0)
+    # The first save is slow to reach the server: the next one mustn't overtake it.
+    page.evaluate("""() => { const f = window.fetch; let n = 0; window.done = 0;
+      window.fetch = async (u, o) => {
+        if (!String(u).endsWith('api/cutlist')) return f(u, o);
+        if (!n++) await new Promise(r => setTimeout(r, 700));
+        const res = await f(u, o); window.done++; return res; }; }""")
+    page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()
+    page.locator(".item").nth(0).get_by_title("Move down").click()
+    page.wait_for_function("window.done === 2")
+    assert cutlist(review)[1]["moment_id"] == first["moment_id"]
+    assert cutlist(review)[1]["in"] == f"{first['in'] + 0.5:.2f}"
+
+
 def test_tab_and_selected_cut_survive_a_reload(page: Page, review):
     accept_all(review)
     page.goto(review.url)
@@ -506,13 +522,131 @@ def test_upload_help_on_the_video_tab(page: Page, review):
     assert page.evaluate("window.copied").startswith("8 kills with the M4A1")
 
     # The thumbnail frame (from the clip: no timeline without a real build), to save; YouTube Studio.
-    expect(page.locator("#upthumb")).to_have_js_property("naturalWidth", 404)
-    save = page.get_by_role("link", name="Save thumbnail")
-    expect(save).to_have_attribute("download", "demo-thumbnail.jpg")
-    expect(save).to_have_attribute("href", re.compile(r"^api/thumbnail\.jpg\?v="))
+    expect(page.locator("#upthumb")).to_have_js_property("width", 1080)
+    with page.expect_download() as d:
+        page.get_by_role("link", name="Save thumbnail").click()
+    assert d.value.suggested_filename == "demo-thumbnail.jpg"
     studio = page.get_by_role("link", name="Open YouTube Studio")
     expect(studio).to_have_attribute("href", "https://studio.youtube.com")
     expect(studio).to_have_attribute("target", "_blank")
+
+
+def test_thumbnail_text(page: Page, review):
+    import shutil
+    import cv2
+    cut = accept_all(review)
+    shutil.copy(review.root / "work" / "previews" / f"{cut[0]['moment_id']}.mp4", review.short / "demo.mp4")
+    page.goto(review.url + "#video")
+    expect(page.locator("#upthumb")).to_have_js_property("width", 1080)
+    text = page.locator("#thopts").get_by_label("Text", exact=True)
+    expect(text).to_have_value("demo")                       # the short's name
+
+    def pixels(color: str) -> list[int]:
+        """The rows of the saved thumbnail with a lot of a color (bgr)."""
+        with page.expect_download() as d:
+            page.get_by_role("link", name="Save thumbnail").click()
+        img = cv2.imread(str(d.value.path()))
+        assert img.shape == (1925, 1080, 3)                  # the 404x720 frame, at 1080 wide
+        want = [int(color[i:i + 2], 16) for i in (5, 3, 1)]
+        return [y for y, n in enumerate((abs(img.astype(int) - want).max(axis=2) < 12).sum(axis=1)) if n > 250]
+
+    # Each position, in a color the test pattern doesn't have.
+    text.fill("WWWWW")
+    page.locator("#th-background").fill("#7a3b12")
+    for position, lo, hi in (("top", 240, 500), ("middle", 800, 1100), ("bottom", 1400, 1690)):
+        page.locator("#thopts").get_by_label("Position").select_option(position)
+        rows = pixels("#7a3b12")
+        assert rows and lo < rows[0] and rows[-1] < hi, position
+    short = len(rows)
+
+    # Bigger; the text color; then no background; then no text.
+    page.locator("#th-size").fill("200")
+    assert len(pixels("#7a3b12")) > short * 1.3
+    page.locator("#th-color").fill("#7a3b12")
+    page.locator("#th-opacity").fill("0")
+    assert pixels("#7a3b12")
+    text.fill("")
+    assert not pixels("#7a3b12")
+
+    # Kept with the short.
+    text.fill("M44 is\nINSANE")
+    page.locator("#thopts").get_by_label("Font").select_option("Anton")
+    f = review.short / "thumbnail.json"
+    wait_until(lambda: f.exists() and json.loads(f.read_text(encoding="utf-8")) == {
+        "text": "M44 is\nINSANE", "font": "Anton", "face": "", "size": 200, "color": "#7a3b12", "background": "#7a3b12",
+        "opacity": 0, "position": "bottom"}, 5, "the thumbnail's text")
+    page.reload()
+    expect(text).to_have_value("M44 is\nINSANE")
+    expect(page.locator("#thopts").get_by_label("Font")).to_have_value("Anton")
+    page.wait_for_function("() => document.fonts.check('40px \"T Anton\"')")
+
+
+def with_video(review):
+    """A preview as the built video, so the Video tab shows."""
+    import shutil
+    cut = accept_all(review)
+    shutil.copy(review.root / "work" / "previews" / f"{cut[0]['moment_id']}.mp4", review.short / "demo.mp4")
+
+
+def test_thumbnail_fonts_of_this_pc(page: Page, review):
+    import sys
+    family = "Arial" if sys.platform == "win32" else "DejaVu Sans"
+    with_video(review)
+    page.context.grant_permissions(["local-fonts"])
+    # Not allowed yet when the page loads (granted, it lists them right away: below).
+    page.add_init_script("""if (!sessionStorage.asked) {
+        const q = navigator.permissions.query.bind(navigator.permissions);
+        navigator.permissions.query = d => d.name === 'local-fonts' ? Promise.resolve({state: 'prompt'}) : q(d); }""")
+    page.goto(review.url + "#video")
+    font, note = page.locator("#thopts").get_by_label("Font"), page.locator("#th-note")
+    expect(font).to_have_value("Roboto")
+    expect(font.locator("optgroup")).to_have_count(1)
+    font.select_option(label="More fonts from this PC…")
+    expect(font.locator("optgroup")).to_have_count(2)
+    expect(font).to_have_value("Roboto")                     # nothing picked yet
+    # A long font name doesn't push the menu out of the panel.
+    font.evaluate("s => s.add(new Option('A font with a very long name '.repeat(5)))")
+    assert font.evaluate("s => s.getBoundingClientRect().right <= document.getElementById('thopts').getBoundingClientRect().right")
+    expect(font.locator("option", has_text="More fonts")).to_have_count(0)
+    look = lambda: "document.getElementById('upthumb').toDataURL()"  # noqa: E731
+    before = page.evaluate(look())
+    font.select_option(family)
+    page.wait_for_function(f"b => {look()} !== b", arg=before)
+    expect(note).to_be_hidden()
+    f = review.short / "thumbnail.json"
+    kept = wait_until(lambda: f.exists() and json.loads(f.read_text(encoding="utf-8")), 5, "the font")
+    assert kept["font"] == family and "Bold" in kept["face"] and "Italic" not in kept["face"]
+
+    # Allowed before: the list and the font are there after a reload.
+    page.evaluate("sessionStorage.asked = 1")
+    page.reload()
+    expect(font).to_have_value(family)
+    expect(font.locator("optgroup")).to_have_count(2)
+    expect(note).to_be_hidden()
+
+    # A font this PC doesn't have: says so, and stays the short's.
+    api(review, "api/thumbnail-text", {"font": "Nope Sans", "face": "NopeSans-Bold"})
+    page.reload()
+    expect(note).to_have_text("Nope Sans isn't on this PC: shown in Roboto.")
+    expect(font).to_have_value("Nope Sans")
+
+
+def test_thumbnail_fonts_refused_or_not_supported(page: Page, review):
+    with_video(review)
+    page.add_init_script("""window.queryLocalFonts = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
+        navigator.permissions.query = () => Promise.resolve({state: window.fontState || 'prompt'});""")
+    page.goto(review.url + "#video")
+    font, note = page.locator("#thopts").get_by_label("Font"), page.locator("#th-note")
+    font.select_option(label="More fonts from this PC…")
+    expect(note).to_contain_text("hasn't allowed")
+    expect(font).to_have_value("Roboto")
+    page.evaluate("window.fontState = 'denied'")
+    note.get_by_role("button", name="Ask again").click()
+    expect(note).to_contain_text("site settings")
+    page.add_init_script("delete window.queryLocalFonts; window.queryLocalFonts = undefined")   # Firefox
+    page.reload()
+    expect(font).to_have_value("Roboto")
+    expect(font.locator("option")).to_have_count(7)
 
 
 def test_skipped_moments_can_be_restored(page: Page, review):

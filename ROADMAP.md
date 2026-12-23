@@ -75,6 +75,8 @@ Pick one per work session; update this file when something is done or decided.
    weapons, date) and a thumbnail frame, to copy into YouTube.~~ First part done 2026-12-18
    (`bf6/upload.py`; the Video tab's Upload help panel: Copy buttons, counters against
    YouTube's limits, the frame from the built video via the build's `timeline.json`).
+   Text on the thumbnail (font, size, colors, position; drawn by the page; seven
+   fonts included, and the PC's own) added 2026-12-22.
    Left: uploading directly, below.
    Uploading straight to YouTube without a browser is possible with the YouTube Data API
    (`videos.insert`, OAuth sign-in once, then a stored token), but:
