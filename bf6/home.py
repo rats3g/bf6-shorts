@@ -249,6 +249,9 @@ class Server(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets a second program bind a port that is in use: a second copy
     # must find the first instead.
     allow_reuse_address = sys.platform != "win32"
+    # Connections that may wait to be taken. With the default 5, Windows refuses some of a page with
+    # many images, and a refused script leaves the page dead.
+    request_queue_size = 128
     restart = False
 
     @property
