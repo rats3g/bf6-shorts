@@ -140,8 +140,8 @@ def cmd_new(argv):
     ap.add_argument("name")
     ap.add_argument("--from", dest="template", required=True, help="recipe name in recipes/")
     ap.add_argument("--since", help="only moments recorded in the last e.g. 18h, 3d")
-    ap.add_argument("--from-date")
-    ap.add_argument("--to-date")
+    ap.add_argument("--from-date", help="only moments recorded from this day (or time) on, e.g. 2026-12-01")
+    ap.add_argument("--to-date", help="... and up to this day (all of it) or time")
     ap.add_argument("--style", help="style in styles/ to use instead of the recipe's")
     ap.add_argument("--weapon", action="append",
                     help="only moments with this weapon, instead of the recipe's (repeatable; 'any' for every weapon)")

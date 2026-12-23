@@ -123,3 +123,11 @@ def test_streak_desc_puts_longest_streaks_first_with_their_moments_together():
           m("c2", "6", "c_s1", "2026-12-14T21:00:50", "55")]
     got = [x["id"] for x in R.select({"order": "streak_desc"}, ms)]
     assert got == ["c1", "c2", "b1", "b2", "a1", "a2"]
+
+
+@pytest.mark.parametrize("given, to", [("2026-12-31", "2026-12-31T23:59:59"), ("2026/12/31", "2026-12-31T23:59:59"),
+                                       ("2026-12-31T18:00", "2026-12-31T18:00:00"), ("2026-12-31 00:00", "2026-12-31T00:00:00")])
+def test_to_date_includes_that_day(tmp_path, given, to):
+    recipe = tmp_path / "all.yaml"
+    recipe.write_text("kills_min: 1\n", encoding="utf-8")
+    assert R.make_recipe(str(recipe), to_date=given)[2]["recorded"] == {"to": to}

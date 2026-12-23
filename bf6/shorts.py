@@ -275,7 +275,10 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
     if from_date:
         rec["from"] = parse_dt(from_date).isoformat()
     if to_date:
-        rec["to"] = parse_dt(to_date).isoformat()
+        to = parse_dt(to_date)
+        if re.fullmatch(r"\d+[-/]\d+[-/]\d+", str(to_date).strip()):    # a day: all of it
+            to = to.replace(hour=23, minute=59, second=59)
+        rec["to"] = to.isoformat()
     if style:
         find_style(style)                       # fail early on a typo
         recipe["style"] = style
