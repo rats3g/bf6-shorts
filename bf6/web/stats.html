@@ -411,7 +411,10 @@ function renderC() {
 
 function render() {
   if (!S) return;
-  if (!S.totals.kills) { $('main').innerHTML = '<div class="empty">No kills yet. Analyze some clips on the home page first.</div>'; return; }
+  if (!S.totals.kills) {
+    $('main').innerHTML = `<div class="empty">${state.d ? `No kills in these ${state.d} days.` : 'No kills yet. Analyze some clips on the home page first.'}</div>`;
+    return;
+  }
   $('main').innerHTML = { a: renderA, b: renderB, c: renderC }[state.v]();
 }
 readHash(); markSeg(); load();

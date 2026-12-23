@@ -1,6 +1,7 @@
 """The stats page in a real browser (Microsoft Edge via Playwright) on the synthetic library."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -121,3 +122,15 @@ def test_a_weapon_with_a_quote_in_its_name_opens(page: Page, home, tmp_path):
     page.locator("tbody tr").filter(has_text=name).first.click()                  # and closes again
     expect(page.locator("tr.detail")).to_have_count(0)
     assert errors == []
+
+
+def test_days_without_a_kill_say_so(page: Page, home, tmp_path):
+    """The latest clip is one without a kill, months after the others: "No kills yet. Analyze some clips"."""
+    f = tmp_path / "lib" / "clips.json"
+    clips = json.loads(f.read_text(encoding="utf-8"))
+    clips["late"] = {**next(iter(clips.values())), "name": "late.mp4", "recorded_at": "2027-06-01T20:00:00"}
+    f.write_text(json.dumps(clips), encoding="utf-8")
+    page.goto(home + "stats/#v=a&d=30")
+    expect(page.locator(".empty")).to_have_text("No kills in these 30 days.")
+    page.get_by_role("button", name="All time").click()
+    expect(page.locator(".tile").first).to_contain_text("8")
