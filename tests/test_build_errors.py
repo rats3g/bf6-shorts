@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import errno
 import subprocess
+import threading
 
 import pytest
 
 from bf6 import build as B
+from bf6 import util
 from bf6.util import CommandFailed, find_tool
+from conftest import wait_until
 
 SEG = {"n": 3, "id": "c_1000", "src": "clip.mp4", "src_id": "c", "in": 8.0, "out": 12.0, "label": "quad", "weapons": "B36A4",
        "kills": 4, "kill_times": [9.0], "audio": [1]}
@@ -101,3 +104,37 @@ def test_music_without_sound_is_named(clip, tmp_path):
     song.write_text("not a song")
     with pytest.raises(SystemExit, match="music file can't be read, or has no sound in it: .*song.mp3"):
         B.finish_audio(clip, tmp_path / "out.mp4", {"audio": {"music": str(song)}})
+
+
+@pytest.mark.media
+def test_a_running_build_can_be_stopped(tmp_path):
+    """Its ffmpeg ends at once, nothing half-made stays, and too late is too late."""
+    stop, ended = util.Stop(), []
+
+    def work():
+        util.working.stop = stop
+        try:
+            util.run([util.find_tool("ffmpeg"), "-v", "error", "-y", "-re", "-f", "lavfi", "-i", "testsrc2=duration=60", tmp_path / "x.mp4"])
+        except util.Stopped:
+            ended.append("stopped")
+        try:
+            util.run([util.find_tool("ffmpeg"), "-version"])
+        except util.Stopped:
+            ended.append("starts no other")
+    t = threading.Thread(target=work)
+    t.start()
+    wait_until(lambda: stop.program, what="ffmpeg")
+    assert stop.ask()
+    t.join(10)
+    assert ended == ["stopped", "starts no other"]
+    assert util.run([util.find_tool("ffmpeg"), "-version"]).returncode == 0          # other threads go on
+
+    late = util.Stop()
+
+    def finish():
+        util.working.stop = late
+        util.finishing()
+    t = threading.Thread(target=finish)
+    t.start()
+    t.join(10)
+    assert not late.ask()

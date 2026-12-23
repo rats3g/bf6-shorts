@@ -28,7 +28,7 @@ from .moments import load as load_moments
 from .moments import with_streaks
 from .shorts import parse_transition, timeline
 from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_imwrite, atomic_write_bytes, atomic_write_json, find_tool,
-                   fmt_time, load_config, log, read_json, replace_file, run)
+                   finishing, fmt_time, load_config, log, read_json, replace_file, run)
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -673,6 +673,15 @@ def plan_short(name: str, quiet: bool = False) -> dict:
             "cutlist": cut}
 
 
+def clear_unfinished(name: str):
+    """Deletes what a build that was stopped had made of the short (not the cuts it finished: the next
+    build uses them)."""
+    shutil.rmtree(WORK / "build" / name, ignore_errors=True)
+    for f in R.short_dir(name).glob("*.part.*"):
+        if f.name.startswith(f"{name}.part."):
+            f.unlink(missing_ok=True)
+
+
 def build_short(name: str) -> Path:
     """Renders the short; returns the finished file."""
     made_from = R.fingerprint(name)     # before reading them: a change from here on isn't in the video
@@ -756,6 +765,7 @@ def build_short(name: str) -> Path:
         finish_audio(joined, final_tmp, style)
     prog.step()
     final = d / f"{name}.mp4"
+    finishing()
     try:
         replace_file(final_tmp, final)
     except PermissionError as e:
