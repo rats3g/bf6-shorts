@@ -410,6 +410,7 @@ def test_the_undo_button_takes_back_not_a_kill_and_u_works_after_the_note_is_gon
 
 def test_an_undo_that_cant_reach_the_tool_can_be_tried_again(page: Page, kills_page, tmp_path):
     page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")      # loaded
     page.keyboard.press("n")
     expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:20.0")
     page.route("**/api/undo*", lambda r: r.abort())
