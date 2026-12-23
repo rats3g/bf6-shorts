@@ -350,14 +350,21 @@ def test_browser_shortcuts_decide_nothing(page: Page, kills_page, tmp_path):
     assert (tmp_path / "kills.csv").read_bytes() == before
 
 
+def tool_answers(page: Page, on: bool):
+    """Whether the page's requests reach the tool. Not page.route: on a busy machine a request made
+    right after it now and then still gets through."""
+    page.evaluate("""on => { window.realFetch ??= window.fetch;
+        window.fetch = on ? realFetch : async () => { throw new TypeError('Failed to fetch'); }; }""", on)
+
+
 def test_a_decision_that_cant_reach_the_tool_says_so(page: Page, kills_page, tmp_path):
     page.goto(kills_page)
     expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
-    page.route("**/api/decide*", lambda r: r.abort())                     # its window was closed
+    tool_answers(page, False)                                             # its window was closed
     page.keyboard.press("n")
     expect(page.locator("#status")).to_contain_text("Not saved: the tool isn't answering")
     expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
-    page.unroute("**/api/decide*")
+    tool_answers(page, True)
     page.keyboard.press("n")
     expect(page.locator("#status")).to_have_text("Saved: not a kill")
     assert saved_weapon(tmp_path, 10.0) == ("not a kill", "true")
@@ -451,10 +458,10 @@ def test_an_undo_that_cant_reach_the_tool_can_be_tried_again(page: Page, kills_p
     expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")      # loaded
     page.keyboard.press("n")
     expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:20.0")
-    page.route("**/api/undo*", lambda r: r.abort())
+    tool_answers(page, False)
     page.keyboard.press("u")
     expect(page.locator("#status")).to_contain_text("Not undone: the tool isn't answering")
-    page.unroute("**/api/undo*")
+    tool_answers(page, True)
     page.keyboard.press("u")
     expect(page.locator(".q.sel .t")).to_have_text("? · c1 @ 0:10.0")
     assert saved_weapon(tmp_path, 10.0) == ("", "false")
