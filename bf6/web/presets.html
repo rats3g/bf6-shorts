@@ -203,7 +203,8 @@ async function loadList() {
 function renderList() {
   const item = (kind, x) => {
     const on = cur && !cur.isNew && cur.kind === kind && cur.name === x.name;
-    return `<li><a href="#${kind}=${encodeURIComponent(x.name)}${fromNew() ? '&back=new' : ''}" class="${on ? 'on' : ''}" data-kind="${kind}" data-name="${esc(x.name)}">${esc(x.name)}<span class="sub" title="${esc(x.about)}">${esc(x.about || '')}</span></a></li>`;
+    return `<li><a href="#${kind}=${encodeURIComponent(x.name)}${fromNew() ? '&back=new' : ''}" class="${on ? 'on' : ''}" data-kind="${kind}" data-name="${esc(x.name)}">${esc(x.name)}${x.why ? `<span class="sub bad" title="${esc(x.why)}">can't be read: ${esc(x.why)}</span>`
+      : `<span class="sub" title="${esc(x.about)}">${esc(x.about || '')}</span>`}</a></li>`;
   };
   $('lrecipes').innerHTML = LIST.recipes.map(r => item('recipe', r)).join('');
   $('lstyles').innerHTML = LIST.styles.map(s => item('style', s)).join('');
@@ -221,7 +222,7 @@ async function route() {
   for (const kind of ['recipe', 'style']) {
     if (a.get(kind)) return openItem(kind, a.get(kind));
   }
-  const first = LIST.recipes[0];
+  const first = LIST.recipes.find(r => !r.why) || LIST.recipes[0];
   if (first) { history.replaceState(null, '', `#recipe=${encodeURIComponent(first.name)}`); lastHash = location.hash; return openItem('recipe', first.name); }
   openNew('recipe', '');
 }
@@ -277,7 +278,7 @@ function show() {
   $('eproblem').hidden = !cur.problem;
   $('eproblem').textContent = cur.problem;
   $('ebase-l').hidden = $('ebase-d').hidden = !cur.isNew;
-  const items = k === 'recipe' ? LIST.recipes : LIST.styles;
+  const items = (k === 'recipe' ? LIST.recipes : LIST.styles).filter(x => !x.why);
   $('ebase').innerHTML = '<option value="">Nothing (default settings)</option>' + items.map(x => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('');
   $('ebase').value = cur.base || '';
   $('ename').value = cur.name;
@@ -299,7 +300,7 @@ function show() {
 }
 function showRecipe(d) {
   const st = $('r-style');
-  st.innerHTML = LIST.styles.map(s => `<option value="${esc(s.name)}">${esc(s.name)}${s.about ? ' – ' + esc(s.about) : ''}</option>`).join('');
+  st.innerHTML = LIST.styles.map(s => `<option value="${esc(s.name)}">${esc(s.name)}${s.why ? " (can't be read)" : s.about ? ' – ' + esc(s.about) : ''}</option>`).join('');
   if (!LIST.styles.some(s => s.name === d.style)) st.insertAdjacentHTML('afterbegin', `<option value="${esc(d.style)}">${esc(d.style)} (missing)</option>`);
   st.value = d.style;
   const ws = d.weapons;

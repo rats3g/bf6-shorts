@@ -568,6 +568,42 @@ def test_clips_that_cant_be_read(page: Page, make_home):
     expect(bad).to_be_hidden()
 
 
+def test_recipes_styles_and_shorts_that_cant_be_read(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(1)
+    expect(page.locator("#sunread")).to_be_hidden()
+    expect(page.locator("#punread")).to_be_hidden()
+
+    (home.root / "recipes" / "typo.yaml").write_text("kills_min: three\norder: newest\n", encoding="utf-8")
+    (home.root / "styles" / "mine.yaml").write_text("output: {width: 1080\n", encoding="utf-8")
+    (home.root / "shorts" / "demo" / "recipe.yaml").write_text("weapons: [P90\norder: newest\n", encoding="utf-8")
+    page.reload()
+    short, presets = page.locator("#sunread"), page.locator("#punread")
+    expect(short).to_contain_text("1 short can't be read")
+    expect(short.locator(".brk")).to_contain_text("demo · recipe.yaml, lines 1-2: ")
+    expect(short.get_by_role("button", name="Show in folder")).to_be_visible()
+    expect(page.locator("#grid")).to_have_text("")                       # not "No shorts yet"
+    expect(presets).to_contain_text("1 recipe and 1 style can't be read")
+    expect(presets.locator(".brk").first).to_contain_text("typo · typo.yaml, kills_min must be a whole number, not 'three'")
+    page.get_by_role("button", name="New short").click()
+    expect(page.locator("#nrecipe option[disabled]")).to_have_text(["typo (can't be read)"])
+    expect(page.locator("#nstyle option[disabled]")).to_have_text(["mine (can't be read)"])
+
+    presets.get_by_role("link", name="Open").first.click()               # corrected with the form
+    expect(page.locator("#eproblem")).to_contain_text("kills_min must be a whole number, not 'three'")
+    expect(page.locator('#lrecipes [data-name="typo"] .bad')).to_contain_text("can't be read")
+    expect(page.locator("#r-order")).to_have_value("newest")             # the rest of it is kept
+    page.locator("#r-kills").fill("3")
+    page.locator("#bsave").click()
+    expect(page.locator("#estat")).to_have_text("Saved")
+    expect(page.locator("#eproblem")).to_be_hidden()
+    expect(page.locator("#lrecipes .bad")).to_have_count(0)
+    page.goto(home.url)
+    expect(presets).to_contain_text("1 style can't be read")
+
+
 def test_redetecting_asks_first(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

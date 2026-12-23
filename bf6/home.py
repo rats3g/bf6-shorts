@@ -630,9 +630,10 @@ def show_clip(cid) -> dict:
 
 
 def library() -> dict:
-    shorts = [{**s, "video": video_url(s["name"])} for s in R.list_shorts()]
-    return {"shorts": shorts, "recipes": R.recipes(), "styles": R.styles(), "weapons": used_weapons(),
-            "deletes_to": R.deletes_to()}
+    (shorts, bad_shorts), (recipes, bad_recipes), (styles, bad_styles) = R.read_shorts(), R.read_recipes(), R.read_styles()
+    return {"shorts": [{**s, "video": video_url(s["name"])} for s in shorts], "recipes": recipes, "styles": styles,
+            "unreadable": {"shorts": bad_shorts, "recipes": bad_recipes, "styles": bad_styles},
+            "weapons": used_weapons(), "deletes_to": R.deletes_to()}
 
 
 def status(since: int = 0) -> dict:

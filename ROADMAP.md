@@ -270,10 +270,10 @@ later on, is still tried again by every analysis.
 
   ![To do and Posted](docs/ideas/mark-as-posted.jpg)
 
-- **P16. Say when a recipe, style or short can't be read.** One with a mistake in its file is left
-  out of the lists without a word. Show its name and the reason. Where: `shorts.recipes`, `styles`,
-  `list_shorts` (their `except: continue`), `home.html`, `presets.html`. Size S, complexity low,
-  risk low. Value medium for who edits the files.
+- ~~**P16. Say when a recipe, style or short can't be read.**~~ Done 2026-12-23 (`shorts.read_recipes`,
+  `read_styles`, `read_shorts`): the home page names each file with a mistake in it and what's wrong,
+  with the line; a recipe or style opens on its page to be corrected there, a short in its folder. A
+  short whose style can't be read stays listed and says that it can't be built.
 - ~~**P17. New short form checks.**~~ Done 2026-12-23 (`shorts.make_recipe`, `shorts.check_name`): the
   form says when "from" is after "to" and makes no such short, and names Windows keeps for itself
   (`aux`, `con`, `nul.x`, `com1`, …) are refused, for *Rename* and the command line too.

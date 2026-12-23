@@ -167,7 +167,12 @@ def read(kind: str, name: str) -> dict:
             raise ValueError("not a list of settings")
         problem = ""
     except Exception as e:   # a file edited by hand into something unreadable: start from defaults
-        raw, problem = {}, f"{p.name} can't be read ({str(e).splitlines()[0]}); saving replaces it"
+        raw, problem = {}, f"{p.name} can't be read ({R.why_unreadable(e)}); saving replaces it"
+    if kind == "recipe":
+        try:
+            R.check_recipe(raw)
+        except ValueError as e:      # the other settings are there: put this one right
+            problem = f"{p.name} can't be used: {e}. Correct it here and save."
     data = normalized(kind, merged(defaults(kind), raw))
     return {"name": p.stem, "about": R.about(p), "data": data, "problem": problem}
 
@@ -191,8 +196,12 @@ def users(style: str) -> dict:
 
 
 def listing() -> dict:
-    """The editor page's lists and choices."""
-    return {"recipes": R.recipes(), "styles": [{**s, "users": users(s["name"])} for s in R.styles()],
+    """The editor page's lists and choices. A file that can't be read is listed too, with "why"."""
+    both = {}
+    for kind, (good, bad) in (("recipes", R.read_recipes()), ("styles", R.read_styles())):
+        both[kind] = sorted(good + [{"name": b["name"], "about": "", "why": b["why"]} for b in bad],
+                            key=lambda x: x["name"].lower())
+    return {"recipes": both["recipes"], "styles": [{**s, "users": users(s["name"])} for s in both["styles"]],
             "defaults": {"recipe": defaults("recipe"), "style": defaults("style"), "watermark": WATERMARK_DEFAULTS},
             "orders": {k: v[0] for k, v in R.ORDERS.items()}, **CHOICES}
 

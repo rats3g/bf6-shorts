@@ -87,10 +87,11 @@
   .dialog .fields { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 10px 12px; align-items: center; margin-bottom: 14px; }
   .dialog .fields label { color: var(--muted); }
   .dialog .fields input { min-width: 0; }
-  #unread { margin: 10px 0 0; padding: 8px 14px; background: var(--panel2); border-left: 3px solid var(--warn); border-radius: 6px;
+  .unread { margin: 10px 0 0; padding: 8px 14px; background: var(--panel2); border-left: 3px solid var(--warn); border-radius: 6px;
             max-height: 190px; overflow-y: auto; overflow-wrap: anywhere; }
-  #unread .lnk { background: none; border: 0; padding: 0; margin-left: 8px; font: inherit; color: var(--accent); cursor: pointer; }
-  #unread .lnk:hover { text-decoration: underline; }
+  .unread .lnk { margin-left: 8px; text-decoration: none; }
+  .unread .lnk:hover { text-decoration: underline; }
+  #sunread { margin: 0 0 12px; }
   .empty { color: var(--muted); padding: 24px; text-align: center; }
   .form { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 14px;
           display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 12px; align-items: center; }
@@ -183,6 +184,7 @@
     </div>
     <div class="row" id="stabs" role="group" aria-label="Which shorts to show" hidden></div>
     <div class="sub" id="sstat" hidden></div>
+    <div class="unread" id="sunread" hidden></div>
     <div class="grid" id="grid"><div class="empty">Loading…</div></div>
   </section>
 
@@ -191,7 +193,7 @@
     <div id="astate">Loading…</div>
     <div class="bar" id="abar" hidden><i></i></div>
     <div class="sub" id="asub"></div>
-    <div id="unread" hidden></div>
+    <div class="unread" id="unread" hidden></div>
     <div class="row abuttons">
       <button class="b" id="a-new" onclick="analyse('new')" title="Look in your clip folders for new recordings and find the kills in them">Check for new clips</button>
       <button class="b" id="a-weapons" onclick="analyse('weapons')" title="Match every kill's icon against your saved icons again">Re-identify weapons</button>
@@ -219,6 +221,7 @@
       <span class="muted" id="psum"></span>
       <a class="b" href="/presets/">Edit recipes and styles</a>
     </div>
+    <div class="unread" id="punread" hidden></div>
   </section>
 </main>
 
@@ -452,9 +455,28 @@ async function loadLibrary() {
   L = await (await fetch('/api/library')).json();
   $('wlist').innerHTML = L.weapons.map(w => `<option value="${esc(w)}">`).join('');
   $('psum').textContent = `${plural(L.recipes.length, 'recipe')} (which moments a short gets) · ${plural(L.styles.length, 'style')} (how it looks and sounds)`;
+  renderBroken();
   fillForm();
   renderShorts();
   openFromHash();
+}
+// Files with a mistake in them, usually after editing them by hand: which, and what's wrong.
+function renderBroken() {
+  const {shorts, recipes, styles} = L.unreadable;
+  const box = (el, title, rows) => {
+    el.hidden = !rows.length;
+    el.innerHTML = `<div><b>${title} can't be read</b> <span class="muted">left out until the mistake is corrected</span></div>` + rows.join('');
+  };
+  box($('sunread'), plural(shorts.length, 'short'), shorts.map(s => `<div class="brk">${esc(s.name)}
+    <span class="muted">· ${s.file ? esc(s.file) + ', ' : ''}${esc(s.why)}</span><button class="lnk" data-name="${esc(s.name)}" onclick="showShort(this)">Show in folder</button></div>`));
+  const of = (kind, list) => list.map(x => `<div class="brk">${kind} ${esc(x.name)}
+    <span class="muted">· ${esc(x.file)}, ${esc(x.why)}</span><a class="lnk" href="/presets/#${kind}=${encodeURIComponent(x.name)}">Open</a></div>`);
+  box($('punread'), [recipes.length ? plural(recipes.length, 'recipe') : '', styles.length ? plural(styles.length, 'style') : ''].filter(Boolean).join(' and '),
+    [...of('recipe', recipes), ...of('style', styles)]);
+}
+async function showShort(el) {
+  const {ok, res} = await postJSON('/api/open', {short: el.dataset.name});
+  if (!ok) alert(res.error || 'Could not open the folder');
 }
 function openFromHash() {
   // #new&recipe=..&style=..: back from the recipe and style page, New short open with those picked.
@@ -503,6 +525,7 @@ function shownShorts() {
 function pickTab(k) { localStorage.setItem(TAB_KEY, k); renderShorts(); }
 function renderShorts() {
   const g = $('grid'), shown = shownShorts();
+  if (!L.shorts.length && L.unreadable.shorts.length) { g.innerHTML = ''; return; }
   if (!L.shorts.length) { g.innerHTML = '<div class="empty">No shorts yet. Press <b>New short</b> to pick moments from a recipe.</div>'; return; }
   if (!shown.length) { g.innerHTML = '<div class="empty">Every short is posted. Press <b>New short</b> for the next one.</div>'; return; }
   g.innerHTML = shown.map(s => {
@@ -518,6 +541,7 @@ function renderShorts() {
         <div class="sub">${esc(recipeSummary(s.recipe))}</div>
         <div class="sub">${plural(s.cuts, 'cut')}${s.length ? ` · ${lengthText(s.length)}` : ''} · ${plural(s.candidates, 'candidate')} to look at${s.missing ? ` · <span class="warn">${s.missing} missing</span>` : ''}</div>
         ${s.posted ? `<div class="sub pst">${postedText(s.posted)}</div>` : ''}
+        ${s.style_problem ? `<div class="sub warn">Can't be built: ${esc(s.style_problem)}</div>` : ''}
         <div class="sub st"></div>
         <div class="bar" hidden><i></i></div>
       </div>
@@ -688,9 +712,10 @@ function toggleNew(on) {
 }
 function fillForm() {
   const rs = $('nrecipe'), ss = $('nstyle'), r0 = rs.value, s0 = ss.value;
-  rs.innerHTML = L.recipes.map(r => `<option value="${esc(r.name)}">${esc(r.name)}</option>`).join('');
+  const broken = list => list.map(x => `<option disabled title="${esc(x.why)}">${esc(x.name)} (can't be read)</option>`).join('');
+  rs.innerHTML = L.recipes.map(r => `<option value="${esc(r.name)}">${esc(r.name)}</option>`).join('') + broken(L.unreadable.recipes);
   if (L.recipes.some(r => r.name === r0)) rs.value = r0;
-  ss.innerHTML = '<option value="">the recipe\'s style</option>' + L.styles.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+  ss.innerHTML = '<option value="">the recipe\'s style</option>' + L.styles.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('') + broken(L.unreadable.styles);
   if (L.styles.some(s => s.name === s0)) ss.value = s0;
   if (!$('newform').hidden) formChanged();
 }

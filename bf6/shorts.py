@@ -114,6 +114,47 @@ def load_yaml(path: Path) -> dict:
     return parse_yaml(Path(path).read_text(encoding="utf-8"))
 
 
+def why_unreadable(e: BaseException) -> str:
+    """What an error from reading a file says is wrong with it, in one line."""
+    if isinstance(e, UnicodeDecodeError):
+        return "it isn't saved as UTF-8 text"
+    if isinstance(e, KeyError):
+        return f"{e.args[0]} is missing"
+    mark = getattr(e, "problem_mark", None)       # YAML: its first line only says what it was reading
+    if mark is not None and getattr(e, "problem", None):
+        at = mark.line + 1
+        # A bracket left open is only noticed further down: say from where it was opened.
+        start = e.context_mark.line + 1 if e.context_mark and "flow" in (e.context or "") else at
+        return (f"line {at}" if start == at else f"lines {start}-{at}") + f": {e.problem}"
+    return next((s.strip() for s in str(e).splitlines() if s.strip()), type(e).__name__)
+
+
+def check_recipe(r: dict) -> dict:
+    """r, when moments can be picked with it; a ValueError says which setting makes no sense."""
+    if not isinstance(r, dict):
+        raise ValueError("not a list of settings")
+
+    def check(d, key, read, what, name=""):
+        try:
+            read(d.get(key) or 0)
+        except (TypeError, ValueError):
+            raise ValueError(f"{name or key} must be {what}, not {d[key]!r}") from None
+    check(r, "kills_min", int, "a whole number")
+    check(r, "streak_min", int, "a whole number")
+    check(r, "confidence_min", float, "a number")
+    for k in ("recorded", "padding"):
+        if not isinstance(r.get(k) or {}, dict):
+            raise ValueError(f"{k} must be settings in {{ }}, not {r[k]!r}")
+    pad, rec = r.get("padding") or {}, r.get("recorded") or {}
+    for k in ("before", "after"):
+        check(pad, k, float, "a number", f"padding {k}")
+    for k, read, what in (("since", parse_since, "a time like 18h, 3d or 2w"), ("from", parse_dt, "a date"),
+                          ("to", parse_dt, "a date")):
+        if rec.get(k):
+            check(rec, k, read, what, f"recorded {k}")
+    return r
+
+
 def find_recipe(template: str) -> Path:
     p = Path(template)
     for c in (p, RECIPES / template, RECIPES / f"{template}.yaml", RECIPES / f"{template}.yml"):
@@ -137,7 +178,17 @@ def find_style(name: str) -> dict:
     p = style_path(name)
     if p is None:
         raise SystemExit(f"No style {name!r} in styles/")
-    return load_yaml(p)
+    try:
+        return _load_style(p)
+    except Exception as e:
+        raise SystemExit(f"styles/{p.name} can't be read: {why_unreadable(e)}") from None
+
+
+def _load_style(p: Path) -> dict:
+    got = load_yaml(p)
+    if not isinstance(got, dict):
+        raise ValueError("not a list of settings")
+    return got
 
 
 # Settings that are one value though they're written as a mapping: taken whole, never merged.
@@ -167,12 +218,9 @@ def style_changes(name: str) -> dict:
     if not f.is_file():
         return {}
     try:
-        got = load_yaml(f)
+        return _load_style(f)
     except Exception as e:
-        raise SystemExit(f"{f} can't be read: {str(e).splitlines()[0]}") from None
-    if not isinstance(got, dict):
-        raise SystemExit(f"{f} can't be read: not a list of settings")
-    return got
+        raise SystemExit(f"{f} can't be read: {why_unreadable(e)}") from None
 
 
 def short_style(name: str, recipe: dict) -> dict:
@@ -216,7 +264,7 @@ def set_style(name: str, style: str) -> str:
 
 def about(path: Path) -> str:
     """The first comment line of a recipe or style file: what it is for."""
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("#"):
             return line.lstrip("# ").strip()
         if line.strip():
@@ -224,22 +272,47 @@ def about(path: Path) -> str:
     return ""
 
 
-def recipes() -> list[dict]:
-    out = []
-    for p in sorted(RECIPES.glob("*.y*ml"), key=lambda p: p.stem.lower()):
+def _read_all(folder: Path, read) -> tuple[list[dict], list[dict]]:
+    """What `read` makes of each yaml file, by name; and the files it can't, for example one being
+    edited by hand: [{name, file, why}]."""
+    good, bad = [], []
+    for p in sorted(folder.glob("*.y*ml"), key=lambda p: p.stem.lower()):
         try:
-            r = load_yaml(p)
-            ws = r.get("weapons") or "any"
-            out.append({"name": p.stem, "about": about(p), "style": r.get("style", DEFAULT_STYLE),
-                        "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0),
-                        "weapons": "any" if ws == "any" else [str(w) for w in (ws if isinstance(ws, list) else [ws])]})
-        except Exception:   # a recipe you are editing may not parse; leave it out
-            continue
-    return out
+            good.append(read(p))
+        except Exception as e:
+            bad.append({"name": p.stem, "file": p.name, "why": why_unreadable(e)})
+    return good, bad
+
+
+def _recipe(p: Path) -> dict:
+    r = check_recipe(load_yaml(p))
+    ws = r.get("weapons") or "any"
+    return {"name": p.stem, "about": about(p), "style": r.get("style", DEFAULT_STYLE),
+            "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0),
+            "weapons": "any" if ws == "any" else [str(w) for w in (ws if isinstance(ws, list) else [ws])]}
+
+
+def _style(p: Path) -> dict:
+    _load_style(p)
+    return {"name": p.stem, "about": about(p)}
+
+
+def read_recipes() -> tuple[list[dict], list[dict]]:
+    """(recipes, the files that can't be read: see _read_all)."""
+    return _read_all(RECIPES, _recipe)
+
+
+def read_styles() -> tuple[list[dict], list[dict]]:
+    """(styles, the files that can't be read: see _read_all)."""
+    return _read_all(STYLES, _style)
+
+
+def recipes() -> list[dict]:
+    return read_recipes()[0]
 
 
 def styles() -> list[dict]:
-    return [{"name": p.stem, "about": about(p)} for p in sorted(STYLES.glob("*.y*ml"), key=lambda p: p.stem.lower())]
+    return read_styles()[0]
 
 
 _NAME = re.compile(r"\w[\w .-]{0,79}")
@@ -680,30 +753,65 @@ def length(cutlist: list[dict], style: dict, by_id: dict) -> float:
     return timeline(durs, [parse_transition(r.get("transition"), style) for r in cuts[1:]])[-1] + durs[-1]
 
 
-def list_shorts(moments: list[dict] | None = None) -> list[dict]:
-    """Every short folder, newest first: name, recipe, cut list size, candidates left, built video."""
+def _card(d: Path, moments: list[dict], by_id: dict) -> dict:
+    """What the home page shows of a short."""
+    s = load_short(d.name)
+    check_recipe(s["recipe"])
+    cut_ids = [r["moment_id"] for r in s["cutlist"]]
+    first = next((by_id[i] for i in cut_ids if i in by_id), None)
+    problem = ""
+    try:
+        style = short_style(d.name, s["recipe"])
+    except (Exception, SystemExit) as e:      # it can't build until that's put right
+        style, problem = {}, why_unreadable(e)
+    try:
+        secs = length(s["cutlist"], style, by_id)
+    except (AttributeError, ValueError):      # a transition that makes no sense: counted as plain cuts
+        secs = length([{**r, "transition": "cut"} for r in s["cutlist"]], {}, by_id)
+    return {"name": d.name, "recipe": s["recipe"], "cuts": len(cut_ids),
+            "candidates": len(remaining(s, moments, by_id)),
+            "length": round(secs, 1), "missing": sum(1 for i in cut_ids if i not in by_id),
+            "thumb": f"/media/{first['thumbnail']}" if first and first.get("thumbnail") else None,
+            "style_problem": problem, "built": built(d.name), "posted": posted(d.name),
+            "changed": (d / "recipe.yaml").stat().st_mtime}
+
+
+def _unreadable_file(d: Path, e: BaseException) -> tuple[str, str]:
+    """Which file of a short _card couldn't read, and why."""
+    try:
+        check_recipe(load_yaml(d / "recipe.yaml"))
+    except Exception as err:
+        return "recipe.yaml", why_unreadable(err)
+    try:
+        for i, r in enumerate(read_csv(d / "cutlist.csv"), start=1):
+            for k, read in (("moment_id", str), ("order", lambda v: int(v or 0)), ("in", float), ("out", float)):
+                try:
+                    read(r.get(k) if k == "order" else r[k])
+                except (TypeError, ValueError):
+                    return "cutlist.csv", f"cut {i}: {k} must be a number, not {r[k]!r}"
+    except Exception as err:
+        return "cutlist.csv", why_unreadable(err)
+    return "", why_unreadable(e)
+
+
+def read_shorts(moments: list[dict] | None = None) -> tuple[list[dict], list[dict]]:
+    """Every short folder, newest first: name, recipe, cut list size, candidates left, built video.
+    And those that can't be read, by name: [{name, file, why}]."""
     moments = load_moments() if moments is None else moments
     by_id = with_streaks(moments)
-    out = []
-    if not SHORTS.exists():
-        return out
-    for d in SHORTS.iterdir():
+    good, bad = [], []
+    for d in sorted(SHORTS.iterdir(), key=lambda d: d.name.lower()) if SHORTS.exists() else []:
         if not (d / "recipe.yaml").is_file():
             continue
         try:
-            s = load_short(d.name)
-            cands = len(remaining(s, moments, by_id))
-        except Exception:
-            continue
-        cut_ids = [r["moment_id"] for r in s["cutlist"]]
-        first = next((by_id[i] for i in cut_ids if i in by_id), None)
-        try:
-            secs = length(s["cutlist"], short_style(d.name, s["recipe"]), by_id)
-        except (Exception, SystemExit):      # a style that can't be read: counted as plain cuts
-            secs = length(s["cutlist"], {}, by_id)
-        out.append({"name": d.name, "recipe": s["recipe"], "cuts": len(cut_ids), "candidates": cands,
-                    "length": round(secs, 1), "missing": sum(1 for i in cut_ids if i not in by_id),
-                    "thumb": f"/media/{first['thumbnail']}" if first and first.get("thumbnail") else None,
-                    "built": built(d.name), "posted": posted(d.name), "changed": (d / "recipe.yaml").stat().st_mtime})
-    out.sort(key=lambda s: -max(s["changed"], (s["built"] or {}).get("mtime", 0)))
-    return out
+            good.append(_card(d, moments, by_id))
+        except (Exception, SystemExit) as e:
+            file, why = _unreadable_file(d, e)
+            bad.append({"name": d.name, "file": file, "why": why})
+    good.sort(key=lambda s: -max(s["changed"], (s["built"] or {}).get("mtime", 0)))
+    return good, bad
+
+
+def list_shorts(moments: list[dict] | None = None) -> list[dict]:
+    """The shorts that can be read (see read_shorts)."""
+    return read_shorts(moments)[0]

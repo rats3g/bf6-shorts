@@ -998,6 +998,63 @@ def test_a_setting_that_makes_no_sense_leaves_out_that_file_only(data):
     names = [r["name"] for r in lib["recipes"]]
     assert "all" in names and "typo" not in names
     assert [s["name"] for s in lib["shorts"]] == ["good"]
+    assert lib["unreadable"] == {
+        "recipes": [{"name": "typo", "file": "typo.yaml", "why": "kills_min must be a whole number, not 'three'"}],
+        "styles": [], "shorts": [{"name": "bad", "file": "recipe.yaml",
+                                  "why": "recorded from must be a date, not 'yesterday'"}]}
+
+
+@pytest.mark.parametrize("text, why", [
+    (b"kills_min: 2\nweapons: [P90\norder: newest\n", "lines 2-3: "),       # the bracket is on line 2
+    (b"kills_min: 2\nabout: a: b\n", "line 2: "),
+    (b"kills_min: 2\n\tstyle: x\n", "line 2: "),
+    (b"just some words\n", "not a list of settings"),
+    (b"weapons: [\xff\xfe]\n", "it isn't saved as UTF-8 text"),
+    (b"padding: 3\n", "padding must be settings in { }, not 3"),
+    (b"padding: {after: two}\n", "padding after must be a number, not 'two'"),
+    (b"recorded: {since: yesterday}\n", "recorded since must be a time like 18h, 3d or 2w, not 'yesterday'"),
+])
+def test_a_file_that_cant_be_read_says_why(data, text, why):
+    """In plain words, with the line; the same for a recipe and a short's copy of one."""
+    (ROOT / "recipes" / "typo.yaml").write_bytes(text)
+    R.new_short("bad", "all", hint=False)
+    (R.short_dir("bad") / "recipe.yaml").write_bytes(text)
+    got = H.library()["unreadable"]
+    (recipe,), (short,) = got["recipes"], got["shorts"]
+    assert recipe["why"].startswith(why) and short["why"].startswith(why) and short["file"] == "recipe.yaml"
+    listed = next(r for r in H.PR.listing()["recipes"] if r["name"] == "typo")      # to open and correct
+    assert listed["why"] == recipe["why"]
+    assert "typo.yaml can't be " in H.PR.read("recipe", "typo")["problem"]
+
+
+def test_a_style_with_a_mistake_is_named_and_so_are_the_shorts_that_use_it(data):
+    R.new_short("mine", "all", style="vertical-4k", hint=False)
+    f = ROOT / "styles" / "vertical-4k.yaml"
+    f.write_text("output: {width: 2160\n", encoding="utf-8")
+    lib = H.library()
+    assert "vertical-4k" not in [s["name"] for s in lib["styles"]]
+    (bad,) = lib["unreadable"]["styles"]
+    assert bad["name"] == "vertical-4k" and bad["why"].startswith("lines 1-2: ")
+    (card,) = lib["shorts"]                                       # still there: its style can be changed
+    assert card["style_problem"].startswith("styles/vertical-4k.yaml can't be read: lines 1-2: ")
+    f.unlink()
+    assert H.library()["shorts"][0]["style_problem"] == "No style 'vertical-4k' in styles/"
+    R.set_style("mine", "vertical-1080p")
+    assert H.library()["shorts"][0]["style_problem"] == ""
+
+
+def test_a_cut_list_with_a_mistake_doesnt_take_the_home_page_down(data):
+    for name in ("good", "bad"):
+        R.new_short(name, "all", hint=False)
+        R.save_cutlist(name, [{"moment_id": "c1_1000", "in": 7, "out": 12, "transition": "fade:soon"}] * 2)
+    lib = H.library()
+    assert [s["length"] for s in lib["shorts"]] == [10, 10]      # a transition: the review page can put it right
+    f = R.short_dir("bad") / "cutlist.csv"
+    f.write_text(f.read_text(encoding="utf-8").replace("12.00", "end", 1), encoding="utf-8")
+    lib = H.library()
+    assert [s["name"] for s in lib["shorts"]] == ["good"]
+    assert lib["unreadable"]["shorts"] == [{"name": "bad", "file": "cutlist.csv",
+                                            "why": "cut 1: out must be a number, not 'end'"}]
 
 
 def test_the_missing_previews_count_follows_the_files(data):
