@@ -144,6 +144,16 @@ Ideas under *Proposed* are not agreed yet.
    The skeleton-stock rifle once saved as MK 1 Mod 0 is the Mk 24 (MK 1 Mod 0 has a solid
    stock); the NVO_ clip was an SVK-8.6 one, renamed SVK_Marauder_7.mp4.
 
+11. **Kill pop-ups at the top of a vertical short** (added 2026-12-23). Besides the kill feed at the
+   top right, the game shows a second kill area just below and left of the screen's center, with
+   "triple kill", "marauder" and the like. A framing option that crops to the center and pastes that
+   area back in near the top, as `crop-feed` does for the kill feed (`build.FEED_BOX`,
+   `framing_filters`): in a style's form, for one short, on the phone, and in the live preview
+   (`web/style.js`, `drawStyled`). To settle when building it: the area's box, measured on real
+   recordings; showing it only while a pop-up is up, or the whole cut (gameplay shows in the box
+   the rest of the time); whether it can be on together with the kill feed; whether the center crop
+   underneath still shows part of the original pop-up.
+
 ## Proposed (2026-12-23, not decided yet)
 
 Found by going through every page in a browser with test clips. Nothing here is agreed, except what
