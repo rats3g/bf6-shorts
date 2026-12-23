@@ -421,3 +421,17 @@ def test_correcting_a_kill_by_its_clips_exact_name(lib):
     for clip, t, why in (("other", 5.2, "No clip matches 'other'"), ("Clip.mp4", 7.0, "No kill within 0.6 s of 7.0")):
         with pytest.raises(SystemExit, match=why):
             fix_kill(clip, t, "NSW-4", False)
+
+
+def test_groups_whose_kills_all_have_a_name_are_gone_after_stage_3(lib, monkeypatch):
+    """`name --list` went on asking for them."""
+    import run
+    rows = K.load()
+    for r in rows:
+        r.update(weapon="M4A1", manual="true")
+    K.save(rows)
+    W.run_weapons({}, [CLIP])
+    logged = []
+    monkeypatch.setattr(run, "log", logged.append)
+    run.cmd_name(["--list"])
+    assert logged == ["No unnamed icon groups."]

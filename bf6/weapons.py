@@ -420,6 +420,8 @@ def run_weapons(clips: dict, todo: list[str], hint: str | None = None) -> dict:
             log(f"  {len(pending)} kill(s) in {len(groups)} group(s) of look-alike icons need a weapon name:")
             where = f"at {hint}" if hint else f"with {CMD} review-kills"
             log(f"  name them {where} (naming one names the look-alikes)")
+    else:            # the groups of an earlier run may hold kills named since
+        _save_groups(read_json(GROUPS_JSON, []) or [], {K.key(r): r for r in rows})
     mark_weapon_stage(clips, todo)
     return {"matched": matched, "pending": len(pending)}
 
