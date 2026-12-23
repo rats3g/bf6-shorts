@@ -242,6 +242,27 @@ def test_the_kill_counter_counts_the_kills_a_cut_shows(lib, monkeypatch, mode, t
     assert counted(B.plan_short("s", quiet=True)) == texts
 
 
+def test_a_split_cuts_next_part_goes_on(lib, monkeypatch):
+    """The parts of a split cut (one moment, several rows) next to each other: one title card,
+    and the kill counter counts on. Apart from each other they are cuts of their own."""
+    monkeypatch.setattr(B, "font_path", lambda: "font.ttf")
+    style = "title_cards: {enabled: true, text: '{label}'}\noverlays: {kill_counter: {enabled: true}}\n"
+    (R.short_dir("s") / "style.yaml").write_text(style, encoding="utf-8")
+    cut("s", [("here_4000", 37, 41), ("here_4000", 41.5, 44), ("here_1000", 7, 12)])       # kills at 40 and 42; 10
+    plan = B.plan_short("s", quiet=True)
+    assert counted(plan) == ["Double", "x1", "x2", "Single", "x1"]
+    cut("s", [("here_4000", 37, 41), ("here_1000", 7, 12), ("here_4000", 41.5, 44)])
+    apart = B.plan_short("s", quiet=True)
+    assert counted(apart) == ["Double", "x1", "Single", "x1", "Double", "x1"]
+    assert plan["segs"][1]["file"] != apart["segs"][2]["file"]             # another picture, another file
+    assert plan["segs"][0]["file"] == apart["segs"][0]["file"]
+    # Nothing drawn on it: the same file either way.
+    (R.short_dir("s") / "style.yaml").unlink()
+    apart = B.plan_short("s", quiet=True)["segs"][2]["file"]
+    cut("s", [("here_4000", 37, 41), ("here_4000", 41.5, 44)])
+    assert B.plan_short("s", quiet=True)["segs"][1]["file"] == apart
+
+
 def test_a_missing_clips_trimmed_cut_keeps_its_rendered_file(lib):
     """Its file's name covers what the counter shows; one rendered before that is all there is."""
     (R.short_dir("s") / "style.yaml").write_text("overlays: {kill_counter: {enabled: true}}\n", encoding="utf-8")

@@ -172,13 +172,11 @@ last 10; list them on the disk page with *Go back to this…*.
 
 ![Backups on the disk page](docs/ideas/backups.jpg)
 
-**P4. Split a cut.** *Split here* (`X`) at the playhead makes two cuts of one, so the quiet seconds
-between two kills can go. The build already takes the same moment twice (tried); the editor
-doesn't: it reuses the player by moment id, so the second cut opens at the first one's position.
-- Where: `review.html` `renderEditor`, `select`, `playFrom`; `join_overlap` (`shorts.py`) must leave
-  the two parts alone; the upload help must count each kill once (`upload.py`).
-- Size M, complexity medium, risk medium (the editor's state). Value high: tighter shorts, and
-  long multi-kills that fit.
+~~**P4. Split a cut.**~~ Done 2026-12-23: *Split here* (`X`) at the playhead makes two
+cuts of one and selects the second, so moving on and pressing `I` leaves the middle out; *Undo* joins
+them again. Each part has its own trims, transition and audio, and opens at its own In; the timeline
+shows the other parts and what is left out. Parts next to each other get one title card and a kill
+counter that counts on, in the preview and the build; the upload help counts the moment once.
 
 ![A cut split in two, with the middle left out](docs/ideas/split-a-cut.jpg)
 

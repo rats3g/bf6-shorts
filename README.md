@@ -377,6 +377,11 @@ straight to the short folder.
     video shows the frame under the handle while you drag. Or Set In (`I`) and Set Out (`O`)
     at the playhead.
   - ±0.5 s nudges, and Reset back to the default padding.
+  - **Split here** (`X`) makes two cuts of one at the playhead, to leave out the quiet seconds
+    between two kills: split, move on to where it gets interesting again and press `I`. The
+    parts ("1 of 2", "2 of 2") are cuts like any other, with their own trims, transition and
+    audio, and can be split again; the timeline shows the other parts and what is left out.
+    Next to each other they still count as one: one title card, a kill counter that counts on.
   - Play cut (`P`). Space plays and pauses; ←/→ step one frame, Shift+←/→ step one second.
   - Per cut, you can override the transition into it or remove the cut. **Undo** (`U`, in the
     note that shows, until the next change) puts a removed cut back where it was, with its

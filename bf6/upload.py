@@ -58,26 +58,35 @@ def _weapons(m: dict) -> list[str]:
     return out
 
 
+def _shows(row: dict, t: float) -> bool:
+    """Whether a cut list row's part of the clip has the time t."""
+    a = float(row["in"]) if str(row.get("in", "")).strip() else -1e9
+    b = float(row["out"]) if str(row.get("out", "")).strip() else 1e9
+    return a - 0.01 <= t <= b + 0.01
+
+
 def _cuts(rows: list[dict], by_id: dict) -> tuple[list[dict], int]:
     """The rows' moments that still exist (label, kills, kills in the trimmed cut, weapons,
-    when), and how many are missing."""
-    out, missing = [], 0
+    when), and how many are missing. A split cut's parts are one: a moment and its kills count
+    once."""
+    out, missing = [], set()
+    parts: dict[str, list[dict]] = {}
     for r in rows:
-        m = by_id.get(r.get("moment_id"))
+        parts.setdefault(r.get("moment_id"), []).append(r)
+    for mid, rs in parts.items():
+        m = by_id.get(mid)
         if not m:
-            missing += 1
+            missing.add(mid)
             continue
         times = [float(t) for t in str(m["kill_times"]).split(";") if t.strip()]
-        a = float(r["in"]) if str(r.get("in", "")).strip() else -1e9
-        b = float(r["out"]) if str(r.get("out", "")).strip() else 1e9
-        shown = [t for t in times if a - 0.01 <= t <= b + 0.01]
+        shown = [t for t in times if any(_shows(r, t) for r in rs)]
         try:
             when = parse_dt(m["recorded_at"]) if m.get("recorded_at") else None
         except ValueError:
             when = None
-        out.append({"row": r, "moment": m, "kills": int(m["kills"]), "streak": "moments" in m,
+        out.append({"rows": rs, "moment": m, "kills": int(m["kills"]), "streak": "moments" in m,
                     "times": times, "shown": shown, "weapons": _weapons(m), "when": when})
-    return out, missing
+    return out, len(missing)
 
 
 def _ranked_weapons(cuts: list[dict]) -> list[str]:
@@ -281,11 +290,12 @@ def thumbnail_source(name: str) -> dict | None:
     if not cuts:
         return None
     c = max(cuts, key=lambda c: (c["kills"], -cuts.index(c)))
-    a, b = float(c["row"]["in"]), float(c["row"]["out"])
-    kill = (c["shown"] or [min(max(c["times"][-1], a), b)])[-1]
-    t = max(a, min(kill + AFTER_KILL, b - 0.05))
+    last = (c["shown"] or c["times"])[-1]
+    row = next((r for r in c["rows"] if _shows(r, last)), c["rows"][-1])      # of a split cut: the part with it
+    a, b = float(row["in"]), float(row["out"])
+    t = max(a, min(max(last, a) + AFTER_KILL, b - 0.05))
     if from_video:
-        return {"from": "video", "path": R.video(name), "t": float(c["row"]["start"]) + t - a}
+        return {"from": "video", "path": R.video(name), "t": float(row["start"]) + t - a}
     m = c["moment"]
     clip = Path(load_clips().get(m["clip"], {}).get("path") or "")
     if str(clip) not in ("", ".") and clip.is_file():

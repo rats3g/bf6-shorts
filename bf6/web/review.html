@@ -124,6 +124,9 @@
   .editor video { width: 100%; background: #000; border-radius: 6px; display: block; max-height: 60vh; }
   .timeline { position: relative; height: 34px; margin: 12px 0 4px; background: var(--panel2); border-radius: 5px; cursor: pointer; }
   .timeline .range { position: absolute; top: 0; bottom: 0; background: rgba(79,140,255,.28); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+  .timeline .parts { position: absolute; inset: 0; pointer-events: none; }     /* a split cut's other parts */
+  .timeline .part { position: absolute; top: 0; bottom: 0; background: rgba(79,140,255,.12); border: solid rgba(79,140,255,.5); border-width: 0 2px; }
+  .timeline .gap { position: absolute; top: 0; line-height: 26px; text-align: center; color: var(--warn); font-size: 12px; white-space: nowrap; overflow: hidden; }
   .timeline .def { position: absolute; top: 26px; height: 6px; background: rgba(255,255,255,.15); }
   .timeline .kill { position: absolute; top: 4px; width: 2px; height: 18px; background: var(--bad); }
   .timeline .kill::before { content: ''; position: absolute; inset: -4px -5px; }   /* easier to hit */
@@ -414,8 +417,9 @@ const SORT_KEY = 'bf6-sort:' + location.pathname;
 async function load() {
   const order = localStorage.getItem(SORT_KEY);
   await flushStyle();
-  const seq = stSeq;
+  const seq = stSeq, same = S && sel !== null && S.cutlist[sel] === edCut;
   S = await (await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
+  if (same) edCut = S.cutlist[sel];
   $('title').textContent = 'Short: ' + S.short;
   const r = S.recipe, f = [];
   if (r.kills_min > 1) f.push(r.kills_min + '+ kills');
@@ -702,7 +706,7 @@ async function acceptStreak(streak_id, as_one) {
   offerUndo(`Accepted ${m ? m.streak + '-kill ' : ''}streak` + (as_one ? ' as one cut' : ''),
             () => post('api/cutlist', {items: before}), m && m.id);
 }
-// The last accept, skip or removed cut can be undone (the toast's Undo, U or Ctrl+Z) until the next change.
+// The last accept, skip, removed or split cut can be undone (the toast's Undo, U or Ctrl+Z) until the next change.
 let undo = null;
 function offerUndo(text, run, id) {
   undo = run ? {text, run, id} : null;
@@ -805,6 +809,9 @@ function renderTotal() {
                    (over ? ' · over the 3:00 Shorts limit' : '');
   el.title = over ? 'YouTube Shorts can be at most 3:00 long: longer ones are posted as regular videos' : 'Length of the short (without intro and outro)';
 }
+// A split cut (splitCut) is several cuts of one moment: all of them in the order of their time.
+const partsOf = c => S.cutlist.filter(o => o.moment_id === c.moment_id && !o.missing).sort((a, b) => a.in - b.in);
+function partText(c) { const ps = partsOf(c); return ps.length > 1 ? ` (${ps.indexOf(c) + 1} of ${ps.length})` : ''; }
 let moving = null;     // the cut being dragged (its place in the list)
 function renderCut() {
   const ul = $('cutlist');
@@ -817,7 +824,7 @@ function renderCut() {
       <div class="n" title="Drag to reorder">${c === playing ? '&#9654;' : i + 1}</div>
       ${c.missing ? '<div></div>' : `<img src="${c.thumb}" alt="">`}
       <div>
-        <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons)}</b></div>
+        <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons) + partText(c)}</b></div>
         <div class="sub tabnum" style="color:var(--muted);font-size:12px">${fmt(c.in)} → ${fmt(c.out)} (${(c.out - c.in).toFixed(1)} s)</div>
         ${(c.tracks || []).length > 1 ? `<div style="color:var(--muted);font-size:12px">Audio: ${esc(audioSummary(c))}</div>` : ''}
         <div class="row" onclick="event.stopPropagation()">
@@ -849,10 +856,11 @@ function renderCut() {
 }
 function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist[j], S.cutlist[i]]; if (sel === i) sel = j; else if (sel === j) sel = i; saveCut(); renderCut(); }
 async function removeCut(i) {
+  const what = S.cutlist[i].missing ? 'a missing moment' : about(S.cutlist[i]) + partText(S.cutlist[i]);
   const [c] = S.cutlist.splice(i, 1);
   if (sel === i) sel = null; else if (sel > i) sel--;
   renderCut(); await saveCut(); await load();
-  offerUndo(`Removed ${c.missing ? 'a missing moment' : about(c)} from the cut list`, () => {   // as it was: trims, transition, audio
+  offerUndo(`Removed ${what} from the cut list`, () => {   // as it was: trims, transition, audio
     S.cutlist.splice(i, 0, c); sel = i; renderCut();
     return saveCut();
   });
@@ -864,13 +872,25 @@ function setTr(i, type, dur) {
 function select(i) { stopAll(); sel = i; renderCut(); }
 
 // ------------------------------------------------------------ trim editor
-let vid = null;
+let vid = null, edCut = null;     // the player, and the cut it was last set to
+// To a cut's In. Not when a video that plays is as good as there: Play all runs through a split.
+function toIn(c) {
+  const t = Math.max(0, c.in - c.preview_start);
+  if (vid.paused || Math.abs(vid.currentTime - t) > 0.1) vid.currentTime = t;
+}
 function renderEditor() {
   const ed = $('editor');
   const c = sel !== null ? S.cutlist[sel] : null;
-  if (!c || c.missing) { ed.innerHTML = '<div class="empty">' + (c ? 'This moment no longer exists (clip re-analyzed?). Remove it.' : 'Select a cut to trim it.') + '</div>'; vid = null; return; }
-  if (vid && ed.dataset.id === c.moment_id) { drawTimeline(); renderAudio(); drawStage(); return; }
-  ed.dataset.id = c.moment_id;
+  if (!c || c.missing) { ed.innerHTML = '<div class="empty">' + (c ? 'This moment no longer exists (clip re-analyzed?). Remove it.' : 'Select a cut to trim it.') + '</div>'; vid = edCut = null; return; }
+  if (vid && ed.dataset.id === c.moment_id) {
+    if (c !== edCut) {       // another part of a split cut: the same video, from this part's In
+      edCut = c;
+      if (c !== playing) { vid.pause(); delete vid.dataset.loop; }
+      toIn(c);
+    }
+    drawTimeline(); renderAudio(); drawStage(); return;
+  }
+  ed.dataset.id = c.moment_id; edCut = c;
   const last = $('sv');       // keeps the last cut's picture until this one's first frame
   ed.innerHTML = `
     <div class="stage"><video id="ev" src="${c.preview}" controls preload="auto"></video>
@@ -884,7 +904,8 @@ function renderEditor() {
       <div class="grp"><button class="b" onclick="setOut()">Set Out<span class="kbd">O</span></button>
         <button class="b small" onclick="nudge('out',-0.5)">−0.5</button><button class="b small" onclick="nudge('out',0.5)">+0.5</button></div>
       <div class="grp"><button class="b" onclick="playCut()">Play cut<span class="kbd">P</span></button>
-        <button class="b" onclick="resetCut()">Reset</button></div>
+        <button class="b" onclick="resetCut()">Reset</button>
+        <button class="b" onclick="splitCut()" title="Make two cuts of this one at the playhead, so that what is between them can go">Split here<span class="kbd">X</span></button></div>
     </div>
     <div class="warn" id="ewarn"></div>
     <div class="audio" id="aud"></div>
@@ -894,7 +915,8 @@ function renderEditor() {
   sizeStage();
   for (const ev of ['loadeddata', 'seeked', 'play', 'pause']) vid.addEventListener(ev, drawStage);
   renderAudio();
-  vid.addEventListener('loadedmetadata', () => { vid.currentTime = Math.max(0, c.in - c.preview_start); drawTimeline(); });
+  const v = vid;
+  v.addEventListener('loadedmetadata', () => { if (vid !== v) return; toIn(edCut); drawTimeline(); });
   ['play', 'pause', 'seeked', 'ratechange'].forEach(ev => vid.addEventListener(ev, () => multi(S.cutlist[sel]) && followVideo()));
   vid.addEventListener('timeupdate', () => {
     drawHead();
@@ -921,14 +943,19 @@ function sizeStage() {
 function drawStage() {
   const cv = $('sv'), c = S.cutlist[sel];
   if (!cv || !vid || !own || !c || c.missing) return {};
-  let offset = 0;
-  if (own.data.overlays.kill_counter.mode === 'short')
-    for (const p of S.cutlist.slice(0, sel)) if (!p.missing) offset += p.kill_times.filter(t => t >= p.in && t <= p.out).length;
+  // A split cut's next part goes on where the one before it stopped (as build.plan_short): no
+  // second title card, and the counter counts on.
+  const before = S.cutlist.slice(0, sel).filter(p => !p.missing);
+  let run = before.length;
+  while (run && before[run - 1].moment_id === c.moment_id) run--;
+  const continues = run < before.length;
+  const offset = (own.data.overlays.kill_counter.mode === 'short' ? before : before.slice(run))
+    .reduce((n, p) => n + p.kill_times.filter(t => t >= p.in && t <= p.out).length, 0);
   if (!vid.paused && !drawStage.on) {
     drawStage.on = true;
     requestAnimationFrame(() => { drawStage.on = false; drawStage(); });
   }
-  return drawStyled(cv, vid, own.data, {...c, offset}, abs());
+  return drawStyled(cv, vid, own.data, {...c, offset, continues}, abs());
 }
 window.addEventListener('resize', drawStage);
 // The In and Out handles on the timeline drag with mouse, pen or touch: the video follows the
@@ -963,22 +990,45 @@ function dragHandle(e) {
 function placeRange(c) {   // the range, its handles and the times, without redrawing the timeline
   const tl = $('tl'), l = pct(c, c.in), w = `calc(${pct(c, c.out)} - ${l})`;
   Object.assign(tl.querySelector('.range').style, {left: l, width: w});
+  tl.querySelector('.parts').innerHTML = partsHtml(c);
   tl.querySelector('.hin').style.left = l; tl.querySelector('.hout').style.left = pct(c, c.out);
   $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = (c.out - c.in).toFixed(1) + ' s';
 }
 const abs = () => S.cutlist[sel].preview_start + (vid ? vid.currentTime : 0);
 function pct(c, t) { return ((t - c.preview_start) / (c.preview_end - c.preview_start) * 100).toFixed(3) + '%'; }
+// A split cut's other parts, and what is left out between them.
+function partsHtml(c) {
+  const ps = partsOf(c), at = (a, b) => `left:${pct(c, a)};width:calc(${pct(c, b)} - ${pct(c, a)})`;
+  let html = '', end = null;
+  for (const p of ps.length > 1 ? ps : []) {
+    if (end !== null && p.in > end + 0.05) {
+      const wide = (p.in - end) / (c.preview_end - c.preview_start) * $('tl').clientWidth > 56;
+      html += `<div class="gap" style="${at(end, p.in)}">${wide ? 'left out' : ''}</div>`;
+    }
+    if (p !== c) html += `<div class="part" style="${at(p.in, p.out)}"></div>`;
+    end = Math.max(end, p.out);
+  }
+  return html;
+}
+// What looks wrong with a cut's In and Out. A kill that another part of a split cut shows isn't missed.
+function cutWarning(c) {
+  const others = partsOf(c).filter(p => p !== c), shows = (p, t) => t >= p.in && t <= p.out;
+  const kills = c.kill_times.filter(t => !others.some(p => shows(p, t)));
+  if (kills.length && kills[0] - c.in < 0.5) return 'In point is at or after the first kill.';
+  if (kills.length && c.out <= kills[kills.length - 1]) return 'Out point cuts off the last kill.';
+  return others.some(p => p.in < c.out && p.out > c.in) ? 'Overlaps another part of this cut: those seconds play twice.' : '';
+}
 function drawTimeline() {
   const c = S.cutlist[sel], tl = $('tl'); if (!tl) return;
   tl.innerHTML = `<div class="def" style="left:${pct(c, c.default_in)};width:calc(${pct(c, c.default_out)} - ${pct(c, c.default_in)})" title="default padding"></div>
+    <div class="parts">${partsHtml(c)}</div>
     <div class="range" style="left:${pct(c, c.in)};width:calc(${pct(c, c.out)} - ${pct(c, c.in)})"></div>
     ${c.kill_times.map(k => `<div class="kill" style="left:${pct(c, k)}" data-t="${k}" title="kill at ${fmt(k)}: click to play from 1 s before"></div>`).join('')}
     <div class="head" id="head"></div>
     <div class="hdl hin" style="left:${pct(c, c.in)}" title="Drag to move the In point"></div>
     <div class="hdl hout" style="left:${pct(c, c.out)}" title="Drag to move the Out point"></div>`;
   $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = (c.out - c.in).toFixed(1) + ' s';
-  const lead = c.kill_times[0] - c.in;
-  $('ewarn').textContent = lead < 0.5 ? 'In point is at or after the first kill.' : (c.out <= c.kill_times[c.kill_times.length - 1] ? 'Out point cuts off the last kill.' : '');
+  $('ewarn').textContent = cutWarning(c);
   drawHead();
 }
 function drawHead() { const c = S.cutlist[sel], h = $('head'); if (!h || !vid) return; h.style.left = pct(c, abs()); $('thead').textContent = fmt(abs()); }
@@ -993,7 +1043,33 @@ function clampSave(c) {
 function setIn() { const c = S.cutlist[sel]; c.in = abs(); if (c.in >= c.out) c.out = Math.min(c.preview_end, c.in + 2); clampSave(c); }
 function setOut() { const c = S.cutlist[sel]; c.out = abs(); if (c.out <= c.in) c.in = Math.max(c.preview_start, c.out - 2); clampSave(c); }
 function nudge(which, d) { const c = S.cutlist[sel]; c[which] += d; clampSave(c); vid.currentTime = c[which] - c.preview_start; }
-function resetCut() { const c = S.cutlist[sel]; c.in = c.default_in; c.out = c.default_out; clampSave(c); vid.currentTime = c.in - c.preview_start; }
+function resetCut() {      // a part of a split cut: as far as the parts beside it
+  const c = S.cutlist[sel], ps = partsOf(c), i = ps.indexOf(c);
+  const a = Math.max(c.default_in, ...ps.slice(0, i).map(p => p.out)), b = Math.min(c.default_out, ...ps.slice(i + 1).map(p => p.in));
+  if (b - a < 0.5) { status('No room between the other parts'); return; }
+  c.in = a; c.out = b; clampSave(c); vid.currentTime = c.in - c.preview_start;
+}
+// Two cuts of the selected one at the playhead, played as one until something between them is
+// trimmed away. The second is selected with the playhead where it is: move on and Set In.
+function splitCut() {
+  const c = S.cutlist[sel];
+  if (!vid || !c || c.missing) return;
+  let t = +abs().toFixed(2);
+  while (c.kill_times.some(k => Math.abs(k - t) < 0.005)) t = +(t - 0.01).toFixed(2);     // a kill is in one part only
+  if (t - c.in < 0.5 || c.out - t < 0.5) { status('Split inside the cut, 0.5 s or more from its ends'); return; }
+  stopAll();
+  const i = sel, out = c.out, what = about(c) + partText(c), rest = {...c, in: t, transition: 'cut'};
+  c.out = t;
+  S.cutlist.splice(i + 1, 0, rest);
+  sel = i + 1; edCut = rest;
+  renderCut();
+  saveCut().then(() => offerUndo(`Split ${what} at ${fmt(t)}`, () => {
+    S.cutlist.splice(i + 1, 1);
+    sel = i; edCut = S.cutlist[i]; edCut.out = out;
+    renderCut();
+    return saveCut();
+  }));
+}
 function playCut() { stopAll(); solo = null; renderAudio(); const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
 // Play all: each cut from its In to its Out, in order, in the editor's video (with each cut's
 // audio pick, as the editor plays it), selecting each as it plays. Missing moments are skipped;
@@ -1008,7 +1084,7 @@ function playFrom(i) {
   document.querySelector('.item.sel').scrollIntoView({block: 'nearest'});
   $('playall').innerHTML = '&#9632; Stop';
   delete vid.dataset.loop;
-  const v = vid, go = () => { if (playing !== c) return; v.currentTime = c.in - c.preview_start; v.play().catch(() => {}); watch(); };
+  const v = vid, go = () => { if (playing !== c) return; toIn(c); v.play().catch(() => {}); watch(); };
   if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, {once: true});
   function watch() {   // every frame: on to the next cut at this one's Out
     if (playing !== c || vid !== v) return;
@@ -1518,6 +1594,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'i' || e.key === 'I') setIn();
   else if (e.key === 'o' || e.key === 'O') setOut();
   else if (e.key === 'p' || e.key === 'P') playCut();
+  else if (e.key === 'x' || e.key === 'X') { if (!e.repeat) splitCut(); }
   else if (e.key === ' ') { e.preventDefault(); vid.paused ? vid.play() : vid.pause(); }
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault(); e.stopPropagation();   // a focused video seeks on these itself, much further

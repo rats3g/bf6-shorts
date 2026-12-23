@@ -96,6 +96,16 @@ def test_accepting_one_moment_also_joins_an_overlap(library):
     assert cuts(n)[1] == ("c1_004000", "30.00", "55.00", "cut")
 
 
+def test_accepting_after_a_split_leaves_its_parts_alone(library):
+    n = short("split", "kills_min: 1\npadding: {before: 12, after: 15}\n")
+    parts = [("c1_001000", "0.00", "11.00", ""), ("c1_001000", "12.00", "30.00", "cut")]
+    R.save_cutlist(n, [{"moment_id": m, "in": a, "out": b, "transition": t} for m, a, b, t in parts])
+    assert [c["id"] for c in RV.state(n)["candidates"]] == ["c1_004000", "c1_009000"]
+    RV.post(n, "accept", {"id": "c1_001000"})                              # already there
+    RV.post(n, "accept", {"id": "c1_004000"})                              # would start inside the last part
+    assert cuts(n) == [*parts, ("c1_004000", "30.00", "55.00", "cut")]
+
+
 def test_accept_streak_as_one_cut_replaces_its_moments(library):
     n = short("whole")
     RV.post(n, "accept", {"id": "c1_009000"})

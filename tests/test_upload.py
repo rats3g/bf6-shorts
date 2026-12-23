@@ -113,6 +113,20 @@ def test_trimmed_kills_are_not_counted():
     assert "4 kills in all" in U.suggest(cut, ms)["description"]
 
 
+def test_a_split_cut_counts_once():
+    ms = by_id(moment("a", 3, "M4A1"), moment("b", 4, "M250"))             # kills at 10, 11, 12 (and 13)
+    split = [{"moment_id": "a", "in": "7.00", "out": "10.50"}, {"moment_id": "a", "in": "10.80", "out": "14.00"}]
+    whole = [{"moment_id": "a", "in": "7.00", "out": "14.00"}]
+    b = [{"moment_id": "b", "in": "7.00", "out": "15.00"}]
+    assert U.suggest(split, ms) == U.suggest(whole, ms)
+    assert U.suggest(split, ms)["title"] == "TRIPLE kill with the M4A1 | Battlefield 6"
+    assert U.suggest(split + b, ms) == U.suggest(whole + b, ms)
+    overlapping = [split[0], {**split[1], "in": "9.00"}]                   # the kill at 10 in both
+    assert U.suggest(overlapping, ms)["kills"] == 3
+    assert U.suggest([split[0]], ms)["kills"] == 1                         # the other part removed
+    assert U.suggest([{"moment_id": "x"}, {"moment_id": "x"}], ms)["missing"] == 1
+
+
 def test_long_lists_stay_under_youtubes_limits():
     weapons = [f"Very Long Weapon Name Number {i}" for i in range(40)]
     ms = {}
@@ -203,6 +217,15 @@ def test_for_short_suggests_from_the_cut_list(short):
     assert s["title"] == "2 multi-kills with the M4A1 and SCW-10: quad, triple | Battlefield 6"
     assert s["thumbnail"].startswith("api/thumbnail.jpg?v=") and s["thumbnail_name"] == "s-thumbnail.jpg"
     assert s["thumbnail_from"] == "clip" and s["from_video"] is False
+
+
+def test_the_thumbnail_is_from_the_part_of_a_split_cut_with_the_last_kill(short):
+    R.save_cutlist("s", [{"moment_id": "c1_1500", "in": 13, "out": 18},     # the quad's kills: 10, 11, 12, 13
+                         {"moment_id": "c1_1000", "in": 8, "out": 10.5}, {"moment_id": "c1_1000", "in": 12.5, "out": 15}])
+    assert U.thumbnail_time("s") == ("clip", pytest.approx(13 + U.AFTER_KILL))
+    R.video("s").write_bytes(b"video")
+    B.write_timeline("s", R.load_short("s")["cutlist"], [0, 5, 7.5])
+    assert U.thumbnail_time("s") == ("video", pytest.approx(7.5 + 13 - 12.5 + U.AFTER_KILL))
 
 
 def test_thumbnail_text_starts_as_the_name_and_is_kept(short):

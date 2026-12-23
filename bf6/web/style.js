@@ -227,8 +227,8 @@ function styleDiff(base, data) {
 
 // Draws the video's current frame on the canvas as build.py would render it: framing_filters'
 // framing, then cut_filters' title card, kill counter and watermark, in output pixels.
-// cut: {in, out, kill_times, label, kills, weapons, offset: kills counted before this cut}, t: the
-// time in the clip. Returns which timed texts show: {title, counter}.
+// cut: {in, out, kill_times, label, kills, weapons, offset: kills counted before this cut, continues:
+// the next part of a split cut}, t: the time in the clip. Returns which timed texts show: {title, counter}.
 const FEED_BOX = [0.72, 0.035, 0.995, 0.19];     // build.FEED_BOX
 const STYLE_FONT = '"Segoe UI", "DejaVu Sans", Arial, sans-serif';     // build.FONT_CANDIDATES, bold
 function drawStyled(canvas, video, d, cut, t) {
@@ -268,7 +268,7 @@ function drawStyled(canvas, video, d, cut, t) {
   };
   const tc = d.title_cards, kc = d.overlays.kill_counter, wm = d.overlays.watermark, rel = t - cut.in;
   const td = Math.min(+tc.duration || 2, cut.out - cut.in);
-  if (tc.enabled && rel > -0.05 && rel < td) {      // the video may stop a frame before In
+  if (tc.enabled && !cut.continues && rel > -0.05 && rel < td) {      // the video may stop a frame before In
     const label = cut.label.charAt(0).toUpperCase() + cut.label.slice(1).toLowerCase();
     const vals = {label, kills: cut.kills, weapons: cut.weapons.replace(/;/g, ',')};
     const str = String(tc.text || '').replace(/\{\{|\}\}|\{(label|kills|weapons)\}/g, (m, f) => f ? vals[f] : m[0]);

@@ -243,6 +243,118 @@ def test_drag_the_in_and_out_points_on_the_timeline(page: Page, review):
     assert cutlist(review)[0]["in"] == f"{c['in']:.2f}"                    # clicks don't move In or Out
 
 
+def playhead(page: Page) -> float:
+    page.wait_for_function("() => !vid.seeking")
+    return page.evaluate("() => +abs().toFixed(2)")
+
+
+def seek(page: Page, t: float):
+    page.evaluate("t => { vid.currentTime = t - S.cutlist[sel].preview_start; }", t)
+    assert abs(playhead(page) - t) < 0.05
+
+
+def test_split_a_cut_and_leave_the_middle_out(page: Page, review):
+    accept_all(review)                                                    # the triple: 7-17, kills at 10, 12.5, 15
+    open_cut(page, review, 0)
+    items, total, toast = page.locator(".item"), page.locator("#cuttotal"), page.locator("#toast")
+    seek(page, 13)
+    page.get_by_role("button", name="Split here").click()
+    expect(items).to_have_count(4)
+    expect(items.nth(0)).to_contain_text("triple · M4A1; M67 (1 of 2)")
+    expect(items.nth(1)).to_contain_text("triple · M4A1; M67 (2 of 2)")
+    expect(items.nth(2)).not_to_contain_text("of 2")
+    expect(total).to_have_text("4 cuts · 26.0 s")                         # nothing left out yet
+    expect(items.nth(1)).to_have_class(re.compile(r"\bsel\b"))
+    assert playhead(page) == 13                                           # the playhead stays: on to the In point
+    expect(toast).to_contain_text("Split triple · M4A1; M67 at 0:13.0")
+    rows = lambda: [(r["in"], r["out"], r["transition"], r["audio"]) for r in cutlist(review)[:2]]  # noqa: E731
+    wait_until(lambda: rows() == [("7.00", "13.00", "", ""), ("13.00", "17.00", "cut", "")], what="the split")
+
+    seek(page, 14.2)
+    page.keyboard.press("i")
+    wait_until(lambda: rows()[1][0] == "14.20", what="the middle left out")
+    expect(total).to_have_text("4 cuts · 24.8 s")
+    expect(page.locator("#tl .part")).to_have_count(1)                    # the other part, and what is left out
+    expect(page.locator("#tl .gap")).to_have_count(1)
+    expect(page.locator("#ewarn")).to_have_text("")                       # the kills before are in the first part
+
+    items.nth(0).click()                                                  # each part opens at its own In
+    assert playhead(page) == 7
+    expect(page.locator("#tout")).to_have_text("0:13.0")
+    expect(page.locator("#ewarn")).to_have_text("")
+    items.nth(1).click()
+    assert playhead(page) == 14.2
+    page.locator("#aud input[type=checkbox]").nth(3).check()              # and has its own audio pick
+    wait_until(lambda: [r[3] for r in rows()] == ["", "Battlefield+Mic"], what="one part's audio pick")
+
+    page.reload()                                                         # as saved
+    expect(items.nth(1)).to_contain_text("(2 of 2)")
+    page.wait_for_function("() => window.ev && ev.readyState >= 1")
+    assert playhead(page) == 14.2
+    page.get_by_role("button", name="Reset").click()                      # back, but not into the other part
+    wait_until(lambda: [r[:2] for r in rows()] == [("7.00", "13.00"), ("13.00", "17.00")], what="the reset part")
+    page.locator(".controls .grp").nth(0).get_by_role("button", name="−0.5").click()
+    expect(page.locator("#ewarn")).to_contain_text("play twice")
+
+    items.nth(1).get_by_role("button", name="Remove").click()             # one part left: a cut like any other
+    expect(toast).to_contain_text("Removed triple · M4A1; M67 (2 of 2)")
+    expect(items).to_have_count(3)
+    expect(items.nth(0)).not_to_contain_text("of 2")
+    expect(page.locator("#nc")).to_have_text("(0)")                       # still used
+
+
+def test_undo_a_split_and_where_a_split_can_go(page: Page, review):
+    accept_all(review)
+    before = cutlist(review)
+    open_cut(page, review, 0)
+    items = page.locator(".item")
+    page.keyboard.press("x")                                              # at the In point: nothing to split off
+    expect(page.locator("#status")).to_contain_text("Split inside the cut")
+    expect(items).to_have_count(3)
+    seek(page, 12.5)                                                      # on a kill: it's in the second part only
+    page.keyboard.press("x")
+    expect(items).to_have_count(4)
+    wait_until(lambda: [r["out"] for r in cutlist(review)][0] == "12.49", what="the split before the kill")
+    expect(page.locator("#toast")).to_be_visible()
+    page.keyboard.press("u")
+    expect(items).to_have_count(3)
+    expect(items.nth(0)).to_have_class(re.compile(r"\bsel\b"))
+    wait_until(lambda: cutlist(review) == before, what="the cut in one piece")
+    assert abs(playhead(page) - 12.5) < 0.05                              # still where it was
+
+
+def test_play_all_runs_through_a_split_cut(page: Page, review):
+    quad = accept_all(review)[2]
+    part = {"moment_id": quad["moment_id"], "transition": "", "audio": ""}
+    api(review, "api/cutlist", {"items": [{**part, "in": 19, "out": 20}, {**part, "in": 20, "out": 21},
+                                          {**part, "in": 24, "out": 25}]})
+    page.goto(review.url + "#cut")
+    page.evaluate("""() => { window.seen = []; window.seeks = [];
+      setInterval(() => { const p = document.querySelector('.item.playing'); if (!p) return;
+        if (window.seen[window.seen.length - 1] !== +p.dataset.i) window.seen.push(+p.dataset.i); }, 20);
+      document.addEventListener('seeking', e => { if (e.target.id === 'ev') window.seeks.push(+abs().toFixed(1)); }, true); }""")
+    page.locator("#playall").click()
+    page.wait_for_function("() => window.seen.length === 3 && !document.querySelector('.item.playing')", timeout=20000)
+    assert page.evaluate("window.seen") == [0, 1, 2]
+    seeks = page.evaluate("window.seeks")
+    assert 24 in seeks and 20 not in seeks                                # past the gap, not where the two parts meet
+    assert abs(playhead(page) - 25) < 0.3
+
+
+def test_the_preview_goes_on_in_the_next_part_of_a_split_cut(page: Page, review):
+    cuts = accept_all(review)
+    api(review, "api/cutlist", {"items": [{**cuts[0], "out": 13}, {**cuts[0], "in": 14}, cuts[1]]})
+    api(review, "api/style_changes", {"changes": {"overlays": {"kill_counter": {"enabled": True}}, "title_cards": {"enabled": True}}})
+    open_cut(page, review, 0)
+    page.evaluate("() => { const f = drawStyled; window.drawStyled = (cv, v, d, cut, t) => { window.drawn = [cut.offset, cut.continues]; return f(cv, v, d, cut, t); }; }")
+    want = [[0, False], [2, True], [0, False]]                            # kills counted before it, and no title again
+    for i, w in enumerate(want):
+        page.locator(".item").nth(i).click()
+        page.wait_for_function("() => vid.readyState >= 2 && !vid.seeking")
+        page.evaluate("drawStage()")
+        assert page.evaluate("window.drawn") == w, i
+
+
 def test_play_all_plays_the_cuts_in_order_then_stops(page: Page, review):
     cuts = accept_all(review)
     items = [{"moment_id": c["moment_id"], "in": c["in"], "out": round(c["in"] + 1.5, 2), "transition": "",
