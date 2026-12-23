@@ -755,6 +755,19 @@ def status(since: int = 0) -> dict:
             "counts": counts(), "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
 
 
+_old_page_asks = itertools.count(1)
+
+
+def reload_old_page(st: dict) -> dict:
+    """status() for a page of v0.12.0 or earlier that was open while the tool was updated. Such a page only
+    loads again when it saw the update end, which it mostly missed (the tool stops at once), and then
+    another version. So it's told that an update ended, each time by a version that looks a little
+    different (spaces, which don't show): it loads again, as this version's page, the second time it asks."""
+    n = next(_old_page_asks)
+    done = {"id": f"reload-{n}", "lane": "update", "title": "", "state": "done", "last": "", "error": "", "progress": None}
+    return {**st, "version": st["version"] + " " * (n % 100), "jobs": {**st["jobs"], "update": done}}
+
+
 # ---------------------------------------------------------------- the phone page
 def _build_of(name: str) -> dict | None:
     job = JOBS.builds.get(name)
@@ -892,7 +905,10 @@ class Handler(Replies):
             if path == "/api/ping":
                 return self._json({"app": APP_ID, "root": str(ROOT), "version": U.current()})
             if path == "/api/home":
-                return self._json(status(int(q.get("log", 0) or 0)))
+                since = int(q.get("log", 0) or 0)
+                st = status(since)
+                # This version's page says it loads again by itself; one that doesn't, and has asked before, is older.
+                return self._json(reload_old_page(st) if since and "reloads" not in q else st)
             if path == "/api/library":
                 return self._json(library())
             if path == "/api/match":

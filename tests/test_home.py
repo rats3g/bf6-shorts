@@ -1314,3 +1314,25 @@ def test_a_cancelled_build_never_was(server, monkeypatch):
         H.JOBS.stop_build("a")
     done.stop.too_late = False
     H.JOBS.stop_build("a")
+
+
+def test_a_page_from_before_an_update_loads_again(server):
+    """Pages up to v0.12.0 load again after they saw an update end and then another version. One that was
+    open while the tool was updated is given both, whatever it saw before (reload_old_page)."""
+    for seen in ({"id": 7, "state": "running"}, None):       # it saw the update run, or was asleep in the background
+        version, restarting, reloads_after = "v0.11.0", None, None
+        for n in range(1, 5):                                # poll() and finished() of those pages
+            st, s = call(server + "api/home?log=12")
+            assert st == 200 and s["version"].strip() == H.U.current()
+            version = s["version"]
+            if restarting and version != restarting:
+                reloads_after = n
+                break
+            j = s["jobs"]["update"]
+            if j and seen and (seen["id"] != j["id"] or seen["state"] == "running") and j["state"] == "done":
+                restarting = version
+            seen = j and {"id": j["id"], "state": j["state"]}
+        assert reloads_after and reloads_after <= 3
+    for path in ("api/home", "api/home?reloads=1&log=0", "api/home?reloads=1&log=12", "api/home?log=0"):   # this version's page
+        s = call(server + path)[1]
+        assert s["version"] == H.U.current() and not s["jobs"]["update"]

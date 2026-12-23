@@ -341,7 +341,7 @@ async function poll() {
   clearTimeout(pollT);
   const was = H && H.version;
   try {
-    H = await (await fetch('/api/home?log=' + logSeq)).json();
+    H = await (await fetch('/api/home?reloads=1&log=' + logSeq)).json();
   } catch (e) {
     // The tool stops as soon as an update is installed: often before this page has seen it done.
     if (H && running(H.jobs.update)) restarting = true;

@@ -40,6 +40,9 @@ pwsh packaging/build.ps1                          # Windows build -> build/dist/
 .venv\Scripts\python packaging\test_update_exe.py build\dist\bf6-shorts   # the built exe updating itself
 ```
 
+Updating the published releases can be tried without a Windows PC: the *Published update* workflow
+(packaging/test_published_update.py; it also runs on a push that changes that script).
+
 ## In the cloud (Linux)
 
 When not on the owner's PC (Claude Code on the web, or a Claude chat), this replaces the
@@ -85,7 +88,8 @@ Windows paths and Edge above and below:
 - The updater (bf6/update.py) that runs is the installed release's, so a release can't fix
   its own updater. Change it carefully and keep packaging/test_update_exe.py passing. After
   it swaps the program files, the old process must not import anything (PyInstaller reads
-  modules from the exe): import what you need up front.
+  modules from the exe): import what you need up front. The page that is open then is the old release's
+  too: `home.reload_old_page` makes it load again. Keep that, and what those pages read of `api/home`.
 - One server (bf6/home.py) serves the home page, `/short/<name>/` (review.html), `/kills/`
   (kills.html), `/presets/` (presets.html, recipes and styles), `/weapons/` (weapons.html, bf6/rename.py) and `/disk/` (disk.html, bf6/disk.py); `review` and `review-kills` start it at their page. Page JS uses relative
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
