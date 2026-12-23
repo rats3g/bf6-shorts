@@ -297,7 +297,7 @@ def fmt_duration(s: float) -> str:
     s = max(0, int(round(s)))
     if s < 60:
         return f"{max(s, 1)} s"
-    if s < 3600:
+    if s < 3570:            # from here on it rounds to an hour
         return f"{round(s / 60)} min"
     h, m = divmod(round(s / 60), 60)
     return f"{h} h {m} min" if m else f"{h} h"

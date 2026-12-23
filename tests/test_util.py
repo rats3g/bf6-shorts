@@ -32,7 +32,7 @@ def test_fmt_time():
 
 
 @pytest.mark.parametrize("secs, text", [(0, "1 s"), (30, "30 s"), (90, "2 min"), (125, "2 min"),
-                                        (3600, "1 h"), (5400, "1 h 30 min")])
+                                        (3569, "59 min"), (3570, "1 h"), (3599, "1 h"), (3600, "1 h"), (5400, "1 h 30 min")])
 def test_fmt_duration(secs, text):
     assert fmt_duration(secs) == text
 
