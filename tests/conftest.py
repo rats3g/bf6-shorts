@@ -24,6 +24,7 @@ os.environ["BF6_RECYCLE"] = "0"
 sys.path.insert(0, str(REPO))
 
 import pytest  # noqa: E402
+from filelock import FileLock  # noqa: E402
 
 
 def free_port() -> int:
@@ -45,10 +46,19 @@ def wait_until(check, timeout: float = 15.0, what: str = "condition"):
 
 
 @pytest.fixture(scope="session")
-def library(tmp_path_factory) -> Path:
-    """The synthetic library (two test-pattern clips, three moments, short 'demo'), made once."""
+def library(tmp_path_factory, worker_id) -> Path:
+    """The synthetic library (two test-pattern clips, three moments, short 'demo'), made once:
+    with pytest -n, the first worker to need it makes it and the others wait for that one."""
     from dev.synthetic import sandbox
-    return sandbox(tmp_path_factory.mktemp("synthetic") / "lib")
+    if worker_id == "master":            # not running in parallel
+        return sandbox(tmp_path_factory.mktemp("synthetic") / "lib")
+    shared = tmp_path_factory.getbasetemp().parent / "synthetic"       # the workers' common folder
+    done = shared / "done"
+    with FileLock(f"{shared}.lock"):
+        if not done.exists():            # sandbox() starts over if an earlier try failed
+            sandbox(shared / "lib")
+            done.touch()
+    return shared / "lib"
 
 
 @pytest.fixture
