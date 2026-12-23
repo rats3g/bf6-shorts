@@ -164,6 +164,19 @@ def test_a_click_before_the_page_has_loaded_counts(page: Page, review, button, h
     expect(page.locator("#cutlist .item")).to_have_count(3)
 
 
+def test_build_clicked_before_the_page_has_loaded_builds(page: Page, review):
+    accept_all(review)
+    held, asked = [], []
+    page.route("**/api/state*", held.append)
+    page.route("**/api/build", lambda route: (asked.append(route.request.method), route.fulfill(json={"job": None, "built": None, "video": None})))
+    page.goto(review.url)
+    wait_until(lambda: page.evaluate("1") and held, what="the page asking for its data")
+    page.locator("#buildbtn").click()
+    assert asked == []
+    held[0].continue_()
+    wait_until(lambda: page.evaluate("1") and asked == ["POST"], what="the build")
+
+
 def test_transition_length_only_for_a_transition_with_a_length(page: Page, review):
     accept_all(review)
     page.goto(review.url + "#cut")

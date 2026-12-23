@@ -580,7 +580,7 @@ async function post(url, body) {
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
 }
-let early = null;      // a tab or Customize clicked before the first load: done after it
+let early = null;      // a tab, Customize or Build clicked before the first load: done after it
 function show(t) {
   if (deleted) return;
   if (!S) { early = () => show(t); return; }
@@ -1319,6 +1319,7 @@ function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; re
 async function refreshBuild() { applyBuild(await (await req('api/build')).json()); }
 async function build(e) {
   if (e.detail > 1) return;      // a double-click must not take it out of the line again
+  if (!S) { early = () => build(e); return; }
   const wait = S.job && S.job.state === 'waiting';
   if (!wait) {
     await flushStyle();
