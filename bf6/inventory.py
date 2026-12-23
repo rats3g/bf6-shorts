@@ -103,7 +103,8 @@ def grown(path: Path, size: int, entry: dict, info: dict) -> bool:
 def being_written(path: Path, mtime: float) -> bool:
     """Changed in the last minute, or open for writing in another program (Windows only: there the
     time of a file isn't kept up to date while it's written)."""
-    return 0 <= time.time() - mtime < SETTLED or _open_for_writing(path)
+    # Either way: a file's time can be a little ahead of this clock (Windows, another PC's drive).
+    return abs(time.time() - mtime) < SETTLED or _open_for_writing(path)
 
 
 def _open_for_writing(path: Path) -> bool:

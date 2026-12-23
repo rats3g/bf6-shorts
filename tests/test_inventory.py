@@ -53,7 +53,7 @@ def folder(tmp_path):
 def look(folder) -> dict:
     """Stage 1 on the folder: {"active": names, "unreadable": {name: why}, "probed": names}."""
     for f in folder.iterdir():                       # finished a while ago, unless a test says when
-        if 0 <= time.time() - f.stat().st_mtime < I.SETTLED:
+        if abs(time.time() - f.stat().st_mtime) < I.SETTLED:
             os.utime(f, (int(time.time()) - 600,) * 2)
     probed, real = [], I.ffprobe
     I.ffprobe = lambda path: (probed.append(path.name), real(path))[1]
@@ -307,6 +307,14 @@ def test_a_recording_still_being_written_waits_for_the_next_run(folder, analysis
     assert analysis() == before and not I.load_clips()[cid]["missing"]
     written(f, recording)
     assert list(analysis()) == [cid]
+
+
+@pytest.mark.parametrize("ago, writing", [(0, True), (59, True), (61, False), (-2, True), (-86400, False)])
+def test_changed_in_the_last_minute(tmp_path, ago, writing):
+    """Also when the file's clock is a little ahead; one far ahead is just wrong."""
+    f = tmp_path / "a.mkv"
+    f.write_bytes(b"x")
+    assert I.being_written(f, time.time() - ago) is writing
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows says who has a file open")
