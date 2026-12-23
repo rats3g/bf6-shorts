@@ -22,7 +22,8 @@ from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
-from .util import CMD, ROOT, WORK, Progress, atomic_write_json, find_tool, load_config, log, read_json, run
+from .util import (CMD, ROOT, WORK, Progress, atomic_write_json, find_tool, load_config, log, read_json, replace_file,
+                   run)
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -548,7 +549,7 @@ def build_short(name: str) -> Path:
     finish_audio(joined, final_tmp, style)
     prog.step()
     final = d / f"{name}.mp4"
-    os.replace(final_tmp, final)
+    replace_file(final_tmp, final)
     write_timeline(name, [{**sg, "moment_id": sg["id"]} for sg in segs],
                    timeline(durs, trans)[first:first + len(segs)], made_from)
     shutil.rmtree(tmpdir, ignore_errors=True)

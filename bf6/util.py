@@ -108,6 +108,19 @@ def load_config() -> dict:
 
 
 # ---------------------------------------------------------------- atomic IO
+def replace_file(src: Path, dst: Path, wait: float = 3.0):
+    """os.replace, trying for a moment: Windows refuses while dst is open, such as in a page that
+    is loading, a virus scanner or OneDrive."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.05)
+
+
 def atomic_write_bytes(path: Path, data: bytes):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -116,7 +129,7 @@ def atomic_write_bytes(path: Path, data: bytes):
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    replace_file(tmp, path)
 
 
 def atomic_write_text(path: Path, text: str):

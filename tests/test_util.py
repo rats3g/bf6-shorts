@@ -1,7 +1,10 @@
+import os
+import threading
 from datetime import datetime, timedelta
 
 import pytest
 
+from bf6 import util
 from bf6.util import Progress, fmt_duration, fmt_time, parse_dt, parse_since
 
 
@@ -72,3 +75,21 @@ def test_a_single_clip_source_can_be_written_without_a_list(monkeypatch, tmp_pat
 @pytest.mark.parametrize("t, text", [(59.97, "1:00.0"), (59.94, "0:59.9"), (119.99, "2:00.0")])
 def test_a_time_just_under_a_minute_rounds_up_to_it(t, text):
     assert fmt_time(t) == text          # it was 0:60.0
+
+
+def test_a_save_waits_while_something_reads_the_file(monkeypatch, tmp_path):
+    """Windows won't replace a file that is open: a page loading kills.csv, a virus scanner or
+    OneDrive at that moment made the save fail, and with it the analysis."""
+    f = tmp_path / "kills.csv"
+    f.write_text("old")
+    reader = open(f)
+    if os.name != "nt":
+        replace = os.replace
+        def as_windows(src, dst):
+            if not reader.closed:
+                raise PermissionError(13, "Access is denied", str(src), None, str(dst))
+            replace(src, dst)
+        monkeypatch.setattr(os, "replace", as_windows)
+    threading.Timer(0.3, reader.close).start()
+    util.atomic_write_text(f, "new")
+    assert f.read_text() == "new"
