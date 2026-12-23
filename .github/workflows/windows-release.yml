@@ -1,14 +1,26 @@
 # Builds the Windows release (bf6-shorts.exe with Python, ffmpeg and Tesseract) with
 # packaging/build.ps1, after the unit tests, and tests its updater before publishing.
 #   - Push a tag like v0.1.0: builds and publishes a GitHub Release with the zip attached.
-#   - Run it by hand (Actions tab > Windows release > Run workflow): builds only; the
-#     result is a workflow artifact kept for 7 days.
+#   - Run it by hand (Actions tab > Windows release > Run workflow) on main with a version:
+#     the same, and it makes the tag itself, once everything passed. For where tags can't be
+#     pushed, such as a Claude cloud session.
+#   - Run it by hand without a version: builds only; the result is a workflow artifact kept
+#     for 7 days.
 name: Windows release
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like v0.11.0 (empty: build only)"
+        required: false
+        default: ""
+      summary:
+        description: "One line for the tag's message (what's new)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -16,7 +28,23 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # The version to publish; empty for a build only.
+      RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
     steps:
+      - name: Check the version (manual releases)
+        if: github.event_name == 'workflow_dispatch' && env.RELEASE != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Releases are made from main, not $GITHUB_REF"
+          [[ "$RELEASE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Not a version like v0.11.0: $RELEASE"
+          # Every tag that starts with the version; fails if GitHub can't be asked.
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE" --jq '.[].ref')
+          if grep -qxF "refs/tags/$RELEASE" <<< "$tags"; then fail "$RELEASE already exists"; fi
+
       - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v6
@@ -37,7 +65,7 @@ jobs:
       - name: Build
         shell: pwsh
         env:
-          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+          VERSION: ${{ env.RELEASE || 'dev' }}
         run: ./packaging/build.ps1 -Version $env:VERSION -Python python
 
       # The built exe updates itself to a newer test release (see the script). A release
@@ -45,20 +73,33 @@ jobs:
       - name: Test the updater
         run: python packaging/test_update_exe.py build/dist/bf6-shorts
 
-      - name: Upload build (manual runs)
-        if: github.ref_type != 'tag'
+      - name: Upload build (no version)
+        if: env.RELEASE == ''
         uses: actions/upload-artifact@v4
         with:
           name: bf6-shorts-dev-win64
           path: build/dist/
           retention-days: 7
 
-      - name: Publish release (tags)
-        if: github.ref_type == 'tag'
+      # The same kind of tag as one pushed by hand: annotated, on the commit that was built.
+      # A tag pushed with the workflow's own token doesn't start this workflow again.
+      - name: Tag (manual releases)
+        if: github.event_name == 'workflow_dispatch' && env.RELEASE != ''
+        shell: bash
+        env:
+          SUMMARY: ${{ inputs.summary }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$RELEASE" -m "$RELEASE${SUMMARY:+: $SUMMARY}" "$GITHUB_SHA"
+          git push origin "refs/tags/$RELEASE"
+
+      - name: Publish release
+        if: env.RELEASE != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create $env:GITHUB_REF_NAME
-          "build/bf6-shorts-$env:GITHUB_REF_NAME-win64.zip"
-          --title $env:GITHUB_REF_NAME --generate-notes
+          gh release create $env:RELEASE
+          "build/bf6-shorts-$env:RELEASE-win64.zip"
+          --verify-tag --title $env:RELEASE --generate-notes

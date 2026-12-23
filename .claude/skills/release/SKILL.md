@@ -47,6 +47,17 @@ git tag -a vX.Y.Z -m "vX.Y.Z: <one-line summary>"
 git push origin vX.Y.Z
 ```
 
+In a cloud session tags can't be pushed (403). There, with the release's commit on `main` and
+its tests green, start the workflow with the version instead; it makes the tag once the build
+and its tests pass (nothing is published if they fail, so the same version can be tried again):
+
+```bash
+gh api -X POST repos/rats3g/bf6-shorts/actions/workflows/windows-release.yml/dispatches -f ref=main -f 'inputs[version]=vX.Y.Z' \
+  -f 'inputs[summary]=<one-line summary>'
+```
+
+Never make the release on GitHub's Releases page: users would be offered one without a zip.
+
 ## 5. Wait for the build
 
 ```powershell
@@ -77,6 +88,9 @@ gh release edit vX.Y.Z --notes-file <scratch>\notes.md
 ```
 
 Users of v0.2.0 or earlier have no updater: they update by hand once (README, *Updating*).
+
+In a cloud session use `gh api` (`gh release` and `gh run watch` may be refused) and check that
+the zip is there with its size and digest; the exe can't run on Linux, so say that wasn't done.
 
 ## 7. Report
 
