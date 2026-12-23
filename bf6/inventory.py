@@ -27,13 +27,12 @@ def discover(sources: list[str], exclude: list[str], extensions: list[str]) -> l
     for src in sources:
         raw = _expand(src)
         found: list[Path] = []
-        if GLOB_CHARS & set(raw):
-            pattern = raw if Path(raw).is_absolute() else str(ROOT / raw)
-            found = [Path(p) for p in glob.glob(pattern, recursive=True) if Path(p).is_file()]
+        p = Path(raw)
+        if not p.is_absolute():
+            p = ROOT / p
+        if GLOB_CHARS & set(raw) and not ("[" in raw and os.path.exists(p)):   # a real "Clips [BF6]" is no pattern
+            found = [Path(f) for f in glob.glob(str(p), recursive=True) if Path(f).is_file()]
         else:
-            p = Path(raw)
-            if not p.is_absolute():
-                p = ROOT / p
             if p.is_dir():
                 found = [c for c in p.iterdir() if c.is_file() and c.suffix.lower() in exts]
             elif p.is_file():
