@@ -814,6 +814,40 @@ def test_filter_candidates_by_size_and_weapon(page: Page, review):
     expect(badges).to_have_text(["triple", "single"])
 
 
+def test_the_header_fits_in_half_a_screen(page: Page, review):
+    """Two lines, with Build and Sequel, the filter text and Restore skipped all in view."""
+    accept_all(review)
+    items = api(review, "api/state")["cutlist"]
+    api(review, "api/cutlist", {"items": [items[0], items[2]]})
+    api(review, "api/skip", {"id": items[1]["moment_id"]})
+    f = review.short / "recipe.yaml"
+    f.write_text("kills_min: 1\nstreak_min: 2\nweapons: [M4A1, B36A4, SCW-10]\nstyle: vertical-1080p\n", encoding="utf-8")
+    page.set_viewport_size({"width": 900, "height": 500})
+    open_cut(page, review, 0)
+    # As once it's built: the date, Build again and Sequel make the header its widest.
+    page.evaluate("applyBuild({job: null, video: null, built: {built: '2026-12-23T02:25:00', file: 'demo.mp4', size: 1, stale: false}})")
+    page.evaluate("$('tab-v').hidden = false")
+    box = lambda s: page.locator(s).bounding_box()  # noqa: E731
+    restore = page.locator("#filter").get_by_role("button", name="Restore 1 skipped")
+    expect(page.locator("#filter")).to_contain_text("streaks of 2+ · M4A1, B36A4, SCW-10")
+    expect(page.locator("#bstat")).to_contain_text("Built ")
+    expect(page.locator("#sequelbtn")).to_be_visible()
+    for b in (box("#buildbtn"), box("#sequelbtn"), box("#filter"), box("#bstyle"), restore.bounding_box()):
+        assert b["x"] >= 0 and b["x"] + b["width"] <= 900 and b["y"] + b["height"] <= box("header")["height"], b
+    assert box("#tab-c")["y"] == box("#tab-l")["y"] == box("#tab-v")["y"]          # side by side
+    assert box("header")["height"] < 110                                         # two lines
+    page.locator("#side-s").click()                                              # what sticks stays right under it
+    page.evaluate("scrollTo(0, 600)")
+    page.wait_for_function("() => scrollY > 400")
+    assert abs(box(".shead")["y"] - box("header")["height"]) < 1.5
+
+    page.set_viewport_size({"width": 1600, "height": 700})                       # room enough: one line
+    page.wait_for_function("() => document.querySelector('header').offsetHeight < 70")
+    page.evaluate("status('Undone: Removed triple · M4A1; M67 from the cut list')")
+    assert box("header")["height"] < 70                                          # a passing text doesn't change that
+    restore.click(trial=True)
+
+
 def test_moments_used_in_another_short_are_marked_and_can_be_hidden(page: Page, review):
     quad = next(m for m in api(review, "api/state")["candidates"] if m["label"] == "quad")
     other = review.root / "shorts" / "friday night"

@@ -9,26 +9,39 @@
   :root {
     --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
     --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b;
+    --head: 58px;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel);
+  /* One line where it fits, else Build and what goes with it move to a second one (and the filter
+     text, in a very narrow window, to one of its own). What sticks under it uses its height,
+     --head (set in the script). */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 18px; background: var(--panel);
            border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
   header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+  .name { max-width: 100%; }
   .name, .name form { display: flex; align-items: center; gap: 6px; }
   .name input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; width: 240px; }
   .name .bad { color: var(--bad); font-size: 12px; }
+  .tabs { white-space: nowrap; }
   .tabs button { background: none; border: 0; color: var(--muted); padding: 8px 12px; font: inherit; cursor: pointer;
                  border-bottom: 2px solid transparent; }
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-  .filter { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .filter { color: var(--muted); font-size: 12px; flex: 3 1 170px; text-align: right; }
+  .filter:empty { display: none; }
+  .filter button.lnk { white-space: nowrap; }
   button.lnk { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
   button.lnk:hover { text-decoration: underline; }
-  #status { font-size: 12px; color: var(--muted); min-width: 60px; text-align: right; }
+  /* These two texts change all the time: they count with a fixed width, so that the header doesn't
+     go to two lines and back, and take the room there is. */
+  #status, #bstat { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #status { flex: 1 1 0; width: 0; min-width: 60px; }
+  #bstat { flex: 1 1 0; width: 0; min-width: 155px; max-width: 340px; }
+  @media (max-width: 700px) { #status:empty { display: none; } }
   main { padding: 18px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; scroll-margin: 70px 0 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; scroll-margin: calc(var(--head) + 12px) 0 12px; }
   .card.kf { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .card .media { position: relative; aspect-ratio: 16/9; background: #000; cursor: pointer; overflow: hidden;
                  border-radius: 7px 7px 0 0; }
@@ -107,7 +120,7 @@
   .cuthead .cuttotal { margin: 0; }
   .item.playing { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok) inset; }
   .item.playing .n { color: var(--ok); }
-  .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; position: sticky; top: 70px; }
+  .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; position: sticky; top: calc(var(--head) + 12px); }
   .editor video { width: 100%; background: #000; border-radius: 6px; display: block; max-height: 60vh; }
   .timeline { position: relative; height: 34px; margin: 12px 0 4px; background: var(--panel2); border-radius: 5px; cursor: pointer; }
   .timeline .range { position: absolute; top: 0; bottom: 0; background: rgba(79,140,255,.28); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
@@ -156,11 +169,12 @@
           border-radius: 8px; padding: 18px 20px; font-size: 15px; }
   #gone a { color: var(--accent); }
   #offline { background: #4a2020; border-bottom: 1px solid var(--bad); padding: 9px 18px; font-size: 14px; }
-  .build { display: flex; align-items: center; gap: 10px; }
+  .build { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 10px; }
+  .build button { white-space: nowrap; }
   .build label { color: var(--muted); font-size: 13px; }
   .build select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
                   padding: 4px 6px; font: inherit; font-size: 13px; }
-  #bstat { font-size: 12px; color: var(--muted); max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bstat:empty { display: none; }
   #bstat.bad { color: var(--bad); } #bstat.warn { color: var(--warn); }
   .bar { width: 120px; height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
   .bar[hidden] { display: none; }
@@ -211,7 +225,7 @@
   .side { display: flex; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
   .side button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 6px 12px; font: inherit; cursor: pointer; }
   .side button.on { color: var(--text); border-bottom-color: var(--accent); }
-  .shead { position: sticky; top: 58px; z-index: 3; background: var(--bg); padding: 4px 0 8px; display: flex; flex-direction: column; gap: 8px; }
+  .shead { position: sticky; top: var(--head); z-index: 3; background: var(--bg); padding: 4px 0 8px; display: flex; flex-direction: column; gap: 8px; }
   .shead .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .shead .grow { flex: 1; }
   .shead .sub { color: var(--muted); font-size: 12px; }
@@ -253,8 +267,8 @@
     <button id="tab-v" onclick="show('v')" hidden>Video</button>
   </div>
   <div class="filter" id="filter"></div>
-  <div id="status"></div>
   <div class="build">
+    <div id="status"></div>
     <div class="bar" id="bbar" hidden><i></i></div>
     <span id="bstat"></span>
     <label for="bstyle">Style</label>
@@ -390,6 +404,10 @@ const lowConf = m => m.min_confidence < S.low_confidence;
 const confWarn = m => !lowConf(m) ? '' :
   `<a class="lowconf" href="/kills/?clip=${encodeURIComponent(m.clip)}" target="_blank" onclick="event.stopPropagation()"
       title="A weapon name in this moment may be wrong (confidence ${conf(m)}, below ${S.low_confidence.toFixed(2)}). Check this clip's kills on the kill page, then reload this page.">weapon uncertain (${conf(m)})</a>`;
+
+// The header takes more lines in a narrow window.
+new ResizeObserver(() => document.documentElement.style.setProperty('--head', document.querySelector('header').offsetHeight + 'px'))
+  .observe(document.querySelector('header'));
 
 // The Sort menu's choice, per short, in this browser. None: the recipe's order.
 const SORT_KEY = 'bf6-sort:' + location.pathname;

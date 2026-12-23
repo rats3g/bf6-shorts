@@ -219,11 +219,10 @@ A text field on each cut that replaces it there ("wait for the grenade").
 
 ![A text field on the cut, shown in the preview](docs/ideas/text-on-a-cut.jpg)
 
-**P9. The review page in half a screen.** In a window 900 px wide the header needs 1084 px: *Build*
-is cut off on the right, and the tabs stack up. Let the header wrap.
-- Where: `review.html`, the `header` styles.
-- Size S, complexity low, risk low. Value medium: works beside a video or a chat, and on small
-  laptops.
+~~**P9. The review page in half a screen.**~~ Done 2026-12-23: the header wraps where it
+doesn't fit on one line, *Build* and what goes with it on the second; the filter text and its *Restore
+skipped* stay in view (on a line of their own in a very narrow window). What sticks under the header
+follows its height.
 
 ![Build out of view now, and the header on two lines](docs/ideas/half-a-screen.jpg)
 
