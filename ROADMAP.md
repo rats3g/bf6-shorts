@@ -188,13 +188,10 @@ beside the filter text at the top of the review page.
 
 ![A panel to change the short's filter](docs/ideas/change-what-a-short-picks.jpg)
 
-**P6. Punch-in on each kill.** A style option: a quick zoom (say 12%) at every kill that eases back
-in a third of a second. Tried with ffmpeg on one 6 s cut at 1080x1920: 4.6 s to render, 4.0 s without.
-- Where: `build.cut_filters` and its twin `drawStyled` in `web/style.js`; `presets.py` for the
-  setting and its form. Off by default, and out of `cut_file`'s key while off, so nothing already
-  rendered is lost.
-- Size M, complexity medium (preview and build must match), risk low while off. Value high: the
-  usual look of kill shorts, now only possible in another editor.
+~~**P6. Punch-in on each kill.**~~ Done 2026-12-23: *Punch-in on kills* in a style's form (`punch_in`:
+zoom 12%, back in 0.35 s; `build.punch_filters`), for a style or one short, live in the preview. Off by
+default; cuts rendered without it keep their files. It zooms the framed picture, not the texts, and
+costs no noticeable time (6 s at 1080x1920: 4.8 s with and without). Only at the kills of the cut's own moment.
 
 ![The same frame without and with the zoom](docs/ideas/punch-in-on-kills.jpg)
 
@@ -206,12 +203,11 @@ line isn't saved: closing the tool forgets it.
 
 ![Two shorts waiting for their turn](docs/ideas/builds-in-line.jpg)
 
-**P8. Your own text on a cut.** The title card is one template for the whole short ("Triple").
-A text field on each cut that replaces it there ("wait for the grenade").
-- Where: a `text` column in `cutlist.csv` (`shorts.CUT_FIELDS`, `save_cutlist`), `build.cut_filters`,
-  `cut_file`'s key only when there is a text, `drawStyled`, `review.html` `renderCut`.
-- Size M, complexity low to medium, risk low. Value high: a hook in the first seconds, without
-  another editor.
+~~**P8. Your own text on a cut.**~~ Done 2026-12-23: a field on each cut in the cut list (`text` in
+`cutlist.csv`), shown live and built in place of the title card, also with title cards off, with the
+title card's position, size and time (*Title cards* in the *Style* tab shows them once a cut has a text).
+On a split cut the text stays on the first part, and every part can have its own. Not done: text on more
+than one line (the page says when one is too wide), other fonts and colors (P27).
 
 ![A text field on the cut, shown in the preview](docs/ideas/text-on-a-cut.jpg)
 
@@ -234,11 +230,11 @@ later on, is still tried again by every analysis.
 
 ### Smaller improvements
 
-- **P11. Undo on the kill page.** `N` and `Enter` decide a kill and move on; taking it back means
-  finding the kill again. An Undo message with `U`. Where: `kill_review.decide` (remember the row as it
-  was; the icon it added and the kills that icon named are already taken back when you change
-  your mind), `kills.html` `save`. Size S to M, complexity medium (icons), risk low. Value medium
-  to high: hundreds of quick decisions are made here.
+- ~~**P11. Undo on the kill page.**~~ Done 2026-12-23 (`kill_review.undo`): a note with *Undo* (`U`)
+  after each decision, until the next one or a reload; it goes back to that kill. The kill, the icons,
+  the kills those icons named (also ones an analysis named since), the icon groups and the moments are
+  as they were before it, an earlier decision on the same kill included. Kills decided by hand since
+  (another tab, the command line, `kills.csv`) stay; if that is the kill itself, nothing is undone.
 
   ![Undo on the kill page](docs/ideas/undo-on-the-kill-page.jpg)
 

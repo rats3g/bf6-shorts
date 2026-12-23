@@ -36,6 +36,7 @@ STYLE_DEFAULTS = {
     "output": {"width": 1080, "height": 1920, "fps": 60, "crf": 18, "preset": "medium",
                "framing": "crop", "feed_width": 0.9, "feed_top": 0.09},
     "transition": {"type": "cut", "duration": 0.5},
+    "punch_in": {"enabled": False, "zoom": 12, "duration": 0.35},
     "intro": None,
     "outro": None,
     "title_cards": {"enabled": False, "text": "{label}", "position": "top-left",
@@ -87,6 +88,9 @@ COMMENTS = {
         "output.feed_width": ([], "crop-feed: kill feed width as a fraction of the frame width"),
         "output.feed_top": ([], "crop-feed: kill feed top as a fraction of the frame height"),
         "transition.type": ([], 'any ffmpeg xfade type (fade, wipeleft, slideup, circleopen, ...) or "cut"'),
+        "punch_in": (["A quick zoom at every kill that eases back."], ""),
+        "punch_in.zoom": ([], "how much closer at the kill, in percent"),
+        "punch_in.duration": ([], "seconds until it's back"),
         "intro": ([], "path to a clip played first (relative to the bf6-shorts folder)"),
         "outro": ([], "path to a clip played last"),
         "title_cards": (["Positions: top-left | top | top-right | center | bottom-left | bottom | bottom-right.",
@@ -308,6 +312,10 @@ def check_style(s: dict) -> dict:
     if not re.fullmatch(r"[a-z]+", tr["type"]):
         raise Invalid("Transition: an ffmpeg xfade name, or cut")
     _num(tr, "duration", "Transition length", 0, 5)
+    pi = s["punch_in"]
+    _flag(pi, "enabled")
+    _num(pi, "zoom", "Punch-in zoom", 1, 100)
+    _num(pi, "duration", "Punch-in length", 0.1, 3)
     s["intro"] = _clip(s.get("intro"), "Intro")
     s["outro"] = _clip(s.get("outro"), "Outro")
     tc = s["title_cards"]

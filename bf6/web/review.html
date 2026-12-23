@@ -114,6 +114,8 @@
   .item select, .item input, .editor select, .editor input { background: var(--panel2); color: var(--text);
           border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; font: inherit; font-size: 12px; }
   .item input[type=number] { width: 56px; }
+  .item input.ctext { width: 100%; margin-top: 6px; padding: 4px 7px; font-size: 13px; }
+  .item input.ctext.on { border-color: var(--warn); }
   .tabnum { font-variant-numeric: tabular-nums; }
   .cuttotal { color: var(--muted); font-size: 13px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
   .cuttotal.warn { color: var(--warn); }
@@ -418,6 +420,7 @@ const SORT_KEY = 'bf6-sort:' + location.pathname;
 async function load() {
   const order = localStorage.getItem(SORT_KEY);
   await flushStyle();
+  if (txTimer) await saveText();
   const seq = stSeq, same = S && sel !== null && S.cutlist[sel] === edCut;
   S = await (await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
   if (same) edCut = S.cutlist[sel];
@@ -440,6 +443,7 @@ async function load() {
     StyleForm.mount($('f-style'), S.style_choices, S.watermark_defaults);
     fillStyle();
     readHash();
+    if (early) early();
     if (building()) pollBuild();
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
@@ -491,6 +495,7 @@ async function renameShort() {
   if (name === S.short) { closeRename(); return; }
   await flushStyle();      // an edit still to be saved goes to the short's old address
   $('rengo').disabled = true;
+  if (txTimer) saveText();
   await saving; await sendThumb();   // changes not sent yet
   const v = $('bv'); v.pause(); v.removeAttribute('src'); v.load();   // Windows can't rename a folder with an open file
   const r = await req('api/rename', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
@@ -525,8 +530,10 @@ async function post(url, body) {
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
 }
+let early = null;      // a tab or Customize clicked before the first load: done after it
 function show(t) {
   if (deleted) return;
+  if (!S) { early = () => show(t); return; }
   tab = t;
   for (const v of ['c', 'l', 'v']) { $('view-' + v).hidden = t !== v; $('tab-' + v).classList.toggle('on', t === v); }
   if (t !== 'v') $('bv').pause();
@@ -783,7 +790,7 @@ async function unskipAll() {
 document.addEventListener('click', () => document.querySelectorAll('.split.open').forEach(e => e.classList.remove('open')));
 
 // ------------------------------------------------------------ cut list
-function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || ''})); }
+function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || '', text: c.text || ''})); }
 async function saveCut() { await post('api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; renderBuild(); }
 
 function trOptions(cur) {
@@ -817,9 +824,16 @@ function renderTotal() {
 // A split cut (splitCut) is several cuts of one moment: all of them in the order of their time.
 const partsOf = c => S.cutlist.filter(o => o.moment_id === c.moment_id && !o.missing).sort((a, b) => a.in - b.in);
 function partText(c) { const ps = partsOf(c); return ps.length > 1 ? ` (${ps.indexOf(c) + 1} of ${ps.length})` : ''; }
+// The cut goes on from the cut before it: the next part of a split cut (as build.plan_short).
+function goesOn(i) {
+  const c = S.cutlist[i], before = S.cutlist.slice(0, i).filter(p => !p.missing).pop();
+  return !!before && !c.missing && before.moment_id === c.moment_id;
+}
 let moving = null;     // the cut being dragged (its place in the list)
 function renderCut() {
-  const ul = $('cutlist');
+  const ul = $('cutlist'), f = document.activeElement;
+  // The list is made again: a text being typed keeps the cursor.
+  const typing = f && f.classList.contains('ctext') ? {i: f.closest('.item').dataset.i, a: f.selectionStart, b: f.selectionEnd} : null;
   writeHash(); renderTotal();
   if (!S.cutlist.length) { ul.innerHTML = '<div class="empty">Nothing accepted yet. Accept moments in Candidates.</div>'; renderEditor(); return; }
   ul.innerHTML = S.cutlist.map((c, i) => {
@@ -841,6 +855,13 @@ function renderCut() {
                  onchange="setTr(${i}, this.previousElementSibling.value, this.value)">
           <button class="b small" onclick="removeCut(${i})" title="Remove from cut list">Remove</button>
         </div>
+        ${c.missing ? '' : `<input type="text" class="ctext ${c.text ? 'on' : ''}" maxlength="100" value="${esc(c.text)}" autocomplete="off"
+               placeholder="${own && own.data.title_cards.enabled && !goesOn(i) ? 'Your own text, not the title card' : 'Your own text'}" aria-label="Text on cut ${i + 1}"
+               title="Shown at the start of this cut, where the title card goes and in its place. Its position, size and time are under Title cards in the Style tab"
+               onclick="event.stopPropagation()" onfocus="textFocus(${i})"
+               onpointerdown="this.closest('.item').draggable = false" onblur="this.closest('.item').draggable = true" oninput="editText(${i}, this)" onchange="if (txTimer) saveText()"
+               onkeydown="if (event.key === 'Enter' || event.key === 'Escape') this.blur()">`}
+        ${c.clip_gone ? '<div class="warn">Its recording is missing: with another text, trim or audio it is left out of the build.</div>' : ''}
       </div>
     </li>`; }).join('');
   ul.querySelectorAll('.item').forEach(li => {
@@ -857,15 +878,42 @@ function renderCut() {
       sel = to; saveCut(); renderCut();
     });
   });
+  if (typing) {
+    const t = ul.querySelector(`.item[data-i="${typing.i}"] .ctext`);
+    if (t) { t.focus(); t.setSelectionRange(typing.a, typing.b); }
+  }
   renderEditor(); renderStyleHead();
 }
+// A cut's own text: shown live, saved a moment after the last key (and before anything that
+// reads the cut list). Its cut is selected without making the list again, which would take the field.
+let txTimer = null;
+const hasTexts = () => S.cutlist.some(c => !c.missing && (c.text || '').trim());
+function textFocus(i) {
+  if (playing) stopAll();
+  if (sel === i) return;
+  sel = i;
+  document.querySelectorAll('.item').forEach(li => li.classList.toggle('sel', +li.dataset.i === i));
+  writeHash(); renderEditor(); renderStyleHead();
+}
+function editText(i, el) {
+  const c = S.cutlist[i];
+  c.text = el.value;
+  el.classList.toggle('on', !!c.text.trim());
+  clearTimeout(txTimer); txTimer = setTimeout(saveText, 400);
+  if (own) StyleForm.refresh(own.data, hasTexts());
+  if (!drawStage().title && c.text.trim() && vid && vid.paused) vid.currentTime = Math.max(0, c.in - c.preview_start);   // to where it shows
+}
+function saveText() { clearTimeout(txTimer); txTimer = null; return saveCut(); }
+window.addEventListener('pagehide', () => {
+  if (txTimer && !deleted) fetch('api/cutlist', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({items: itemsForSave()}), keepalive: true});
+});
 function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist[j], S.cutlist[i]]; if (sel === i) sel = j; else if (sel === j) sel = i; saveCut(); renderCut(); }
 async function removeCut(i) {
   const what = S.cutlist[i].missing ? 'a missing moment' : about(S.cutlist[i]) + partText(S.cutlist[i]);
   const [c] = S.cutlist.splice(i, 1);
   if (sel === i) sel = null; else if (sel > i) sel--;
   renderCut(); await saveCut(); await load();
-  offerUndo(`Removed ${what} from the cut list`, () => {   // as it was: trims, transition, audio
+  offerUndo(`Removed ${what} from the cut list`, () => {   // as it was: trims, transition, audio, text
     S.cutlist.splice(i, 0, c); sel = i; renderCut();
     return saveCut();
   });
@@ -913,6 +961,7 @@ function renderEditor() {
         <button class="b" onclick="splitCut()" title="Make two cuts of this one at the playhead, so that what is between them can go">Split here<span class="kbd">X</span></button></div>
     </div>
     <div class="warn" id="ewarn"></div>
+    <div class="warn" id="twarn"></div>
     <div class="audio" id="aud"></div>
     <audio id="ea" preload="auto"></audio>`;
   if (last) $('sv').replaceWith(last);
@@ -949,7 +998,7 @@ function drawStage() {
   const cv = $('sv'), c = S.cutlist[sel];
   if (!cv || !vid || !own || !c || c.missing) return {};
   // A split cut's next part goes on where the one before it stopped (as build.plan_short): no
-  // second title card, and the counter counts on.
+  // second title card (a text of its own does show), and the counter counts on.
   const before = S.cutlist.slice(0, sel).filter(p => !p.missing);
   let run = before.length;
   while (run && before[run - 1].moment_id === c.moment_id) run--;
@@ -960,7 +1009,12 @@ function drawStage() {
     drawStage.on = true;
     requestAnimationFrame(() => { drawStage.on = false; drawStage(); });
   }
-  return drawStyled(cv, vid, own.data, {...c, offset, continues}, abs());
+  const shown = drawStyled(cv, vid, own.data, {...c, offset, continues}, abs());
+  // What the picture beside it can't show, or could be missed: said while the text shows.
+  if (shown.title || !c.text) $('twarn').textContent = !shown.title ? ''
+    : /\p{Emoji_Presentation}|\uFE0F/u.test(c.text || '') ? "Emoji don't show in the built video."
+    : shown.wide ? 'The text is wider than the picture: shorten it, or make it smaller under Title cards in the Style tab.' : '';
+  return shown;
 }
 window.addEventListener('resize', drawStage);
 // The In and Out handles on the timeline drag with mouse, pen or touch: the video follows the
@@ -1063,7 +1117,7 @@ function splitCut() {
   while (c.kill_times.some(k => Math.abs(k - t) < 0.005)) t = +(t - 0.01).toFixed(2);     // a kill is in one part only
   if (t - c.in < 0.5 || c.out - t < 0.5) { status('Split inside the cut, 0.5 s or more from its ends'); return; }
   stopAll();
-  const i = sel, out = c.out, what = about(c) + partText(c), rest = {...c, in: t, transition: 'cut'};
+  const i = sel, out = c.out, what = about(c) + partText(c), rest = {...c, in: t, transition: 'cut', text: ''};     // its text shows once
   c.out = t;
   S.cutlist.splice(i + 1, 0, rest);
   sel = i + 1; edCut = rest;
@@ -1215,6 +1269,8 @@ async function build(e) {
   if (!wait) {
     await flushStyle();
     if (stErr) { openStyle(); return; }
+    if (txTimer) saveText();
+    await saving;        // the build reads the cut list as saved
     if (!S.cutlist.length) { status('Accept some moments first'); return; }
   }
   const r = await req(wait ? 'api/build-cancel' : 'api/build', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
@@ -1501,7 +1557,10 @@ function showSide(s) {
   if (s === 's' && first >= 0 && (sel === null || S.cutlist[sel].missing)) sel = first;   // a cut to preview it on
   renderSide(); renderCut();
 }
-function openStyle() { show('l'); showSide('s'); }
+function openStyle() {
+  if (!S) { early = openStyle; return; }
+  show('l'); showSide('s');
+}
 function stepCut(d) {
   let i = (sel === null ? -1 : sel) + d;
   while (S.cutlist[i] && S.cutlist[i].missing) i += d;
@@ -1517,7 +1576,7 @@ function fillStyle() {
   StyleForm.fill(own.data); styleShown();
 }
 function styleShown() {      // everything that follows the settings
-  StyleForm.refresh(own.data);
+  StyleForm.refresh(own.data, hasTexts());
   StyleForm.mark(own.paths, resetSettings);
   renderStyleHead(); sizeStage(); drawStage();
 }
@@ -1546,8 +1605,8 @@ function styleEdited(e) {
   const c = S.cutlist[sel], shown = drawStage();
   if (!c || c.missing || !vid || !vid.paused || !e) return;
   const at = t => vid.currentTime = Math.max(0, t - c.preview_start), id = e.target.id;
-  if (id.startsWith('s-tc') && d.title_cards.enabled && !shown.title) at(c.in);
-  else if (id.startsWith('s-kc') && d.overlays.kill_counter.enabled && !shown.counter) {
+  if (id.startsWith('s-tc') && (d.title_cards.enabled || (c.text || '').trim()) && !shown.title) at(c.in);
+  else if (id.startsWith('s-kc') && d.overlays.kill_counter.enabled && !shown.counter || id.startsWith('s-pi') && d.punch_in.enabled && !shown.punch) {
     const ks = c.kill_times.filter(t => t >= c.in && t < c.out);
     if (ks.length) at(ks[ks.length - 1] + 0.05);
   }

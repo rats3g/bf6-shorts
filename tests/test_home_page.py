@@ -361,7 +361,7 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
 
     # Trimming afterwards: the page says the video is out of date.
     page.get_by_role("button", name="Cut list").click()
-    page.locator(".item").first.click()
+    page.locator(".item").first.click(position={"x": 60, "y": 8})      # no button there
     page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()
     expect(page.locator("#bstat")).to_have_text("Changed since the last build")
 

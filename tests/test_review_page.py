@@ -15,6 +15,7 @@ from playwright.sync_api import Page, expect
 from conftest import wait_until
 
 pytestmark = pytest.mark.browser
+BLANK = {"x": 60, "y": 8}         # on a cut in the list: above its picture, where no button is
 
 
 def cutlist(review) -> list[dict]:
@@ -135,7 +136,7 @@ def test_tab_and_selected_cut_survive_a_reload(page: Page, review):
     page.goto(review.url)
     page.locator("#tab-l").click()
     expect(page).to_have_url(review.url + "#cut")
-    page.locator("#cutlist .item").nth(1).click()
+    page.locator("#cutlist .item").nth(1).click(position=BLANK)
     expect(page).to_have_url(review.url + "#cut/1")
     page.reload()                                                          # F5 while trimming cut 2
     expect(page.locator("#view-l")).to_be_visible()
@@ -145,6 +146,23 @@ def test_tab_and_selected_cut_survive_a_reload(page: Page, review):
     page.evaluate("() => { location.hash = '#cut/2'; }")                   # a link or a typed hash, no reload
     expect(page.locator("#view-l")).to_be_visible()
     expect(page.locator("#cutlist .item").nth(2)).to_have_class(re.compile(r"\bsel\b"))
+
+
+@pytest.mark.parametrize("button, hash_", [("#tab-l", "#cut"), ("#bchg", "#cut/0/style")])
+def test_a_click_before_the_page_has_loaded_counts(page: Page, review, button, hash_):
+    """Cut list or Customize, clicked while the short's data is still on its way: the page went
+    back to Candidates."""
+    accept_all(review)
+    held = []
+    page.route("**/api/state*", held.append)
+    page.goto(review.url)
+    wait_until(lambda: page.evaluate("1") and held, what="the page asking for its data")
+    page.locator(button).click()
+    held[0].continue_()
+    expect(page).to_have_url(review.url + hash_)
+    expect(page.locator("#view-l")).to_be_visible()
+    expect(page.locator("#cutlist .item")).to_have_count(3)
+
 
 def test_transition_length_only_for_a_transition_with_a_length(page: Page, review):
     accept_all(review)
@@ -278,11 +296,11 @@ def test_split_a_cut_and_leave_the_middle_out(page: Page, review):
     expect(page.locator("#tl .gap")).to_have_count(1)
     expect(page.locator("#ewarn")).to_have_text("")                       # the kills before are in the first part
 
-    items.nth(0).click()                                                  # each part opens at its own In
+    items.nth(0).click(position=BLANK)                                                  # each part opens at its own In
     assert playhead(page) == 7
     expect(page.locator("#tout")).to_have_text("0:13.0")
     expect(page.locator("#ewarn")).to_have_text("")
-    items.nth(1).click()
+    items.nth(1).click(position=BLANK)
     assert playhead(page) == 14.2
     page.locator("#aud input[type=checkbox]").nth(3).check()              # and has its own audio pick
     wait_until(lambda: [r[3] for r in rows()] == ["", "Battlefield+Mic"], what="one part's audio pick")
@@ -349,10 +367,116 @@ def test_the_preview_goes_on_in_the_next_part_of_a_split_cut(page: Page, review)
     page.evaluate("() => { const f = drawStyled; window.drawStyled = (cv, v, d, cut, t) => { window.drawn = [cut.offset, cut.continues]; return f(cv, v, d, cut, t); }; }")
     want = [[0, False], [2, True], [0, False]]                            # kills counted before it, and no title again
     for i, w in enumerate(want):
-        page.locator(".item").nth(i).click()
+        page.locator(".item").nth(i).click(position=BLANK)
         page.wait_for_function("() => vid.readyState >= 2 && !vid.seeking")
         page.evaluate("drawStage()")
         assert page.evaluate("window.drawn") == w, i
+
+
+def drawn_title(page: Page) -> str:
+    """The text the live preview draws in the title card's place right now ('' for none)."""
+    page.wait_for_function("() => window.vid !== null && vid.readyState >= 2 && !vid.seeking")
+    return page.evaluate("""() => { const g = CanvasRenderingContext2D.prototype, f = g.fillText, out = [];
+        g.fillText = function (s, ...a) { out.push(s); return f.call(this, s, ...a); };
+        const shown = drawStage(); g.fillText = f; return shown.title ? out[0] : ''; }""")
+
+
+def test_a_cuts_own_text(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 1)
+    field, items = page.locator(".ctext"), page.locator(".item")
+    texts = lambda: [r["text"] for r in cutlist(review)]  # noqa: E731
+    seek(page, 41)
+    field.nth(0).click()                                                  # selects its cut, and keeps the cursor
+    expect(items.nth(0)).to_have_class(re.compile(r"\bsel\b"))
+    page.keyboard.type("wait for  the grenade, i o p x", delay=20)        # no shortcuts
+    expect(field.nth(0)).to_be_focused()
+    assert drawn_title(page) == "wait for the grenade, i o p x"           # with title cards off
+    wait_until(lambda: texts() == ["wait for the grenade, i o p x", "", ""], what="the text, without leaving the field")
+    page.keyboard.press("Enter")
+    expect(field.nth(0)).not_to_be_focused()
+
+    seek(page, 14)                                                        # paused past it: goes to where it shows
+    assert drawn_title(page) == ""
+    field.nth(0).fill("clutch")
+    page.wait_for_function("() => !vid.seeking && drawStage().title")
+    field.nth(1).fill("x" * 60)                                           # another cut's, straight after
+    expect(page.locator("#twarn")).to_contain_text("wider than the picture")
+    field.nth(1).fill("ok \U0001F480")
+    expect(page.locator("#twarn")).to_contain_text("Emoji")
+    field.nth(1).fill("")
+    expect(page.locator("#twarn")).to_have_text("")
+    wait_until(lambda: texts() == ["clutch", "", ""], what="both cuts' texts")
+
+    items.nth(0).get_by_title("Move down").click()                        # it moves with its cut
+    wait_until(lambda: texts() == ["", "clutch", ""], what="the text with its cut")
+    items.nth(1).get_by_role("button", name="Remove").click()
+    wait_until(lambda: texts() == ["", ""], what="the removal")
+    page.locator("#toast button").click()
+    wait_until(lambda: texts() == ["", "clutch", ""], what="the removed cut with its text")
+    field.nth(2).fill("last")                                             # leaving at once saves it too
+    page.reload()
+    expect(field.nth(2)).to_have_value("last")
+    wait_until(lambda: texts() == ["", "clutch", "last"], what="the text typed before the reload")
+
+
+def test_the_mouse_selects_in_a_cuts_text_instead_of_dragging_the_cut(page: Page, review):
+    cuts = accept_all(review)
+    api(review, "api/cutlist", {"items": [{**c, "text": "one two three" if i == 0 else ""} for i, c in enumerate(cuts)]})
+    page.goto(review.url + "#cut")
+    b = page.locator(".ctext").first.bounding_box()
+    page.mouse.move(b["x"] + 4, b["y"] + b["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(b["x"] + 250, b["y"] + b["height"] / 2, steps=8)
+    page.mouse.up()
+    assert page.evaluate("() => { const t = document.querySelector('.ctext'); return t.value.slice(t.selectionStart, t.selectionEnd); }") == "one two three"
+
+
+def test_a_split_cuts_text_shows_once_and_each_part_can_have_its_own(page: Page, review):
+    first = accept_all(review)[0]
+    open_cut(page, review, 0)
+    field, items = page.locator(".ctext"), page.locator(".item")
+    texts = lambda: [r["text"] for r in cutlist(review)]  # noqa: E731
+    field.nth(0).fill("wait for it")
+    seek(page, 13)
+    page.locator("#editor").get_by_role("button", name="Split here").click()
+    expect(items).to_have_count(4)
+    wait_until(lambda: texts() == ["wait for it", "", "", ""], what="the text on the first part only")
+    assert drawn_title(page) == ""                                        # at the start of the second part
+    page.locator("#toast button").click()                                 # one cut again, with its text
+    wait_until(lambda: texts() == ["wait for it", "", ""], what="the undo")
+
+    seek(page, 13)
+    page.locator("#editor").get_by_role("button", name="Split here").click()
+    expect(items).to_have_count(4)
+    api(review, "api/style_changes", {"changes": {"title_cards": {"enabled": True}}})
+    page.reload()
+    expect(field.nth(1)).to_have_attribute("placeholder", "Your own text")              # no title card to replace
+    expect(field.nth(2)).to_have_attribute("placeholder", "Your own text, not the title card")
+    items.nth(1).click(position=BLANK)
+    assert drawn_title(page) == ""
+    field.nth(1).fill("there it is")
+    assert drawn_title(page) == "there it is"
+    wait_until(lambda: texts() == ["wait for it", "there it is", "", ""], what="the second part's text")
+    items.nth(0).click(position=BLANK)
+    assert drawn_title(page) == "wait for it"
+    field.nth(0).fill("")
+    assert drawn_title(page) == first["label"].capitalize()               # the title card again
+
+
+def test_title_card_settings_show_for_a_cuts_text_with_title_cards_off(page: Page, review):
+    accept_all(review)
+    page.goto(review.url + "#cut/0/style")
+    size, template = page.locator("#s-tcs"), page.locator("#s-tct")
+    expect(page.locator("#s-tc")).to_be_visible()
+    expect(size).to_be_hidden()
+    page.locator("#side-c").click()
+    page.locator(".ctext").first.fill("clutch")
+    page.locator("#side-s").click()
+    expect(size).to_be_visible()
+    expect(template).to_be_hidden()                                       # nothing uses it
+    size.fill("90")
+    wait_until(lambda: own_style(review) == {"title_cards": {"size": 90}}, what="the text's size")
 
 
 def test_play_all_plays_the_cuts_in_order_then_stops(page: Page, review):
@@ -537,6 +661,26 @@ def test_customize_the_style_for_this_short(page: Page, review):
     page.locator("#toast button").click()
     wait_until(lambda: set(own_style(review)) == {"overlays", "title_cards", "transition"}, what="the undo")
     assert (review.root / "styles" / "vertical-1080p.yaml").read_text(encoding="utf-8") == shipped
+
+
+def test_the_live_preview_punches_in_on_a_kill(page: Page, review):
+    accept_all(review)                                                    # kills at 10, 12.5 and 15
+    page.goto(review.url + "#cut/0/style")
+    page.wait_for_function("() => vid && vid.readyState >= 2 && !vid.seeking")
+    page.check("#s-pi")                                                   # paused before the kills: goes to one
+    page.wait_for_function("() => !vid.seeking && drawStage().punch")
+    wait_until(lambda: own_style(review) == {"punch_in": {"enabled": True}}, what="the change")
+    page.locator("#s-piz").fill("50")
+    page.locator("#s-pid").fill("1")
+    zoom = """t => { const g = CanvasRenderingContext2D.prototype, f = g.setTransform, z = [];
+        g.setTransform = function (...a) { z.push(a[0]); return f.apply(this, a); };
+        const cv = document.getElementById('sv'), c = S.cutlist[0], shown = drawStyled(cv, vid, own.data, {...c, offset: 0}, t);
+        g.setTransform = f; return [+(z[1] / z[0]).toFixed(3), shown.punch, z[2] === z[0]]; }"""
+    assert page.evaluate(zoom, 9.9) == [1, False, True]
+    assert page.evaluate(zoom, 10) == [1.5, True, True]                   # the texts after it aren't zoomed
+    assert page.evaluate(zoom, 10.5) == [1.125, True, True]               # as build.punch_filters: 1 + .5 * (1 - .5)^2
+    assert page.evaluate(zoom, 11) == [1, False, True]
+    assert page.evaluate(zoom, 12.5) == [1.5, True, True]
 
 
 def test_the_live_preview_keeps_its_picture_while_the_video_jumps(page: Page, review):

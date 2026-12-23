@@ -120,17 +120,44 @@ def margins(cfg: dict, default: int, s: float) -> tuple[int, int]:
     return int(float(m) * s), int(float(m) * s)
 
 
+def punch_kills(style: dict, seg: dict) -> list[float]:
+    """The kills a cut zooms in on (style: punch_in), from its start. Also one just before it that is
+    still easing back: a cut split right after a kill plays on as it did."""
+    pi = style.get("punch_in") or {}
+    if not pi.get("enabled"):
+        return []
+    first = seg["in"] - float(pi.get("duration", 0.35))
+    return [t - seg["in"] for t in sorted(seg.get("kill_times") or []) if first < t < seg["out"]]
+
+
+def punch_filters(style: dict, seg: dict, W: int, H: int) -> list[str]:
+    """The zoom on each kill, on the framed picture (texts go on top, unzoomed): at once to its
+    full size, then back, slower and slower. A next kill meanwhile starts it again."""
+    kills = punch_kills(style, seg)
+    if not kills:
+        return []
+    pi = style["punch_in"]
+    d = float(pi.get("duration", 0.35))
+    ends = [min(t + d, n) for t, n in zip(kills, kills[1:] + [math.inf])]
+    z = "+".join(f"gte(t,{t:.3f})*lt(t,{e:.3f})*pow(1-(t-{t:.3f})/{d:.3f},2)" for t, e in zip(kills, ends))
+    z = f"(1+{float(pi.get('zoom', 12)) / 100:.4f}*({z}))"
+    return [f"scale=w='{W}*{z}':h='{H}*{z}':eval=frame", f"crop={W}:{H}", "setsar=1"]
+
+
 def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool) -> str:
     s = min(W, H) / 1080          # text scales with the short side, so vertical output isn't oversized
     out = style.get("output") or {}
     vf = [framing_filters(out, W, H), "setsar=1", f"fps={fps}", "format=yuv420p"]
+    vf += punch_filters(style, seg, W, H)
     if overlays:
         font = font_path()
         dur = seg["out"] - seg["in"]
         tc = style.get("title_cards") or {}
-        if tc.get("enabled") and not seg.get("continues"):
+        text = seg.get("text") or ""        # the cut's own, as typed; also with title cards off
+        if not text and tc.get("enabled") and not seg.get("continues"):
             text = str(tc.get("text", "{label}")).format(label=seg["label"].capitalize(), kills=seg["kills"],
                                                          weapons=seg["weapons"].replace(";", ","))
+        if text:
             td = min(float(tc.get("duration", 2.0)), dur)
             x, y = pos_xy(tc.get("position", "top-left"), *margins(tc, 48, s))
             size = int(int(tc.get("size", 48)) * s)
@@ -178,7 +205,11 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
     trimmed = any(t < seg["in"] for t in seg.get("kill_times") or [])
     if counter and trimmed and not before_v012:
         key["counts"] = "shown"         # v0.11 counted kills trimmed off the start too
-    if seg.get("continues") and overlays and (style.get("title_cards") or {}).get("enabled"):
+    if punch_kills(style, seg):
+        key["punch_in"] = [float(style["punch_in"].get(k, v)) for k, v in (("zoom", 12), ("duration", 0.35))]
+    if seg.get("text") and overlays:
+        key["text"] = seg["text"]       # in place of the title card, also on a split cut's next part
+    elif seg.get("continues") and overlays and (style.get("title_cards") or {}).get("enabled"):
         key["continues"] = True         # no title card
     return CUTS / f"{hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]}.mp4"
 
@@ -421,14 +452,14 @@ def plan_short(name: str, quiet: bool = False) -> dict:
         if notes and not quiet:
             log(f"  {r['moment_id']}: {'; '.join(notes)} (tracks: {A.describe(info['path'])})")
         # The next part of a split cut goes on where the one before it stopped: no second title
-        # card, and the counter counts on.
+        # card (a text of its own does show), and the counter counts on.
         prev = segs[-1] if segs and segs[-1]["id"] == m["id"] else None
         offset = total_kills if short_mode else 0
         if prev and counter.get("enabled") and not short_mode:
             offset = prev["counter_offset"] + sum(1 for t in kt if prev["in"] <= t <= prev["out"])
         seg = {"src": info.get("path", ""), "src_id": m["clip"], "in": a, "out": b, "label": m["label"],
                "audio": picked, "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
-               "transition": r.get("transition") or "", "counter_offset": offset, "continues": prev is not None,
+               "transition": r.get("transition") or "", "text": r.get("text") or "", "counter_offset": offset, "continues": prev is not None,
                "clip_gone": gone}
         seg["file"] = cut_file(seg, style)
         if gone and not seg["file"].exists():       # what an older version rendered is all there is,

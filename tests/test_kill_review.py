@@ -278,3 +278,112 @@ def test_naming_a_kill_on_the_command_line_updates_its_moment(lib, monkeypatch, 
     assert not any("NSW-4" in m["weapons"] for m in M.load())
     run.main()
     assert any("NSW-4" in m["weapons"] for m in M.load())
+
+
+# ---------------------------------------------------------------- undo
+def everything() -> dict[str, bytes]:
+    """Every file a decision can change."""
+    files = [ROOT / "kills.csv", ROOT / "moments.csv", W.GROUPS_JSON, *(ROOT / "icons").glob("*.png")]
+    return {p.name: p.read_bytes() for p in files if p.exists()}
+
+
+@pytest.fixture
+def st(lib):
+    """The page's list, on kills with details only an exact undo keeps, and moments built."""
+    rows = K.load()
+    for r in rows:
+        if not r["weapon"]:
+            r.update(method="template", confidence="0.55")
+    K.save(rows)
+    st = KR.State(dict(DEFAULTS), None, None)
+    KR.refresh(st, [lib(10)])
+    W.restore_groups(W.read_json(W.GROUPS_JSON, []))       # written as the tool writes it
+    return st
+
+
+@pytest.mark.parametrize("weapon,nak", [("SCW-10", False), (None, True), ("unknown", False)])
+def test_undo_puts_everything_back_as_it_was(lib, st, weapon, nak):
+    before, view = everything(), KR.payload(st)
+    res = KR.decide(st, lib(10), weapon, nak)
+    assert everything() != before
+    got = KR.undo(st, lib(10))
+    assert got["ok"] and got["kept"] == []
+    assert everything() == before and KR.payload(st) == view
+    assert {k["key"] for k in got["kills"]} == {lib(10), *(a["key"] for a in res["also_named"])}
+    assert len(st.templates) == 0
+    assert "error" in KR.undo(st, lib(10))                 # once
+
+
+def test_undoing_a_change_of_mind_goes_back_to_the_first_decision(lib, st):
+    KR.decide(st, lib(10), "SCW-10", False)
+    first, view = everything(), KR.payload(st)
+    KR.decide(st, lib(10), "Mk 24", False)
+    assert "Mk 24.png" in everything() and "SCW-10.png" not in everything()
+    KR.undo(st, lib(10))
+    assert everything() == first and KR.payload(st) == view
+    # The first decision still knows its icon and look-alikes: changing it takes them back.
+    assert set(KR.decide(st, lib(10), None, True)["reverted"]) == {lib(20), lib(40)}
+    assert "SCW-10.png" not in everything()
+
+
+def test_undo_leaves_kills_decided_by_hand_since(lib, st):
+    KR.decide(st, lib(10), "SCW-10", False)
+    KR.decide(KR.State(dict(DEFAULTS), None, CLIP), lib(20), "SCW-10", False)    # in another tab, the same name
+    rows = K.load()
+    next(r for r in rows if K.key(r) == lib(40))["weapon"] = "M4A1"              # in kills.csv, in a spreadsheet
+    from bf6.util import KILLS_CSV, write_csv
+    write_csv(KILLS_CSV, rows, K.FIELDS)
+
+    res = KR.undo(st, lib(10))
+    assert sorted(res["kept"]) == [lib(20), lib(40)]
+    w = weapons()
+    assert w[lib(20)] == ("SCW-10", "manual") and w[lib(40)] == ("M4A1", "manual")
+    assert w[lib(10)] == ("", "template") and not (ROOT / "icons" / "SCW-10.png").exists()
+    assert W.read_json(W.GROUPS_JSON, [])[0]["members"] == [lib(10)]
+    assert {k["key"]: k["weapon"] for k in res["kills"]} == {lib(10): "", lib(20): "SCW-10", lib(40): "M4A1"}
+
+
+def test_undo_refuses_when_the_kill_itself_was_decided_again(lib, st):
+    KR.decide(st, lib(10), "SCW-10", False)
+    KR.decide(KR.State(dict(DEFAULTS), None, CLIP), lib(10), "M4A1", False)
+    now = everything()
+    assert "changed again" in KR.undo(st, lib(10))["error"]
+    assert everything() == now
+
+
+def test_only_the_last_decision_can_be_undone(lib, st):
+    KR.decide(st, lib(10), "SCW-10", False)
+    KR.decide(st, lib(30), None, True)
+    now = everything()
+    assert "error" in KR.undo(st, lib(10)) and everything() == now
+    assert KR.undo(st, lib(30))["ok"]
+    assert weapons()[lib(10)] == ("SCW-10", "manual") and weapons()[lib(20)] == ("SCW-10", "icon-match")
+
+
+@pytest.mark.parametrize("another_icon", [False, True])
+def test_undo_takes_back_kills_an_analysis_named_from_the_icon_since(lib, st, another_icon):
+    rows = K.load()
+    late = next(r for r in rows if K.key(r) == lib(40))
+    K.save([r for r in rows if r is not late])             # a clip that's analyzed after the decision
+    KR.decide(st, lib(10), "SCW-10", False)
+    if another_icon:                                       # of that weapon, which matches it too
+        W.save_template("SCW-10", icon("rifle", seed=77))
+    K.save(K.load() + [late])
+    W.run_weapons({}, [CLIP])
+    assert weapons()[lib(40)] == ("SCW-10", "icon-match")
+    KR.undo(st, lib(10))
+    assert weapons()[lib(20)] == ("", "template")
+    assert weapons()[lib(40)] == (("SCW-10", "icon-match") if another_icon else ("", ""))
+
+
+def test_undo_never_writes_over_or_removes_another_icon(lib, st):
+    KR.decide(st, lib(10), "SCW-10", False)
+    first = (ROOT / "icons" / "SCW-10.png").read_bytes()
+    KR.decide(st, lib(10), "Mk 24", False)
+    other = W.save_template("SCW-10", icon("pistol", seed=77)).read_bytes()      # takes the free name
+    (ROOT / "icons" / "Mk 24.png").write_bytes(other)                            # and this one was replaced
+    KR.undo(st, lib(10))
+    assert (ROOT / "icons" / "SCW-10.png").read_bytes() == other == (ROOT / "icons" / "Mk 24.png").read_bytes()
+    assert (ROOT / "icons" / "SCW-10 (2).png").read_bytes() == first
+    KR.decide(st, lib(10), None, True)                     # that decision's own icon goes, not the other
+    assert (ROOT / "icons" / "SCW-10.png").exists() and not (ROOT / "icons" / "SCW-10 (2).png").exists()

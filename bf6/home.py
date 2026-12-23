@@ -844,6 +844,10 @@ class Handler(BaseHTTPRequestHandler):
             st = _kill_states.get(key) or _kill_states.setdefault(key, KR.State(load_config(), *key))
             res = KR.decide_locked(st, data.get("key", ""), data.get("weapon"), bool(data.get("not_a_kill")))
             return self._json(res, 400 if "error" in res else 200)
+        elif rest == "/api/undo":      # takes back the last decision
+            st = _kill_states.get(key) or _kill_states.setdefault(key, KR.State(load_config(), *key))
+            res = KR.undo_locked(st, data.get("key", ""))
+            return self._json(res, 409 if "error" in res else 200)
         self._json({"error": "not found"}, 404)
 
     # -- stats

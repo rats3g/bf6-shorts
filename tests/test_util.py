@@ -93,3 +93,26 @@ def test_a_save_waits_while_something_reads_the_file(monkeypatch, tmp_path):
     threading.Timer(0.3, reader.close).start()
     util.atomic_write_text(f, "new")
     assert f.read_text() == "new"
+
+
+def test_waiting_for_a_file_that_is_just_being_replaced():
+    """Windows refuses to open a file while the tool replaces it: wait_until tries again, and says
+    why if it stays refused."""
+    from conftest import wait_until
+
+    tries = []
+
+    def check():
+        tries.append(1)
+        if len(tries) < 3:
+            raise PermissionError(13, "Permission denied")
+        return "saved"
+
+    assert wait_until(check, 5) == "saved"
+
+    def refused():
+        raise PermissionError(13, "Permission denied")
+
+    with pytest.raises(AssertionError, match="timed out waiting for the file") as e:
+        wait_until(refused, 0.2, "the file")
+    assert isinstance(e.value.__cause__, PermissionError)

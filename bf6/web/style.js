@@ -60,10 +60,20 @@ const StyleForm = {
   </div>
 </fieldset>
 <fieldset>
+  <legend><label><input type="checkbox" id="s-pi" data-k="punch_in.enabled"> Punch-in on kills</label></legend>
+  <div class="f" id="s-pi-f">
+    <label for="s-piz">Zoom</label>
+    <div><input type="number" id="s-piz" data-k="punch_in.zoom" min="1" max="100" step="1"> %<span class="hint">closer at each kill</span></div>
+    <label for="s-pid">Back in</label>
+    <div><input type="number" id="s-pid" data-k="punch_in.duration" min="0.1" max="3" step="0.05"> s</div>
+  </div>
+</fieldset>
+<fieldset>
   <legend><label><input type="checkbox" id="s-tc" data-k="title_cards.enabled"> Title cards</label></legend>
   <div class="f" id="s-tc-f">
-    <label for="s-tct">Text</label>
-    <div><input type="text" id="s-tct" data-k="title_cards.text" class="wide"><div class="sub">{label} is the kind of moment (Triple), {kills} the number of kills, {weapons} the weapons</div></div>
+    <div class="full sub tcown">The texts on your cuts use these settings, also with title cards off.</div>
+    <label for="s-tct" class="tct">Text</label>
+    <div class="tct"><input type="text" id="s-tct" data-k="title_cards.text" class="wide"><div class="sub">{label} is the kind of moment (Triple), {kills} the number of kills, {weapons} the weapons</div></div>
     <label for="s-tcp">Position</label>
     <div><select id="s-tcp" data-k="title_cards.position" class="pos"></select></div>
     <label for="s-tcx">Margin</label>
@@ -173,15 +183,19 @@ const StyleForm = {
     const v = this.$('s-size').value;
     if (v !== 'custom') { const [w, h] = v.split('x'); this.$('s-w').value = w; this.$('s-h').value = h; }
   },
-  // Shows only the settings that do something with the others as they are.
-  refresh(d) {
+  // Shows only the settings that do something with the others as they are. texts: some of the
+  // short's cuts have a text of their own, placed and sized like a title card.
+  refresh(d, texts) {
     const show = (sel, on) => this.root.querySelectorAll(sel).forEach(el => el.hidden = !on);
     const other = Math.abs(d.output.width / d.output.height - 16 / 9) > 0.01;
     this.$('s-custom').hidden = this.$('s-size').value !== 'custom';
     show('.frm', other);
     show('.feed', other && d.output.framing === 'crop-feed');
     show('.trd', d.transition.type !== 'cut');
-    this.$('s-tc-f').hidden = !d.title_cards.enabled;
+    this.$('s-pi-f').hidden = !d.punch_in.enabled;
+    this.$('s-tc-f').hidden = !d.title_cards.enabled && !texts;
+    show('.tct', d.title_cards.enabled);
+    show('.tcown', !!texts);
     this.$('s-kc-f').hidden = !d.overlays.kill_counter.enabled;
     this.$('s-wm-f').hidden = !this.$('s-wm').checked;
     show('.mus', !!d.audio.music);
@@ -226,13 +240,14 @@ function styleDiff(base, data) {
 }
 
 // Draws the video's current frame on the canvas as build.py would render it: framing_filters'
-// framing, then cut_filters' title card, kill counter and watermark, in output pixels.
+// framing, punch_filters' zoom on a kill, then cut_filters' title card, kill counter and watermark, in output pixels.
 // cut: {in, out, kill_times, label, kills, weapons, offset: kills counted before this cut, continues:
-// the next part of a split cut}, t: the time in the clip. Returns which timed texts show: {title, counter}.
+// the next part of a split cut, text: the cut's own, in place of the title card}, t: the time in the clip.
+// Returns what shows at that time: {title, counter, punch}, and wide: the title runs off the picture.
 const FEED_BOX = [0.72, 0.035, 0.995, 0.19];     // build.FEED_BOX
 const STYLE_FONT = '"Segoe UI", "DejaVu Sans", Arial, sans-serif';     // build.FONT_CANDIDATES, bold
 function drawStyled(canvas, video, d, cut, t) {
-  const shown = {title: false, counter: false};
+  const shown = {title: false, counter: false, punch: false, wide: false};
   if (!video.videoWidth || video.readyState < 2) return shown;    // jumping to another time: keep the picture
   const out = d.output, W = +out.width || 1080, H = +out.height || 1920, s = Math.min(W, H) / 1080;
   const cw = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))), ch = Math.max(1, Math.round(cw * H / W));
@@ -240,18 +255,23 @@ function drawStyled(canvas, video, d, cut, t) {
   const g = canvas.getContext('2d'), k = cw / W, vw = video.videoWidth, vh = video.videoHeight;
   g.setTransform(k, 0, 0, k, 0, 0); g.filter = 'none'; g.globalAlpha = 1;
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  const pi = d.punch_in, since = t - Math.max(...cut.kill_times.filter(x => x <= t));      // the last kill
+  const z = pi.enabled && since < +pi.duration ? 1 + (+pi.zoom || 0) / 100 * (1 - since / +pi.duration) ** 2 : 1;
+  shown.punch = z > 1;
+  g.setTransform(k * z, 0, 0, k * z, cw * (1 - z) / 2, ch * (1 - z) / 2);
   const place = f => { const w = vw * f, h = vh * f; g.drawImage(video, (W - w) / 2, (H - h) / 2, w, h); };
   const cover = Math.max(W / vw, H / vh), contain = Math.min(W / vw, H / vh);
   if (out.framing === 'fit') place(contain);
   else if (out.framing === 'blur') {
     place(cover);       // under the blur, whose edges fade out
-    g.filter = `blur(${20 * k}px) brightness(.8)`; place(cover);      // boxblur=24:2 is about a 20 px Gaussian
+    g.filter = `blur(${20 * k * z}px) brightness(.8)`; place(cover);      // boxblur=24:2 is about a 20 px Gaussian
     g.filter = 'none'; place(contain);
   } else place(cover);
   if (out.framing === 'crop-feed') {
     const [x0, y0, x1, y1] = FEED_BOX, sw = vw * (x1 - x0), sh = vh * (y1 - y0), fw = W * (+out.feed_width || 0.9);
     g.drawImage(video, vw * x0, vh * y0, sw, sh, (W - fw) / 2, H * (+out.feed_top || 0), fw, fw * sh / sw);
   }
+  g.setTransform(k, 0, 0, k, 0, 0);
   // Like drawtext: placed by the glyphs' own bounds, not the line's.
   const text = (str, cfg, dsize, dmargin, o) => {
     const size = Math.trunc((+cfg.size || dsize) * s), m = cfg.margin || {}, pos = cfg.position, tail = pos.split('-').pop();
@@ -265,14 +285,16 @@ function drawStyled(canvas, video, d, cut, t) {
     if (o.border) { g.lineWidth = 2 * o.border; g.lineJoin = 'round'; g.strokeStyle = o.stroke; g.strokeText(str, x, y + b.actualBoundingBoxAscent); }
     g.fillStyle = o.fill || '#fff'; g.fillText(str, x, y + b.actualBoundingBoxAscent);
     g.globalAlpha = 1;
+    return x - (o.box || 0) < 0 || x + w + (o.box || 0) > W;
   };
   const tc = d.title_cards, kc = d.overlays.kill_counter, wm = d.overlays.watermark, rel = t - cut.in;
   const td = Math.min(+tc.duration || 2, cut.out - cut.in);
-  if (tc.enabled && !cut.continues && rel > -0.05 && rel < td) {      // the video may stop a frame before In
+  const typed = String(cut.text || '').trim().replace(/\s+/g, ' ');        // as shorts.save_cutlist
+  if ((typed || tc.enabled && !cut.continues) && rel > -0.05 && rel < td) {      // the video may stop a frame before In
     const label = cut.label.charAt(0).toUpperCase() + cut.label.slice(1).toLowerCase();
     const vals = {label, kills: cut.kills, weapons: cut.weapons.replace(/;/g, ',')};
-    const str = String(tc.text || '').replace(/\{\{|\}\}|\{(label|kills|weapons)\}/g, (m, f) => f ? vals[f] : m[0]);
-    text(str, tc, 48, 48, {box: Math.trunc(14 * s), alpha: rel < td - 0.3 ? 1 : Math.max(0, (td - rel) / 0.3)});
+    const str = typed || String(tc.text || '').replace(/\{\{|\}\}|\{(label|kills|weapons)\}/g, (m, f) => f ? vals[f] : m[0]);
+    shown.wide = text(str, tc, 48, 48, {box: Math.trunc(14 * s), alpha: rel < td - 0.3 ? 1 : Math.max(0, (td - rel) / 0.3)});
     shown.title = true;
   }
   const n = cut.kill_times.filter(x => x >= cut.in && x <= t).length;

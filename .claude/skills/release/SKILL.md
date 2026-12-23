@@ -23,7 +23,7 @@ If there are uncommitted changes, ask whether they belong in the release.
 ## 2. Run every test
 
 ```powershell
-.venv\Scripts\python -m pytest
+.venv\Scripts\python -m pytest -n 4 --dist worksteal
 ```
 
 All must pass (browser tests need Microsoft Edge, media tests need ffmpeg).

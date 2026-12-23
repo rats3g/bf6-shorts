@@ -7,6 +7,7 @@ that weapon or clip instead, e.g. to check a weapon that is easy to confuse.
 Each decision is saved as a manual correction in kills.csv, moments.csv is rebuilt, and a
 confirmed icon that would help future matching is added to icons/. Unnamed kills that then
 match a saved icon are named straight away (and unnamed again if that decision is changed).
+The last decision can be undone: undo() puts everything it changed back as it was.
 """
 from __future__ import annotations
 
@@ -19,7 +20,6 @@ from .moments import FIELDS as MOMENT_FIELDS, NOT_KILLS, build as build_moments
 from .util import MOMENTS_CSV, ROOT, imread, locked, read_json, write_csv
 
 
-
 class State:
     def __init__(self, cfg: dict, weapon: str | None, clip: str | None):
         self.cfg, self.weapon, self.clip = cfg, weapon, clip
@@ -27,6 +27,7 @@ class State:
         self.reviewed: dict[str, str] = {}      # key -> decision made in this session
         self.added_icon: dict[str, object] = {} # key -> icon file saved for that decision
         self.auto: dict[str, list[str]] = {}    # key -> kills named by the icon that decision saved
+        self.undo: dict | None = None           # the last decision, for undo()
         self.group: dict[str, str] = {}         # key -> icon group id (stage 3), unnamed kills only
         self.rows: dict[str, dict] = {}         # key -> kills.csv row, of the kills payload() listed
         self.icons_sig: tuple = (None, ())      # (templates, their files' names and times)
@@ -169,12 +170,18 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
     weapon = "not a kill" if not_a_kill else (weapon or "").strip()
     if not weapon:
         return {"error": "no weapon given"}
+    # As it was, for undo().
+    before = {K.key(x): dict(x) for x in rows}
+    groups = read_json(W.GROUPS_JSON, []) or []
+    session = [(d, d.get(key)) for d in (st.reviewed, st.added_icon, st.auto)]
+    old_bytes = None
     r.update(weapon=weapon, method="manual", confidence="1.00", manual="true")
     K.save(rows)
     # Changing your mind: drop the icon the earlier decision on this kill added, and unname the
     # kills that icon named.
     old_icon = st.added_icon.pop(key, None)
     if old_icon is not None and old_icon.exists():
+        old_bytes = old_icon.read_bytes()
         old_icon.unlink()
         st.templates = W.load_templates()
     reverted = unname(st.auto.pop(key, []))
@@ -202,13 +209,83 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
     also = W.match_saved_icons(waiting, st.templates)
     if also:
         st.auto[key] = [k for k, _ in also]
-    # Weapons stage bookkeeping and moments (cheap) follow every change.
-    clips = load_clips()
-    W.mark_weapon_stage(clips, sorted({r["clip"]} | {k.rsplit("@", 1)[0] for k in reverted + [k for k, _ in also]}))
-    write_csv(MOMENTS_CSV, build_moments(st.cfg), MOMENT_FIELDS)
+    refresh(st, [key, *reverted, *(k for k, _ in also)])
     st.reviewed[key] = weapon
+    after = {K.key(x): x for x in K.load()}
+    icon = st.added_icon.get(key)
+    st.undo = {"key": key, "session": session, "groups": groups,
+               "rows": {k: (before[k], x) for k, x in after.items()
+                        if k in before and (k == key or label(x) != label(before[k]))},
+               "icon": (icon, icon.read_bytes()) if icon else None,
+               "old_icon": (old_icon, old_bytes) if old_bytes is not None else None,
+               "matched": icon_matched(after.values(), icon)}
     return {"ok": True, "weapon": weapon, "icon_added": added,
             "also_named": [{"key": k, "weapon": w} for k, w in also], "reverted": reverted}
+
+
+def refresh(st: State, keys: list[str]):
+    """Weapons stage bookkeeping (of these kills' clips) and moments (cheap) follow every change."""
+    W.mark_weapon_stage(load_clips(), sorted({k.rsplit("@", 1)[0] for k in keys}))
+    write_csv(MOMENTS_CSV, build_moments(st.cfg), MOMENT_FIELDS)
+
+
+LABEL = ("weapon", "method", "confidence", "manual")      # what a decision writes in a kill's row
+
+
+def label(r: dict) -> tuple:
+    return tuple(r.get(f) or "" for f in LABEL)
+
+
+def icon_matched(rows, icon) -> set[str]:
+    """The kills named, not by hand, from saved icons of the weapon `icon` (a file) is of."""
+    if icon is None:
+        return set()
+    name = W.icon_name(icon.stem)[0]
+    return {K.key(r) for r in rows if r.get("method") == "icon-match" and r.get("weapon") == name
+            and not K.is_true(r["manual"])}
+
+
+def undo(st: State, key: str) -> dict:
+    """Takes back the last decision, if it was on kill `key`: the kill, the icons, the kills those
+    icons named and the icon groups are as they were before it. A kill that changed since (decided
+    by hand in another tab, on the command line or in kills.csv) stays as it is now."""
+    u = st.undo
+    if u is None or u["key"] != key:
+        return {"error": "Can't undo: that isn't the last decision any more"}
+    now = {K.key(r): r for r in K.load()}
+    if key not in now or label(now[key]) != label(u["rows"][key][1]):
+        st.undo = None
+        return {"error": "Not undone: that kill was changed again since"}
+    # Icons first: if Windows refuses (a file in use), nothing has changed yet.
+    icon, data = u["icon"] or (None, None)
+    if icon is not None and icon.exists() and icon.read_bytes() == data:
+        icon.unlink()
+    old_icon = W.restore_icon(*u["old_icon"]) if u["old_icon"] else None
+    if u["icon"] or u["old_icon"]:
+        st.templates = W.load_templates()
+    kept = []
+    for k, (was, then) in u["rows"].items():
+        r = now.get(k)
+        if r is not None and label(r) == label(then):
+            r.update({f: was.get(f, "") for f in LABEL})
+        elif r is not None and K.is_true(r["manual"]):
+            kept.append(k)
+    K.save(list(now.values()))
+    # Kills an analysis (or another tab) named since, perhaps from the icon that's gone: matched
+    # again with the icons there are.
+    later = unname(sorted(icon_matched(now.values(), icon) - u["matched"] - set(u["rows"])))
+    if later:
+        W.match_saved_icons(later, st.templates)
+    W.restore_groups(u["groups"])
+    refresh(st, [*u["rows"], *later])
+    for d, was in u["session"]:
+        d.pop(key, None)
+        if was is not None:
+            d[key] = was
+    if old_icon:
+        st.added_icon[key] = old_icon
+    st.undo = None
+    return {"ok": True, "kept": kept, "kills": views(st, [*u["rows"], *later])}
 
 
 def unname(keys: list[str]) -> list[str]:
@@ -229,19 +306,29 @@ def unname(keys: list[str]) -> list[str]:
 
 def payload(st: State) -> dict:
     """What the page shows: the kills on the list, in order, and the weapon names to pick from."""
-    from .moments import load as load_moments
-    clips = load_clips()
-    moments = load_moments()
     rows = {K.key(r): r for r in K.load()}
     st.rows = {k: rows[k] for k in st.queue if k in rows}
-    items = [kill_view(st, r, clips, moments) for r in st.rows.values()]
-    return {"title": st.title(), "kills": items, "weapons": weapon_names()}
+    return {"title": st.title(), "kills": views(st, st.rows), "weapons": weapon_names()}
+
+
+def views(st: State, keys) -> list[dict]:
+    """kill_view of these kills as they are now (those on the list), in the list's order."""
+    from .moments import load as load_moments
+    clips, moments, keys = load_clips(), load_moments(), set(keys)
+    rows = {K.key(r): r for r in K.load()}
+    return [kill_view(st, rows[k], clips, moments) for k in st.queue if k in keys and k in rows]
 
 
 @locked
 def decide_locked(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
     """decide(), holding the data lock (the home page may be analysing at the same time)."""
     return decide(st, key, weapon, not_a_kill)
+
+
+@locked
+def undo_locked(st: State, key: str) -> dict:
+    """undo(), holding the data lock."""
+    return undo(st, key)
 
 
 def serve(port: int = 8765, weapon: str | None = None, clip: str | None = None, open_browser: bool = True):

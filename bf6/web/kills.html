@@ -68,7 +68,11 @@
   button.bad { background: #4d1f24; border-color: #6b2c33; }
   .kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 6px; }
   .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
-  .toast { color: var(--ok); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; display: flex; gap: 14px;
+           align-items: center; background: var(--panel2); border: 1px solid #46505e; border-radius: 8px;
+           padding: 10px 12px 10px 18px; box-shadow: 0 8px 24px #000a; white-space: nowrap; }
+  .toast[hidden] { display: none; }
+  .toast button { padding: 6px 12px; }
   a.home { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
   a.home:hover { color: var(--text); }
   .empty a { color: var(--accent); }
@@ -92,6 +96,7 @@
   </aside>
   <main id="main"><div class="empty">Loading…</div></main>
 </div>
+<div class="toast" id="toast" hidden><span id="toastt"></span><button onclick="undoLast()">Undo<span class="kbd">U</span></button></div>
 <datalist id="weapons"></datalist>
 
 <script>
@@ -245,10 +250,39 @@ function play() {
   v.addEventListener('loadedmetadata', () => { v.currentTime = Math.max(0, k.timestamp - k.preview_start - 2); });
 }
 let deciding = false;     // one at a time: a second press before the first is saved would skip a kill
-async function decide(body) {
+async function decide(body) { await alone(() => save(body)); }
+async function alone(run) {
   if (deciding) return;
   deciding = true;
-  try { await save(body); } finally { deciding = false; }
+  try { await run(); } finally { deciding = false; }
+}
+// The last decision can be undone (the toast's Undo, or U) until the next one.
+let undo = null;          // {key, html (what it was, in words)}
+function offerUndo(key, html) {
+  undo = key ? {key, html} : null;
+  clearTimeout(offerUndo.t);
+  $('toast').hidden = !key;
+  if (!key) return;
+  $('toastt').innerHTML = html;
+  offerUndo.t = setTimeout(() => $('toast').hidden = true, 6000);
+}
+function undoLast() { return alone(takeBack); }
+async function takeBack() {
+  if (!undo) return;
+  const u = undo;
+  let r, res;
+  try {
+    r = await fetch('api/undo' + location.search, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: u.key})});
+    res = await r.json();
+  } catch (e) { $('status').textContent = "Not undone: the tool isn't answering. Is its window still open?"; return; }
+  offerUndo(null);
+  if (!r.ok) { $('status').textContent = res.error || 'Undo failed'; return; }
+  C = {}; cgen++;
+  const byKey = Object.fromEntries(D.kills.map(x => [x.key, x]));
+  for (const v of res.kills) if (byKey[v.key]) Object.assign(byKey[v.key], v);
+  $('status').innerHTML = 'Undone: ' + u.html + (res.kept.length ? `; ${res.kept.length} you decided since stay${res.kept.length === 1 ? 's' : ''}` : '');
+  renderQueue();
+  show(D.kills.findIndex(x => x.key === u.key));      // back on the kill
 }
 async function save(body) {
   const k = D.kills[cur];
@@ -266,6 +300,8 @@ async function save(body) {
   const also = (res.also_named || []).length;
   $('status').textContent = `Saved: ${res.weapon}` + (res.icon_added ? ' (icon added to icons/)' : '')
     + (also ? `; named ${also} look-alike kill${also === 1 ? '' : 's'} too` : '');
+  offerUndo(k.key, `Kill at ${fmt(k.timestamp)} ` + (res.weapon === 'not a kill' ? 'marked <b>not a kill</b>' : `named <b>${esc(res.weapon)}</b>`)
+    + (also ? `, and ${also} look-alike${also === 1 ? '' : 's'}` : ''));
   renderQueue();
   let next = D.kills.findIndex((x, j) => j > cur && !settled(x) && matches(x));
   if (next < 0) next = D.kills.findIndex(x => !settled(x) && matches(x));
@@ -289,6 +325,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight') step(1);
   else if (e.key === 'ArrowLeft') step(-1);
   else if (e.key === 'n' || e.key === 'N') { if (!e.repeat) notAKill(); }
+  else if (e.key === 'u' || e.key === 'U') { if (!e.repeat) undoLast(); }
   else if (e.key === 'p' || e.key === 'P') play();
   else if (['1', '2', '3'].includes(e.key)) { const c = (C[D.kills[cur].key] || [])[+e.key - 1]; if (c) choose(c.weapon); }
 });

@@ -102,6 +102,50 @@ def sandbox(root: Path, short: str = SHORT, recipe: str = "all") -> Path:
     return root
 
 
+# The kills unnamed_kills() leaves without a name: the shipped icon each shows, by weapon.
+UNNAMED = {"B36A4": ["B36A4 (3).png", "B36A4 (2).png", "B36A4 (4).png"], "M4A1": ["M4A1.png", "M4A1 (2).png", "M4A1 (3).png"],
+           "M67": ["Grenade.png"], "SCW-10": ["SCW-10 (2).png"]}
+
+
+def unnamed_kills(root: Path):
+    """For the kill page: every kill of the sandbox without a weapon name, showing a real icon, in
+    groups of look-alikes. The other shipped icons are saved ones, but none that would name a kill
+    already (B36A4's and SCW-10's)."""
+    sys.path.insert(0, str(REPO))
+    from bf6.kills import FIELDS, key
+    with open(root / "kills.csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    clips = json.loads((root / "clips.json").read_text(encoding="utf-8"))
+    used = {i for icons in UNNAMED.values() for i in icons}
+    (root / "icons").mkdir(exist_ok=True)
+    for p in (REPO / "icons").glob("*.png"):
+        if p.name not in used and not p.name.startswith(("B36A4", "SCW-10")):
+            shutil.copy2(p, root / "icons" / p.name)
+    groups = []
+    for n, (weapon, icons) in enumerate(UNNAMED.items(), 1):
+        mine = [r for r in rows if r["weapon"] == weapon]
+        for r, icon in zip(mine, icons, strict=True):
+            name = f"{float(r['timestamp']):08.2f}"
+            for kind in ("crops", "lines"):
+                (root / "work" / kind / r["clip"]).mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO / "icons" / icon, root / "work" / kind / r["clip"] / f"{name}.png")
+            snap = root / "work" / "snaps" / r["clip"] / f"{name}.jpg"
+            snap.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run([ffmpeg(), "-v", "error", "-y", "-ss", r["timestamp"], "-i", str(root / "clips" / clips[r["clip"]]["name"]),
+                            "-frames:v", "1", str(snap)], check=True)
+        keys = [key(r) for r in mine]
+        groups.append({"id": f"group_{n:02d}", "size": len(keys), "members": keys, "rep": keys[0], "proposal": "", "why": ""})
+    for r in rows:
+        r.update(weapon="", method="")
+    with open(root / "kills.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    (root / "work" / "kills_auto.json").unlink(missing_ok=True)      # not hand edits
+    (root / "work" / "groups").mkdir(parents=True, exist_ok=True)
+    (root / "work" / "groups" / "groups.json").write_text(json.dumps(groups), encoding="utf-8")
+
+
 if __name__ == "__main__":
     out = sandbox(Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "build" / "demo" / "synthetic")
     print(f"Synthetic sandbox ready: {out}")

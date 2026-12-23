@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from dev.synthetic import REPO, SHORT, ffmpeg, sandbox  # noqa: E402
+from dev.synthetic import REPO, SHORT, ffmpeg, sandbox, unnamed_kills  # noqa: E402
 
 SIZE = {"width": 1440, "height": 810}
 FPS = 30
@@ -218,7 +218,38 @@ def style_flow(d: Demo):
     d.wait(7)
 
 
-SCENES = {"style-live": style_live, "style-flow": style_flow}
+def kill_undo(d: Demo):
+    """Undo on the kill page: a weapon given by mistake, and a kill marked not a kill"""
+    d.page.goto(d.url.split("/short/")[0] + "/kills/")
+    d.page.wait_for_function("() => document.querySelectorAll('.cand').length === 3")
+    d.start()
+    d.caption("Kill page: the first three kills have look-alike icons", 2.5)
+    d.caption("Naming the first one... with the wrong weapon")
+    d.type("#wpn", "KV9", 0.6)
+    d.page.keyboard.press("Enter")
+    d.page.wait_for_function("() => undo")
+    d.caption("Its icon names two look-alikes too", 3)
+    d.caption("U takes it all back: the kill, the icon and the look-alikes")
+    d.wait(1)
+    d.page.keyboard.press("u")
+    d.page.wait_for_function("() => !undo")
+    d.wait(3)
+    d.caption("Now the right one", 0.5)
+    d.type("#wpn", "B36A4", 0.6)
+    d.page.keyboard.press("Enter")
+    d.page.wait_for_function("() => undo")
+    d.wait(2.5)
+    d.caption("N by mistake: not a kill", 0.8)
+    d.page.keyboard.press("n")
+    d.page.wait_for_function("() => undo && undo.html.includes('not a kill')")
+    d.wait(1.8)
+    d.caption("The Undo button does the same")
+    d.click("#toast button", 1)
+    d.caption("Back on that kill, as it was. The B36A4 kills stay named", 3)
+
+
+kill_undo.setup = unnamed_kills       # what the scene needs in its library
+SCENES = {"style-live": style_live, "style-flow": style_flow, "kill-undo": kill_undo}
 
 
 # ---------------------------------------------------------------- running
@@ -252,6 +283,7 @@ def server(root: Path):
 def record(name: str, out: Path, channel: str) -> Path:
     from playwright.sync_api import sync_playwright
     root = sandbox(REPO / "build" / "demo" / f"record-{name}")
+    getattr(SCENES[name], "setup", lambda root: None)(root)
     with server(root) as url, sync_playwright() as p:
         browser = p.chromium.launch(channel=channel)
         page = browser.new_page(viewport=SIZE)
