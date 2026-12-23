@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 
+from . import backup as BK
 from . import deaths as DT
 from . import kills as K
 from .detect import detect_clip, snapshot
@@ -139,6 +140,10 @@ def plan(clips: dict, active: list[str], redo: str | None, stage: int | None) ->
                         or clips[c]["name"] == redo or clips[c]["path"] == redo
                         or redo.lower() in clips[c]["name"].lower()}
             if not redo_ids:
+                bad = next((e for c, e in clips.items() if e.get("unreadable")
+                            and (redo in (c, e["path"]) or redo.lower() in e["name"].lower())), None)
+                if bad:
+                    raise SystemExit(f"--redo: {bad['name']} can't be read ({bad['unreadable']})")
                 raise SystemExit(f"--redo: no clip matches {redo!r}")
     det, wep, skipped, new, deaths = [], [], [], [], []
     for cid in active:
@@ -158,6 +163,21 @@ def plan(clips: dict, active: list[str], redo: str | None, stage: int | None) ->
             "new": new}
 
 
+def what_changes(p: dict, redo: str | None, stage: int | None) -> str | None:
+    """What a planned analysis does to the data, as its backup says it; None when it adds no
+    kills and redoes nothing."""
+    clips = lambda ids, kind="": f"{len(ids)} {kind}clip{'s' if len(ids) != 1 else ''}"
+    if p["redo"] and stage in (None, 2):
+        return f"before finding the kills in {clips(p['redo'])} again"
+    if p["redo"] and stage == 3:
+        return f"before identifying the weapons in {clips(p['redo'])} again"
+    if p["detect"] and stage in (None, 2):
+        return f"before analyzing {clips(p['detect'], 'new ')}"
+    if p["deaths"] and stage in (None, 2):
+        return f"before looking for deaths in {clips(p['deaths'])}"
+    return None
+
+
 def unnamed_kills() -> int:
     """Kills with no weapon name yet (named ones include "unknown" and "not a kill")."""
     return sum(1 for r in K.load() if not (r.get("weapon") or "").strip() and not K.is_true(r["manual"]))
@@ -171,6 +191,7 @@ def run_all(cfg: dict, sources=None, stage: int | None = None, redo: str | None 
     inv = run_inventory(cfg, sources)
     clips, active = inv["clips"], inv["active"]
     p = plan(clips, active, redo, stage)
+    BK.before_analysis(what_changes(p, redo, stage))
     if stage == 3 and redo:
         # Redoing weapon labels only: clear automatic labels (manual ones are kept).
         with DATA_LOCK:

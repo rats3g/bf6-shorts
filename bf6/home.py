@@ -8,7 +8,7 @@ One local server (standard library only) for every page:
   /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py)
 
 Analysis starts when the home page does. It and builds run in background threads, one of each
-at a time; everything they log still goes to the console, for whoever doesn't open the page,
+at a time (more builds wait in line); everything they log still goes to the console, for whoever doesn't open the page,
 and the page shows it too. kill_review's decisions and the analysis take turns on the data
 files (util.DATA_LOCK).
 """
@@ -34,6 +34,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 # Imported up front, not when first used: after an update has swapped the program files, this
 # process can't import anything (see bf6/update.py) before it hands over to the new version.
+from . import backup as BK
 from . import build as B
 from . import disk as D
 from . import kill_review as KR
@@ -89,7 +90,8 @@ class Job:
 
     def __init__(self, lane: str, title: str, short: str | None = None):
         self.id, self.lane, self.title, self.short = next(Job._ids), lane, title, short
-        self.state, self.error, self.result = "running", "", None
+        self.state, self.error, self.result = "running", "", None    # or waiting, done, failed
+        self.position = 0           # in line: 1 is next
         self.phase, self.done, self.total, self.left = "", 0.0, 0.0, ""
         self.lines: deque = deque(maxlen=80)
         self.started, self.ended = time.time(), None
@@ -109,6 +111,7 @@ class Job:
 
     def view(self) -> dict:
         return {"id": self.id, "lane": self.lane, "title": self.title, "short": self.short, "state": self.state,
+                "position": self.position,
                 "error": self.error, "result": self.result, "phase": self.phase,
                 "progress": round(self.done / self.total, 3) if self.total else None, "left": self.left,
                 "last": self.lines[-1] if self.lines else "", "lines": list(self.lines)[-12:],
@@ -118,53 +121,95 @@ class Job:
 
 class Jobs:
     """Background work, one job per lane at a time: analysis and a build may run together; an
-    update runs alone."""
+    update runs alone. Builds can wait in line: each starts the moment the one before it ends, so
+    while any waits, one is running."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.current: dict[str, Job] = {}         # lane -> its latest job (running or finished)
-        self.builds: dict[str, Job] = {}          # short -> its latest build
+        self.builds: dict[str, Job] = {}          # short -> its latest build (perhaps waiting)
+        self.waiting: list[tuple] = []            # builds in line: (job, fn, the short's build before)
         self.by_thread: dict[int, Job] = {}
         self.blocked = ""                         # set once an update is installed
 
     def running(self, lane: str | None = None) -> bool:
         return any(j.state == "running" for l, j in self.current.items() if lane in (None, l))
 
-    def start(self, lane: str, title: str, fn, short: str | None = None) -> Job:
+    def start(self, lane: str, title: str, fn, short: str | None = None, line: bool = False) -> Job:
+        """line: a build that waits its turn while another short's runs (one that waits already
+        keeps its place)."""
         with self.lock:
             if self.blocked:
                 raise Refused(self.blocked)
+            before = self.builds.get(short) if short else None
+            if before and before.state == "waiting":
+                return before
             cur = self.current.get(lane)
-            if cur and cur.state == "running":
+            busy = cur and cur.state == "running"
+            if busy and not (line and cur.short != short):
                 raise Refused(f"{cur.title} is still running")
             if lane == "update" and self.running():
                 raise Refused("Wait until analysis and builds have finished")
             if lane != "update" and self.running("update"):
                 raise Refused("Updating; wait until it's done")
             job = Job(lane, title, short)
-            self.current[lane] = job
             if short:
                 self.builds[short] = job
-        threading.Thread(target=self._run, args=(job, fn), name=f"job-{job.id}", daemon=True).start()
+            if busy:
+                job.state = "waiting"
+                self.waiting.append((job, fn, before))
+                self._number()
+            else:
+                self._begin(job, fn)
         return job
+
+    def _begin(self, job: Job, fn):        # holding the lock
+        job.state, job.position, job.started = "running", 0, time.time()
+        self.current[job.lane] = job
+        threading.Thread(target=self._run, args=(job, fn), name=f"job-{job.id}", daemon=True).start()
+
+    def _number(self):
+        for i, (job, *_) in enumerate(self.waiting):
+            job.position = i + 1
+
+    def leave_line(self, short: str):
+        """Takes a short's build out of the line; its build before that is its latest again."""
+        with self.lock:
+            got = next((w for w in self.waiting if w[0].short == short), None)
+            if got is None:
+                job = self.builds.get(short)
+                if job and job.state == "running":
+                    raise Refused(f"{short} is being built already")
+                return
+            self.waiting.remove(got)
+            self._number()
+            if got[2]:
+                self.builds[short] = got[2]
+            else:
+                self.builds.pop(short, None)
 
     def _run(self, job: Job, fn):
         self.by_thread[threading.get_ident()] = job
+        state = "failed"
         try:
             job.result = fn(job)
-            job.state = "done"
+            state = "done"
         except SystemExit as e:   # the tool's own "can't do that" (the reason is logged or in e.code)
-            job.state = "failed"
             job.error = e.code if isinstance(e.code, str) else "Stopped: see the log"
             if isinstance(e.code, str):
                 log(e.code)
         except Exception as e:
-            job.state = "failed"
             job.error = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
             log(traceback.format_exc().rstrip())
         finally:
-            job.ended = time.time()
             self.by_thread.pop(threading.get_ident(), None)
+            with self.lock:      # in one go: nothing else can start between two builds
+                job.ended = time.time()
+                job.state = state
+                if job.lane == "build" and self.waiting:
+                    nxt, nxt_fn, _ = self.waiting.pop(0)
+                    self._number()
+                    self._begin(nxt, nxt_fn)
 
     def mine(self) -> Job | None:
         """The job the calling thread runs, if any."""
@@ -335,7 +380,10 @@ def counts() -> dict:
     groups = [g for g in (read_json(KR.W.GROUPS_JSON, []) or []) if unnamed & set(g.get("members", []))]
     moments = load_moments()
     clips = read_json(CLIPS_JSON, {}) or {}
-    value = {"clips": sum(1 for c in clips.values() if not c.get("missing")),
+    unreadable = [{"id": cid, "name": c.get("name", ""), "why": c["unreadable"]}
+                  for cid, c in clips.items() if c.get("unreadable")]
+    clips = {cid: c for cid, c in clips.items() if not c.get("unreadable")}
+    value = {"clips": sum(1 for c in clips.values() if not c.get("missing")), "unreadable": unreadable,
              "missing": sum(1 for c in clips.values() if c.get("missing")),
              "kills": sum(1 for r in rows if name(r).lower() not in NOT_KILLS), "moments": len(moments),
              "unnamed": len(unnamed), "groups": len(groups), "lowconf": lowconf,
@@ -410,21 +458,29 @@ def build_status(name: str) -> dict:
 
 
 def start_build(name: str) -> Job:
-    cur = JOBS.current.get("build")
-    if cur and cur.state == "running" and cur.short != name:
-        raise Refused(f"Building {cur.short}; wait until it's done")
-
+    """Builds a short, after the builds asked for before it. It is built as it is when its turn
+    comes."""
     def run(job):
         f = B.build_short(name)
         return {"file": str(f)}
 
-    return JOBS.start("build", f"Building {name}", run, short=name)
+    return JOBS.start("build", f"Building {name}", run, short=name, line=True)
+
+
+def not_building(name: str) -> Job | None:
+    """Refuses while a short builds or waits to be built (holding JOBS.lock); returns its last build."""
+    job = JOBS.builds.get(name)
+    if job and job.state == "running":
+        raise Refused(f"{name} is building; wait until it's done")
+    if job and job.state == "waiting":
+        raise Refused(f"{name} is waiting to be built; press Don't build first")
+    return job
 
 
 def delete_short(name) -> dict:
     """Moves a short's folder to the Recycle Bin (shorts.trash). Its clips, kills and moments
     stay: a new short can pick the moments again. Only a short the home page lists, by its
-    exact folder name, and not while it builds."""
+    exact folder name, and not while it builds or waits to."""
     names = {s["name"] for s in R.list_shorts()}
     if not isinstance(name, str) or name not in names or name in (".", "..") or re.search(r"[\\/:]", name):
         raise LookupError(f"no short {name!r}")
@@ -432,9 +488,7 @@ def delete_short(name) -> dict:
     if folder.parent != SHORTS.resolve() or folder.name != name:
         raise LookupError(f"no short {name!r}")
     with JOBS.lock:    # a build can't start meanwhile
-        job = JOBS.builds.get(name)
-        if job and job.state == "running":
-            raise Refused(f"{name} is building; wait until it's done")
+        not_building(name)
         where = R.trash(folder)
         JOBS.builds.pop(name, None)    # a new short of this name hasn't been built
     log(f"Deleted short {name} (in {where})")
@@ -442,13 +496,11 @@ def delete_short(name) -> dict:
 
 
 def rename_short(name, new) -> dict:
-    """Renames a short (shorts.rename), not while it builds. Its last build stays its own."""
+    """Renames a short (shorts.rename), not while it builds or waits to. Its last build stays its own."""
     if not isinstance(name, str) or name not in {s["name"] for s in R.list_shorts()}:
         raise LookupError(f"no short {name!r}")
     with JOBS.lock:    # a build can't start meanwhile
-        job = JOBS.builds.get(name)
-        if job and job.state == "running":
-            raise Refused(f"{name} is building; wait until it's done")
+        job = not_building(name)
         new = RV.rename(name, new if isinstance(new, str) else "")
         if new != name:
             JOBS.builds.pop(name, None)
@@ -489,6 +541,20 @@ def delete_video(name) -> dict:
             return D.delete_video(name)
         except ValueError as e:
             raise Refused(str(e))
+
+
+def restore_backup(name) -> dict:
+    """Goes back to a backup (backup.restore). Not while analysis or a build runs: they read and
+    write the same files."""
+    with JOBS.lock:
+        if JOBS.running():
+            raise Refused("Wait until analysis and builds have finished")
+        try:
+            got = BK.restore(name if isinstance(name, str) else "")
+        except BK.Unreadable as e:
+            raise Refused(str(e))
+        _kill_states.clear()      # the kill page's lists are of the kills as they were
+        return got
 
 
 def range_args(rng: str, frm: str = "", to: str = "") -> tuple:
@@ -541,6 +607,16 @@ def open_folder(folder: Path, select: Path | None = None):
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
 
 
+def show_clip(cid) -> dict:
+    """Shows a clip's file in its folder (the home page's list of clips that can't be read)."""
+    info = (read_json(CLIPS_JSON, {}) or {}).get(cid) if isinstance(cid, str) else None
+    f = Path((info or {}).get("path") or "")
+    if not info or not f.parent.is_dir():
+        raise LookupError("The clip's folder is gone")
+    open_folder(f.parent, f)
+    return {"ok": True}
+
+
 def library() -> dict:
     shorts = [{**s, "video": video_url(s["name"])} for s in R.list_shorts()]
     return {"shorts": shorts, "recipes": R.recipes(), "styles": R.styles(), "weapons": used_weapons(),
@@ -550,7 +626,8 @@ def library() -> dict:
 def status(since: int = 0) -> dict:
     return {"app": APP_ID, "version": U.current(), "frozen": FROZEN, "cmd": CMD, "root": str(ROOT),
             "url": base_url(), "update": update_status(), "config": {"problem": config_problem(), "path": str(CONFIG)},
-            "jobs": {lane: JOBS.view(lane) for lane in LANES}, "last_analysis": read_json(STATE_JSON, None),
+            "jobs": {lane: JOBS.view(lane) for lane in LANES},
+            "builds": {name: j.view() for name, j in list(JOBS.builds.items())}, "last_analysis": read_json(STATE_JSON, None),
             "counts": counts(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
 
 
@@ -673,6 +750,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(sequel_short(data.get("short")))
                 except LookupError as e:
                     return self._json({"error": str(e)}, 404)
+            if path == "/api/open-clip":
+                try:
+                    return self._json(show_clip(data.get("clip")))
+                except LookupError as e:
+                    return self._json({"error": str(e)}, 404)
             if path == "/api/open":
                 name = data.get("short", "")
                 if not short_known(name):
@@ -705,6 +787,9 @@ class Handler(BaseHTTPRequestHandler):
         else:
             if rest == "/api/build":
                 start_build(name)
+                return self._json(build_status(name))
+            if rest == "/api/build-cancel":
+                JOBS.leave_line(name)
                 return self._json(build_status(name))
             if rest == "/api/rename":
                 return self._json(rename_short(name, data.get("name")))
@@ -760,9 +845,15 @@ class Handler(BaseHTTPRequestHandler):
             if rest == "/api/usage":
                 got = D.scan()
                 got["busy"] = JOBS.running()
+                got["backups"] = [{k: v for k, v in b.items() if k != "content"} for b in BK.listing()]
                 return self._json(got)
         elif rest == "/api/clean":
             return self._json(clean_disk())
+        elif rest == "/api/restore":
+            try:
+                return self._json(restore_backup(data.get("backup")))
+            except LookupError as e:
+                return self._json({"error": str(e)}, 404)
         elif rest == "/api/delete-video":
             try:
                 return self._json(delete_video(data.get("short")))

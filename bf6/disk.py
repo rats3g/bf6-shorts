@@ -48,7 +48,7 @@ GROUPS = {
     "upload": ("Upload thumbnails", "thumbnail frames for upload help", "made again when shown"),
     "build": ("Unfinished builds", "what a build left when it stopped", "not needed"),
     "kills": ("Kill images", "kill feed crops and snapshots (kill page)", "made again by re-detecting the clip"),
-    "backups": ("Backups", "copies of your data made before big changes (work/backup-*)", "kept"),
+    "backups": ("Backups", "copies of your weapon names, shorts and settings (work/backup-*)", "the last 10 are kept"),
     "other": ("Other", "name templates, logs, settings and anything else in work/", "kept"),
 }
 CACHES = ("previews", "cuts", "mixes", "upload", "build", "kills")

@@ -37,6 +37,7 @@
   .stack { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--panel2); margin: 10px 0 4px; }
   .stack i { display: block; height: 100%; }
   .notice { border-left: 3px solid var(--warn); background: #2a2416; padding: 10px 14px; border-radius: 6px; }
+  .notice.good { border-left-color: var(--ok); background: #16261d; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 20; }
   .modal.on { display: grid; }
   .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; max-width: 480px; }
@@ -52,7 +53,8 @@
   <h1>Disk use</h1>
 </header>
 <main>
-  <div class="notice" id="err" hidden></div>
+  <div class="notice" id="err" role="alert" hidden></div>
+  <div class="notice good" id="done" role="status" hidden></div>
   <section class="panel">
     <h2>Total</h2>
     <div class="big" id="total">Measuring…</div>
@@ -80,6 +82,16 @@
     <table>
       <thead><tr><th>Short</th><th class="n">Video</th><th>Built</th><th></th></tr></thead>
       <tbody id="shorts"></tbody>
+    </table>
+  </section>
+
+  <section class="panel" id="backups">
+    <h2>Your corrections</h2>
+    <p class="sub" style="margin-top:0">Weapon names you gave, shorts and settings, copied before each analysis that changes them
+      and once a day. The last 10 are kept.</p>
+    <table>
+      <thead><tr><th>Copied</th><th class="n">Size</th><th></th></tr></thead>
+      <tbody id="blist"></tbody>
     </table>
   </section>
 </main>
@@ -159,6 +171,41 @@ function render() {
       <td class="sub">${esc((s.built || '').replace('T', ' '))}${s.stale ? '<br>cut list changed since' : ''}</td>
       <td style="text-align:right"><button class="b small" ${s.rebuildable ? '' : 'disabled'} onclick="askVideo('${esc(s.name).replace(/'/g, "\\'")}')">Delete video</button></td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">No built videos.</td></tr>';
+  renderBackups();
+}
+
+function when(iso) {      // "Today 21:04", "Yesterday 23:31", "18 Dec 22:10"
+  const d = new Date(iso), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const ago = Math.round((day(new Date()) - day(d)) / 86400000);
+  const date = ago === 0 ? 'Today' : ago === 1 ? 'Yesterday'
+    : d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && {year: 'numeric'})});
+  return `${date} ${d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})}`;
+}
+const count = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const holds = b => (b.kills == null ? 'kills.csv could not be read' : `${count(b.kills, 'kill')}, ${b.named.toLocaleString()} named by you`)
+  + `, ${count(b.shorts, 'short')}`;
+function renderBackups() {
+  document.getElementById('blist').innerHTML = U.backups.map(b => `
+    <tr data-backup="${esc(b.name)}"><td>${esc(when(b.made))} <span class="sub">${esc(b.why || '')}</span><div class="sub">${esc(holds(b))}</div></td>
+      <td class="n">${size(b.size)}</td>
+      <td style="text-align:right"><button class="b small" ${U.busy ? 'disabled title="Wait until analysis and builds have finished"' : ''}
+        onclick="askRestore('${esc(b.name)}')">Go back to this…</button></td></tr>`).join('')
+    || '<tr><td colspan="3" class="muted">None yet: the next analysis makes the first.</td></tr>';
+}
+function askRestore(name) {
+  const b = U.backups.find(x => x.name === name);
+  modal(`Go back to ${when(b.made)}?`,
+    `Weapon names, recipes, styles, settings and shorts' cut lists become what they were then: <b>${esc(holds(b))}</b>. `
+    + 'Changes you made to them since are undone. Clips analyzed since keep their kills, and shorts made since and built videos stay. '
+    + 'How everything is now is backed up first, so you can come back.',
+    async () => {
+      const r = await post('api/restore', {backup: name});
+      showError('');
+      const d = document.getElementById('done');
+      d.textContent = `Went back to ${when(r.made)}.` + (r.undo ? ' How it was before is at the top of the list below.' : '');
+      d.hidden = false;
+      d.scrollIntoView({block: 'center'});
+    }, 'Go back');
 }
 
 function modal(title, html, go, label) {

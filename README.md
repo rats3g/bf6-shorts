@@ -103,6 +103,8 @@ The console window prints the same lines, so you can also follow it there.
 - **Clips** (below the shorts): *Check for new clips* (also makes previews that are missing),
   *Re-identify weapons* (stage 3 for every clip, then moments and previews) and
   *Re-detect all kills* (as long as the first analysis). Weapon names you corrected are kept.
+  Recordings that can't be read (empty, cut off before they finished, damaged) are listed with the
+  reason and a link to the file, and left alone until the file's size or time changes.
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
   the page offers the kill check page. *Later* waits until there are more. The Kills panel
   opens it any time, or lists every kill of one weapon.
@@ -111,12 +113,14 @@ The console window prints the same lines, so you can also follow it there.
   recipe's), shows how many moments match, and opens the new
   short's review page. Review, build, play the video or open its folder from its card.
   *Rename* changes a short's name, its folder's and its video's (also at the top of its review
-  page); not while that short builds.
+  page); not while that short builds or waits to.
+  *Build* on several shorts puts them in line: they build one after the other, each as it is when
+  its turn comes, and *Don't build* takes one out again. Closing the tool forgets the line.
   *Sequel*, once a short is built, starts a new short from the moments it left over (also
   beside *Build* on its review page): see [Sequels](#sequels).
   *Delete* (after asking) moves the short's folder (cut list, built video) to the Recycle
   Bin, where you can restore it; your clips, kills and moments stay, and a new short can pick
-  the same moments again. Not while that short builds.
+  the same moments again. Not while that short builds or waits to.
   *Edit* and *New* beside the recipe and the style open them on the recipes and styles
   page; *Back to New short* returns with what you saved picked.
 - **Recipes and styles**: a page to change them or make new ones with a form (see
@@ -126,7 +130,8 @@ The console window prints the same lines, so you can also follow it there.
   moments; for all time or the last 90 or 30 days of clips. Counted in your clips, which are
   highlights rather than whole matches, so kills per death and streaks are what the clips show.
 - **Disk use**: the corner shows what the tool's files take; it opens a page that breaks it
-  down and cleans up (see [Disk use](#disk-use)).
+  down and cleans up (see [Disk use](#disk-use)), and lists the [backups](#backups) of your
+  weapon names, shorts and settings.
 - **Update**: a button in the corner when a newer release is out (Windows release).
 
 Analysis and a build can run at the same time; the kill check page can be used while
@@ -599,6 +604,19 @@ A short's built video can be deleted on its own (*Delete video*) while the short
 again: every cut's clip is there or its cut is rendered. The short stays, and its page builds
 the video again when you want it, for example after uploading one you won't change.
 
+## Backups
+
+What you did by hand (weapon names, cut lists, recipes, styles, `config.yaml`) is copied to
+`work/backup-<date>-<time>/` before an analysis that finds or redoes kills, and otherwise by
+the first analysis of a day, unless nothing changed since the last copy. The last 10 are kept
+(some 100 KB each); folders you made yourself in `work/` are never touched.
+
+*Your corrections* on the *Disk use* page lists them. *Go back to this…* puts the weapon names,
+shorts and settings of then back, for example after a mistake with *Re-detect all kills* or an
+edit that broke `kills.csv`. Clips analyzed since keep their kills, shorts made since stay, and
+a short you deleted comes back without its video. How everything was before is backed up first,
+so going back can be undone the same way. Not while analysis or a build runs.
+
 ## Files
 
 | File | What |
@@ -608,7 +626,7 @@ the video again when you want it, for example after uploading one you won't chan
 | `deaths.csv` | One row per death: `clip, timestamp, recorded_at, respawn, detect_conf`; `respawn` is when you spawned after it, empty when you were revived (or the clip ended first) |
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon>~2.png`) |
-| `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, backups |
+| `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
 | `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.

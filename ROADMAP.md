@@ -160,15 +160,13 @@ transition and audio, and selected.
 
 ![Undo message after Remove](docs/ideas/undo-remove.jpg)
 
-**P3. Automatic backups of what you did by hand.** `kills.csv` holds hundreds of weapon names given
-by hand, and nothing copies it: a disk error, a bad edit or a mistake with *Re-detect all* can't
-be taken back. Before an analysis that changes data (and once a day), copy `kills.csv`,
-`config.yaml`, recipes, styles and the shorts' small files to `work/backup-<date>/`; keep the
-last 10; list them on the disk page with *Go back to this…*.
-- Where: new `bf6/backup.py`; called from `home.analyse` and `run.cmd_analyse`; `disk.classify`
-  already keeps `backup*`; `disk.html`.
-- Size M, complexity medium (going back must hold `DATA_LOCK` and rebuild `moments.csv`), risk low
-  for the copies, medium for going back. Value high: that work can't be made again.
+~~**P3. Automatic backups of what you did by hand.**~~ Done 2026-12-23 (`bf6/backup.py`; *Your
+corrections* on the disk page). `kills.csv`, `config.yaml`, recipes, styles and the shorts' small
+files are copied to `work/backup-<date>-<time>/` before an analysis that finds or redoes kills
+(`pipeline.run_all`, once it has planned what to do), else by the first analysis of a day; not when
+nothing changed. The last 10 stay; backup folders made by hand are never touched. *Go back to this…*
+first backs up how things are now. Clips analyzed since keep their kills, and shorts, recipes and
+styles made since stay. Not included: `icons/`, kill images and videos.
 
 ![Backups on the disk page](docs/ideas/backups.jpg)
 
@@ -200,11 +198,11 @@ in a third of a second. Tried with ffmpeg on one 6 s cut at 1080x1920: 4.6 s to 
 
 ![The same frame without and with the zoom](docs/ideas/punch-in-on-kills.jpg)
 
-**P7. Builds wait in line.** A second *Build* is refused while one runs ("Building demo; wait until
-it's done"). Put it in line instead, with *Don't build* to take it out.
-- Where: `home.Jobs`, `home.start_build`; `renderBuilds` in `home.html`, `renderBuild` in
-  `review.html`; the guards in `delete_short` and `rename_short` must cover waiting shorts.
-- Size M, complexity medium, risk low. Value medium to high: press Build on three shorts and leave.
+~~**P7. Builds wait in line.**~~ Done 2026-12-23 (`home.Jobs.waiting`): *Build* on several shorts, on
+their cards or review pages, runs them one after the other; *Don't build* takes one out. The card says
+"Next in line" or its place, and a build that fails keeps its message while the next one runs. A short
+in line can still be edited (it builds as it is when its turn comes), but not deleted or renamed. The
+line isn't saved: closing the tool forgets it.
 
 ![Two shorts waiting for their turn](docs/ideas/builds-in-line.jpg)
 
@@ -224,13 +222,12 @@ follows its height.
 
 ![Build out of view now, and the header on two lines](docs/ideas/half-a-screen.jpg)
 
-**P10. Clips that can't be read, on the home page.** An empty or cut-off recording only leaves an
-OpenCV or ffprobe message in the log, and every analysis tries it again. Say which clips and why,
-and leave them alone until the file changes.
-- Where: `inventory.probe_info` and `run_inventory` (keep the reason in `clips.json`),
-  `pipeline.py` (skip them), `home.counts`, `home.html` `renderAnalysis`.
-- Size S to M, complexity low, risk low (a clip still being recorded must be tried again: compare
-  size and time). Value medium: "where is my clip?" gets an answer.
+~~**P10. Clips that can't be read, on the home page.**~~ Done 2026-12-23
+(`inventory.why_unreadable`, kept as `unreadable` in `clips.json`): the Clips panel names each empty,
+cut-off or damaged recording and why, with *Show in folder*. They're skipped until their size or time
+changes, not counted as clips, and forgotten once the file is gone. Only what the file itself shows
+counts: a file ffprobe can't open (a drive that went away, a lock), or whose picture fails to decode
+later on, is still tried again by every analysis.
 
   ![Two unreadable clips named on the home page](docs/ideas/unreadable-clips.jpg)
 

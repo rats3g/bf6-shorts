@@ -368,6 +368,54 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     page.wait_for_function("() => document.getElementById('mvideo').currentTime > 0.2", timeout=15000)
 
 
+def test_builds_wait_in_line(page: Page, make_home):
+    home = make_home()
+    names = ("one", "two", "three")
+    for n in names:
+        post(home, "api/new", {"name": n, "recipe": "all"})
+        state = json.load(urllib.request.urlopen(home.url + f"short/{n}/api/state"))
+        # Every moment for the first, so it runs long enough to look at the others.
+        for m in state["candidates"] if n == "one" else state["candidates"][:1]:
+            post(home, f"short/{n}/api/accept", {"id": m["id"]})
+    wait_analysed(home)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(home.url)
+    card = {n: page.locator(f".short[data-name={n}]") for n in names}
+    build = {n: card[n].locator("[data-act=build]") for n in names}
+    build["one"].click()
+    expect(card["one"].locator(".st")).to_contain_text("Building")
+    build["two"].dblclick()                                   # the second click doesn't take it out again
+    expect(card["two"].locator(".st")).to_have_text("Next in line")
+    build["three"].click()
+    expect(card["three"].locator(".st")).to_have_text("Waiting (2nd in line)")
+    expect(build["one"]).to_be_disabled()
+    expect(card["two"].locator("[data-act=delete]")).to_be_disabled()
+    expect(card["two"].locator("[data-act=rename]")).to_be_disabled()
+
+    review = page.context.new_page()                         # the same on a review page
+    review.on("pageerror", lambda e: errors.append(str(e)))
+    review.goto(home.url + "short/three/")
+    expect(review.locator("#bstat")).to_have_text("Waiting (2nd in line)")
+    expect(review.locator("#buildbtn")).to_have_text("Don't build")
+    build["two"].click()                                     # Don't build
+    expect(build["two"]).to_have_text("Build")
+    expect(card["two"].locator(".st")).to_have_text("Not built yet")
+    expect(review.locator("#bstat")).to_have_text("Next in line")
+    review.locator("#buildbtn").click()
+    expect(review.locator("#buildbtn")).to_have_text("Build")
+    expect(review.locator("#bstat")).to_have_text("")
+    review.locator("#buildbtn").click()
+    expect(review.locator("#bstat")).to_have_text("Next in line")
+    assert status(home)["builds"]["one"]["state"] == "running", "the first build was too quick for this test"
+
+    expect(card["one"].locator(".tag")).to_have_text("built", timeout=120000)   # both cards follow
+    expect(card["three"].locator(".tag")).to_have_text("built", timeout=120000)
+    expect(review.locator("#tab-v")).to_have_class("on")                        # the finished video opens
+    expect(card["two"].locator(".st")).to_have_text("Not built yet")
+    assert errors == []
+
+
 def post(home, path: str, body: dict) -> dict:
     req = urllib.request.Request(home.url + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(req, timeout=10))
@@ -464,6 +512,55 @@ def test_disk_use_and_clean_up(page: Page, make_home):
     expect(page.locator("#shorts")).to_contain_text("No built videos.")
     assert not video.exists() and (home.root / "shorts" / "demo" / "cutlist.csv").is_file()
     assert errors == []
+
+
+def test_go_back_to_a_backup(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(home.url + "disk/")
+    rows = page.locator("#blist tr")
+    expect(rows).to_have_count(1)                                   # the day's first analysis (making the library)
+    expect(rows).to_contain_text("Today")
+    expect(rows).to_contain_text("8 kills, 0 named by you")
+
+    key = json.load(urllib.request.urlopen(home.url + "kills/api/kills?weapon=M67"))["kills"][0]["key"]
+    post(home, "kills/api/decide", {"key": key, "weapon": "WRONG"})
+    rows.get_by_role("button", name="Go back to this…").click()
+    expect(page.locator("#mt")).to_contain_text("Go back to Today")
+    expect(page.locator("#mp")).to_contain_text("8 kills, 0 named by you")
+    page.get_by_role("button", name="Cancel").click()
+    assert "WRONG" in (home.root / "kills.csv").read_text(encoding="utf-8")
+
+    rows.get_by_role("button", name="Go back to this…").click()
+    page.locator("#mgo").click()
+    expect(page.locator("#done")).to_contain_text("Went back to Today")
+    expect(rows).to_have_count(2)                                   # how it was before can be gone back to
+    expect(rows.first).to_contain_text("before going back to an older backup")
+    expect(rows.first).to_contain_text("8 kills, 1 named by you, 1 short")
+    kills = (home.root / "kills.csv").read_text(encoding="utf-8")
+    assert "WRONG" not in kills and "M67" in kills
+    assert errors == []
+
+
+def test_clips_that_cant_be_read(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    expect(page.locator("#asub")).to_contain_text("2 clips")
+    expect(page.locator("#unread")).to_be_hidden()
+    (home.root / "clips" / "Replay (new).mp4").write_bytes(b"")
+    page.locator("#a-new").click()
+    bad = page.locator("#unread")
+    expect(bad).to_contain_text("1 clip can't be read")
+    expect(bad).to_contain_text("Replay (new).mp4 · empty file")
+    expect(bad.get_by_role("button", name="Show in folder")).to_have_count(1)
+    expect(page.locator("#astate")).to_have_text("Up to date")
+    expect(page.locator("#asub")).to_contain_text("2 clips · 8 kills")      # not counted as one
+    (home.root / "clips" / "Replay (new).mp4").unlink()
+    page.locator("#a-new").click()
+    expect(bad).to_be_hidden()
 
 
 def test_redetecting_asks_first(page: Page, make_home):
