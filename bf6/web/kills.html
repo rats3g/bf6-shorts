@@ -231,7 +231,7 @@ function candsHtml(k) {
   const cands = C[k.key];
   if (!Array.isArray(cands)) return `<div class="note" id="cands-wait">${k.weapon_text ? 'Reading…' : 'Comparing with your saved icons…'}</div>`;
   return cands.map((c, j) => `
-          <div class="cand ${c.weapon === pick ? 'pick' : ''}" onclick="choose('${esc(c.weapon)}')">
+          <div class="cand ${c.weapon === pick ? 'pick' : ''}" onclick="choose(C[D.kills[cur].key][${j}].weapon)">
             <span class="k">${j + 1}</span>${c.icon ? `<img src="${c.icon}" alt="">` : `<span class="s">${esc(c.text || '')}</span>`}
             <div><div class="n">${esc(c.weapon)}</div><div class="s">${c.icon ? 'similarity' : 'match'} ${c.sim.toFixed(2)}</div></div>
           </div>`).join('') || `<div class="note">${k.weapon_text ? 'The weapon text could not be read.' : 'No saved icons yet.'}</div>`;
@@ -276,6 +276,7 @@ function notAKill() { decide({not_a_kill: true}); }
 
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;     // the browser's own shortcuts
+  if (!D || !D.kills.length) return;
   const t = e.target;
   const typing = (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) && t.type !== 'checkbox') || t.isContentEditable;
   if (e.key === 'Enter') {

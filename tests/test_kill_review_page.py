@@ -342,3 +342,25 @@ def test_a_quick_second_press_skips_no_kill(page: Page, kills_page):
     page.evaluate("() => { notAKill(); notAKill(); }")      # the second before the first is saved
     page.wait_for_timeout(400)
     expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:20.0")
+
+
+def test_keys_do_nothing_on_an_empty_list(page: Page, kills_page):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(kills_page + "?clip=none")
+    expect(page.locator("#main")).to_contain_text("Nothing to check")
+    for key in ("1", "n", "Enter", "p", "ArrowRight"):
+        page.keyboard.press(key)
+    page.wait_for_timeout(200)
+    assert errors == []
+
+
+def test_a_weapon_with_an_apostrophe_can_be_picked(page: Page, kills_page, tmp_path):
+    save_icons(tmp_path)
+    (tmp_path / "icons" / "M4A1.png").rename(tmp_path / "icons" / "Rat's gun.png")
+    page.goto(kills_page)
+    pick = page.locator(".cand", has_text="Rat's gun")
+    expect(pick).to_be_visible()
+    page.fill("#wpn", "")
+    pick.click()
+    expect(page.locator("#wpn")).to_have_value("Rat's gun")
