@@ -768,6 +768,7 @@ function renderEditor() {
   if (!c || c.missing) { ed.innerHTML = '<div class="empty">' + (c ? 'This moment no longer exists (clip re-analyzed?). Remove it.' : 'Select a cut to trim it.') + '</div>'; vid = null; return; }
   if (vid && ed.dataset.id === c.moment_id) { drawTimeline(); renderAudio(); drawStage(); return; }
   ed.dataset.id = c.moment_id;
+  const last = $('sv');       // keeps the last cut's picture until this one's first frame
   ed.innerHTML = `
     <div class="stage"><video id="ev" src="${c.preview}" controls preload="auto"></video>
       <canvas id="sv" role="img" aria-label="The cut in the short's style" title="How the short's style shows this cut. Click to play or pause" onclick="vid.paused ? vid.play() : vid.pause()"></canvas></div>
@@ -785,6 +786,7 @@ function renderEditor() {
     <div class="warn" id="ewarn"></div>
     <div class="audio" id="aud"></div>
     <audio id="ea" preload="auto"></audio>`;
+  if (last) $('sv').replaceWith(last);
   vid = $('ev');
   sizeStage();
   for (const ev of ['loadeddata', 'seeked', 'play', 'pause']) vid.addEventListener(ev, drawStage);

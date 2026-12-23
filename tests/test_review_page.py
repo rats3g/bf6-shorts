@@ -411,6 +411,20 @@ def test_customize_the_style_for_this_short(page: Page, review):
     assert (review.root / "styles" / "vertical-1080p.yaml").read_text(encoding="utf-8") == shipped
 
 
+def test_the_live_preview_keeps_its_picture_while_the_video_jumps(page: Page, review):
+    accept_all(review)
+    open_cut(page, review, 0)
+    page.wait_for_function("() => own && vid.readyState >= 2 && !vid.seeking")
+    page.evaluate("drawStage()")
+    before = pixel(page, .25, .5)
+    assert sum(before) > 100
+    page.evaluate("() => { Object.defineProperty(vid, 'readyState', {value: 1}); drawStage(); }")   # no frame yet
+    assert pixel(page, .25, .5) == before
+    # Nor when another cut's video is still loading.
+    assert page.evaluate("() => { const c = $('sv'); select(1); return $('sv') === c && vid.readyState < 2; }")
+    assert sum(pixel(page, .25, .5)) > 100
+
+
 def test_a_style_change_that_cant_be_saved_says_why(page: Page, review):
     accept_all(review)
     page.goto(review.url + "#cut/0/style")
