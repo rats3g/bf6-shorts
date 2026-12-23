@@ -135,6 +135,7 @@
   <span id="ustat"></span>
   <a class="b small" id="unotes" target="_blank" rel="noopener" hidden>What's new</a>
   <button class="b primary" id="ubtn" onclick="update()" hidden></button>
+  <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
 </header>
 <main>
   <div class="notice" id="offline">The tool isn't answering. Is its window still open?</div>
@@ -279,7 +280,9 @@
   </form>
 </div>
 
+<script src="/keys.js"></script>
 <script>
+Keys.list([{title: 'Home page', keys: [['Esc', 'close the video or dialog that is open'], ['Enter', 'save (Rename, Mark as posted); in Add a weapon: add it']]}]);
 let H = null, L = null, logSeq = 0, seen = {}, pollT = null, restarting = null, nameTouched = false, matchT = null, picked = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

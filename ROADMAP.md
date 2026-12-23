@@ -278,8 +278,10 @@ later on, is still tried again by every analysis.
 - ~~**P18. The card's length as it will be.**~~ Done 2026-12-23 (`shorts.length`): the home card takes
   off what transitions overlap, leaves out moments that are gone, and warns over 3:00, as the review
   page does. Intro and outro aren't counted, there or here.
-- **P19. `?` lists the keys of the page.** Each page has its own keys, shown in different places or
-  only on buttons. Where: a shared `web/keys.js`. Size S, complexity low, risk low. Value low to medium.
+- ~~**P19. `?` lists the keys of the page.**~~ Done 2026-12-23 (`web/keys.js`): `?`, or the round button
+  in the header, on every page; each page gives its own list (`Keys.list`), and a test compares it with
+  the keys the page handles. While it's open the page gets no keys. *Esc* now also closes the question on
+  the disk page, as on the others.
 - ~~**P20. Keyboard in the cut list.**~~ Done 2026-12-23: Space presses a button you went to with Tab
   (*Remove*, say); after a mouse click on a button it still plays the cut. The arrow keys step one frame
   of the recording, whatever its frame rate (`fps` in `clips.json`; it was always 1/30 s).

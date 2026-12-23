@@ -51,6 +51,7 @@
 <header>
   <a class="home" href="/">&#8592; Home</a>
   <h1>Disk use</h1>
+  <button class="keysbtn" style="margin-left:auto" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
 </header>
 <main>
   <div class="notice" id="err" role="alert" hidden></div>
@@ -102,7 +103,9 @@
   <div class="row"><button class="b" onclick="closeModal()">Cancel</button><button class="b danger" id="mgo"></button></div>
 </div></div>
 
+<script src="/keys.js"></script>
 <script>
+Keys.list([{title: 'Disk use', keys: [['Esc', 'cancel the question that is open']]}]);
 const COLORS = {previews: '#4f8cff', cuts: '#b07cf0', mixes: '#3cc8cf', upload: '#f0b440', build: '#ef5b5b',
                 kills: '#3ccf7a', backups: '#8a8f98', other: '#5d6470', videos: '#e07b39'};
 let U = null;
@@ -242,6 +245,7 @@ function askVideo(name) {
     () => post('api/delete-video', {short: name}), 'Delete video');
 }
 
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 load();
 </script>
 </body>

@@ -84,6 +84,7 @@
   <h1 id="title">Kill review</h1>
   <span id="progress"></span>
   <span id="status"></span>
+  <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
 </header>
 <div class="wrap">
   <aside>
@@ -99,7 +100,13 @@
 <div class="toast" id="toast" hidden><span id="toastt"></span><button onclick="undoLast()">Undo<span class="kbd">U</span></button></div>
 <datalist id="weapons"></datalist>
 
+<script src="/keys.js"></script>
 <script>
+Keys.list([
+  {title: 'The kill shown', keys: [['1 to 3', 'pick that weapon'], ['Enter', 'confirm the weapon'], ['N', 'not a kill'], ['P', 'play the moment'],
+    ['U', 'undo the last decision'], ['← →', 'the kill before, the next one']]},
+  {title: 'The list', keys: [['/', 'search'], ['Enter', 'in the search: show the first match'], ['Esc', 'in the search: clear it, then leave it']]},
+]);
 let D = null, cur = 0, pick = null;
 let F = {q: '', todo: false}, vis = [];    // the queue search (kept in the URL hash) and the kills it shows
 // Weapon candidates per kill key, fetched when a kill is shown (and the next two ahead of

@@ -290,6 +290,7 @@
     <button class="lnk" id="bchg" onclick="openStyle()" title="Change the style for this short only">Customize</button>
     <button class="b accept" id="buildbtn" onclick="build(event)" title="Render the cut list into a video">Build</button>
     <button class="b" id="sequelbtn" onclick="sequel()" hidden>Sequel</button>
+    <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
   </div>
   <div id="bfail" role="alert" hidden>
     <div class="row"><span><b>Not built.</b> <span id="bftext"></span></span>
@@ -410,8 +411,20 @@
 </div>
 
 <script src="/style.js"></script>
+<script src="/keys.js"></script>
 <script>
 let S = null, sel = null, tab = 'c';
+Keys.list([
+  {title: 'Candidates', keys: [['← → ↑ ↓', 'move over the cards'], ['J or K', 'the next card, the one before'], ['A', 'accept'], ['S', 'skip'],
+    ['Space or Enter', 'open it in the player']]},
+  {title: 'Player', keys: [['A', 'accept, and on to the next'], ['S', 'skip, and on to the next'], ['→ or N', 'next'], ['← or P', 'previous'],
+    ['Space or Enter', 'play or pause'], ['Esc', 'close']]},
+  {title: 'Cut list', keys: [['I', 'set In at the playhead'], ['O', 'set Out at the playhead'], ['X', 'split here'], ['P', 'play the cut'],
+    ['Space', 'play or pause; on a button you went to with Tab: press it'], ['← →', 'a frame back or on'], ['Shift+← →', 'a second back or on'],
+    ['Esc', 'stop Play all']]},
+  {title: 'Every tab', keys: [['U or Ctrl+Z', 'undo the last accept, skip, removed or split cut, or style reset, until the next change']]},
+  {title: 'In a field', keys: [['Enter or Esc', "done with the Weapon filter or a cut's text"], ['Enter', 'save the new name (Rename)'], ['Esc', 'keep the old name (Rename)']]},
+]);
 const $ = id => document.getElementById(id);
 const fmt = t => { t = Math.round(Math.max(0, t) * 10) / 10; const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

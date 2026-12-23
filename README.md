@@ -351,7 +351,7 @@ python run.py review friday
 ```
 
 This opens the short's page (the home page's *Review* does too). Every change is saved
-straight to the short folder.
+straight to the short folder. Press `?` on this page, or any other of the tool's, for its keys.
 
 - **Candidates**: moments that match the recipe and are neither accepted nor skipped.
   Hover a card to preview it, click it to watch with sound, then press Accept or Skip.

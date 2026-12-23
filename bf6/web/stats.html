@@ -146,10 +146,13 @@
   <span class="seg" id="range">
     <button data-d="0">All time</button><button data-d="90" title="The 90 days up to your latest clip">90 days</button><button data-d="30" title="The 30 days up to your latest clip">30 days</button>
   </span>
+  <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
 </header>
 <main id="main"><div class="empty">Loading…</div></main>
 <div id="tip"></div>
+<script src="/keys.js"></script>
 <script>
+Keys.list([]);      // none of its own
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;

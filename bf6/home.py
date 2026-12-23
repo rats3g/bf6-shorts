@@ -700,8 +700,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(WEB / "favicon.svg", "image/svg+xml")
         if method == "GET" and re.fullmatch(r"/fonts/[a-z-]+\.woff2", path):
             return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
-        if method == "GET" and path == "/style.js":   # the style form, on the presets and review pages
-            return self._file(WEB / "style.js", "text/javascript; charset=utf-8")
+        if method == "GET" and path in ("/style.js", "/keys.js"):   # the style form (presets and review pages), every page's keys
+            return self._file(WEB / path[1:], "text/javascript; charset=utf-8")
         if method == "GET" and path.startswith("/media/"):
             return self._media(unquote(path[len("/media/"):]))
         m = re.fullmatch(r"/short/([^/]+)(/.*)?", path)

@@ -87,6 +87,8 @@ Windows paths and Edge above and below:
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).
+- `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
+  (tests/test_keys_page.py compares them).
 - `web/style.js` (the style form of the presets and review pages) also draws the review page's
   live preview: `drawStyled` mirrors build.py's `framing_filters` and `cut_filters`. Change them
   together, and compare the preview with a built frame.

@@ -855,7 +855,11 @@ def test_every_page_has_the_favicon(server):
     assert sorted(pages.values()) == sorted(f.name for f in H.WEB.glob("*.html"))   # a new page: add it here
     for path in pages:
         r = raw_get(server, path)
-        assert r.status == 200 and b'<link rel="icon" href="/favicon.svg" type="image/svg+xml">' in r.read(), path
+        html = r.read()
+        assert r.status == 200 and b'<link rel="icon" href="/favicon.svg" type="image/svg+xml">' in html, path
+        assert b'<script src="/keys.js"></script>' in html and b"Keys.list(" in html, path      # `?`: the page's keys
+    r = raw_get(server, "/keys.js")
+    assert (r.status, r.getheader("Content-Type")) == (200, "text/javascript; charset=utf-8")
 
 
 def test_status(server):

@@ -79,6 +79,7 @@
 <header>
   <a class="home" id="back" href="/">&#8592; Home</a>
   <h1>Recipes and styles</h1>
+  <button class="keysbtn" style="margin-left:auto" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
 </header>
 <div class="wrap">
   <aside>
@@ -176,7 +177,9 @@
 <datalist id="wlist"></datalist>
 
 <script src="/style.js"></script>
+<script src="/keys.js"></script>
 <script>
+Keys.list([{title: 'Recipes and styles', keys: [['Ctrl+S', 'save the recipe or style that is open'], ['Enter', 'in Add a weapon: add it']]}]);
 let LIST = null, cur = null, snap = '', picked = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
