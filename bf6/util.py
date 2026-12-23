@@ -99,9 +99,12 @@ def load_config() -> dict:
         else:
             atomic_write_text(CONFIG, "clip_sources: [clips/]\n")
             log(f"Created {CONFIG.name} with clip_sources: [clips/]")
-    data = yaml.safe_load(CONFIG.read_text(encoding="utf-8")) or {}
+    text = CONFIG.read_text(encoding="utf-8")
+    data = yaml.safe_load(text) or {}
     cfg = dict(DEFAULTS)
     cfg.update({k: v for k, v in data.items() if v is not None})
+    if not isinstance(cfg["player_name"], str):     # 12345 is a number to YAML, 007 is 7 and No is false
+        cfg["player_name"] = yaml.load(text, Loader=yaml.BaseLoader)["player_name"]     # as it is written
     for k in ("clip_sources", "exclude", "extensions"):     # one, written without a list
         if isinstance(cfg.get(k), str):
             cfg[k] = [cfg[k]]

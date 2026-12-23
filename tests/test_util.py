@@ -116,3 +116,12 @@ def test_waiting_for_a_file_that_is_just_being_replaced():
     with pytest.raises(AssertionError, match="timed out waiting for the file") as e:
         wait_until(refused, 0.2, "the file")
     assert isinstance(e.value.__cause__, PermissionError)
+
+
+@pytest.mark.parametrize("text, name", [("12345678", "12345678"), ("007", "007"), ("No", "No"), ("1_000", "1_000"),
+                                        ("'  x '", "  x "), ("rats3g", "rats3g"), ("", ""), ("~", "")])
+def test_a_player_name_that_yaml_reads_as_something_else(monkeypatch, tmp_path, text, name):
+    """A name of digits only came as a number, and No as false: finding it in the kill feed crashed."""
+    monkeypatch.setattr(util, "CONFIG", tmp_path / "config.yaml")
+    util.CONFIG.write_text(f"clip_sources: [clips/]\nplayer_name: {text}\n", encoding="utf-8")
+    assert util.load_config()["player_name"] == name
