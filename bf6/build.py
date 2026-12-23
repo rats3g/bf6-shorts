@@ -21,13 +21,14 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import audio as A
+from . import looks as L
 from . import shorts as R
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .shorts import parse_transition, timeline
-from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_write_json, find_tool, fmt_time, load_config, log,
-                   read_json, replace_file, run)
+from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_imwrite, atomic_write_bytes, atomic_write_json, find_tool,
+                   fmt_time, load_config, log, read_json, replace_file, run)
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -158,12 +159,13 @@ def has_audio(path) -> bool:
     return bool(p.stdout.strip())
 
 
-def pos_xy(pos: str, mx: int, my: int) -> tuple[str, str]:
+def pos_xy(pos: str, mx: int, my: int, W: str = "w", H: str = "h", w: str = "text_w", h: str = "text_h") -> tuple[str, str]:
+    """Where drawtext puts a text; W, H, w, h: the names another filter has for the sizes."""
     pos = (pos or "top-left").lower()
-    x = {"left": f"{mx}", "right": f"w-text_w-{mx}"}.get(pos.split("-")[-1], "(w-text_w)/2")
+    x = {"left": f"{mx}", "right": f"{W}-{w}-{mx}"}.get(pos.split("-")[-1], f"({W}-{w})/2")
     if pos in ("top", "center", "bottom"):
-        x = "(w-text_w)/2"
-    y = f"{my}" if pos.startswith("top") else (f"h-text_h-{my}" if pos.startswith("bottom") else "(h-text_h)/2")
+        x = f"({W}-{w})/2"
+    y = f"{my}" if pos.startswith("top") else (f"{H}-{h}-{my}" if pos.startswith("bottom") else f"({H}-{h})/2")
     return x, y
 
 
@@ -177,6 +179,57 @@ def text_file(text: str) -> str:
     if not p.exists():
         p.write_text(text, encoding="utf-8")
     return p.relative_to(ROOT).as_posix()          # relative: no drive colon to escape
+
+
+def font_file(font: str) -> str:
+    """A font's file, for drawtext: the shipped ones from a copy by the texts, found from ROOT, as the
+    program's own folder can have a name that ffmpeg's options (') or font reader (é, on Windows) can't take."""
+    if font == L.STANDARD:
+        return font_path()
+    src = L.font_file(font)
+    p = CUTS / "text" / src.name
+    if not p.is_file() or p.stat().st_size != src.stat().st_size:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_bytes(p, src.read_bytes())
+    return p.relative_to(ROOT).as_posix()
+
+
+def drawn_in(cfg: dict, text: str) -> str:
+    """The start of a drawtext: the text, and its font and color."""
+    return (f"drawtext=fontfile='{font_file(L.font_for(cfg, text))}':expansion=none:textfile='{text_file(text)}'"
+            f":fontcolor=0x{L.color(cfg)[1:]}")
+
+
+@contextmanager
+def watermark_picture():
+    try:
+        yield
+    except L.NoPicture as e:
+        raise SystemExit(f"The watermark's picture can't be used: {e}. Pick another one in the style.") from None
+
+
+def picture_file(path: str, height: int, opacity: float) -> str:
+    """The watermark's picture as it goes on the video."""
+    with watermark_picture():
+        p = CUTS / "text" / f"{L.picture_hash(path)[:12]}-{height}-{round(opacity * 100)}.png"
+        if not p.is_file():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            atomic_imwrite(p, L.picture_scaled(path, height, opacity))
+    return p.relative_to(ROOT).as_posix()
+
+
+def color_tags(src) -> tuple[str, str]:
+    """For a recording that doesn't say how it codes colors, the filters around its colored texts: ffmpeg
+    would mix those by the rules for old TV, but HD video is shown by those of bt709. The second takes the
+    tags off again: joined with a cut or intro without them, ffmpeg would change the colors of one."""
+    p = run([find_tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space,color_range",
+             "-of", "default=nw=1", src], check=False)
+    said = dict(line.split("=", 1) for line in p.stdout.decode("utf-8", "replace").split() if "=" in line)
+    tags = {k: v for k, key, v in (("colorspace", "color_space", "bt709"), ("range", "color_range", "tv"))
+            if said.get(key, "unknown") == "unknown"}
+    if not tags:
+        return "", ""
+    return "setparams=" + ":".join(f"{k}={v}" for k, v in tags.items()), "setparams=" + ":".join(f"{k}=unknown" for k in tags)
 
 
 # ---------------------------------------------------------------- step 1: cuts
@@ -243,13 +296,17 @@ def punch_filters(style: dict, seg: dict, W: int, H: int) -> list[str]:
     return [f"scale=w='{W}*{z}':h='{H}*{z}':eval=frame", f"crop={W}:{H}", "setsar=1"]
 
 
-def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool) -> str:
+def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool,
+                tags: tuple[str, str] = ("", "")) -> str:
+    """tags: color_tags of the recording, when the texts have colors."""
     s = min(W, H) / 1080          # text scales with the short side, so vertical output isn't oversized
     out = style.get("output") or {}
     vf = [framing_filters(out, W, H), "setsar=1", f"fps={fps}", "format=yuv420p"]
     vf += punch_filters(style, seg, W, H)
+    picture = ""
     if overlays:
-        font = font_path()
+        if tags[0]:
+            vf.append(tags[0])
         dur = seg["out"] - seg["in"]
         tc = style.get("title_cards") or {}
         text = seg.get("text") or ""        # the cut's own, as typed; also with title cards off
@@ -265,7 +322,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
             x, y = pos_xy(tc.get("position", "top-left"), *margins(tc, 48, s))
             size = int(int(tc.get("size", 48)) * s)
             fade = f"if(lt(t,{td - 0.3:.2f}),1,max(0,({td:.2f}-t)/0.3))"
-            vf.append(f"drawtext=fontfile='{font}':expansion=none:textfile='{text_file(text)}':fontsize={size}:fontcolor=white"
+            vf.append(f"{drawn_in(tc, text)}:fontsize={size}"
                       f":box=1:boxcolor=black@0.55:boxborderw={int(14 * s)}:x={x}:y={y}"
                       f":alpha='{fade}':enable='lt(t,{td:.2f})'")
         kc = (style.get("overlays") or {}).get("kill_counter") or {}
@@ -278,16 +335,19 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
                 if t0 >= dur:
                     break
                 t1 = rel[k + 1] if k + 1 < len(rel) else dur + 1
-                vf.append(f"drawtext=fontfile='{font}':textfile='{text_file(f'x{base + k + 1}')}':fontsize={size}"
-                          f":fontcolor=white:borderw={max(2, int(3 * s))}:bordercolor=black@0.8:x={x}:y={y}"
+                vf.append(f"{drawn_in(kc, f'x{base + k + 1}')}:fontsize={size}"
+                          f":borderw={max(2, int(3 * s))}:bordercolor=black@0.8:x={x}:y={y}"
                           f":enable='between(t,{max(0, t0):.2f},{t1:.2f})'")
         wm = (style.get("overlays") or {}).get("watermark") or None
-        if wm and wm.get("text"):
+        if wm and wm.get("picture"):        # in place of the text
+            f = picture_file(wm["picture"], int(int(wm.get("picture_size", L.PICTURE_SIZE)) * s), float(wm.get("opacity", 0.6)))
+            x, y = pos_xy(wm.get("position", "bottom-right"), *margins(wm, 36, s), "W", "H", "w", "h")
+            picture = f"[video];movie='{f}'[mark];[video][mark]overlay=x={x}:y={y}"
+        elif wm and wm.get("text"):
             x, y = pos_xy(wm.get("position", "bottom-right"), *margins(wm, 36, s))
-            vf.append(f"drawtext=fontfile='{font}':expansion=none:textfile='{text_file(str(wm['text']))}'"
-                      f":fontsize={int(int(wm.get('size', 32)) * s)}:fontcolor=white@{float(wm.get('opacity', 0.6)):.2f}"
-                      f":borderw=2:bordercolor=black@0.4:x={x}:y={y}")
-    return ",".join(vf)
+            vf.append(f"{drawn_in(wm, str(wm['text']))}@{float(wm.get('opacity', 0.6)):.2f}"
+                      f":fontsize={int(int(wm.get('size', 32)) * s)}:borderw=2:bordercolor=black@0.4:x={x}:y={y}")
+    return ",".join(vf) + picture + (f",{tags[1]}" if overlays and tags[1] else "")
 
 
 def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = False) -> Path:
@@ -296,11 +356,17 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
     versions up to v0.11 gave it (see `trimmed`)."""
     out = style.get("output") or {}
     audio = style.get("audio") or {}
+    ov = style.get("overlays")
+    before = {k: L.as_before(v) for k, v in ov.items()} if isinstance(ov, dict) else ov
     key = {"v": RENDER_VERSION, "src": seg["src_id"], "in": round(seg["in"], 2), "out": round(seg["out"], 2),
-           "output": out, "title": style.get("title_cards") if overlays else None,
-           "overlays": style.get("overlays") if overlays else None, "gain": audio.get("game_volume", 1.0),
+           "output": out, "title": L.as_before(style.get("title_cards")) if overlays else None,
+           "overlays": before if overlays else None, "gain": audio.get("game_volume", 1.0),
            "label": seg.get("label"), "weapons": seg.get("weapons"), "kills": seg.get("kill_times"),
            "counter_offset": seg.get("counter_offset", 0)}
+    wm = (key["overlays"] or {}).get("watermark")
+    if wm and wm.pop("picture", None):      # by what is in it, wherever it is
+        with watermark_picture():
+            key["picture"] = L.picture_hash(ov["watermark"]["picture"])
     picked = seg.get("audio") or [1]
     if picked != [1]:
         key["audio"] = picked           # (first track only: same key as before tracks were selectable)
@@ -328,7 +394,8 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     CUTS.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.stem + ".part.mp4")
     dur = seg["out"] - seg["in"]
-    vf = cut_filters(style, seg, fps, W, H, overlays)
+    tags = color_tags(seg["src"]) if overlays and L.colored(style) else ("", "")
+    vf = cut_filters(style, seg, fps, W, H, overlays, tags)
     af = f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={float(audio.get('game_volume', 1.0))}"
     cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{seg['in']:.3f}", "-t", f"{dur:.3f}",
            "-i", seg["src"]]

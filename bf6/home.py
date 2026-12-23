@@ -40,6 +40,7 @@ from . import build as B
 from . import disk as D
 from . import kill_review as KR
 from . import kills as K
+from . import looks as L
 from . import pipeline as P
 from . import presets as PR
 from . import rename as RN
@@ -722,6 +723,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
         if method == "GET" and path in ("/style.js", "/keys.js"):   # the style form (presets and review pages), every page's keys
             return self._file(WEB / path[1:], "text/javascript; charset=utf-8")
+        if method == "GET" and path == "/fonts.css":
+            return self._file(WEB / "fonts.css", "text/css; charset=utf-8")
+        if method == "GET" and path == "/api/picture":     # a watermark's, by its path in the style
+            # Any picture on this PC: only for the tool's own pages, not one elsewhere that names a path.
+            if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                return self.send_error(403)
+            try:
+                return self._bytes(L.picture_png(q.get("path", "").strip().strip('"')), "image/png")
+            except L.NoPicture as e:
+                return self._json({"error": str(e)}, 404)
         if method == "GET" and path.startswith("/media/"):
             return self._media(unquote(path[len("/media/"):]))
         m = re.fullmatch(r"/short/([^/]+)(/.*)?", path)
@@ -955,9 +966,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(403)
 
     def _json(self, obj, code=200):
-        body = json.dumps(obj).encode()
+        self._bytes(json.dumps(obj).encode(), "application/json", code)
+
+    def _bytes(self, body: bytes, ctype: str, code=200):
         self.send_response(code)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()

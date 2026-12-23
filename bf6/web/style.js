@@ -80,6 +80,10 @@ const StyleForm = {
     <div class="inl">x <input type="number" id="s-tcx" data-k="title_cards.margin.x" min="0" step="4"> y <input type="number" id="s-tcy" data-k="title_cards.margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
     <label for="s-tcs">Text size</label>
     <div><input type="number" id="s-tcs" data-k="title_cards.size" min="8" max="400" step="2"></div>
+    <label for="s-tcfont">Font</label>
+    <div><select id="s-tcfont" data-k="title_cards.font" class="font"></select><div class="sub nochar" hidden>It doesn't have every character of this text: the text is drawn in the standard font.</div></div>
+    <label for="s-tccolor">Color</label>
+    <div><input type="color" id="s-tccolor" data-k="title_cards.color"></div>
     <label for="s-tcd">Shown for</label>
     <div><input type="number" id="s-tcd" data-k="title_cards.duration" min="0.1" max="60" step="0.5"> s<span class="hint">from the start of each cut</span></div>
   </div>
@@ -95,19 +99,31 @@ const StyleForm = {
     <div class="inl">x <input type="number" id="s-kcx" data-k="overlays.kill_counter.margin.x" min="0" step="4"> y <input type="number" id="s-kcy" data-k="overlays.kill_counter.margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
     <label for="s-kcs">Size</label>
     <div><input type="number" id="s-kcs" data-k="overlays.kill_counter.size" min="8" max="400" step="2"></div>
+    <label for="s-kcfont">Font</label>
+    <div><select id="s-kcfont" data-k="overlays.kill_counter.font" class="font"></select><div class="sub nochar" hidden>It doesn't have every character of this text: the text is drawn in the standard font.</div></div>
+    <label for="s-kccolor">Color</label>
+    <div><input type="color" id="s-kccolor" data-k="overlays.kill_counter.color"></div>
   </div>
 </fieldset>
 <fieldset>
   <legend><label><input type="checkbox" id="s-wm"> Watermark</label></legend>
   <div class="f" id="s-wm-f">
-    <label for="s-wmt">Text</label>
-    <div><input type="text" id="s-wmt" data-w="text" placeholder="your channel name"></div>
+    <label for="s-wmt" class="wmt">Text</label>
+    <div class="wmt"><input type="text" id="s-wmt" data-w="text" placeholder="your channel name"></div>
+    <label for="s-wmi">Picture</label>
+    <div><input type="text" id="s-wmi" data-w="picture" class="wide" placeholder="none, or a file in place of the text: C:\Pictures\logo.png" spellcheck="false"></div>
     <label for="s-wmp">Position</label>
     <div><select id="s-wmp" data-w="position" class="pos"></select></div>
     <label for="s-wmx">Margin</label>
     <div class="inl">x <input type="number" id="s-wmx" data-w="margin.x" min="0" step="4"> y <input type="number" id="s-wmy" data-w="margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
-    <label for="s-wms">Size</label>
-    <div><input type="number" id="s-wms" data-w="size" min="8" max="400" step="2"></div>
+    <label for="s-wms" class="wmt">Size</label>
+    <div class="wmt"><input type="number" id="s-wms" data-w="size" min="8" max="400" step="2"></div>
+    <label for="s-wmfont" class="wmt">Font</label>
+    <div class="wmt"><select id="s-wmfont" data-w="font" class="font"></select><div class="sub nochar" hidden>It doesn't have every character of this text: the text is drawn in the standard font.</div></div>
+    <label for="s-wmcolor" class="wmt">Color</label>
+    <div class="wmt"><input type="color" id="s-wmcolor" data-w="color"></div>
+    <label for="s-wmh" class="wmi">Height</label>
+    <div class="wmi"><input type="number" id="s-wmh" data-w="picture_size" min="8" max="2000" step="4"><span class="hint">pixels at 1080p</span></div>
     <label for="s-wmo">Opacity</label>
     <div><input type="number" id="s-wmo" data-w="opacity" min="0" max="1" step="0.05"></div>
   </div>
@@ -144,6 +160,7 @@ const StyleForm = {
     this.root = root; this.choices = choices; this.wmark = watermark;
     root.innerHTML = this.html;
     this.$('s-preset').innerHTML = choices.presets.map(p => `<option>${p}</option>`).join('');
+    root.querySelectorAll('select.font').forEach(s => s.innerHTML = choices.fonts.map(f => `<option>${f}</option>`).join(''));
     root.querySelectorAll('select.pos').forEach(s => s.innerHTML = choices.positions.map(p => `<option>${p}</option>`).join(''));
   },
   $: id => document.getElementById(id),
@@ -174,7 +191,7 @@ const StyleForm = {
     });
     if (this.$('s-wm').checked) {
       const w = {...(d.overlays.watermark || {})};
-      this.fields('w').forEach(el => putPath(w, el.dataset.w, el.type === 'number' ? num(el) : el.value));
+      this.fields('w').forEach(el => putPath(w, el.dataset.w, el.type === 'number' ? num(el) : el.dataset.w === 'picture' ? el.value.trim() || null : el.value));
       d.overlays.watermark = w;
     } else d.overlays.watermark = null;
     return d;
@@ -198,6 +215,11 @@ const StyleForm = {
     show('.tcown', !!texts);
     this.$('s-kc-f').hidden = !d.overlays.kill_counter.enabled;
     this.$('s-wm-f').hidden = !this.$('s-wm').checked;
+    const wm = d.overlays.watermark || {};
+    show('.wmt', !wm.picture);
+    show('.wmi', !!wm.picture);
+    for (const [id, cfg, text] of [['s-tcfont', d.title_cards, d.title_cards.enabled ? d.title_cards.text : ''], ['s-wmfont', wm, wm.text]])
+      this.$(id).parentNode.querySelector('.nochar').hidden = !standIn(cfg, text || '');
     show('.mus', !!d.audio.music);
     this.$('s-lu').disabled = !d.audio.loudnorm;
   },
@@ -239,15 +261,41 @@ function styleDiff(base, data) {
   return {changes, paths};
 }
 
+// A text's font: one of the shipped ones (fonts.css), or '' for the standard one, also when the
+// chosen one lacks a character of the text (as looks.font_for).
+const standIn = (cfg, text) => !!cfg.font && cfg.font !== StyleForm.choices.fonts[0] && !new RegExp(StyleForm.choices.font_chars).test(text);
+const textFont = (cfg, text) => !cfg.font || cfg.font === StyleForm.choices.fonts[0] || standIn(cfg, text) ? '' : cfg.font;
+// A watermark's picture as the build reads it; '' while its path is being typed.
+function pictureUrl(path) {
+  path = path.trim().replace(/^"|"$/g, '');
+  return StyleForm.choices.pictures.some(x => path.toLowerCase().endsWith(x)) ? '/api/picture?path=' + encodeURIComponent(path) : '';
+}
+const PICTURES = new Map();       // url -> Image
+function picture(path) {          // null until it's there: drawStyled.again() then
+  const url = pictureUrl(path);
+  if (!url) return null;
+  if (!PICTURES.has(url)) {
+    const img = new Image();
+    img.onload = () => drawStyled.again();
+    img.onerror = () => setTimeout(() => PICTURES.delete(url), 3000);      // no such file yet, say
+    img.src = url;
+    PICTURES.set(url, img);
+  }
+  const img = PICTURES.get(url);
+  return img.complete && img.naturalWidth ? img : null;
+}
+
 // Draws the video's current frame on the canvas as build.py would render it: framing_filters'
 // framing, punch_filters' zoom on a kill, then cut_filters' title card, kill counter and watermark, in output pixels.
 // cut: {in, out, kill_times, label, kills, weapons, offset: kills counted before this cut, continues:
 // the next part of a split cut, text: the cut's own, in place of the title card}, t: the time in the clip.
-// Returns what shows at that time: {title, counter, punch}, and wide: the title runs off the picture.
+// Returns what shows at that time: {title, counter, punch}, and of the title, wide: it runs off the picture,
+// standIn: it isn't in the chosen font.
+// A font or picture that isn't loaded yet is left out, and drawStyled.again() called once it is.
 const FEED_BOX = [0.72, 0.035, 0.995, 0.19];     // build.FEED_BOX
 const STYLE_FONT = '"Segoe UI", "DejaVu Sans", Arial, sans-serif';     // build.FONT_CANDIDATES, bold
 function drawStyled(canvas, video, d, cut, t) {
-  const shown = {title: false, counter: false, punch: false, wide: false};
+  const shown = {title: false, counter: false, punch: false, wide: false, standIn: false};
   if (!video.videoWidth || video.readyState < 2) return shown;    // jumping to another time: keep the picture
   const out = d.output, W = +out.width || 1080, H = +out.height || 1920, s = Math.min(W, H) / 1080;
   const cw = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))), ch = Math.max(1, Math.round(cw * H / W));
@@ -272,18 +320,24 @@ function drawStyled(canvas, video, d, cut, t) {
     g.drawImage(video, vw * x0, vh * y0, sw, sh, (W - fw) / 2, H * (+out.feed_top || 0), fw, fw * sh / sw);
   }
   g.setTransform(k, 0, 0, k, 0, 0);
+  const spot = (cfg, w, h, dmargin) => {
+    const m = cfg.margin || {}, pos = cfg.position, tail = pos.split('-').pop();
+    const mx = (m.x === undefined ? dmargin : +m.x) * s, my = (m.y === undefined ? dmargin : +m.y) * s;
+    return [tail === 'left' ? mx : tail === 'right' ? W - w - mx : (W - w) / 2,
+            pos.startsWith('top') ? my : pos.startsWith('bottom') ? H - h - my : (H - h) / 2];
+  };
   // Like drawtext: placed by the glyphs' own bounds, not the line's.
   const text = (str, cfg, dsize, dmargin, o) => {
-    const size = Math.trunc((+cfg.size || dsize) * s), m = cfg.margin || {}, pos = cfg.position, tail = pos.split('-').pop();
-    const mx = (m.x === undefined ? dmargin : +m.x) * s, my = (m.y === undefined ? dmargin : +m.y) * s;
-    g.font = `bold ${size}px ${STYLE_FONT}`; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const size = Math.trunc((+cfg.size || dsize) * s), font = textFont(cfg, str);
+    g.font = font ? `${size}px "T ${font}"` : `bold ${size}px ${STYLE_FONT}`;
+    if (font && !document.fonts.check(g.font)) { document.fonts.load(g.font).then(f => f.length && drawStyled.again(), () => {}); return false; }
+    g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     const b = g.measureText(str), w = b.width, h = b.actualBoundingBoxAscent + b.actualBoundingBoxDescent;
-    const x = tail === 'left' ? mx : tail === 'right' ? W - w - mx : (W - w) / 2;
-    const y = pos.startsWith('top') ? my : pos.startsWith('bottom') ? H - h - my : (H - h) / 2;
+    const [x, y] = spot(cfg, w, h, dmargin);
     g.globalAlpha = o.alpha ?? 1;
     if (o.box) { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - o.box, y - o.box, w + 2 * o.box, h + 2 * o.box); }
     if (o.border) { g.lineWidth = 2 * o.border; g.lineJoin = 'round'; g.strokeStyle = o.stroke; g.strokeText(str, x, y + b.actualBoundingBoxAscent); }
-    g.fillStyle = o.fill || '#fff'; g.fillText(str, x, y + b.actualBoundingBoxAscent);
+    g.fillStyle = (cfg.color || '#ffffff') + (o.see ?? 'ff'); g.fillText(str, x, y + b.actualBoundingBoxAscent);
     g.globalAlpha = 1;
     return x - (o.box || 0) < 0 || x + w + (o.box || 0) > W;
   };
@@ -295,16 +349,24 @@ function drawStyled(canvas, video, d, cut, t) {
     const vals = {label, kills: cut.kills, weapons: cut.weapons.replace(/;/g, ',')};
     const str = typed || String(tc.text || '').replace(/\{\{|\}\}|\{(label|kills|weapons)\}/g, (m, f) => f ? vals[f] : m[0]);
     shown.wide = text(str, tc, 48, 48, {box: Math.trunc(14 * s), alpha: rel < td - 0.3 ? 1 : Math.max(0, (td - rel) / 0.3)});
-    shown.title = true;
+    shown.title = true; shown.standIn = standIn(tc, str);
   }
   const n = cut.kill_times.filter(x => x >= cut.in && x <= t).length;
   if (kc.enabled && n && rel > -0.05) {
     text('x' + (cut.offset + n), kc, 64, 48, {border: Math.max(2, Math.trunc(3 * s)), stroke: 'rgba(0,0,0,.8)'});
     shown.counter = true;
   }
-  if (wm && String(wm.text || '').trim()) {
-    const a = wm.opacity === undefined || wm.opacity === '' ? 0.6 : +wm.opacity;
-    text(String(wm.text).trim(), wm, 32, 36, {border: 2, stroke: 'rgba(0,0,0,.4)', fill: `rgba(255,255,255,${a})`});
-  }
+  const a = !wm || wm.opacity === undefined || wm.opacity === '' ? 0.6 : Math.min(1, Math.max(0, +wm.opacity));
+  if (wm && wm.picture) {       // in place of the text
+    const img = picture(wm.picture);
+    if (img) {
+      const h = Math.max(1, Math.trunc((+wm.picture_size || 120) * s)), w = Math.max(1, Math.round(img.naturalWidth * h / img.naturalHeight));
+      g.globalAlpha = a; g.imageSmoothingQuality = 'high';
+      g.drawImage(img, ...spot(wm, w, h, 36), w, h);
+      g.globalAlpha = 1; g.imageSmoothingQuality = 'low';
+    }
+  } else if (wm && String(wm.text || '').trim())
+    text(String(wm.text).trim(), wm, 32, 36, {border: 2, stroke: 'rgba(0,0,0,.4)', see: Math.round(a * 255).toString(16).padStart(2, '0')});
   return shown;
 }
+drawStyled.again = () => {};       // the page's: draws again

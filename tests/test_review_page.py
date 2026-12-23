@@ -3,16 +3,21 @@ on the synthetic library: clip A has tracks Full Mix, Battlefield, Discord, Mic 
 default: Battlefield) and moments triple + single; clip B has one track and a quad."""
 from __future__ import annotations
 
+import base64
 import csv
 import json
 import re
+import subprocess
 import urllib.request
 
+import cv2
+import numpy as np
 import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
 from conftest import wait_until
+from dev.synthetic import ffmpeg
 
 pytestmark = pytest.mark.browser
 BLANK = {"x": 60, "y": 8}         # on a cut in the list: above its picture, where no button is
@@ -718,6 +723,97 @@ def test_customize_the_style_for_this_short(page: Page, review):
     page.locator("#toast button").click()
     wait_until(lambda: set(own_style(review)) == {"overlays", "title_cards", "transition"}, what="the undo")
     assert (review.root / "styles" / "vertical-1080p.yaml").read_text(encoding="utf-8") == shipped
+
+
+def test_the_built_video_looks_like_the_live_preview(page: Page, review):
+    """Fonts, colors and the watermark's picture, on the black bars of a "fit" framing: the same places
+    and colors in a frame of the built video and in the preview drawn at its size."""
+    accept_all(review)
+    logo = np.zeros((60, 100, 4), np.uint8)
+    cv2.circle(logo, (30, 30), 28, (255, 160, 0, 255), -1)
+    cv2.imwrite(str(review.root / "logo.png"), logo)
+    one = api(review, "api/state")["cutlist"][0]
+    api(review, "api/cutlist", {"items": [{"moment_id": one["moment_id"], "in": one["in"], "out": one["out"], "transition": "", "audio": ""}]})
+    api(review, "api/style_changes", {"changes": {
+        "output": {"framing": "fit", "preset": "ultrafast"},
+        "title_cards": {"enabled": True, "text": "AV {label}", "size": 90, "duration": 20, "font": "Bebas Neue", "color": "#ff8800"},
+        "overlays": {"kill_counter": {"enabled": True, "size": 120, "margin": {"x": 48, "y": 300}, "font": "Montserrat", "color": "#ff2fd0"},
+                     "watermark": {"picture": "logo.png", "picture_size": 200, "opacity": 0.8}}}})
+    api(review, "api/build", {"start": True})
+    job = wait_until(lambda: (j := api(review, "api/build")["job"]) and j["state"] != "running" and j, 60, "the build")
+    assert job["state"] == "done", job
+    frame = subprocess.run([ffmpeg(), "-v", "error", "-ss", "3.5", "-i", str(review.short / "demo.mp4"), "-frames:v", "1",
+                            "-vf", "scale=in_color_matrix=bt709",         # as players show HD video
+                            "-pix_fmt", "bgr24", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+    built = np.frombuffer(frame, np.uint8).reshape(1920, 1080, 3)
+
+    page.goto(review.url + "#cut/0/style")
+    page.wait_for_function("() => vid && vid.readyState >= 2 && !vid.seeking")
+    draw = """() => { const o = document.createElement('canvas'), c = S.cutlist[0];
+        Object.defineProperty(o, 'clientWidth', {value: 1080 / devicePixelRatio});
+        drawStyled(o, vid, own.data, {...c, offset: 0, continues: false}, c.in + 3.5);
+        return o.toDataURL('image/png').split(',')[1]; }"""
+    page.evaluate(draw)                                                   # asks for the fonts and the picture
+    page.wait_for_function("""() => ['Bebas Neue', 'Montserrat'].every(f => document.fonts.check(`90px "T ${f}"`)) && picture('logo.png')""")
+    shown = cv2.imdecode(np.frombuffer(base64.b64decode(page.evaluate(draw)), np.uint8), cv2.IMREAD_COLOR)
+
+    def look(img, rows, bgr):       # where something is drawn, and its color (without its edges)
+        part = img[rows].astype(int)
+        ys, xs = np.where(part.max(2) > 110)
+        inside = part[abs(part - bgr).max(2) < 40]
+        assert len(inside) > 1000
+        return [xs.min(), ys.min(), xs.max(), ys.max()], np.median(inside, 0).tolist()
+    for what, rows, bgr in (("title", slice(0, 250), (0, 136, 255)), ("counter", slice(260, 600), (208, 47, 255)),
+                            ("picture", slice(1400, 1920), (204, 128, 0))):
+        (at, color), (want, shown_color) = look(built, rows, bgr), look(shown, rows, bgr)
+        assert at == pytest.approx(want, abs=4), what
+        assert color == pytest.approx(bgr, abs=5) and shown_color == pytest.approx(bgr, abs=5), what
+
+
+def test_font_color_and_picture_on_the_page(page: Page, review):
+    accept_all(review)
+    cv2.imwrite(str(review.root / "logo.png"), np.full((20, 40, 3), (0, 255, 0), np.uint8))
+    page.goto(review.url + "#cut/0/style")
+    page.wait_for_function("() => vid && vid.readyState >= 2 && !vid.seeking")
+    page.check("#s-kc")
+    page.select_option("#s-kcfont", "Anton")
+    page.locator("#s-kccolor").fill("#ffd54a")
+    wait_until(lambda: own_style(review) == {"overlays": {"kill_counter": {"enabled": True, "font": "Anton", "color": "#ffd54a"}}},
+               what="the counter's look")
+    expect(page.locator("label[for=s-kcfont]")).to_have_class("chg")
+    page.get_by_role("button", name="Reset font").click()
+    wait_until(lambda: own_style(review) == {"overlays": {"kill_counter": {"enabled": True, "color": "#ffd54a"}}}, what="the reset")
+
+    # A text the font can't draw says so.
+    page.check("#s-wm")
+    page.locator("#s-wmt").fill("Привет")
+    note = page.locator("#s-wmfont ~ .nochar")
+    expect(note).to_be_hidden()
+    page.select_option("#s-wmfont", "Oswald")
+    expect(note).to_be_visible()
+    # A picture takes the text's place, and its settings.
+    page.locator("#s-wmi").fill("nope.png")
+    expect(page.locator("#sterr")).to_have_text("Watermark picture: no file nope.png")
+    page.locator("#s-wmi").fill("logo.png")
+    for text in ("#s-wmt", "#s-wmfont", "#s-wmcolor", "#s-wms"):
+        expect(page.locator(text)).to_be_hidden()
+    page.locator("#s-wmh").fill("400")
+    page.locator("#s-wmo").fill("1")
+    wait_until(lambda: pixel(page, .85, .9) == [0, 255, 0], what="the picture in the preview")
+    wait_until(lambda: (own_style(review)["overlays"].get("watermark") or {}).get("picture_size") == 400, what="the picture's height")
+    expect(page.locator("#sterr")).to_be_hidden()
+    page.locator("#s-wmi").fill("")
+    expect(page.locator("#s-wmt")).to_have_value("Привет")
+    expect(page.locator("#s-wmt")).to_be_visible()
+
+    # The sketch on the presets page shows them too.
+    page.goto(review.url.split("/short/")[0] + "/presets/#style=vertical-1080p")
+    page.check("#s-kc")
+    page.select_option("#s-kcfont", "Anton")
+    page.check("#s-wm")
+    page.locator("#s-wmi").fill("logo.png")
+    expect(page.locator("#pv .kc")).to_have_css("font-family", '"T Anton"')
+    expect(page.locator("#pv img.ov")).to_have_js_property("naturalWidth", 40)
 
 
 def test_the_live_preview_punches_in_on_a_kill(page: Page, review):
