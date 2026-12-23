@@ -28,7 +28,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 ```powershell
 .venv\Scripts\python run.py home                  # home page: analyzes on start; serves every page
 .venv\Scripts\python run.py                       # analyze (stages 1-6, resumable)
-.venv\Scripts\python -m pytest                    # all tests (~1 min)
+.venv\Scripts\python -m pytest -n 4 --dist worksteal   # all tests, in parallel; without -n: one by one
 .venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
 .venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)
 .venv\Scripts\python dev\record_demo.py --list     # captioned videos of a feature (record-demo skill)
@@ -46,8 +46,9 @@ Windows paths and Edge above and below:
 - Python: `/opt/bf6-venv/bin/python`, made by the cloud environment's setup script (kept in
   the environment's settings, not here). If it's missing, make it with Python 3.12 and
   `requirements-dev.txt`. Don't commit a `.venv` link.
-- Tests: `/opt/bf6-venv/bin/python -m pytest --browser-channel chrome` (no Edge here; Playwright's
-  own Chromium can't play H.264).
+- Tests: `/opt/bf6-venv/bin/python -m pytest -n 4 --dist worksteal --browser-channel chrome` (~2 min;
+  no Edge here; Playwright's own Chromium can't play H.264). If `-n` is unknown, the environment is
+  older than pytest-xdist: `uv pip install --python /opt/bf6-venv/bin/python -r requirements-dev.txt`.
 - No test should fail here; Windows-only ones are skipped. The setup script installs ffmpeg 9.1
   (as the Windows app ships): Ubuntu's 6.1 drops audio track titles, which fails three tests.
 - The owner may be on a phone: show UI changes as screenshots or a short recording of the demo
@@ -68,6 +69,10 @@ Windows paths and Edge above and below:
   browser tests and the synthetic demo.
 - Browser tests (tests/test_review_page.py) use Playwright with the installed Microsoft
   Edge (`--browser-channel msedge` in pytest.ini): Playwright's Chromium can't play H.264.
+- Tests run in parallel, each process with its own `BF6_ROOT`: use free ports and `tmp_path`, never a
+  fixed port or a file in the repo. Poll for a file the tool saves with conftest's `wait_until`.
+  .github/actions/setup installs what CI needs; its ffmpeg is the one packaging/build.ps1 pins:
+  update both together.
 - Add a test with every fix or feature. CI (.github/workflows/tests.yml) runs everything on
   push; the release workflow also runs the unit tests and the exe update test.
 

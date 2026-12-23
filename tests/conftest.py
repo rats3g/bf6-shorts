@@ -33,22 +33,37 @@ def free_port() -> int:
 
 
 def wait_until(check, timeout: float = 15.0, what: str = "condition"):
-    """Polls check() until it returns something truthy; returns that."""
+    """Polls check() until it returns something truthy; returns that. A PermissionError counts as
+    not yet: Windows refuses to open a file at the moment the tool replaces it."""
     end = time.monotonic() + timeout
     while True:
-        got = check()
-        if got:
-            return got
+        refused = None
+        try:
+            got = check()
+            if got:
+                return got
+        except PermissionError as e:
+            refused = e
         if time.monotonic() > end:
-            raise AssertionError(f"timed out waiting for {what}")
+            raise AssertionError(f"timed out waiting for {what}") from refused
         time.sleep(0.1)
 
 
 @pytest.fixture(scope="session")
 def library(tmp_path_factory) -> Path:
-    """The synthetic library (two test-pattern clips, three moments, short 'demo'), made once."""
+    """The synthetic library (two test-pattern clips, three moments, short 'demo'), made once:
+    with pytest -n, the first worker to need it makes it and the others wait for that one."""
     from dev.synthetic import sandbox
-    return sandbox(tmp_path_factory.mktemp("synthetic") / "lib")
+    if "PYTEST_XDIST_WORKER" not in os.environ:      # not running in parallel
+        return sandbox(tmp_path_factory.mktemp("synthetic") / "lib")
+    from filelock import FileLock
+    shared = tmp_path_factory.getbasetemp().parent / "synthetic"       # the workers' common folder
+    done = shared / "done"
+    with FileLock(f"{shared}.lock"):
+        if not done.exists():            # sandbox() starts over if an earlier try failed
+            sandbox(shared / "lib")
+            done.touch()
+    return shared / "lib"
 
 
 @pytest.fixture

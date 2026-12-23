@@ -2,4 +2,5 @@
 -r requirements.txt
 pytest>=8,<9
 pytest-playwright>=0.7,<1
-
+pytest-xdist>=3.6,<4
+filelock>=3,<4

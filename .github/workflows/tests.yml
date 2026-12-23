@@ -16,22 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v6
+      - uses: ./.github/actions/setup
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements*.txt
-
-      - name: ffmpeg
-        shell: pwsh
-        run: choco install ffmpeg -y --no-progress
-
-      - name: Python packages
-        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+          requirements: requirements-dev.txt
 
       # Browser tests use the Microsoft Edge that comes with the runner.
+      # In parallel, one process per core; the slowest tests are listed at the end.
       - name: pytest
-        run: python -m pytest -v
+        run: python -m pytest -v -n auto --dist worksteal --durations=25
 
   # Kill detection on the regression clips (dev/eval_detection.py): feed-only copies of real
   # recordings, downloaded once and cached.
@@ -40,15 +32,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v6
+      - uses: ./.github/actions/setup
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements*.txt
-
-      - name: ffmpeg
-        shell: pwsh
-        run: choco install ffmpeg -y --no-progress
+          requirements: requirements.txt
 
       # The Tesseract version the Windows release bundles (packaging/build.ps1): OCR results
       # differ a little between versions.
@@ -62,9 +48,6 @@ jobs:
           $p = Start-Process .\tesseract-setup.exe -ArgumentList "/S" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
 
-      - name: Python packages
-        run: python -m pip install --disable-pip-version-check -r requirements.txt
-
       - name: Regression clips
         uses: actions/cache@v4
         with:
@@ -72,4 +55,4 @@ jobs:
           key: eval-data-${{ hashFiles('tests/eval/data.json') }}
 
       - name: Check detection
-        run: python dev/eval_detection.py
+        run: python dev/eval_detection.py --workers 4

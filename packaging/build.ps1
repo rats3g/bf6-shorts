@@ -39,6 +39,7 @@ $ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is far slower wit
 Set-StrictMode -Version Latest
 
 # Pinned tool versions. To update one, change the URL and put the new file's SHA-256 here.
+# The tests use the same: .github/actions/setup (ffmpeg) and workflows/tests.yml (Tesseract).
 $Ffmpeg = @{
     Url    = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build-shared.zip"
     Sha256 = "d010a19b78d5eae62dca8d4c7f195acd56dae8ed6fb85f72821edd9437da2898"
