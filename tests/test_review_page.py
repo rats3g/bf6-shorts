@@ -420,6 +420,50 @@ def test_a_cuts_own_text(page: Page, review):
     wait_until(lambda: texts() == ["", "clutch", "last"], what="the text typed before the reload")
 
 
+def test_an_edit_right_before_a_reload_is_there_after_it(page: Page, review):
+    """The save sent as the page closes arrived after the reloaded page had read its data: the edit
+    was missing, and the next change undid it."""
+    accept_all(review)
+    page.add_init_script("""const send = window.fetch;     // what a closing page sends never arrives here
+        window.fetch = (url, o) => o && o.keepalive ? new Promise(() => {}) : send(url, o);""")
+    open_cut(page, review, 1)
+    page.locator(".ctext").nth(2).fill("last")
+    page.reload()
+    expect(page.locator(".ctext").nth(2)).to_have_value("last")
+    assert [r["text"] for r in cutlist(review)] == ["", "", "last"]
+
+    # An old one is left alone: it would undo what was changed since.
+    page.evaluate("""() => sessionStorage.setItem(LEFT_KEY, JSON.stringify(
+        [{at: Date.now() - 60000, url: 'api/cutlist', body: {items: []}}]))""")
+    page.reload()
+    expect(page.locator(".ctext")).to_have_count(3)
+    assert len(cutlist(review)) == 3
+
+    page.locator("#bchg").click()
+    page.locator("#s-tc").check()
+    page.reload()
+    expect(page.locator("#s-tc")).to_be_checked()
+    assert "title_cards" in (review.short / "style.yaml").read_text(encoding="utf-8")
+
+
+def test_a_text_typed_while_the_page_gets_its_data_stays(page: Page, review):
+    """Typing right after an undo: the answer to a question asked before it took the text away."""
+    accept_all(review)
+    open_cut(page, review, 1)
+    page.locator(".item").nth(1).get_by_role("button", name="Remove").click()
+    wait_until(lambda: len(cutlist(review)) == 2, what="the removal")
+    held, hold = [], True
+    page.route("**/api/state*", lambda r: held.append((r, r.fetch())) if hold else r.continue_())
+    page.locator("#toast button").click()
+    wait_until(lambda: page.evaluate("1") and held, what="the page asking for its data")
+    hold = False
+    page.locator(".ctext").nth(2).fill("last")
+    held[0][0].fulfill(response=held[0][1])                               # as it was before the text
+    wait_until(lambda: [r["text"] for r in cutlist(review)] == ["", "", "last"], what="the text")
+    page.wait_for_timeout(300)
+    expect(page.locator(".ctext").nth(2)).to_have_value("last")
+
+
 def test_the_mouse_selects_in_a_cuts_text_instead_of_dragging_the_cut(page: Page, review):
     cuts = accept_all(review)
     api(review, "api/cutlist", {"items": [{**c, "text": "one two three" if i == 0 else ""} for i, c in enumerate(cuts)]})

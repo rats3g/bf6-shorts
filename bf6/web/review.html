@@ -420,9 +420,16 @@ const SORT_KEY = 'bf6-sort:' + location.pathname;
 async function load() {
   const order = localStorage.getItem(SORT_KEY);
   await flushStyle();
-  if (txTimer) await saveText();
-  const seq = stSeq, same = S && sel !== null && S.cutlist[sel] === edCut;
-  S = await (await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
+  if (!load.done) await sendLeft();
+  let seq, got, n;
+  do {       // again when the cut list was changed meanwhile: what came back would undo that
+    if (txTimer) saveText();
+    await saving;
+    n = edits; seq = stSeq;
+    got = await (await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
+  } while (n !== edits);
+  const same = S && sel !== null && S.cutlist[sel] === edCut;
+  S = got;
   if (same) edCut = S.cutlist[sel];
   $('title').textContent = 'Short: ' + S.short;
   const r = S.recipe, f = [];
@@ -448,6 +455,21 @@ async function load() {
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
   if (seq === stSeq) fillStyle();   // not over an edit made meanwhile
+}
+// An edit made just before the page goes is sent as it closes. After a reload the page could ask for
+// its data before that save arrives, and the next change would then undo it: so the tab remembers it,
+// and a page opened within a few seconds sends it again first.
+const LEFT_KEY = 'bf6-left:' + location.pathname;
+function leaveWith(url, body) {
+  try { sessionStorage.setItem(LEFT_KEY, JSON.stringify([...JSON.parse(sessionStorage.getItem(LEFT_KEY) || '[]'), {at: Date.now(), url, body}])); }
+  catch (e) { /* not kept: it's still sent */ }
+}
+async function sendLeft() {
+  let left = [];
+  try { left = JSON.parse(sessionStorage.getItem(LEFT_KEY) || '[]'); sessionStorage.removeItem(LEFT_KEY); } catch (e) { /* none */ }
+  for (const {at, url, body} of left)
+    if (Date.now() - at < 5000)
+      await req(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).catch(() => {});
 }
 // Every request: a short deleted or renamed meanwhile (the home page, perhaps in another tab) answers
 // no_short; then the page says so, and the request never returns (nothing half-done follows).
@@ -791,7 +813,8 @@ document.addEventListener('click', () => document.querySelectorAll('.split.open'
 
 // ------------------------------------------------------------ cut list
 function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || '', text: c.text || ''})); }
-async function saveCut() { await post('api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; renderBuild(); }
+let edits = 0;      // changes made to the cut list on this page (see load)
+async function saveCut() { edits++; await post('api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; renderBuild(); }
 
 function trOptions(cur) {
   const [type, dur] = (cur || '').split(':');
@@ -897,7 +920,7 @@ function textFocus(i) {
 }
 function editText(i, el) {
   const c = S.cutlist[i];
-  c.text = el.value;
+  c.text = el.value; edits++;
   el.classList.toggle('on', !!c.text.trim());
   clearTimeout(txTimer); txTimer = setTimeout(saveText, 400);
   if (own) StyleForm.refresh(own.data, hasTexts());
@@ -905,7 +928,10 @@ function editText(i, el) {
 }
 function saveText() { clearTimeout(txTimer); txTimer = null; return saveCut(); }
 window.addEventListener('pagehide', () => {
-  if (txTimer && !deleted) fetch('api/cutlist', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({items: itemsForSave()}), keepalive: true});
+  if (!txTimer || deleted) return;
+  const body = {items: itemsForSave()};
+  leaveWith('api/cutlist', body);
+  fetch('api/cutlist', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), keepalive: true});
 });
 function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist[j], S.cutlist[i]]; if (sel === i) sel = j; else if (sel === j) sel = i; saveCut(); renderCut(); }
 async function removeCut(i) {
@@ -1446,7 +1472,11 @@ async function sendThumb() {
     if (!r.ok) throw new Error();
   } catch (e) { status('Could not keep the thumbnail text'); }
 }
-addEventListener('pagehide', sendThumb);
+addEventListener('pagehide', () => {
+  if (deleted) return;
+  if (editThumb.unsent) leaveWith('api/thumbnail-text', thumbLook());
+  sendThumb();
+});
 // The text's lines: its own line breaks, and wrapped between words where it gets too wide.
 function wrapText(c, text, max) {
   const out = [];
@@ -1639,7 +1669,11 @@ function saveStyle() {      // one at a time, in order
     renderStyleHead();
   });
 }
-window.addEventListener('pagehide', () => { if (!deleted) flushStyle(); });
+window.addEventListener('pagehide', () => {
+  if (deleted) return;
+  if (stTimer) leaveWith('api/style_changes', {changes: own.changes});
+  flushStyle();
+});
 function resetSettings(paths) {
   const d = JSON.parse(JSON.stringify(own.data));
   for (const p of paths) putPath(d, p, getPath(own.base, p));
