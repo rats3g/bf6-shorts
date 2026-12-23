@@ -323,3 +323,22 @@ def test_a_decision_that_cant_reach_the_tool_says_so(page: Page, kills_page, tmp
     page.keyboard.press("n")
     expect(page.locator("#status")).to_have_text("Saved: not a kill")
     assert saved_weapon(tmp_path, 10.0) == ("not a kill", "true")
+
+
+def test_holding_a_key_decides_one_kill(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    for _ in range(5):
+        page.keyboard.down("n")                    # again without a release in between: it repeats
+        page.wait_for_timeout(60)
+    page.keyboard.up("n")
+    page.wait_for_timeout(300)
+    expect(page.locator("#progress")).to_contain_text("1 of 6 checked")
+
+
+def test_a_quick_second_press_skips_no_kill(page: Page, kills_page):
+    page.goto(kills_page)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:10.0")
+    page.evaluate("() => { notAKill(); notAKill(); }")      # the second before the first is saved
+    page.wait_for_timeout(400)
+    expect(page.locator(".q.sel .t")).to_contain_text("c1 @ 0:20.0")

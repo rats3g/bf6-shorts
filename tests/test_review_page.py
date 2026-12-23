@@ -985,3 +985,15 @@ def test_a_change_that_cant_reach_the_tool_says_so_and_is_saved_when_its_back(pa
     page.unroute("**/api/**")                                             # started again
     expect(page.locator("#offline")).to_be_hidden(timeout=8000)
     wait_until(lambda: float(cutlist(review)[0]["in"]) == first["in"] + 0.5, what="the trim made meanwhile")
+
+
+def test_holding_a_key_takes_one_candidate(page: Page, review):
+    page.goto(review.url)
+    expect(page.locator(".card")).to_have_count(3)
+    page.keyboard.press("j")
+    for _ in range(6):
+        page.keyboard.down("s")
+        page.wait_for_timeout(80)
+    page.keyboard.up("s")
+    page.wait_for_timeout(300)
+    expect(page.locator("#nc")).to_have_text("(2)")

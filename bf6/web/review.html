@@ -705,7 +705,7 @@ document.addEventListener('keydown', e => {
     if (play) { e.preventDefault(); const v = $('mvideo'); v.paused ? v.play() : v.pause(); return; }
     if (k === 'ArrowRight' || k === 'n') step(1);
     else if (k === 'ArrowLeft' || k === 'p') step(-1);
-    else if (k === 'a' || k === 's') decide(k);
+    else if (k === 'a' || k === 's') { if (!e.repeat) decide(k); }   // held down: one moment
     else if (k === 'Escape') closeModal();
     else return;
     e.preventDefault(); return;
@@ -721,7 +721,7 @@ document.addEventListener('keydown', e => {
     id = V[kf].id;
     if (play) { e.preventDefault(); openModal(id); return; }
   }
-  if ((k !== 'a' && k !== 's') || kbusy || !id) return;
+  if ((k !== 'a' && k !== 's') || kbusy || e.repeat || !id) return;
   e.preventDefault(); kbusy = true;
   (k === 'a' ? accept(id) : skip(id)).finally(() => kbusy = false);
 });
