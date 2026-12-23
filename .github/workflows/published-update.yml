@@ -1,14 +1,11 @@
-# The published releases updating themselves on Windows, from GitHub, as a user's copy does
-# (packaging/test_published_update.py). Run it by hand (Actions tab > Published update) when an
-# update seems broken; it changes and publishes nothing. Also runs when the test itself changes.
+# Every published release that has an updater, updating itself to the newest one on Windows as a
+# user's copy does (packaging/test_published_update.py), and the newest one to a next version. Run it
+# by hand (Actions tab > Published update) when an update seems broken; it changes and publishes
+# nothing. Also runs when the test itself changes.
 name: Published update
 
 on:
   workflow_dispatch:
-    inputs:
-      from:
-        description: "The installed version to update from, like v0.11.0"
-        required: true
   push:
     paths:
       - .github/workflows/published-update.yml
@@ -18,9 +15,33 @@ permissions:
   contents: read
 
 jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      from: ${{ steps.list.outputs.from }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          from=$(python3 packaging/test_published_update.py --list)
+          echo "$from"
+          echo "from=$from" >> "$GITHUB_OUTPUT"
+
   update:
+    needs: versions
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ${{ fromJSON(needs.versions.outputs.from) }}
+        to: [newest]
+        include:
+          - from: newest
+            to: next
+    name: ${{ matrix.from }} to ${{ matrix.to }}
     steps:
       - uses: actions/checkout@v5
 
@@ -33,6 +54,6 @@ jobs:
       - name: Update
         env:
           GH_TOKEN: ${{ github.token }}
-          FROM: ${{ inputs.from || 'v0.11.0' }}
+          ARGS: ${{ matrix.to == 'next' && '--to next' || format('--from {0}', matrix.from) }}
         shell: bash
-        run: python -u packaging/test_published_update.py --from "$FROM"
+        run: python -u packaging/test_published_update.py $ARGS
