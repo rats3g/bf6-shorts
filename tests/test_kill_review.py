@@ -435,3 +435,14 @@ def test_groups_whose_kills_all_have_a_name_are_gone_after_stage_3(lib, monkeypa
     monkeypatch.setattr(run, "log", logged.append)
     run.cmd_name(["--list"])
     assert logged == ["No unnamed icon groups."]
+
+
+def test_low_confidence_sheets_go_once_their_kills_are_checked(lib):
+    from bf6 import lowconf as L
+    atomic_write_json(ROOT / "clips.json", {"c1": {"name": "Clip.mp4", "path": "/x/Clip.mp4"}})
+    found = L.run_lowconf(DEFAULTS)
+    assert [K.key(r) for r in found] == [lib(5)]
+    sheets = lambda: sorted(p.name for p in L.LOWCONF_CSV.parent.glob("*.jpg"))      # noqa: E731
+    assert sheets() == ["lowconf_01.jpg"] and "Clip.mp4,5.00,M4A1,0.50" in L.LOWCONF_CSV.read_text(encoding="utf-8")
+    L.fix_kill("c1", 5.0, "M4A1", False)
+    assert L.run_lowconf(DEFAULTS) == [] and sheets() == []

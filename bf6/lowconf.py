@@ -29,7 +29,7 @@ def run_lowconf(cfg: dict):
                     line=str(K.line_path(r["clip"], r["timestamp"]))) for r in rows]
     write_csv(LOWCONF_CSV, listing, ["clip", "clip_name", "timestamp", "weapon", "confidence", "detect_conf",
                                      "victim", "snapshot", "line"])
-    paths = sheets(rows, out, prefix="lowconf") if rows else []
+    paths = sheets(rows, out, prefix="lowconf")        # (none left: removes the ones of the run before)
     if rows:
         log(f"  listed in {LOWCONF_CSV.relative_to(WORK.parent)}; sheets: {len(paths)} in work/lowconf/")
         log(f"  correct with: {CMD} fix <clip> <time> --weapon NAME | --not-a-kill")
