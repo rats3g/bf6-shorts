@@ -283,5 +283,5 @@ def fmt_duration(s: float) -> str:
 
 
 def fmt_time(t: float) -> str:
-    m, s = divmod(max(0.0, float(t)), 60)
+    m, s = divmod(round(max(0.0, float(t)), 1), 60)
     return f"{int(m)}:{s:04.1f}"

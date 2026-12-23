@@ -102,7 +102,7 @@ let F = {q: '', todo: false}, vis = [];    // the queue search (kept in the URL 
 let C = {}, cgen = 0, picked = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fmt = t => { const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
+const fmt = t => { t = Math.round(t * 10) / 10; const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
 
 async function load() {
   D = await (await fetch('api/kills' + location.search)).json();

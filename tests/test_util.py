@@ -67,3 +67,8 @@ def test_a_single_clip_source_can_be_written_without_a_list(monkeypatch, tmp_pat
     util.CONFIG.write_text("clip_sources: D:/Clips\nexclude: '*bad*'\nextensions: mp4\n", encoding="utf-8")
     cfg = util.load_config()
     assert (cfg["clip_sources"], cfg["exclude"], cfg["extensions"]) == (["D:/Clips"], ["*bad*"], ["mp4"])
+
+
+@pytest.mark.parametrize("t, text", [(59.97, "1:00.0"), (59.94, "0:59.9"), (119.99, "2:00.0")])
+def test_a_time_just_under_a_minute_rounds_up_to_it(t, text):
+    assert fmt_time(t) == text          # it was 0:60.0

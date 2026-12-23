@@ -372,7 +372,7 @@
 <script>
 let S = null, sel = null, tab = 'c';
 const $ = id => document.getElementById(id);
-const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
+const fmt = t => { t = Math.round(Math.max(0, t) * 10) / 10; const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const kcls = k => k >= 4 ? 'k4' : 'k' + k;
 // Weapon-name confidence (the lowest of a moment's kills) is shown only when it is below the

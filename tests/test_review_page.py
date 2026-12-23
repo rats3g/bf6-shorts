@@ -997,3 +997,9 @@ def test_holding_a_key_takes_one_candidate(page: Page, review):
     page.keyboard.up("s")
     page.wait_for_timeout(300)
     expect(page.locator("#nc")).to_have_text("(2)")
+
+
+def test_a_time_just_under_a_minute_rounds_up_to_it(page: Page, review):
+    for path in ("", "../../kills/"):
+        page.goto(review.url + path)
+        assert page.evaluate("[59.97, 59.94, 75.25, 0].map(fmt)") == ["1:00.0", "0:59.9", "1:15.3", "0:00.0"]
