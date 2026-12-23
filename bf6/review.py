@@ -136,8 +136,9 @@ def post(name: str, action: str, data: dict) -> dict:
             m = by_id.get(data.get("id"))
             if not m:
                 return {"error": "unknown moment"}
-            items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
-            R.save_cutlist(name, items)
+            if m["id"] not in R.taken_ids(items, by_id):    # else a double-click, or another tab
+                items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
+                R.save_cutlist(name, items)
         elif action == "accept_streak":
             plain = load_moments()
             by_id = with_streaks(plain)

@@ -914,3 +914,14 @@ def test_low_confidence_candidate_warns_and_links_to_its_kills(page: Page, revie
     page.reload()
     expect(page.locator(".card")).to_have_count(3)
     expect(page.locator(".card a.lowconf")).to_have_count(0)
+
+
+def test_double_clicking_accept_adds_the_moment_once(page: Page, review):
+    page.goto(review.url)
+    first = page.locator(".card").first.get_attribute("id")[2:]
+    page.evaluate("id => { accept(id); accept(id); }", first)             # as a double-click does
+    expect(page.locator("#nl")).to_have_text("(1)")
+    page.wait_for_timeout(300)
+    assert [r["moment_id"] for r in cutlist(review)] == [first]
+    api(review, "api/accept", {"id": first})                              # or another tab, still showing it
+    assert [r["moment_id"] for r in cutlist(review)] == [first]
