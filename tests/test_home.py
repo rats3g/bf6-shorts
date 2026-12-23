@@ -851,3 +851,15 @@ def test_a_change_made_while_the_short_builds_counts_as_changed(data, monkeypatc
     monkeypatch.setattr(B, "finish_audio", lambda src, dst, style: dst.write_bytes(b"mp4"))
     B.build_short("s")
     assert R.built("s")["stale"] is False
+
+
+def test_a_setting_that_makes_no_sense_leaves_out_that_file_only(data):
+    """A typo in one recipe, or in one short's copy, and the home page listed nothing at all."""
+    (ROOT / "recipes" / "typo.yaml").write_text("kills_min: three\n", encoding="utf-8")
+    R.new_short("good", "all", hint=False)
+    R.new_short("bad", "all", hint=False)
+    (R.short_dir("bad") / "recipe.yaml").write_text("recorded: {from: yesterday}\n", encoding="utf-8")
+    lib = H.library()
+    names = [r["name"] for r in lib["recipes"]]
+    assert "all" in names and "typo" not in names
+    assert [s["name"] for s in lib["shorts"]] == ["good"]

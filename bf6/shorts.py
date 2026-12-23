@@ -214,12 +214,12 @@ def recipes() -> list[dict]:
     for p in sorted(RECIPES.glob("*.y*ml"), key=lambda p: p.stem.lower()):
         try:
             r = load_yaml(p)
+            ws = r.get("weapons") or "any"
+            out.append({"name": p.stem, "about": about(p), "style": r.get("style", DEFAULT_STYLE),
+                        "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0),
+                        "weapons": "any" if ws == "any" else [str(w) for w in (ws if isinstance(ws, list) else [ws])]})
         except Exception:   # a recipe you are editing may not parse; leave it out
             continue
-        ws = r.get("weapons") or "any"
-        out.append({"name": p.stem, "about": about(p), "style": r.get("style", DEFAULT_STYLE),
-                    "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0),
-                    "weapons": "any" if ws == "any" else [str(w) for w in (ws if isinstance(ws, list) else [ws])]})
     return out
 
 
@@ -554,10 +554,10 @@ def list_shorts(moments: list[dict] | None = None) -> list[dict]:
             continue
         try:
             s = load_short(d.name)
+            cands = len(remaining(s, moments, by_id))
         except Exception:
             continue
         cut_ids = [r["moment_id"] for r in s["cutlist"]]
-        cands = len(remaining(s, moments, by_id))
         first = next((by_id[i] for i in cut_ids if i in by_id), None)
         length = sum(max(0.0, float(r["out"]) - float(r["in"])) for r in s["cutlist"])
         out.append({"name": d.name, "recipe": s["recipe"], "cuts": len(cut_ids), "candidates": cands,
