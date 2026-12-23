@@ -101,6 +101,9 @@ def load_config() -> dict:
     data = yaml.safe_load(CONFIG.read_text(encoding="utf-8")) or {}
     cfg = dict(DEFAULTS)
     cfg.update({k: v for k, v in data.items() if v is not None})
+    for k in ("clip_sources", "exclude", "extensions"):     # one, written without a list
+        if isinstance(cfg.get(k), str):
+            cfg[k] = [cfg[k]]
     return cfg
 
 

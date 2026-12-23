@@ -58,3 +58,12 @@ def test_progress_says_nothing_too_early_or_when_done():
     assert p.step() == ""             # under a second: too early to tell
     clock.t = 5
     assert p.step() == ""             # finished
+
+
+def test_a_single_clip_source_can_be_written_without_a_list(monkeypatch, tmp_path):
+    """clip_sources: "D:/Clips" was read letter by letter: no clips, and all known ones missing."""
+    from bf6 import util
+    monkeypatch.setattr(util, "CONFIG", tmp_path / "config.yaml")
+    util.CONFIG.write_text("clip_sources: D:/Clips\nexclude: '*bad*'\nextensions: mp4\n", encoding="utf-8")
+    cfg = util.load_config()
+    assert (cfg["clip_sources"], cfg["exclude"], cfg["extensions"]) == (["D:/Clips"], ["*bad*"], ["mp4"])
