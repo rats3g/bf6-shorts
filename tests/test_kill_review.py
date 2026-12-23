@@ -65,7 +65,7 @@ def lib():
     def clean():
         for p in ("work", "icons"):
             shutil.rmtree(ROOT / p, ignore_errors=True)
-        for p in ("kills.csv", "moments.csv", "clips.json"):
+        for p in ("kills.csv", "moments.csv", "clips.json", "config.yaml"):
             (ROOT / p).unlink(missing_ok=True)
     clean()
     make_lib(ROOT)
@@ -263,3 +263,18 @@ def test_candidates_are_remembered_until_the_icons_change(icons, monkeypatch):
     calls.clear()
     again = KR.candidates(st, icons(30))
     assert calls and "PW7A2" not in [c["weapon"] for c in first] and again[0]["weapon"] == "PW7A2"
+
+
+@pytest.mark.parametrize("command", [["fix", "c1", "5.0", "--weapon", "NSW-4"], ["rename", "M4A1", "NSW-4"],
+                                     ["name", "group_01=NSW-4"]])
+def test_naming_a_kill_on_the_command_line_updates_its_moment(lib, monkeypatch, command):
+    """As the kill page does: recipes pick by the moment's weapons."""
+    import run
+    from bf6 import moments as M
+    (ROOT / "config.yaml").write_text("player_name: Tester\n", encoding="utf-8")
+    atomic_write_json(ROOT / "clips.json", {"c1": {"name": "c1.mp4", "path": "/x/c1.mp4", "duration": 60}})
+    monkeypatch.setattr(run.sys, "argv", ["run.py", *command])
+    M.run_moments(run.load_config())
+    assert not any("NSW-4" in m["weapons"] for m in M.load())
+    run.main()
+    assert any("NSW-4" in m["weapons"] for m in M.load())

@@ -81,6 +81,12 @@ def cmd_find_name(argv):
         log(f"{h}p: {p}")
 
 
+def update_moments():
+    """After a change to kills.csv on the command line: moments.csv follows, as on the kill page."""
+    from bf6.moments import run_moments
+    run_moments(load_config())
+
+
 def cmd_name(argv):
     ap = argparse.ArgumentParser(prog=f"{CMD} name", description="Name icon groups as weapons.",
                                  epilog='e.g.  run.py name group_02=M250 group_04=P90 "group_09=not a kill"')
@@ -111,6 +117,7 @@ def cmd_name(argv):
     if added:
         log(f"Added {added} more example icon(s) to icons/")
     W.rematch_pending()
+    update_moments()
 
 
 def cmd_rename(argv):
@@ -121,6 +128,7 @@ def cmd_rename(argv):
     from bf6.weapons import rename_weapon
     n, f = rename_weapon(a.old, a.new)
     log(f"{a.old} -> {a.new}: {n} kill(s), {f} icon file(s)")
+    update_moments()
 
 
 def cmd_fix(argv):
@@ -133,6 +141,7 @@ def cmd_fix(argv):
     a = ap.parse_args(argv)
     from bf6.lowconf import fix_kill
     fix_kill(a.clip, a.time, a.weapon, a.not_a_kill)
+    update_moments()
 
 
 def cmd_new(argv):
