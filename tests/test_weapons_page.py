@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -82,8 +83,20 @@ def test_merge_and_undo(page: Page, home):
     expect(b36).to_have_count(0)
     assert named(root) == ["B36A4"] * 3 and len(backups() - had) == 1
 
+    net = []                                                        # what the page asks for, if it doesn't load
+    page.on("request", lambda r: net.append(f"{time.monotonic():.2f} asks {r.url}"))
+    page.on("requestfinished", lambda r: net.append(f"{time.monotonic():.2f} got {r.url}"))
+    page.on("requestfailed", lambda r: net.append(f"{time.monotonic():.2f} FAILED {r.url} {r.failure}"))
+    page.on("console", lambda m: net.append(f"console {m.type}: {m.text}"))
     page.reload()                                                   # it can still be undone
-    expect(page.locator("#last")).to_contain_text("Merged B36 into B36A4", timeout=15000)
+    try:
+        expect(page.locator("#last")).to_contain_text("Merged B36 into B36A4", timeout=15000)
+    except AssertionError as e:
+        try:
+            direct = urllib.request.urlopen(url + "weapons/api/list", timeout=5).read()[-300:]
+        except OSError as x:
+            direct = repr(x)
+        raise AssertionError("\n".join(["the page didn't load", f"errors: {errors}", f"asked directly: {direct}", *net])) from e
     page.get_by_role("button", name="Undo").click()
     expect(b36).to_contain_text("2 kills, 1 named by you")
     expect(page.locator("#last")).to_be_hidden()
