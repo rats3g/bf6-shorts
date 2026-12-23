@@ -44,6 +44,7 @@ def compute(kills: list[dict] | None = None, moments: list[dict] | None = None,
     moments = read_csv(MOMENTS_CSV) if moments is None else moments
     deaths = read_csv(DEATHS_CSV) if deaths is None else deaths
     clips = (read_json(CLIPS_JSON, {}) or {}) if clips is None else clips
+    clips = {cid: c for cid, c in clips.items() if not c.get("unreadable")}
 
     weapon = lambda r: (r.get("weapon") or "").strip()
     kills = [r for r in kills if weapon(r).lower() not in NOT_KILLS]

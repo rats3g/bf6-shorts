@@ -228,13 +228,12 @@ is cut off on the right, and the tabs stack up. Let the header wrap.
 
 ![Build out of view now, and the header on two lines](docs/ideas/half-a-screen.jpg)
 
-**P10. Clips that can't be read, on the home page.** An empty or cut-off recording only leaves an
-OpenCV or ffprobe message in the log, and every analysis tries it again. Say which clips and why,
-and leave them alone until the file changes.
-- Where: `inventory.probe_info` and `run_inventory` (keep the reason in `clips.json`),
-  `pipeline.py` (skip them), `home.counts`, `home.html` `renderAnalysis`.
-- Size S to M, complexity low, risk low (a clip still being recorded must be tried again: compare
-  size and time). Value medium: "where is my clip?" gets an answer.
+~~**P10. Clips that can't be read, on the home page.**~~ Done 2026-12-23
+(`inventory.why_unreadable`, kept as `unreadable` in `clips.json`): the Clips panel names each empty,
+cut-off or damaged recording and why, with *Show in folder*. They're skipped until their size or time
+changes, not counted as clips, and forgotten once the file is gone. Only what the file itself shows
+counts: a file ffprobe can't open (a drive that went away, a lock), or whose picture fails to decode
+later on, is still tried again by every analysis.
 
   ![Two unreadable clips named on the home page](docs/ideas/unreadable-clips.jpg)
 

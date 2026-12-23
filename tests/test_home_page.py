@@ -496,6 +496,25 @@ def test_go_back_to_a_backup(page: Page, make_home):
     assert errors == []
 
 
+def test_clips_that_cant_be_read(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    expect(page.locator("#asub")).to_contain_text("2 clips")
+    expect(page.locator("#unread")).to_be_hidden()
+    (home.root / "clips" / "Replay (new).mp4").write_bytes(b"")
+    page.locator("#a-new").click()
+    bad = page.locator("#unread")
+    expect(bad).to_contain_text("1 clip can't be read")
+    expect(bad).to_contain_text("Replay (new).mp4 · empty file")
+    expect(bad.get_by_role("button", name="Show in folder")).to_have_count(1)
+    expect(page.locator("#astate")).to_have_text("Up to date")
+    expect(page.locator("#asub")).to_contain_text("2 clips · 8 kills")      # not counted as one
+    (home.root / "clips" / "Replay (new).mp4").unlink()
+    page.locator("#a-new").click()
+    expect(bad).to_be_hidden()
+
+
 def test_redetecting_asks_first(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

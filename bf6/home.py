@@ -336,7 +336,10 @@ def counts() -> dict:
     groups = [g for g in (read_json(KR.W.GROUPS_JSON, []) or []) if unnamed & set(g.get("members", []))]
     moments = load_moments()
     clips = read_json(CLIPS_JSON, {}) or {}
-    value = {"clips": sum(1 for c in clips.values() if not c.get("missing")),
+    unreadable = [{"id": cid, "name": c.get("name", ""), "why": c["unreadable"]}
+                  for cid, c in clips.items() if c.get("unreadable")]
+    clips = {cid: c for cid, c in clips.items() if not c.get("unreadable")}
+    value = {"clips": sum(1 for c in clips.values() if not c.get("missing")), "unreadable": unreadable,
              "missing": sum(1 for c in clips.values() if c.get("missing")),
              "kills": sum(1 for r in rows if name(r).lower() not in NOT_KILLS), "moments": len(moments),
              "unnamed": len(unnamed), "groups": len(groups), "lowconf": lowconf,
@@ -556,6 +559,16 @@ def open_folder(folder: Path, select: Path | None = None):
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
 
 
+def show_clip(cid) -> dict:
+    """Shows a clip's file in its folder (the home page's list of clips that can't be read)."""
+    info = (read_json(CLIPS_JSON, {}) or {}).get(cid) if isinstance(cid, str) else None
+    f = Path((info or {}).get("path") or "")
+    if not info or not f.parent.is_dir():
+        raise LookupError("The clip's folder is gone")
+    open_folder(f.parent, f)
+    return {"ok": True}
+
+
 def library() -> dict:
     shorts = [{**s, "video": video_url(s["name"])} for s in R.list_shorts()]
     return {"shorts": shorts, "recipes": R.recipes(), "styles": R.styles(), "weapons": used_weapons(),
@@ -686,6 +699,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/sequel":
                 try:
                     return self._json(sequel_short(data.get("short")))
+                except LookupError as e:
+                    return self._json({"error": str(e)}, 404)
+            if path == "/api/open-clip":
+                try:
+                    return self._json(show_clip(data.get("clip")))
                 except LookupError as e:
                     return self._json({"error": str(e)}, 404)
             if path == "/api/open":

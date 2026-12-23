@@ -74,6 +74,10 @@
   .b.danger:hover { border-color: #a03a3a; }
   #sstat { margin: -4px 0 10px; }
   .short .bar { margin: 6px 0 2px; }
+  #unread { margin: 10px 0 0; padding: 8px 14px; background: var(--panel2); border-left: 3px solid var(--warn); border-radius: 6px;
+            max-height: 190px; overflow-y: auto; overflow-wrap: anywhere; }
+  #unread .lnk { background: none; border: 0; padding: 0; margin-left: 8px; font: inherit; color: var(--accent); cursor: pointer; }
+  #unread .lnk:hover { text-decoration: underline; }
   .empty { color: var(--muted); padding: 24px; text-align: center; }
   .form { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 14px;
           display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 12px; align-items: center; }
@@ -173,6 +177,7 @@
     <div id="astate">Loading…</div>
     <div class="bar" id="abar" hidden><i></i></div>
     <div class="sub" id="asub"></div>
+    <div id="unread" hidden></div>
     <div class="row abuttons">
       <button class="b" id="a-new" onclick="analyse('new')" title="Look in your clip folders for new recordings and find the kills in them">Check for new clips</button>
       <button class="b" id="a-weapons" onclick="analyse('weapons')" title="Match every kill's icon against your saved icons again">Re-identify weapons</button>
@@ -350,6 +355,7 @@ function renderAnalysis() {
     $('asub').textContent = summary + last + (c.missing ? ` · ${plural(c.missing, 'clip')} no longer found` : '') + extra;
     $('asub').title = '';
   }
+  renderUnreadable();
   // The panel is below the shorts, so the header says it too.
   const chip = $('achip'), failed = !busy && j && j.state === 'failed';
   chip.hidden = !busy && !failed;
@@ -359,6 +365,20 @@ function renderAnalysis() {
   bar.classList.toggle('busy', busy && j.progress == null);
   bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(1) + '%' : '';
   for (const id of ['a-new', 'a-weapons', 'a-redetect']) $(id).disabled = busy || !!H.config.problem || running(H.jobs.update);
+}
+// Clips the analysis leaves alone until their file changes: which, and why.
+let unreadShown = '[]';
+function renderUnreadable() {
+  const bad = H.counts.unreadable, now = JSON.stringify(bad);
+  if (now === unreadShown) return;
+  unreadShown = now;
+  $('unread').hidden = !bad.length;
+  $('unread').innerHTML = `<div><b>${plural(bad.length, 'clip')} can't be read</b> <span class="muted">left alone until the ${bad.length === 1 ? 'file changes' : 'files change'}</span></div>`
+    + bad.map(c => `<div>${esc(c.name)} <span class="muted">· ${esc(c.why)}</span><button class="lnk" data-clip="${esc(c.id)}" onclick="showClip(this)">Show in folder</button></div>`).join('');
+}
+async function showClip(el) {
+  const {ok, res} = await postJSON('/api/open-clip', {clip: el.dataset.clip});
+  if (!ok) alert(res.error || 'Could not open the folder');
 }
 async function analyse(mode) {
   const n = H.counts.clips;

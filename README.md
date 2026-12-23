@@ -103,6 +103,8 @@ The console window prints the same lines, so you can also follow it there.
 - **Clips** (below the shorts): *Check for new clips* (also makes previews that are missing),
   *Re-identify weapons* (stage 3 for every clip, then moments and previews) and
   *Re-detect all kills* (as long as the first analysis). Weapon names you corrected are kept.
+  Recordings that can't be read (empty, cut off before they finished, damaged) are listed with the
+  reason and a link to the file, and left alone until the file's size or time changes.
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
   the page offers the kill check page. *Later* waits until there are more. The Kills panel
   opens it any time, or lists every kill of one weapon.

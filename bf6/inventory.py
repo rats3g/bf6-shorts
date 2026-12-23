@@ -63,6 +63,8 @@ def _excluded(path: Path, patterns: list[str]) -> bool:
 def fingerprint(path: Path) -> str:
     size = path.stat().st_size
     h = hashlib.sha1(str(size).encode())
+    if not size:       # empty files are not copies of each other
+        h.update(str(path).encode("utf-8", "surrogatepass"))
     with open(path, "rb") as f:
         h.update(f.read(FINGERPRINT_BYTES))
     return h.hexdigest()[:12]
@@ -93,16 +95,38 @@ def recorded_at(path: Path, probe: dict) -> tuple[str, str]:
 
 
 def ffprobe(path: Path) -> dict:
-    p = run([find_tool("ffprobe"), "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", path],
+    """ffprobe's streams and format, and what it complained about ("error")."""
+    p = run([find_tool("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path],
             check=False)
     try:
-        return json.loads(p.stdout.decode("utf-8", "replace") or "{}")
+        got = json.loads(p.stdout.decode("utf-8", "replace") or "{}")
     except json.JSONDecodeError:
-        return {}
+        got = {}
+    return {**got, "error": p.stderr.decode("utf-8", "replace")}
+
+
+def why_unreadable(path: Path, probe: dict) -> str:
+    """Why a clip will never be readable as it is; '' when it is, or when that can't be told from
+    the file (a drive that went away, a file another program locks): those are tried again."""
+    if not path.stat().st_size:
+        return "empty file"
+    streams = probe.get("streams") or []
+    if any(s.get("codec_type") == "video" and s.get("codec_name") for s in streams):
+        return ""
+    if streams:
+        return "no picture in it that ffmpeg can read"
+    err = probe.get("error", "")
+    if "moov atom not found" in err:     # an mp4's index, written when a recording ends
+        return "cut off: the recording didn't finish"
+    if any(s in err for s in ("Invalid data found", "End of file")):
+        return "damaged, or not a video"
+    return ""
 
 
 def probe_info(path: Path) -> dict:
+    """What clips.json says of a clip's file. "unreadable" (why) only when it can't be read."""
     pr = ffprobe(path)
+    why = why_unreadable(path, pr)
     v = next((s for s in pr.get("streams", []) if s.get("codec_type") == "video"), {})
     a = next((s for s in pr.get("streams", []) if s.get("codec_type") == "audio"), None)
     num, _, den = (v.get("avg_frame_rate") or v.get("r_frame_rate") or "0/1").partition("/")
@@ -117,6 +141,7 @@ def probe_info(path: Path) -> dict:
         "has_audio": a is not None,
         "recorded_at": rec,
         "recorded_at_source": rec_src,
+        **({"unreadable": why} if why else {}),
     }
 
 
@@ -130,13 +155,15 @@ def save_clips(clips: dict):
 
 @locked
 def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
-    """Stage 1. Returns {"clips": dict, "active": [ids found this run], "new": [ids]}."""
+    """Stage 1. Returns {"clips": dict, "active": [ids found this run], "new": [ids],
+    "unreadable": [ids]}. Clips that can't be read are only in the last: they're left alone until
+    their file's size or time changes."""
     srcs = sources or cfg["clip_sources"]
     log(f"Stage 1: inventory ({len(srcs)} source{'s' if len(srcs) != 1 else ''})")
     clips = load_clips()
     by_path = {v.get("path"): k for k, v in clips.items()}
     found = discover(srcs, cfg.get("exclude", []), cfg.get("extensions", []))
-    active, new, dupes = [], [], 0
+    active, new, unreadable, dupes = [], [], [], 0
     seen: set[str] = set()
     for path, src in found:
         st = path.stat()
@@ -150,22 +177,37 @@ def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
             dupes += 1
             continue
         seen.add(cid)
+        if known and known not in seen and clips[known].get("unreadable"):
+            del clips[known]       # what the file was before the recording was finished, say
         entry = clips.get(cid)
         if entry is None:
             entry = {"name": path.name, "size": st.st_size, "mtime": int(st.st_mtime)}
             entry.update(probe_info(path))
             entry["stages"] = {}
-            new.append(cid)
+            if not entry.get("unreadable"):
+                new.append(cid)
+        elif not entry.get("codec") and not (entry.get("stages") or {}).get("detect") \
+                and (not entry.get("unreadable")
+                     or (entry.get("size"), entry.get("mtime")) != (st.st_size, int(st.st_mtime))):
+            # Changed since it couldn't be read, or the reason isn't known (earlier versions didn't keep it).
+            entry.pop("unreadable", None)
+            entry.update(probe_info(path))
         entry.update({"path": str(path), "name": path.name, "source": src, "missing": False,
                       "size": st.st_size, "mtime": int(st.st_mtime)})
         clips[cid] = entry
-        active.append(cid)
+        (unreadable if entry.get("unreadable") else active).append(cid)
     if sources is None:
         # Only a full-config run can say a clip has gone missing.
-        for cid, e in clips.items():
+        for cid, e in list(clips.items()):
             if cid not in seen:
                 e["missing"] = True
+                if e.get("unreadable"):      # nothing was found in it: nothing to keep
+                    del clips[cid]
     save_clips(clips)
     log(f"  {len(active)} clips found ({len(new)} new, {dupes} duplicate paths ignored, "
         f"{sum(1 for e in clips.values() if e.get('missing'))} missing)")
-    return {"clips": clips, "active": active, "new": new}
+    if unreadable:
+        log(f"  {len(unreadable)} clip{'s' if len(unreadable) != 1 else ''} can't be read, left alone until the file changes:")
+        for cid in unreadable:
+            log(f"    {clips[cid]['name']}: {clips[cid]['unreadable']}")
+    return {"clips": clips, "active": active, "new": new, "unreadable": unreadable}

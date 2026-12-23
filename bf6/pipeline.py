@@ -140,6 +140,10 @@ def plan(clips: dict, active: list[str], redo: str | None, stage: int | None) ->
                         or clips[c]["name"] == redo or clips[c]["path"] == redo
                         or redo.lower() in clips[c]["name"].lower()}
             if not redo_ids:
+                bad = next((e for c, e in clips.items() if e.get("unreadable")
+                            and (redo in (c, e["path"]) or redo.lower() in e["name"].lower())), None)
+                if bad:
+                    raise SystemExit(f"--redo: {bad['name']} can't be read ({bad['unreadable']})")
                 raise SystemExit(f"--redo: no clip matches {redo!r}")
     det, wep, skipped, new, deaths = [], [], [], [], []
     for cid in active:
