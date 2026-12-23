@@ -749,13 +749,15 @@ def _dedupe(kills: list[dict]) -> list[dict]:
 
 
 def snapshot(path: str, t: float, out, width: int = 960):
-    p = subprocess.run([find_tool("ffmpeg"), "-v", "quiet", "-nostdin", "-ss", f"{t:.3f}", "-i", path,
-                        "-frames:v", "1", "-vf", f"scale={width}:-2", "-f", "image2pipe", "-vcodec", "mjpeg",
-                        "-q:v", "4", "-"], capture_output=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if p.stdout:
-        img = cv2.imdecode(np.frombuffer(p.stdout, np.uint8), cv2.IMREAD_COLOR)
-        if img is not None:
-            atomic_imwrite(out, img, [cv2.IMWRITE_JPEG_QUALITY, 85])
-            return True
+    """The clip's picture at t, saved to out; a little earlier when the clip ends before t."""
+    for at in (t, max(0.0, t - 0.5), max(0.0, t - 1.0)):
+        p = subprocess.run([find_tool("ffmpeg"), "-v", "quiet", "-nostdin", "-ss", f"{at:.3f}", "-i", path,
+                            "-frames:v", "1", "-vf", f"scale={width}:-2", "-f", "image2pipe", "-vcodec", "mjpeg",
+                            "-q:v", "4", "-"], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if p.stdout:
+            img = cv2.imdecode(np.frombuffer(p.stdout, np.uint8), cv2.IMREAD_COLOR)
+            if img is not None:
+                atomic_imwrite(out, img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                return True
     return False

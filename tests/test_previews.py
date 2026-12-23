@@ -24,3 +24,13 @@ def test_a_damaged_preview_record_means_making_it_again(left):
     finally:
         for f in folder.glob("c1_1000.*"):
             f.unlink()
+
+
+@pytest.mark.media
+def test_a_kill_at_the_very_end_of_a_clip_gets_its_thumbnail(tmp_path):
+    """The picture is taken a little after the kill, which can be past the clip's last frame."""
+    clip, thumb = tmp_path / "clip.mp4", tmp_path / "thumb.jpg"
+    subprocess.run([find_tool("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=4",
+                    "-c:v", "libx264", "-preset", "ultrafast", str(clip)], check=True)
+    P.work((M, str(clip), thumb, None, None, None, False, True))
+    assert thumb.is_file() and thumb.stat().st_size > 1000
