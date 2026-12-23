@@ -1,9 +1,9 @@
 """Analysis stages 1-6 with incremental, resumable bookkeeping."""
 from __future__ import annotations
 
-import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from datetime import datetime, timedelta
 
 from . import backup as BK
@@ -27,11 +27,10 @@ def detect_one(cid: str, entry: dict, cfg: dict, kills_too: bool = True) -> dict
     saved). kills_too=False only looks for deaths and spawns, leaving the clip's kills and
     crops alone."""
     path = entry["path"]
-    if kills_too:
-        for sub in ("crops", "lines", "snaps"):
-            shutil.rmtree(WORK / sub / cid, ignore_errors=True)
+    saved = set()
 
     def save_media(k):
+        saved.update(f(cid, k["timestamp"]) for f in (K.crop_path, K.line_path, K.snap_path))
         if k.get("icon") is not None and k["icon"].size:
             atomic_imwrite(K.crop_path(cid, k["timestamp"]), k["icon"])
         atomic_imwrite(K.line_path(cid, k["timestamp"]), k["line"])
@@ -39,6 +38,12 @@ def detect_one(cid: str, entry: dict, cfg: dict, kills_too: bool = True) -> dict
 
     t0 = time.time()
     res = detect_clip(path, entry, cfg, save_media, kills_too=kills_too)
+    if kills_too:       # only now: had it failed, the kills found before would stay, and need theirs
+        for sub in ("crops", "lines", "snaps"):
+            for p in (WORK / sub / cid).glob("*"):
+                if p not in saved:
+                    with suppress(OSError):         # Windows: a page has it open
+                        p.unlink()
     deaths = [{"clip": cid, "timestamp": f"{d['timestamp']:.2f}",
                "recorded_at": _rec_plus(entry.get("recorded_at"), d["timestamp"]),
                "respawn": "" if d["respawn"] is None else f"{d['respawn']:.2f}",
