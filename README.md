@@ -354,6 +354,9 @@ straight to the short folder.
   field (any weapon of the moment, part of a name is enough; its list shows the weapons
   there are) narrow the cards shown, "Showing N of M"; **Clear** shows them all again. The
   keys only go over the cards shown, and the filter is remembered like the sort.
+  A moment that is already in another short's cut list is dimmed and says "used in friday"
+  (with a link to that short), also when that short has its whole streak as one cut. You can
+  still accept it; **Hide used**, beside the filters, leaves those moments out.
   A moment that is part of a longer kill streak also has **Accept streak**: it adds all the
   streak's moments, each as its own cut, in order, also those the recipe leaves out (fewer
   kills than `kills_min`, say), but not those already accepted or skipped. Its menu (▾)

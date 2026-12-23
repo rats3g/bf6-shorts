@@ -780,6 +780,42 @@ def test_filter_candidates_by_size_and_weapon(page: Page, review):
     expect(badges).to_have_text(["triple", "single"])
 
 
+def test_moments_used_in_another_short_are_marked_and_can_be_hidden(page: Page, review):
+    quad = next(m for m in api(review, "api/state")["candidates"] if m["label"] == "quad")
+    other = review.root / "shorts" / "friday night"
+    other.mkdir()
+    (other / "recipe.yaml").write_text("kills_min: 1\n", encoding="utf-8")
+    (other / "cutlist.csv").write_text("order,moment_id,in,out,transition,audio\n"
+                                       f"1,{quad['id']},17.00,28.00,,\n", encoding="utf-8")
+    page.goto(review.url)
+    cards, chip, shown = page.locator(".card"), page.locator("#hideused"), page.locator("#shown")
+    expect(cards).to_have_count(3)
+    expect(page.locator(".card .usedin")).to_have_count(1)
+    line = cards.last.locator(".usedin")
+    expect(line).to_contain_text("used in friday night")
+    expect(line.get_by_role("link")).to_have_attribute("href", "/short/friday%20night/")
+    cards.last.locator(".media").click()                                  # the player says it too
+    expect(page.locator("#msub")).to_contain_text("used in friday night")
+    page.keyboard.press("Escape")
+
+    expect(chip).to_have_text("Hide used 1")
+    chip.click()
+    expect(page.locator(".card .badge")).to_have_text(["triple", "single"])
+    expect(page.locator("#sizes button")).to_have_text(["Single 1", "Triple 1"])   # counted without them
+    expect(shown).to_have_text("Showing 2 of 3")
+    page.reload()                                                         # kept in this browser
+    expect(cards).to_have_count(2)
+    expect(chip).to_have_attribute("aria-pressed", "true")
+    page.locator("#fclear").click()
+    expect(cards).to_have_count(3)
+    expect(shown).to_be_hidden()
+
+    (other / "cutlist.csv").unlink()                                      # nothing used: no button
+    page.reload()
+    expect(cards).to_have_count(3)
+    expect(chip).to_be_hidden()
+
+
 def test_triage_candidates_in_the_preview_player(page: Page, review):
     page.goto(review.url)
     modal, pos, info = page.locator("#modal"), page.locator("#mpos"), page.locator("#minfo")

@@ -449,6 +449,23 @@ def taken_ids(cutlist: list[dict], by_id: dict) -> set[str]:
     return out
 
 
+def used_elsewhere(name: str, by_id: dict) -> dict[str, list[str]]:
+    """Which other shorts have a moment in their cut list: moment id -> their names. Only the
+    cut lists are read: it's asked for every time the review page loads."""
+    out: dict[str, list[str]] = {}
+    me = short_dir(name)
+    for d in sorted(SHORTS.iterdir(), key=lambda d: d.name.lower()) if SHORTS.exists() else []:
+        if not (d / "recipe.yaml").is_file() or (me.exists() and d.samefile(me)):
+            continue
+        try:
+            ids = taken_ids(read_csv(d / "cutlist.csv"), by_id)
+        except Exception:       # one that can't be read (edited by hand) is no reason to fail here
+            continue
+        for i in ids:
+            out.setdefault(i, []).append(d.name)
+    return out
+
+
 def remaining(short: dict, moments: list[dict], by_id: dict, order: str | None = None) -> list[dict]:
     """A short's candidates: what its recipe matches, neither in its cut list, skipped nor used
     before (a sequel). by_id: with_streaks(moments)."""

@@ -47,6 +47,11 @@
   .meta .sub.line > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   a.lowconf { color: var(--warn); text-decoration: none; white-space: nowrap; }
   a.lowconf:hover { text-decoration: underline; }
+  /* In another short's cut list already */
+  .usedin { color: var(--warn); }
+  .usedin a { color: inherit; }
+  .meta .usedin { font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card.used .media img { opacity: .5; }
   .actions { display: flex; gap: 6px; padding: 0 12px 12px; }
   .actions button.b { padding: 6px 10px; white-space: nowrap; }
   button.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
@@ -268,6 +273,7 @@
       <input id="wf" list="wlist" placeholder="Weapon" aria-label="Weapon" autocomplete="off"
              oninput="setFilter({weapon: this.value})" onkeydown="if (event.key === 'Enter' || event.key === 'Escape') this.blur()">
       <datalist id="wlist"></datalist>
+      <button class="chip" id="hideused" onclick="setFilter({hideUsed: !F.hideUsed})" title="Hide the moments that are in another short's cut list" hidden></button>
       <span id="shown" hidden></span><button class="lnk" id="fclear" onclick="clearFilter()" hidden>Clear</button>
       <span class="keys" title="Keyboard: arrows or J/K pick a card">Keys <span class="kbd">&larr;&uarr;&darr;&rarr;</span> move
         <span class="kbd">A</span> accept <span class="kbd">S</span> skip <span class="kbd">Space</span> play <span class="kbd">U</span> undo</span></div>
@@ -528,28 +534,30 @@ function setSort(key) {
   else localStorage.setItem(SORT_KEY, key);
   load();
 }
-// The Size and Weapon filters only narrow what the grid shows (and the keys and the player go
+// The Size, Weapon and Hide used filters only narrow what the grid shows (and the keys and the player go
 // over): per short, in this browser, like the Sort menu.
 const FILTER_KEY = 'bf6-filter:' + location.pathname;
 const SIZES = [[1, 'Single'], [2, 'Double'], [3, 'Triple'], [4, 'Quad'], [5, 'Penta+']];
 const sizeOf = m => Math.min(m.kills, 5), weaponsOf = m => m.weapons ? m.weapons.split('; ') : [];
-const F = {sizes: [], weapon: ''};
+const F = {sizes: [], weapon: '', hideUsed: false};
 try { Object.assign(F, JSON.parse(localStorage.getItem(FILTER_KEY))); } catch (e) {}
 let V = [];   // the candidates the grid shows, in its order
 const bySize = m => !F.sizes.length || F.sizes.includes(sizeOf(m));
 const byWeapon = m => { const w = F.weapon.trim().toLowerCase(); return !w || weaponsOf(m).some(x => x.toLowerCase().includes(w)); };
+const byUsed = m => !F.hideUsed || !m.used_in.length;
+const filterOn = () => !!(F.sizes.length || F.weapon.trim() || F.hideUsed);
 function setFilter(f) {
   Object.assign(F, f);
-  if (F.sizes.length || F.weapon.trim()) localStorage.setItem(FILTER_KEY, JSON.stringify(F));
+  if (filterOn()) localStorage.setItem(FILTER_KEY, JSON.stringify(F));
   else localStorage.removeItem(FILTER_KEY);
   kf = -1; renderGrid();
 }
 function toggleSize(k) { setFilter({sizes: F.sizes.includes(k) ? F.sizes.filter(x => x !== k) : F.sizes.concat(k).sort()}); }
-function clearFilter() { $('wf').value = ''; setFilter({sizes: [], weapon: ''}); }
+function clearFilter() { $('wf').value = ''; setFilter({sizes: [], weapon: '', hideUsed: false}); }
 function renderFilters() {
-  const n = {}, w = {};   // each filter counts within the other one
-  S.candidates.filter(byWeapon).forEach(m => n[sizeOf(m)] = (n[sizeOf(m)] || 0) + 1);
-  S.candidates.filter(bySize).forEach(m => weaponsOf(m).forEach(x => w[x] = (w[x] || 0) + 1));
+  const n = {}, w = {};   // each filter counts within the others
+  S.candidates.filter(m => byWeapon(m) && byUsed(m)).forEach(m => n[sizeOf(m)] = (n[sizeOf(m)] || 0) + 1);
+  S.candidates.filter(m => bySize(m) && byUsed(m)).forEach(m => weaponsOf(m).forEach(x => w[x] = (w[x] || 0) + 1));
   const chips = SIZES.filter(([k]) => n[k] || F.sizes.includes(k)).map(([k, l]) =>
     `<button class="chip" aria-pressed="${F.sizes.includes(k)}" onclick="toggleSize(${k})">${l} <span class="n">${n[k] || 0}</span></button>`).join('');
   if ($('sizes').innerHTML !== chips) $('sizes').innerHTML = chips;
@@ -557,18 +565,26 @@ function renderFilters() {
     .map(x => `<option value="${esc(x)}">${w[x]} moment${w[x] > 1 ? 's' : ''}</option>`).join('');
   if ($('wlist').innerHTML !== opts) $('wlist').innerHTML = opts;   // not while its list is open
   if (document.activeElement !== $('wf')) $('wf').value = F.weapon;
-  const on = !!(F.sizes.length || F.weapon.trim());
+  const u = $('hideused');
+  u.hidden = !F.hideUsed && !S.candidates.some(m => m.used_in.length);
+  u.setAttribute('aria-pressed', F.hideUsed);
+  u.innerHTML = `Hide used <span class="n">${S.candidates.filter(m => m.used_in.length && bySize(m) && byWeapon(m)).length}</span>`;
+  const on = filterOn();
   $('shown').hidden = $('fclear').hidden = !on;
   $('shown').textContent = `Showing ${V.length} of ${S.candidates.length}`;
 }
+// "used in friday": the other shorts that have this moment, each a link to its page.
+const usedIn = m => 'used in ' + m.used_in.map(n =>
+  `<a href="/short/${encodeURIComponent(n)}/" target="_blank" onclick="event.stopPropagation()">${esc(n)}</a>`).join(', ');
+const usedTip = m => `Already in the cut list of ${m.used_in.join(', ')}`;
 function renderGrid() {
   const g = $('grid');
-  V = S.candidates.filter(m => bySize(m) && byWeapon(m));
+  V = S.candidates.filter(m => bySize(m) && byWeapon(m) && byUsed(m));
   renderFilters(); syncPlayer();
   if (!S.candidates.length) { kf = -1; g.innerHTML = `<div class="empty">No candidates left. Everything matching this short is accepted${S.used ? ', used before' : ''} or skipped.</div>`; return; }
   if (!V.length) { kf = -1; g.innerHTML = '<div class="empty">No candidates match the filter. <button class="lnk" onclick="clearFilter()">Show all</button></div>'; return; }
   g.innerHTML = V.map(m => `
-    <div class="card" id="c-${m.id}">
+    <div class="card ${m.used_in.length ? 'used' : ''}" id="c-${m.id}">
       <div class="media" onclick="openModal('${m.id}')" onmouseenter="hoverPlay(this,'${m.id}')" onmouseleave="hoverStop(this)">
         <img src="${m.thumb}" loading="lazy" alt="">
         <span class="badge ${kcls(m.kills)}">${esc(m.label)}</span>
@@ -578,6 +594,7 @@ function renderGrid() {
         <div class="w" title="${esc(confTip(m))}">${esc(m.weapons)}</div>
         <div class="sub">${esc(m.recorded_at.replace('T', ' '))} · ${esc(m.clip_name)}</div>
         <div class="sub line"><span>${m.kills} kill${m.kills > 1 ? 's' : ''}${m.streak > m.kills ? ` · streak of ${m.streak}` : ''}</span>${confWarn(m)}</div>
+        ${m.used_in.length ? `<div class="usedin" title="${esc(usedTip(m))}">&#9679; ${usedIn(m)}</div>` : ''}
       </div>
       <div class="actions">
         <button class="b accept" onclick="accept('${m.id}')">Accept</button>
@@ -627,7 +644,8 @@ function renderPlayer() {
   $('mweap').textContent = m.weapons; $('mweap').title = confTip(m);
   $('mpos').textContent = `${pi + 1} / ${V.length}`;
   $('msub').innerHTML = esc(`${m.recorded_at.replace('T', ' ')} · ${m.clip_name} · ${m.kills} kill${m.kills > 1 ? 's' : ''}` +
-    (m.streak > m.kills ? ` · streak of ${m.streak}` : '')) + (lowConf(m) ? ' · ' + confWarn(m) : '');
+    (m.streak > m.kills ? ` · streak of ${m.streak}` : '')) + (lowConf(m) ? ' · ' + confWarn(m) : '') +
+    (m.used_in.length ? ` · <span class="usedin">${usedIn(m)}</span>` : '');
   $('pprev').disabled = pi === 0; $('pnext').disabled = pi === V.length - 1;
   $('pstreak').hidden = !m.whole_streak;
 }

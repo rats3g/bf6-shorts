@@ -64,7 +64,8 @@ def state(name: str, order: str | None = None) -> dict:
     except (TypeError, ValueError):
         low_confidence = 0.7
     order = order if order in R.ORDERS else R.order_of(recipe)
-    cands = [view(m) for m in R.remaining(short, plain, moments, order)]
+    elsewhere = R.used_elsewhere(name, moments)
+    cands = [{**view(m), "used_in": elsewhere.get(m["id"], [])} for m in R.remaining(short, plain, moments, order)]
     cut = []
     for r in short["cutlist"]:
         m = moments.get(r["moment_id"])

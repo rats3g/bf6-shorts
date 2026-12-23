@@ -138,20 +138,18 @@ Ideas under *Proposed* are not agreed yet.
 
 ## Proposed (2026-12-23, not decided yet)
 
-Found by going through every page in a browser with test clips. Nothing here is agreed: pick, drop
-or move to *Decided against*. Most useful first. Size: S (one or two files), M (several files),
+Found by going through every page in a browser with test clips. Nothing here is agreed, except what
+is crossed out: that is done. Pick, drop or move to *Decided against*. Most useful first. Size: S (one or two files), M (several files),
 L (a part of its own). Complexity: how hard it is to get right. Risk: what it could break that
 works now. Pictures are mock-ups made on the real pages, unless they say "Now".
 
 ### Top 10
 
-**P1. Show which moments other shorts already use.** A new short offers every moment that is
-already in another short's cut list, with nothing to tell them apart; only a sequel leaves its
-own out. A line "used in friday" on the candidate, and a *Hide used* filter.
-- Where: `review.state` (the other shorts' cut lists, whole streaks through `shorts.taken_ids`),
-  `review.html` `renderGrid`, `renderFilters`.
-- Size S, complexity low, risk low. Value high: no accidental repeats on the channel, and it grows
-  with every short made.
+~~**P1. Show which moments other shorts already use.**~~ Done 2026-12-23: a candidate
+that is in another short's cut list is dimmed and says "used in friday" with a link (also in the
+player); *Hide used* beside the size and weapon filters, remembered like them. A whole streak taken
+as one cut counts for each of its moments (`shorts.used_elsewhere`); skipped moments and deleted
+shorts don't count.
 
 ![A candidate marked "used in friday", and a Hide used button](docs/ideas/used-in-another-short.jpg)
 

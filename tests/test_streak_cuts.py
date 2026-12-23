@@ -125,6 +125,20 @@ def test_unskip_brings_back_one_skipped_moment(library):
     assert R.load_short(n)["skipped"] == ["c1_004000"]
 
 
+# ---------------------------------------------------------------- used in other shorts
+def test_candidates_say_which_other_shorts_use_them(library):
+    a, b, c = short("friday"), short("saturday"), short("new")
+    RV.post(a, "accept", {"id": "c1_009000"})
+    RV.post(b, "accept", {"id": "c1_009000"})
+    RV.post(b, "accept_streak", {"streak_id": STREAK, "as_one": True})     # holds both its moments
+    used = lambda n: {m["id"]: m["used_in"] for m in RV.state(n)["candidates"]}  # noqa: E731
+    assert used(c) == {"c1_001000": ["saturday"], "c1_004000": ["saturday"], "c1_009000": ["friday", "saturday"]}
+    assert used(a) == {"c1_001000": ["saturday"], "c1_004000": ["saturday"]}
+    RV.post(a, "skip", {"id": "c1_001000"})                                # skipped there isn't used
+    R.trash(R.short_dir(b))                                                # a deleted short doesn't count
+    assert used(c) == {"c1_001000": [], "c1_004000": [], "c1_009000": ["friday"]}
+
+
 # ---------------------------------------------------------------- sequels
 def test_a_sequel_offers_what_the_short_left_over(library):
     a = short("top 10", "# mine\nkills_min: 1\nstyle: vertical-2k\n")
