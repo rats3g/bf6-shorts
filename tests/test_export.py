@@ -226,6 +226,7 @@ def test_an_export_that_fails_leaves_the_last_one(short, recordings, tmp_path):
     assert [p.name for p in f.parent.iterdir()] == [f.name] and f.read_bytes() == was
 
 
+@pytest.mark.media
 def test_nothing_to_export(short):
     cutlist()
     with pytest.raises(SystemExit, match="is empty: accept some moments first"):
