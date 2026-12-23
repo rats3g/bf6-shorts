@@ -146,6 +146,7 @@ def test_a_failed_job_says_why(jobs, error, shown):
     job = jobs.start("build", "Building x", work, short="x")
     wait_until(lambda: job.state != "running", what="the job")
     assert (job.state, job.error) == ("failed", shown)
+    assert ("lots of output" in job.view()["details"]) == isinstance(error, RuntimeError)
 
 
 def test_one_job_per_lane_and_an_update_runs_alone(jobs):
@@ -968,6 +969,7 @@ def test_a_change_made_while_the_short_builds_counts_as_changed(data, monkeypatc
     monkeypatch.setattr(B, "plan_short", lambda name: {
         "recipe": {}, "style": {}, "segs": [seg], "extras": [], "skipped": [], "cutlist": rows})
     monkeypatch.setattr(B, "join_all", lambda *a: None)
+    monkeypatch.setattr(B, "has_picture", lambda p: True)
     monkeypatch.setattr(B, "probe_duration", lambda p: 5.0)
     monkeypatch.setattr(B, "finish_audio", lambda src, dst, style: dst.write_bytes(b"mp4"))
     B.build_short("s")

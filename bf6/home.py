@@ -91,6 +91,8 @@ class Job:
     def __init__(self, lane: str, title: str, short: str | None = None):
         self.id, self.lane, self.title, self.short = next(Job._ids), lane, title, short
         self.state, self.error, self.result = "running", "", None    # or waiting, done, failed
+        self.details = ""           # of the error: what ffmpeg said, or where the tool stopped
+        self.cut: dict | None = None        # the cut a build failed on (build.NotBuilt)
         self.position = 0           # in line: 1 is next
         self.phase, self.done, self.total, self.left = "", 0.0, 0.0, ""
         self.lines: deque = deque(maxlen=80)
@@ -112,7 +114,7 @@ class Job:
     def view(self) -> dict:
         return {"id": self.id, "lane": self.lane, "title": self.title, "short": self.short, "state": self.state,
                 "position": self.position,
-                "error": self.error, "result": self.result, "phase": self.phase,
+                "error": self.error, "details": self.details, "cut": self.cut, "result": self.result, "phase": self.phase,
                 "progress": round(self.done / self.total, 3) if self.total else None, "left": self.left,
                 "last": self.lines[-1] if self.lines else "", "lines": list(self.lines)[-12:],
                 "started": self.started, "ended": self.ended,
@@ -196,11 +198,13 @@ class Jobs:
             state = "done"
         except SystemExit as e:   # the tool's own "can't do that" (the reason is logged or in e.code)
             job.error = e.code if isinstance(e.code, str) else "Stopped: see the log"
+            job.details, job.cut = getattr(e, "details", ""), getattr(e, "cut", None)
             if isinstance(e.code, str):
                 log(e.code)
         except Exception as e:
             job.error = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
-            log(traceback.format_exc().rstrip())
+            job.details = traceback.format_exc().rstrip()
+            log(job.details)
         finally:
             self.by_thread.pop(threading.get_ident(), None)
             with self.lock:      # in one go: nothing else can start between two builds

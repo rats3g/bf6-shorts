@@ -235,12 +235,19 @@ def find_tool(name: str) -> str:
     return exe
 
 
+class CommandFailed(RuntimeError):
+    """A program `run` started that ended with an error: its command, exit code and all it said."""
+
+    def __init__(self, cmd: list[str], code: int, stderr: str):
+        super().__init__(f"command failed ({code}): {' '.join(cmd[:6])} ...\n{stderr[-2000:]}")
+        self.cmd, self.code, self.stderr = cmd, code, stderr
+
+
 def run(cmd: list, check=True, capture=True, **kw) -> subprocess.CompletedProcess:
     cmd = [str(c) for c in cmd]
     p = subprocess.run(cmd, capture_output=capture, **kw)
     if check and p.returncode != 0:
-        err = p.stderr.decode("utf-8", "replace")[-2000:] if capture and p.stderr else ""
-        raise RuntimeError(f"command failed ({p.returncode}): {' '.join(cmd[:6])} ...\n{err}")
+        raise CommandFailed(cmd, p.returncode, p.stderr.decode("utf-8", "replace") if capture and p.stderr else "")
     return p
 
 

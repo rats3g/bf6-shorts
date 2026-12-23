@@ -76,7 +76,7 @@
   #sstat { margin: -4px 0 10px; }
   .short .bar { margin: 6px 0 2px; }
   .short .thumb .tag.posted { background: #1d3b6e; }
-  .short .pst a { color: var(--accent); }
+  .short .pst a, .short .st a { color: var(--accent); }
   #stabs { margin-bottom: 12px; }
   #stabs button { background: none; border: 1px solid var(--line); border-radius: 14px; color: var(--muted); padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; }
   #stabs button:hover { color: var(--text); border-color: #46505e; }
@@ -585,7 +585,11 @@ function renderBuilds() {
     st.className = 'sub st';
     if (busy) st.textContent = 'Building… ' + (j.left || '');
     else if (wait) st.textContent = inLine(j.position);
-    else if (j && j.state === 'failed') { st.className = 'sub st bad'; st.textContent = 'Build failed: ' + j.error; }
+    else if (j && j.state === 'failed') {
+      st.className = 'sub st bad';
+      const html = `<b>Not built.</b> ${esc(j.error)} <a href="${shortUrl(s.name)}" title="The short's page says more">Details</a>`;
+      if (st.dataset.html !== html || !st.children.length) { st.innerHTML = html; st.dataset.html = html; }     // not at every poll: a link keeps its focus
+    }
     else if (s.built && s.built.stale) { st.className = 'sub st warn'; st.textContent = `Changed since the last build (${when(s.built.built)})`; }
     else if (s.built) st.textContent = `Built ${when(s.built.built)} · ${(s.built.size / 1048576).toFixed(1)} MB`;
     else st.textContent = 'Not built yet';

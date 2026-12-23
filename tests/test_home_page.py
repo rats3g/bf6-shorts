@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from types import SimpleNamespace
 import pytest
 from playwright.sync_api import Page, expect
 
+from bf6.util import find_tool
 from conftest import REPO, free_port, wait_until
 
 pytestmark = pytest.mark.browser
@@ -371,6 +373,57 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     expect(card.locator(".st")).to_contain_text("Changed since the last build")
     card.get_by_role("button", name="Play").click()
     page.wait_for_function("() => document.getElementById('mvideo').currentTime > 0.2", timeout=15000)
+
+
+def test_a_failed_build_says_which_cut_and_why(page: Page, make_home):
+    """A recording cut short after it was analyzed: ffmpeg makes an empty cut of it without an
+    error, and the build used to fail while joining, with a command line for a reason."""
+    home = make_home()
+    wait_analysed(home)
+    style = home.root / "styles" / "vertical-1080p.yaml"              # small, so it builds quickly
+    small = {"width": 270, "height": 480, "fps": 30, "preset": "ultrafast"}
+    style.write_text(re.sub(r"^( *)(width|height|fps|preset):.*", lambda m: f"{m[1]}{m[2]}: {small[m[2]]}",
+                            style.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8")
+    state = json.load(urllib.request.urlopen(home.url + "short/demo/api/state"))
+    for m in state["candidates"]:
+        if m["label"] != "triple":
+            post(home, "short/demo/api/accept", {"id": m["id"]})
+    clip = next((home.root / "clips").glob("*22-07-53.mp4"))          # the quad's, from 0:17
+    whole = home.root / "whole.mp4"
+    subprocess.run([find_tool("ffmpeg"), "-v", "error", "-y", "-i", str(clip), "-c", "copy", "-movflags", "+faststart", str(whole)], check=True)
+    clip.write_bytes(whole.read_bytes()[:whole.stat().st_size // 4])
+
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(home.url + "short/demo/")
+    expect(page.locator("#bfail")).to_be_hidden()
+    page.locator("#buildbtn").click()
+    expect(page.locator("#bfail")).to_be_visible(timeout=60000)
+    expect(page.locator("#bftext")).to_have_text(re.compile(
+        r"^Cut 2 \(quad · B36A4.*\) couldn't be made: its recording is cut off at 0:1\d\.\d\. Remove that cut or trim it\.$"))
+    expect(page.locator("#bfwhy")).to_be_hidden()
+    page.get_by_role("button", name="Details").click()
+    expect(page.locator("#bfwhy")).to_contain_text("ffmpeg")
+    assert not list((home.root / "work" / "cuts").glob("*.part.mp4"))
+    page.get_by_role("button", name="Go to cut 2").click()
+    expect(page.locator(".item").nth(1)).to_have_class("item sel ")
+
+    other = page.context.new_page()                                   # the home page says it too
+    other.goto(home.url)
+    st = other.locator(".short[data-name=demo] .st")
+    expect(st).to_contain_text("Not built. Cut 2 (quad")
+    st.get_by_role("link", name="Details").click()
+    expect(other.locator("#bfail")).to_be_visible()
+    other.get_by_role("button", name="Hide this").click()
+    expect(other.locator("#bfail")).to_be_hidden()
+    other.close()
+
+    page.locator(".item").nth(1).get_by_role("button", name="Remove").click()
+    expect(page.locator("#bfcut")).to_be_hidden()                     # that cut is gone
+    page.locator("#buildbtn").click()
+    expect(page.locator("#bfail")).to_be_hidden()
+    expect(page.locator("#tab-v")).to_have_class("on", timeout=60000)
+    assert errors == []
 
 
 def test_builds_wait_in_line(page: Page, make_home):

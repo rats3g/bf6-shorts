@@ -238,10 +238,11 @@ later on, is still tried again by every analysis.
 
   ![Undo on the kill page](docs/ideas/undo-on-the-kill-page.jpg)
 
-- **P12. Build errors in plain words.** "Build failed: command failed (234): …/ffmpeg -v error …" is
-  cut off before the cause. Name the cut and the cause, with the rest under *Details*. Where:
-  `util.run` and its callers in `build.py` (`render_segment`, `join_batch`, `finish_audio`),
-  `renderBuild`. Size S, complexity low, risk low. Value medium.
+- ~~**P12. Build errors in plain words.**~~ Done 2026-12-23 (`build.NotBuilt`, `build.explained`): a bar
+  under the review page's header names the cut, the cause and what to do, with *Go to cut 3* and
+  *Details* (what ffmpeg said, and how it was called); the home page card says it too. Also a full disk,
+  music without sound, a short that is open in another program. A cut that comes out empty (a recording
+  cut off after it was analyzed) fails there, not when joining, and isn't kept in `work/cuts/`.
 
   ![Now and proposed](docs/ideas/plain-build-errors.jpg)
 

@@ -423,6 +423,9 @@ else on the timeline to jump there. The gray bar shows the default padding.
 When it's done, the **Video** tab plays the short, with a button to open its folder. After a
 later change to the cut list the page says the video is out of date; *Build again* renders it
 again, reusing the cuts that didn't change.
+When a build fails, a red bar under the header says why ("Cut 3 (quad · B36A4) couldn't be made:
+its recording is cut off at 0:41. Remove that cut or trim it."), with *Go to cut 3* and *Details*,
+what ffmpeg said. It stays until the next build, or until you close it.
 
 **Upload help**, on the Video tab beside the short, suggests what to type into YouTube: a
 title (the biggest moment, or the multi-kills and weapons, within YouTube's 100 characters), a

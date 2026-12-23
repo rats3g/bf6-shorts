@@ -10,11 +10,14 @@
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import math
 import os
+import re
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import audio as A
@@ -23,8 +26,8 @@ from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .shorts import parse_transition, timeline
-from .util import (CMD, ROOT, WORK, Progress, atomic_write_json, find_tool, load_config, log, read_json, replace_file,
-                   run)
+from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_write_json, find_tool, fmt_time, load_config, log,
+                   read_json, replace_file, run)
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -36,6 +39,88 @@ BATCH = 4                   # segments joined per xfade pass
 SHORTS_MAX = 180            # YouTube Shorts length limit (seconds)
 FONT_CANDIDATES = [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\arial.ttf",
                    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/System/Library/Fonts/Helvetica.ttc"]
+
+
+# ---------------------------------------------------------------- what went wrong, in plain words
+class NotBuilt(SystemExit):
+    """Why a short couldn't be built, for the player (`code`, as with any SystemExit here).
+    details: what ffmpeg said. cut: the cut it's about, {"n" (its place in the cut list, from 1),
+    "moment_id", "in", "out"}, or None."""
+
+    def __init__(self, message: str, details: str = "", cut: dict | None = None):
+        super().__init__(message)
+        self.details, self.cut = details, cut
+
+
+DISK_FULL = "The disk is full. Free some space, then build again."
+NO_PICTURE = "no picture came out"        # render_segment: ffmpeg can end well and have made nothing
+
+
+def said(e: CommandFailed) -> str:
+    """The details of a failure: ffmpeg's messages, then how it was called."""
+    err = e.stderr.strip()
+    if len(err) > 4000:                  # a line per damaged frame, say: the first and the last tell most
+        err = f"{err[:2000]}\n…\n{err[-2000:]}"
+    return f"{err}\n\nExit code {e.code}: {' '.join(e.cmd)}".strip()
+
+
+def ffmpeg_reason(e: CommandFailed) -> str:
+    """The first thing ffmpeg complained about, without the part of it that did."""
+    lines = [re.sub(r"^(\[[^\]]*\]\s*)+", "", line).strip() for line in e.stderr.splitlines()]
+    first = next((line for line in lines if line and not line.startswith("Last message repeated")), "")
+    return f"ffmpeg says \"{first.rstrip('.')}\"" if first else f"ffmpeg stopped without saying why (code {e.code})"
+
+
+def picture_end(src) -> float:
+    """Where the picture in a video file really ends: a file cut short can still claim its full length."""
+    p = run([find_tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",
+             "-of", "csv=p=0", src], check=False)
+    return max((float(t) for t in re.findall(rb"^\d+(?:\.\d+)?", p.stdout, re.M)), default=0.0)
+
+
+def source_problem(src, start: float, e: CommandFailed) -> tuple[str, str]:
+    """What is wrong with the recording a cut comes from, and what to do; '' when it isn't the recording."""
+    if "Error opening input" in e.stderr:
+        if "Permission denied" in e.stderr:
+            return "its recording can't be opened", "Close any other program that uses it, then build again."
+        why = ("is gone" if "No such file" in e.stderr else
+               "is cut off, it never finished" if "moov atom not found" in e.stderr else "is damaged")
+        return f"its recording {why}", "Remove that cut to build the rest."
+    if NO_PICTURE not in e.stderr and "Invalid data found" not in e.stderr:
+        return "", ""
+    end = picture_end(src)
+    return (f"its recording is cut off at {fmt_time(end)}" if end <= start else "its recording is damaged there",
+            "Remove that cut or trim it.")
+
+
+@contextmanager
+def explained(what: str, seg: dict | None = None):
+    """Around a step of the build: when it fails, NotBuilt with `what` ("The cuts couldn't be joined")
+    and the cause. seg: the cut it makes ("advice": what to do, when its recording can't be read)."""
+    try:
+        yield
+    except CommandFailed as e:
+        details = said(e)
+        log(details)
+        if re.search("No space left on device|not enough space on the disk", e.stderr):
+            raise NotBuilt(DISK_FULL, details) from e
+        if re.search("Cannot allocate memory|malloc of size", e.stderr):
+            raise NotBuilt("The PC ran out of memory. Close other programs, then build again.", details) from e
+        why, fix = source_problem(seg["src"], seg["in"], e) if seg else ("", "")
+        if why:
+            raise NotBuilt(f"{what}: {why}. {seg.get('advice') or fix}", details, seg.get("cut")) from e
+        raise NotBuilt(f"{what}: {ffmpeg_reason(e)}.", details, seg.get("cut") if seg else None) from e
+    except OSError as e:
+        if e.errno == errno.ENOSPC or getattr(e, "winerror", None) == 112:
+            raise NotBuilt(DISK_FULL, str(e)) from e
+        raise
+
+
+def cut_named(seg: dict) -> dict:
+    """A cut as `explained` tells about it."""
+    names = " · ".join(x for x in (seg.get("label"), seg.get("weapons")) if x)
+    cut = {"n": seg.get("n"), "moment_id": seg["id"], "in": seg["in"], "out": seg["out"]}
+    return {"src": seg["src"], "in": seg["in"], "cut": cut, "name": f"Cut {seg.get('n')}" + (f" ({names})" if names else "")}
 
 
 # ---------------------------------------------------------------- helpers
@@ -50,7 +135,20 @@ def font_path() -> str:
 def probe_duration(path: Path) -> float:
     p = run([find_tool("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of",
              "default=nw=1:nk=1", path])
-    return float(p.stdout.decode().strip() or 0)
+    try:
+        return float(p.stdout.decode().strip() or 0)
+    except ValueError:          # "N/A": nothing in it, or a picture
+        return 0.0
+
+
+def has_picture(path) -> bool:
+    """There is a video in the file, and it isn't empty."""
+    p = run([find_tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration",
+             "-of", "csv=p=0", path], check=False)
+    try:
+        return float(p.stdout.decode().strip() or 0) > 0
+    except ValueError:
+        return False
 
 
 def has_audio(path) -> bool:
@@ -155,8 +253,12 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
         tc = style.get("title_cards") or {}
         text = seg.get("text") or ""        # the cut's own, as typed; also with title cards off
         if not text and tc.get("enabled") and not seg.get("continues"):
-            text = str(tc.get("text", "{label}")).format(label=seg["label"].capitalize(), kills=seg["kills"],
-                                                         weapons=seg["weapons"].replace(";", ","))
+            try:
+                text = str(tc.get("text", "{label}")).format(label=seg["label"].capitalize(), kills=seg["kills"],
+                                                             weapons=seg["weapons"].replace(";", ","))
+            except (KeyError, IndexError, ValueError, AttributeError):
+                raise SystemExit(f"The title card text {tc['text']!r} has a mistake in it: only {{label}}, {{kills}} "
+                                 f"and {{weapons}} can be in braces.") from None
         if text:
             td = min(float(tc.get("duration", 2.0)), dur)
             x, y = pos_xy(tc.get("position", "top-left"), *margins(tc, 48, s))
@@ -220,7 +322,7 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     fps = int(out.get("fps", 60))
     audio = style.get("audio") or {}
     dst = cut_file(seg, style, overlays)
-    if dst.exists():
+    if dst.exists() and has_picture(dst):      # earlier versions kept empty ones too
         return dst
     CUTS.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.stem + ".part.mp4")
@@ -239,7 +341,10 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
             "-c:v", "libx264", "-preset", str(out.get("preset", "medium")), "-crf", str(out.get("crf", 18)),
             "-pix_fmt", "yuv420p", "-r", str(fps), "-video_track_timescale", str(fps * 1000),
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", tmp]
-    run(cmd, cwd=str(ROOT))
+    p = run(cmd, cwd=str(ROOT))
+    if not has_picture(tmp):        # the recording has nothing there: no error for ffmpeg
+        tmp.unlink(missing_ok=True)
+        raise CommandFailed([str(c) for c in cmd], p.returncode, p.stderr.decode("utf-8", "replace") + NO_PICTURE)
     tmp.replace(dst)
     return dst
 
@@ -351,6 +456,8 @@ def finish_audio(src: Path, dst: Path, style: dict):
         mp = mp if mp.is_absolute() else ROOT / mp
         if not mp.exists():
             raise SystemExit(f"Music file not found: {mp}")
+        if not has_audio(mp):
+            raise SystemExit(f"The music file can't be read, or has no sound in it: {mp}")
         inputs += ["-stream_loop", "-1", "-i", mp]
         fade = min(3.0, dur / 4)
         pre = (f"[0:a]volume={float(audio.get('duck', 0.35))}[g];"
@@ -437,7 +544,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
     before = None
 
     segs, skipped, total_kills = [], [], 0
-    for r in cut:
+    for n, r in enumerate(cut, 1):
         m = moments.get(r["moment_id"])
         if not m:
             skipped.append((r["moment_id"], "the moment no longer exists"))
@@ -460,7 +567,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
         offset = total_kills if short_mode else 0
         if prev and counter.get("enabled") and not short_mode:
             offset = prev["counter_offset"] + sum(1 for t in kt if prev["in"] <= t <= prev["out"])
-        seg = {"src": info.get("path", ""), "src_id": m["clip"], "in": a, "out": b, "label": m["label"],
+        seg = {"n": n, "src": info.get("path", ""), "src_id": m["clip"], "in": a, "out": b, "label": m["label"],
                "audio": picked, "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
                "transition": r.get("transition") or "", "text": r.get("text") or "", "counter_offset": offset, "continues": prev is not None,
                "clip_gone": gone}
@@ -484,7 +591,12 @@ def plan_short(name: str, quiet: bool = False) -> dict:
         pp = Path(p) if Path(p).is_absolute() else ROOT / p
         if not pp.exists():
             raise SystemExit(f"{key} clip not found: {pp}")
-        d = probe_duration(pp)
+        try:
+            d = probe_duration(pp)
+        except CommandFailed:
+            d = 0.0
+        if not d:
+            raise SystemExit(f"The {key} can't be read, or isn't a video: {pp}")
         seg = {"src": str(pp), "src_id": f"{key}:{pp}:{pp.stat().st_mtime}", "in": 0.0, "out": d,
                "label": "", "kills": 0, "weapons": "", "kill_times": []}
         seg["file"] = cut_file(seg, style, overlays=False)
@@ -530,7 +642,15 @@ def build_short(name: str) -> Path:
     prog = Progress(len(segs) + len(plan["extras"]) + 2)
     files = []
     for i, seg in enumerate(segs, 1):
-        f = seg["file"] if seg["clip_gone"] else render_segment(seg, style)
+        cut = cut_named(seg)
+        if seg["clip_gone"]:
+            f = seg["file"]
+            if not has_picture(f):
+                raise NotBuilt(f"{cut['name']} couldn't be read: its clip is missing, and what was rendered of it before "
+                               f"is damaged. Remove that cut.", str(f), cut["cut"])
+        else:
+            with explained(f"{cut['name']} couldn't be made", cut):
+                f = render_segment(seg, style)
         left = prog.step()
         log(f"  cut {i}/{len(segs)}: {seg['id']} {seg['in']:.1f}-{seg['out']:.1f}s -> {f.name}"
             + (f", {left}" if left else ""))
@@ -541,7 +661,8 @@ def build_short(name: str) -> Path:
     durs = [sg["out"] - sg["in"] for sg in segs]
     first = 0          # files before the first cut (an intro)
     for ex in plan["extras"]:
-        f = render_segment(ex["seg"], style, overlays=False)
+        with explained(f"The {ex['key']} couldn't be made", {**ex["seg"], "advice": "Pick another one in the style."}):
+            f = render_segment(ex["seg"], style, overlays=False)
         prog.step()
         if ex["key"] == "intro":
             files.insert(0, f)
@@ -558,14 +679,19 @@ def build_short(name: str) -> Path:
     shutil.rmtree(tmpdir, ignore_errors=True)
     tmpdir.mkdir(parents=True, exist_ok=True)
     joined = tmpdir / "joined.mp4"
-    join_all(files, trans, joined, style, tmpdir)
+    with explained("The cuts couldn't be joined"):
+        join_all(files, trans, joined, style, tmpdir)
     prog.step()
     final_tmp = d / f"{name}.part.mp4"
     log("  mixing audio" + (" with music" if (style.get("audio") or {}).get("music") else "") + " and normalizing loudness")
-    finish_audio(joined, final_tmp, style)
+    with explained("The sound couldn't be mixed"):
+        finish_audio(joined, final_tmp, style)
     prog.step()
     final = d / f"{name}.mp4"
-    replace_file(final_tmp, final)
+    try:
+        replace_file(final_tmp, final)
+    except PermissionError as e:
+        raise NotBuilt(f"{final.name} is open in another program. Close it there, then build again.", str(e)) from e
     write_timeline(name, [{**sg, "moment_id": sg["id"]} for sg in segs],
                    timeline(durs, trans)[first:first + len(segs)], made_from)
     shutil.rmtree(tmpdir, ignore_errors=True)
