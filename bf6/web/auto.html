@@ -284,12 +284,18 @@ async function tryIt() {
 
 // ------------------------------------------------------------ saving, running, deleting
 async function save() {
-  const {ok, res} = await postJSON('api/save', collect());
+  const sent = collect(), {ok, res} = await postJSON('api/save', sent);
   if (!ok) { say(esc(res.error || 'Could not save it'), 'bad'); if (!$('name').value.trim()) $('name').focus(); return false; }
-  snap = state();
-  L = res;
   history.replaceState(null, '', '#' + res.id);
   lastHash = location.hash;
+  if (state() !== JSON.stringify(sent)) {      // changed since: that stays, as not saved yet
+    Object.assign(cur, {id: res.id}); named = true;
+    snap = JSON.stringify({...sent, id: res.id});
+    $('bdel').hidden = false;
+    take(res); changed();
+    return true;
+  }
+  L = res;
   open(L.automations.find(a => a.id === res.id));
   say('Saved', 'ok');
   return true;

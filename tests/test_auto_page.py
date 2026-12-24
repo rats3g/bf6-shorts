@@ -114,6 +114,31 @@ def test_making_naming_and_renaming_one(page: Page, tool):
     assert tool.autos() == []
 
 
+@pytest.mark.parametrize("new", [True, False])
+def test_what_is_typed_while_it_saves_stays(page: Page, tool, new):
+    write(tool.root, *([] if new else [{"name": "One", "recipe": "marauders"}]))
+    page.goto(tool("--no-analyze").url + "auto/")
+    page.fill("#name", "Night")
+
+    def slow(route):
+        answer = route.fetch()
+        page.wait_for_timeout(300)
+        route.fulfill(response=answer)
+    page.route("**/api/save", slow)
+    page.keyboard.press("Control+s")
+    page.keyboard.type(" shift", delay=30)
+    slide(page, "#most", 3 if not new else 100)
+    page.wait_for_timeout(500)
+    expect(page.locator("#name")).to_have_value("Night shift")
+    expect(page.locator("#stat")).to_have_text("Not saved yet")
+    assert [a["name"] for a in tool.autos()] == ["Night"]
+    page.unroute("**/api/save")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#stat")).to_have_text("Saved")
+    got = tool.autos()
+    assert [a["name"] for a in got] == ["Night shift"] and got[0]["length" if new else "clips"][1] == (100 if new else 3)
+
+
 def test_the_examples_to_start_with(page: Page, tool):
     page.goto(tool("--no-analyze").url + "auto/")
     items, rows, title = page.locator("#list li a"), page.locator(".s"), page.locator("#try-t")
