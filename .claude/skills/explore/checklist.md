@@ -41,7 +41,8 @@ not the one place where it was.
 - Pick one thing, then another, with the first answer coming in last (delay `fetch`): which one shows?
 - Slow down what the browser or the PC does for a page (fonts, a folder dialog): does the page say so, and go on meanwhile?
 - Close the tool while a page is open, then press every button there: does each say so? Start it again: does it go on?
-- Kill the tool in the middle of a build or an analysis: ffmpeg goes on by itself. Do the same again at once [a damaged cut, kept for good]
+- Kill the tool in the middle of a build or an analysis: ffmpeg goes on by itself. Do the same again at once [a damaged
+  cut, kept for good]
 - Clips deleted, moved or locked by another program while the folders are looked through
 - Analysis running while kills are named, a weapon renamed, or a backup restored
 - A file held open by another program while the tool saves it (Windows)

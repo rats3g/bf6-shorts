@@ -184,6 +184,10 @@ Windows paths and Edge above and below:
 - Windows can't replace, rename or delete a file that anything has open. Save with `util.atomic_write_*` or
   `util.replace_file` (they wait a moment), and don't hold a file open while waiting for a browser
   (`home.Handler._file` opens it for each piece).
+- What ffmpeg writes goes to a `util.making` file (`part_file`: another name each time), never to a fixed temporary name:
+  it goes on by itself when the tool is stopped dead, and the next build would write to the same file.
+- kills.csv is read with `kills.read()` (Excel's ways of saving it; SystemExit when it can't be used, so nothing is saved
+  over it), a file that the tool can make again with `util.read_made` (a damaged one counts as none).
 - Victim names are OCR'd roughly ("+5" is a real player's name): never decide much on them.
 - Windows console code pages can't print every character: use `util.log`, not print.
 - Tesseract runs with one thread (`OMP_THREAD_LIMIT`, bf6/ocr.py): several at once with a thread per core
