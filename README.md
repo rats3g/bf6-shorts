@@ -515,8 +515,8 @@ next decision or a reload). It puts the kill back exactly as it was and takes ba
 saved and the kills that icon (or weapon text) named. Kills you decided by hand since stay as you left them.
 
 From the command line, `python run.py fix <clip> <time> --weapon NAME | --not-a-kill` does
-the same. Editing the `weapon` column in `kills.csv` by hand works too: the row becomes
-`manual=true`. Manual corrections are kept when a clip is re-analyzed.
+the same. Editing the `weapon` column in `kills.csv` by hand works too, in Excel as well (save it as a CSV,
+of any kind): the row becomes `manual=true`. Manual corrections are kept when a clip is re-analyzed.
 
 `python -m bf6.sheet [clip ...] [--low 0.7]` writes contact sheets to `work/sheets/`.
 

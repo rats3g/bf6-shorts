@@ -83,10 +83,10 @@ def _hash(content: dict[str, bytes]) -> str:
 def _numbers() -> dict:
     """What the disk page says is in it. A kills.csv that can't be read is backed up as it is."""
     try:
-        rows = read_csv(KILLS_CSV)
+        rows = K.read()
         kills = sum(1 for r in rows if (r.get("weapon") or "").strip().lower() not in NOT_KILLS)
         named = sum(1 for r in rows if K.is_true(r.get("manual")))
-    except Exception:
+    except (Exception, SystemExit):
         kills = named = None
     return {"kills": kills, "named": named,
             "shorts": sum(1 for d in SHORTS.iterdir() if (d / "recipe.yaml").is_file()) if SHORTS.exists() else 0}
@@ -98,7 +98,7 @@ def make(why: str, spare: str | None = None) -> str | None:
     when nothing done by hand changed since the last one, or there is nothing yet."""
     try:
         K.load()       # marks weapons typed into kills.csv as yours (manual) before it's copied
-    except Exception:
+    except (Exception, SystemExit):
         pass
     content = {rel: f.read_bytes() for rel, f in _sources().items()}
     if "kills.csv" not in content and not any(rel.startswith("shorts/") for rel in content):
@@ -196,7 +196,7 @@ def _now(load) -> list[dict] | dict | None:
     """The data as it is now; None when it's gone or can't be read (then the backup's is all there is)."""
     try:
         return load() or None
-    except Exception:
+    except (Exception, SystemExit):
         return None
 
 

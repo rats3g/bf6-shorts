@@ -147,7 +147,7 @@ def _lone_cuts() -> dict[tuple[str, int], tuple[dict, dict]]:
         moments = with_streaks()
         for d in SHORTS.iterdir():
             try:
-                ids = [r["moment_id"] for r in read_csv(d / "cutlist.csv")]
+                ids = [r["moment_id"] for r in read_csv(d / "cutlist.csv", "moment_id")]
                 if not any(i in moments and moments[i]["clip"] in gone for i in ids):
                     continue
                 plan = B.plan_short(d.name, quiet=True)

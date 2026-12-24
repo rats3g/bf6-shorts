@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .util import CLIPS_JSON, ROOT, atomic_write_json, find_tool, locked, log, read_json, run
+from .util import CLIPS_JSON, MEND, ROOT, atomic_write_json, find_tool, locked, log, read_json, run
 
 FINGERPRINT_BYTES = 4 * 1024 * 1024
 HEADER_BYTES = 64 * 1024     # a finished recording's header is filled in; what follows stays as it was
@@ -208,7 +208,10 @@ def probe_info(path: Path) -> dict:
 
 
 def load_clips() -> dict:
-    return read_json(CLIPS_JSON, {}) or {}
+    try:
+        return read_json(CLIPS_JSON, {}) or {}
+    except ValueError as e:
+        raise SystemExit(f"clips.json can't be read: {e}. {MEND}") from None
 
 
 def matching(clips: dict, what: str) -> list[str]:

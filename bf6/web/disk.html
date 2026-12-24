@@ -136,6 +136,7 @@ function showError(msg) {
 
 async function load() {
   try { U = await send('api/usage'); } catch (e) { return showError(e.message); }
+  if (U.problem) { showError(U.problem); document.getElementById('total').textContent = 'Not measured'; return renderBackups(); }
   render();
 }
 

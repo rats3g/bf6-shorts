@@ -1,7 +1,10 @@
 """kills.csv access, plus detection of hand edits (which set manual=true)."""
 from __future__ import annotations
 
-from .util import KILLS_CSV, WORK, atomic_write_json, read_csv, read_made, write_csv
+import math
+import re
+
+from .util import CLIPS_JSON, KILLS_CSV, MEND, WORK, atomic_write_json, read_csv, read_made, write_csv
 
 FIELDS = ["clip", "timestamp", "recorded_at", "weapon", "method", "confidence", "manual",
           "victim", "detect_conf", "weapon_text"]
@@ -35,8 +38,36 @@ def is_true(v) -> bool:
     return str(v).strip().lower() in ("true", "1", "yes", "y")
 
 
+def read() -> list[dict]:
+    """kills.csv as it is, also when Excel saved it. SystemExit when it can't be used, with what's wrong: what
+    was taken from it anyway would be saved in its place."""
+    try:
+        got, clips = read_csv(KILLS_CSV, "timestamp"), None
+        for n, r in enumerate(got, start=2):
+            for k in ("clip", "timestamp"):
+                if not r.get(k):
+                    raise ValueError(f"line {n} has no {k}")
+            for k in ("timestamp", "confidence", "detect_conf"):
+                v = r.get(k) or ""
+                if re.fullmatch(r"\d+,\d+", v):            # Excel, where a comma is used for decimals
+                    r[k] = v = v.replace(",", ".")
+                try:
+                    if v and not math.isfinite(float(v)):
+                        raise ValueError
+                except ValueError:
+                    raise ValueError(f"line {n}: {k} must be a number, not {v!r}") from None
+            if re.fullmatch(r"\d([.,]\d+)?E\+\d+", r["clip"]):
+                raise ValueError(f"line {n}: Excel made a number of the clip's name ({r['clip']})")
+            if r.get("recorded_at") and not re.match(r"\d{4}-\d\d-\d\dT", r["recorded_at"]):      # and of dates, its own kind
+                clips = read_made(CLIPS_JSON, {}) or {} if clips is None else clips
+                r["recorded_at"] = clips.get(r["clip"], {}).get("recorded_at") or r["recorded_at"]
+    except ValueError as e:
+        raise SystemExit(f"kills.csv can't be read: {e}. {MEND}") from None
+    return got
+
+
 def load() -> list[dict]:
-    rows = read_csv(KILLS_CSV)
+    rows = read()
     auto = read_made(AUTO_JSON, {}) or {}
     changed = False
     for r in rows:

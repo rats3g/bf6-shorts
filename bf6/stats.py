@@ -8,8 +8,10 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
+from . import kills as K
+from .inventory import load_clips
 from .moments import NOT_KILLS
-from .util import CLIPS_JSON, DEATHS_CSV, KILLS_CSV, MOMENTS_CSV, parse_dt, read_csv, read_json
+from .util import DEATHS_CSV, MOMENTS_CSV, parse_dt, read_csv
 
 SESSION_GAP = timedelta(hours=3)   # clips further apart than this are another session
 LABELS = ["single", "double", "triple", "quad", "penta", "hexa"]   # then "7-kill", "8-kill", ...
@@ -55,10 +57,10 @@ def _readable(clips: dict) -> dict:
 
 def compute(kills: list[dict] | None = None, moments: list[dict] | None = None,
             deaths: list[dict] | None = None, clips: dict | None = None, days: int | None = None) -> dict:
-    kills = read_csv(KILLS_CSV) if kills is None else kills
+    kills = K.read() if kills is None else kills
     moments = read_csv(MOMENTS_CSV) if moments is None else moments
     deaths = read_csv(DEATHS_CSV) if deaths is None else deaths
-    clips = (read_json(CLIPS_JSON, {}) or {}) if clips is None else clips
+    clips = load_clips() if clips is None else clips
     clips = _readable(clips)
 
     weapon = lambda r: (r.get("weapon") or "").strip()

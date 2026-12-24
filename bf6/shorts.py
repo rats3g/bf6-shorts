@@ -645,7 +645,7 @@ def used_elsewhere(name: str, by_id: dict) -> dict[str, list[str]]:
         if not (d / "recipe.yaml").is_file() or (me.exists() and d.samefile(me)):
             continue
         try:
-            ids = taken_ids(read_csv(d / "cutlist.csv"), by_id)
+            ids = taken_ids(read_csv(d / "cutlist.csv", "moment_id"), by_id)
         except Exception:       # one that can't be read (edited by hand) is no reason to fail here
             continue
         for i in ids:
@@ -688,7 +688,7 @@ def load_short(name: str) -> dict:
 
     try:
         recipe = check_recipe(load_yaml(d / "recipe.yaml"))
-        cut = check_cuts(read_csv(d / "cutlist.csv"))
+        cut = check_cuts(read_csv(d / "cutlist.csv", "moment_id"))
     except Exception as e:
         file, why = _unreadable_file(d, e)
         raise SystemExit(f"{file or 'The short'} can't be read: {why}") from None
@@ -905,7 +905,7 @@ def _unreadable_file(d: Path, e: BaseException) -> tuple[str, str]:
     except Exception as err:
         return "recipe.yaml", why_unreadable(err)
     try:
-        check_cuts(read_csv(d / "cutlist.csv"))
+        check_cuts(read_csv(d / "cutlist.csv", "moment_id"))
     except Exception as err:
         return "cutlist.csv", why_unreadable(err)
     return "", why_unreadable(e)

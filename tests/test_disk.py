@@ -189,7 +189,7 @@ BROKEN = {      # a file of short "s" that can't be used -> what the page says a
     "style": ("styles/vertical-1080p.yaml", "fps: [60\n", "can't be read: line"),
     "intro": ("shorts/s/style.yaml", "intro: assets/gone.mp4\n", "intro clip not found"),
     "cut length": ("shorts/s/cutlist.csv", "order,moment_id,in,out\n1,gone_1000,seven,12\n", "cutlist.csv: cut 1: in must be"),
-    "cut list": ("shorts/s/cutlist.csv", "order;moment_id;in;out\n1;gone_1000;7;12\n", "cutlist.csv: moment_id is missing"),
+    "cut list": ("shorts/s/cutlist.csv", "order,moment,in,out\n1,gone_1000,7,12\n", "cutlist.csv: it has no moment_id column"),
 }
 
 
@@ -252,10 +252,11 @@ def test_another_style_doesnt_lose_the_only_copy_of_a_cut(lib):
     assert not (WORK / f).exists()
 
 
-def test_a_cut_list_that_cant_be_read_keeps_only_moments_whose_clip_is_missing(lib):
+@pytest.mark.parametrize("damaged", [b"\0" * 40, b"", b"PK\x03\x04 an Excel file"])
+def test_a_cut_list_that_cant_be_read_keeps_only_moments_whose_clip_is_missing(lib, damaged):
     keep = [put("previews/gone_2000.mp4"), put("previews/here_1000.mp4")]
     drop = [put("previews/streak_here_3000.mp4")]           # made again when it's needed
-    (R.short_dir("s") / "cutlist.csv").write_bytes("order,moment_id\n1,gone_1000\n".encode("utf-16"))
+    (R.short_dir("s") / "cutlist.csv").write_bytes(damaged)
     D.clean()
     assert all((WORK / f).is_file() for f in keep) and not any((WORK / f).exists() for f in drop)
 

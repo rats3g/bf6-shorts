@@ -33,6 +33,7 @@ CLIPS_JSON = ROOT / "clips.json"
 KILLS_CSV = ROOT / "kills.csv"
 DEATHS_CSV = ROOT / "deaths.csv"
 MOMENTS_CSV = ROOT / "moments.csv"
+MEND = "Correct it, or go back to a backup on the Disk use page."      # what to do about a damaged one of these
 STARS_TXT = ROOT / "stars.txt"
 AUTOMATIONS_JSON = ROOT / "automations.json"
 ICONS = ROOT / "icons"
@@ -207,10 +208,14 @@ def recycle(path: Path):
 
 def read_file(path: Path, encoding: str = "utf-8", wait: float = 2.0) -> str:
     """A text file, trying for a moment: Windows refuses to open one just while it is replaced (replace_file)."""
+    return _read_bytes(path, wait).decode(encoding)
+
+
+def _read_bytes(path: Path, wait: float = 2.0) -> bytes:
     end = time.monotonic() + wait
     while True:
         try:
-            with open(path, newline="", encoding=encoding) as f:
+            with open(path, "rb") as f:
                 return f.read()
         except PermissionError:
             if time.monotonic() >= end:
@@ -233,11 +238,24 @@ def read_made(path: Path, default=None):
         return default
 
 
-def read_csv(path: Path) -> list[dict]:
+def read_csv(path: Path, needs: str = "") -> list[dict]:
+    """The rows of a CSV file, also as Excel saves one: with ; or tabs, as "Unicode text" (UTF-16) or in
+    Windows' own code page, and with empty rows (left out). A ValueError when it has no column `needs`: a
+    damaged file isn't an empty one."""
     path = Path(path)
     if not path.exists():
         return []
-    return list(csv.DictReader(io.StringIO(read_file(path, "utf-8-sig"), newline="")))
+    data = _read_bytes(path)
+    try:
+        text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("mbcs" if sys.platform == "win32" else "cp1252", errors="replace")
+    head = text.partition("\n")[0]
+    sep = next((c for c in ",;\t" if c in head), ",")
+    rows = csv.DictReader(io.StringIO(text, newline=""), delimiter=sep)
+    if needs and needs not in (rows.fieldnames or []):
+        raise ValueError(f"it has no {needs} column")
+    return [r for r in rows if any(any(v) if isinstance(v, list) else v for v in r.values())]      # (a list: cells beyond the header)
 
 
 def write_csv(path: Path, rows: list[dict], fields: list[str]):

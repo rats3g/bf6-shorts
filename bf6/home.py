@@ -63,7 +63,7 @@ from .moments import NOT_KILLS, load as load_moments, tally, used_weapons
 from .serving import Refused, Replies
 from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS_CSV, LOG_SINKS, MOMENTS_CSV,
                    PROGRESS_SINKS, ROOT, SHORTS, WORK, Pause, Stop, Stopped, atomic_write_json, atomic_write_text, give_way,
-                   load_config, log, low_confidence, read_csv, read_json, read_made, working)
+                   load_config, log, low_confidence, read_made, working)
 
 WEB = RV.WEB
 PORT = 8765
@@ -554,14 +554,14 @@ def counts() -> dict:
     key = tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in files) + (low,)
     if key == _counts["key"]:
         return _counts["value"]
-    rows = read_csv(KILLS_CSV)   # written atomically: always a whole file
+    rows = K.read()
     name = lambda r: (r.get("weapon") or "").strip()
     unnamed = {K.key(r) for r in rows if not name(r) and not K.is_true(r.get("manual"))}
     lowconf = sum(1 for r in rows if name(r) and not K.is_true(r.get("manual")) and name(r).lower() not in NOT_KILLS
                   and float(r.get("confidence") or 0) < low)
     groups = [g for g in (read_made(KR.W.GROUPS_JSON, []) or []) if unnamed & set(g.get("members", []))]
     moments = load_moments()
-    clips = read_json(CLIPS_JSON, {}) or {}
+    clips = load_clips()
     unreadable = [{"id": cid, "name": c.get("name", ""), "why": c["unreadable"]}
                   for cid, c in clips.items() if c.get("unreadable")]
     clips = {cid: c for cid, c in clips.items() if not c.get("unreadable")}
@@ -922,7 +922,7 @@ def open_folder(folder: Path, select: Path | None = None):
 
 def show_clip(cid) -> dict:
     """Shows a clip's file in its folder (the home page's list of clips that can't be read)."""
-    info = (read_json(CLIPS_JSON, {}) or {}).get(cid) if isinstance(cid, str) else None
+    info = load_clips().get(cid) if isinstance(cid, str) else None
     f = Path((info or {}).get("path") or "")
     if not info or not f.parent.is_dir():
         raise LookupError("The clip's folder is gone")
@@ -939,13 +939,22 @@ def library() -> dict:
             "weapons": used_weapons(), "deletes_to": R.deletes_to()}
 
 
+NOTHING = {"clips": 0, "unreadable": [], "missing": 0, "kills": 0, "moments": 0, "unnamed": 0, "groups": 0, "lowconf": 0, "no_preview": 0}
+
+
 def status(since: int = 0) -> dict:
+    config = config_status()
+    try:
+        numbers = counts()
+    except SystemExit as e:        # a damaged data file: said where config.yaml's mistakes are
+        numbers = NOTHING
+        config["problem"] = config["problem"] or str(e.code)
     return {"app": APP_ID, "version": U.current(), "frozen": FROZEN, "cmd": CMD, "root": str(ROOT),
-            "url": base_url(), "update": update_status(), "config": config_status(),
+            "url": base_url(), "update": update_status(), "config": config,
             "jobs": {lane: JOBS.view(lane) for lane in LANES}, "watch": {"on": WATCH.on, "game": WATCH.game}, "auto": AUTO.view(),      # (jobs: not "names": the form follows that one)
             "builds": {name: j.view() for name, j in list(JOBS.builds.items())},
             "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_made(STATE_JSON, None),
-            "counts": counts(), "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
+            "counts": numbers, "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
 
 
 _old_page_asks = itertools.count(1)
@@ -1278,7 +1287,10 @@ class Handler(Replies):
             if rest in ("/", "/index.html"):
                 return self._file(WEB / "disk.html")
             if rest == "/api/usage":
-                got = D.scan()
+                try:
+                    got = D.scan()
+                except SystemExit as e:       # a damaged data file: the backups are what's needed then
+                    got = {"problem": str(e.code)}
                 got["busy"] = JOBS.running()
                 got["backups"] = [{k: v for k, v in b.items() if k != "content"} for b in BK.listing()]
                 return self._json(got)

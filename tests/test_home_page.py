@@ -708,6 +708,27 @@ def test_clean_up_says_what_it_keeps_for_a_short_that_cant_be_read(page: Page, m
     expect(page.locator("#unsure")).to_be_hidden()
 
 
+def test_a_damaged_data_file_is_said_and_a_backup_can_be_gone_back_to(page: Page, make_home):
+    """The home page stayed on "Loading…", and the disk page didn't show the backups."""
+    home = make_home()
+    wait_analysed(home)
+    f = home.root / "clips.json"
+    f.write_bytes(f.read_bytes()[:300])
+    page.goto(home.url)
+    expect(page.locator("#config")).to_contain_text("clips.json can't be read: ")
+    expect(page.locator("#config")).to_contain_text("go back to a backup on the Disk use page.")
+    page.goto(home.url + "disk/")
+    expect(page.locator("#err")).to_contain_text("clips.json can't be read: ")
+    page.locator("#blist tr").last.get_by_role("button", name="Go back to this…").click()
+    page.locator("#mgo").click()
+    expect(page.locator("#done")).to_contain_text("Went back to Today")
+    expect(page.locator("#err")).to_be_hidden()
+    expect(page.locator("#total")).not_to_have_text("Not measured")
+    page.goto(home.url)
+    expect(page.locator("#config")).to_be_hidden()
+    expect(page.locator(".short")).to_have_count(1)
+
+
 def test_go_back_to_a_backup(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

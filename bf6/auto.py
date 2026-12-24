@@ -39,7 +39,7 @@ from .backup import SHORT_HAND
 from .inventory import load_clips
 from .presets import Invalid
 from .util import (AUTOMATIONS_JSON, CLIPS_JSON, DATA_LOCK, KILLS_CSV, MOMENTS_CSV, RECIPES, ROOT, SHORTS, WORK, atomic_write_json,
-                   load_config, log, parse_dt, read_csv, read_json)
+                   load_config, log, parse_dt, read_json)
 
 STATE_JSON = WORK / "automations.json"
 SHORT_JSON = "auto.json"         # in the folder of a short an automation made
@@ -175,7 +175,7 @@ class Library:
     def __init__(self):
         with DATA_LOCK:          # of one moment, also while an analysis writes them
             self.moments, self.clips = M.load(), load_clips()
-            self.deaths, self.kills = DT.by_clip(), read_csv(KILLS_CSV)
+            self.deaths, self.kills = DT.by_clip(), K.read()
         self.by_id = M.with_streaks(self.moments)
         self.sessions = sessions(self.moments, self.clips)
         self._extras: dict[str, float] = {}

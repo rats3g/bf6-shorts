@@ -88,8 +88,14 @@ def ensure(m: dict, cfg: dict, clips: dict | None = None):
 
 
 def in_cut_lists() -> set[str]:
-    """Moment ids that some short's cut list uses."""
-    return {r["moment_id"] for f in SHORTS.glob("*/cutlist.csv") for r in read_csv(f)} if SHORTS.exists() else set()
+    """Moment ids that some short's cut list uses (those that can be read)."""
+    out: set[str] = set()
+    for f in SHORTS.glob("*/cutlist.csv") if SHORTS.exists() else []:
+        try:
+            out |= {r["moment_id"] for r in read_csv(f, "moment_id")}
+        except (OSError, ValueError) as e:
+            log(f"  {f.parent.name}'s cut list can't be read: {e}")
+    return out
 
 
 def run_previews(cfg: dict, workers: int = 3):
