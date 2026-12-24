@@ -856,8 +856,8 @@ def _build_of(name: str) -> dict | None:
     return job.view() if job else None
 
 
-# Its server gets these three and nothing else of this module.
-PHONE = PH.Phone(build=start_build, cancel=lambda name: JOBS.stop_build(name), job=_build_of)
+# Its server gets these four and nothing else of this module.
+PHONE = PH.Phone(build=start_build, cancel=lambda name: JOBS.stop_build(name), job=_build_of, rename=rename_short)
 
 
 def phone_action(do: str, data: dict) -> dict:

@@ -9,10 +9,11 @@ const thValue = k => ['size', 'opacity'].includes(k) ? +TH[k].value : TH[k].valu
 const thLook = () => ({...T.look, ...thEdits[T.name]});
 const thHas = f => T.fonts.includes(f);
 
+const noFrame = () => { thImg = null; $('th-save').disabled = true; };        // until it's here: nothing to save
 function loadThumb() {
   const name = shown;
   if (!S || !S.built) return;
-  if (!T || T.name !== name) { T = thImg = null; $('th-panel').hidden = true; }
+  if (!T || T.name !== name) { T = null; noFrame(); $('th-panel').hidden = true; }
   const got = line.then(() => ask('/api/thumbnail' + about(name)));       // in line, as the title and description
   line = got.catch(() => {});
   got.then(t => takeThumb(name, t), problem);
@@ -30,7 +31,7 @@ async function takeThumb(name, got) {
   $('th-from').textContent = T.frame ? "The biggest moment's last kill" : 'No frame for a thumbnail: the clips are missing.';
   if (T.frame && (T.frame !== frame || !thImg)) {
     const img = new Image(), at = T.frame;
-    thImg = null; thChanged();
+    noFrame(); thChanged();
     img.src = at;
     try { await img.decode(); } catch (e) { if (T && T.frame === at) $('th-from').textContent = 'The frame could not be loaded.'; return; }
     if (!T || T.frame !== at) return;       // another short, or a new video, meanwhile

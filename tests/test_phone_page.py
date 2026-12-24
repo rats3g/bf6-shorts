@@ -355,6 +355,90 @@ def test_a_review_page_open_on_the_pc_follows_the_phone(tool, page: Page, phones
     assert "kill_counter" in text and "punch_in" not in text
 
 
+def test_renaming_a_short(tool, phone: Page):
+    m, new = phone, tool.short.with_name("Friday night")
+    with_video(tool)
+    (tool.root / "shorts" / "taken").mkdir()
+    shutil.copy(tool.short / "recipe.yaml", tool.short.with_name("taken"))
+    expect(m.locator("#ren")).to_be_hidden()                          # the list has no name to change
+    open_short(m, "cuts")
+    dlg, field = m.locator("#ren-dlg"), m.locator("#ren-name")
+    m.locator("#ren").tap()
+    expect(field).to_be_focused()
+    expect(field).to_have_value("demo")
+    field.fill(" ")
+    expect(m.locator("#ren-go")).to_be_disabled()
+    m.locator("#ren-no").tap()
+    expect(dlg).to_be_hidden()
+    m.locator("#ren").tap()
+    for bad, says in (("taken", "already a short"), ("a/b", "can't be a short's name")):
+        field.fill(bad)
+        m.locator("#ren-go").tap()
+        expect(m.locator("#ren-err")).to_contain_text(says)
+    assert tool.short.is_dir()
+    field.fill("Friday night")
+    field.press("Enter")
+    expect(dlg).to_be_hidden()
+    expect(m.locator("h1")).to_have_text("Friday night")
+    expect(m.locator(".cut")).to_have_count(1)                        # still at its cuts
+    assert m.url.endswith("#/s/Friday%20night/cuts") and (new / "Friday night.mp4").is_file() and not tool.short.exists()
+    m.locator("[data-tab=pick]").tap()                                # and everything goes on under the new name
+    m.locator("#accept").tap()
+    wait_until(lambda: len(read_csv(new / "cutlist.csv")) == 2, what="the second cut")
+
+    # From the video: it goes on there, and a title typed just before comes along.
+    m.locator("[data-tab=video]").tap()
+    expect(m.locator("#t-title")).to_have_value(re.compile("Battlefield 6"))
+    m.locator("#t-title").fill("Mine")
+    m.locator("#ren").tap()
+    field.fill("taken")
+    m.locator("#ren-go").tap()
+    expect(m.locator("#ren-err")).to_be_visible()
+    wait_until(lambda: m.evaluate("$('built').readyState > 0"), what="the video to be back")
+    field.fill("late")
+    m.locator("#ren-go").tap()
+    expect(m.locator("h1")).to_have_text("late")
+    wait_until(lambda: m.evaluate("$('built').src.includes('/video/late.mp4') && $('built').readyState > 0"), what="the video")
+    expect(m.locator("#t-title")).to_have_value("Mine")
+    assert json.loads((tool.short.with_name("late") / "upload.json").read_text(encoding="utf-8")) == {"title": "Mine"}
+    m.reload()
+    expect(m.locator("h1")).to_have_text("late")
+    m.locator("#back").tap()
+    expect(m.locator(".short .n").filter(has_text="late")).to_have_count(1)
+
+
+def test_the_thumbnail_goes_along_with_a_new_name(tool, phones):
+    m = phones(ANDROID)
+    with_video(tool)
+    open_short(m, "video")
+    text, new = m.locator("#th-text"), tool.short.with_name("Friday night")
+    expect(m.locator("#th-save")).to_be_enabled()
+    expect(text).to_have_value("demo")
+
+    def rename(to: str):
+        m.locator("#ren").tap()
+        m.locator("#ren-name").fill(to)
+        m.locator("#ren-go").tap()
+        expect(m.locator("h1")).to_have_text(to)
+    # A change the PC didn't get, then another name: it's saved with that one. The text is still the short's name.
+    m.route("**/api/thumbnail", lambda r: r.abort())
+    m.locator("#th-size").fill("200")
+    rename("Friday night")
+    m.unroute("**/api/thumbnail")
+    wait_until(lambda: (new / "thumbnail.json").exists(), 15, "the size")
+    assert json.loads((new / "thumbnail.json").read_text(encoding="utf-8"))["size"] == 200
+    expect(text).to_have_value("Friday night", timeout=15_000)
+    expect(m.locator("#th-save")).to_be_enabled()
+    # The PC has this one: it goes with the folder.
+    text.fill("Mine")
+    expect(m.locator("#th-says")).to_have_text("Saved")
+    rename("late")
+    expect(text).to_have_value("Mine")
+    with m.expect_download() as d:
+        m.locator("#th-save").tap()
+    assert d.value.suggested_filename == "late-thumbnail.jpg"
+
+
 # ---------------------------------------------------------------- the video
 def test_build_cancel_watch_save_and_copy(tool, phone: Page):
     m = phone
@@ -573,6 +657,10 @@ def test_it_fits_common_phones(tool, phones, size):
     for el in m.locator("#th-body :is(canvas, textarea, select, input, button)").all():
         box = el.bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["width"] >= 44
+    m.locator("#ren").tap()
+    box = m.locator("#ren-go").bounding_box()
+    assert m.evaluate(fits) and box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
+    m.locator("#ren-no").tap()
     m.locator("#b-look").tap()                    # and how it looks, with every option there is
     expect(m.locator("#film")).to_be_visible()
     m.evaluate("L.watermark.text = 'rats3g'; StyleForm.fill(L.data); $('l-all').open = true")
