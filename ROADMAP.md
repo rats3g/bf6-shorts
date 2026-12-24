@@ -118,13 +118,13 @@ Ideas under *Proposed* are not agreed yet.
    1. The Google project and its client file: then it works for the owner, and up to 100 listed test users, who
       sign in again every 7 days.
    2. The app verification, for everyone else. Without it: a warning, and 100 new users in all. It needs a homepage
-      on a domain of one's own, proven by DNS, so `rats3g.github.io` alone won't do. Google says up to 10 days.
+      on a domain of one's own, proven by DNS: `bf6.rats3g.net` (decided 2026-12-24; the owner's domain, at Cloudflare), which
+      GitHub Pages serves. Google says up to 10 days.
    3. The compliance audit, only for more than the default quota.
 
    Then, for the release: the client file from a GitHub Actions secret into the program itself (`_internal`; not
    next to it, where an update leaves such a file alone and it would never reach those who update), `build.ps1`'s
-   check for it changed to match, `SITE` in `youtube.py` set to the domain, the note taken off the homepage, a
-   section in the README.
+   check for it changed to match, the note taken off the homepage, a section in the README.
 
    What Google's documentation says (read 2026-12-24; this section was out of date):
    - [The private-only lock is gone](https://developers.google.com/youtube/v3/revision_history) since 2026-11-02:

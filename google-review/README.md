@@ -4,7 +4,7 @@ Everything in the program is built. It stays hidden until there is a file `googl
 you can get, because the Google project is yours. This page says how, click by click.
 
 - **Part A** gets it working for you. No review, no waiting, no money.
-- **Part B** is for giving it to everyone in a release. It needs a domain name of your own (about $10 a year) and a review by Google.
+- **Part B** is for giving it to everyone in a release. It uses your domain `rats3g.net`, costs nothing, and needs a review by Google.
 - **Part C** is only for the day when everyone together uploads more than 100 videos a day.
 
 You can stop after part A for as long as you like.
@@ -132,13 +132,32 @@ The link *Privacy policy* in that panel leads nowhere until the website is on (s
 
 Without this, everyone who isn't on your list of test users is kept out; and if you only publish it without the review, everyone sees the warning, and [after 100 people](https://support.google.com/cloud/answer/15549945) nobody new gets in until the review is done.
 
-### 9. Get a domain name
+The website goes to **`bf6.rats3g.net`**. Google only reviews an app whose homepage and privacy policy are on [a domain you own](https://support.google.com/cloud/answer/13464321), and
+`rats3g.net` is yours. What is on `rats3g.net` itself, and its other records, stay as they are: these steps only add to them.
 
-Google only reviews an app whose homepage and privacy policy are on [a domain you own](https://support.google.com/cloud/answer/13464321), proven in its
-[DNS settings](https://support.google.com/cloud/answer/13804266). `rats3g.github.io` belongs to GitHub, so it can't be proven like that.
+All the records below go in the same place at Cloudflare: **https://dash.cloudflare.com** > `rats3g.net` > **DNS** > **Records** > **Add record**
+([straight to it, after choosing `rats3g.net`](https://dash.cloudflare.com/?to=/:account/:zone/dns/records)). When all is done there are three new ones:
 
-Buy any name, at any seller where you can edit the DNS records (Cloudflare, Porkbun, Namecheap, …). Leave *YouTube*, *Google* and *Battlefield* out of it: those names belong to others.
-The steps below call it `example.com`.
+| Type | Name | Content | From step |
+|---|---|---|---|
+| TXT | `_github-pages-challenge-rats3g` | a code that GitHub shows you | 9 |
+| CNAME | `bf6` | `rats3g.github.io` | 10 |
+| TXT | `@` | `google-site-verification=…`, which Google shows you | 11 |
+
+### 9. Tell GitHub that the domain is yours
+
+This keeps anyone else on GitHub from putting a site on your domain. GitHub [recommends it](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages) before the domain is used.
+
+1. Open **https://github.com/settings/pages** (your own settings, not the repository's) and press **Add a domain**. Type `rats3g.net`, without `bf6`: its subdomains are included.
+2. GitHub shows a TXT record. Add it at Cloudflare:
+
+   | Field | Type this |
+   |---|---|
+   | Type | **TXT** |
+   | Name | `_github-pages-challenge-rats3g` (Cloudflare adds `.rats3g.net` by itself) |
+   | Content | the code that GitHub shows |
+
+3. Back at GitHub, press **Verify**. If it doesn't find the record yet, try again later: it can take up to 24 hours. You can go on with step 10 meanwhile. Leave the record there for good.
 
 ### 10. Publish the website
 
@@ -148,25 +167,31 @@ They have to be on `main` for this.
 1. Open **https://github.com/rats3g/bf6-shorts/settings/pages**. Under *Build and deployment*, *Source*: **Deploy from a branch**. *Branch*: **main**, and beside it **/docs** instead of */ (root)*. **Save**.
 
    <img src="https://docs.github.com/assets/cb-24510/images/help/pages/publishing-source-folder-drop-down.png" width="480" alt="GitHub's Branch setting: the branch main, and beside it the menu for the folder"> ([picture: GitHub](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site))
-2. On the same page, under *Custom domain*, type your domain and press **Save**. (GitHub adds a file `docs/CNAME` to `main` for it. Leave it there.)
-3. At the seller of your domain, add these DNS records ([GitHub's page about it](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)):
+2. Look at *Custom domain* on the same page. It should say `bf6.rats3g.net`, from the file [`docs/CNAME`](../docs/CNAME). If it's empty, type that and press **Save**.
+3. Add this record at Cloudflare:
 
-   | Type | Name | Value |
-   |---|---|---|
-   | A | `@` | `185.199.108.153` |
-   | A | `@` | `185.199.109.153` |
-   | A | `@` | `185.199.110.153` |
-   | A | `@` | `185.199.111.153` |
-   | CNAME | `www` | `rats3g.github.io` |
+   | Field | Choose |
+   |---|---|
+   | Type | **CNAME** |
+   | Name | `bf6` |
+   | Target | `rats3g.github.io` (without `/bf6-shorts`) |
+   | Proxy status | **DNS only**, the gray cloud. Click the orange one to switch it off |
+   | TTL | Auto |
 
-4. When GitHub's page says that the DNS check was successful, tick **Enforce HTTPS**.
-5. Open `https://example.com` and `https://example.com/privacy.html` and see that both are there.
+   **The cloud has to be gray.** Cloudflare suggests orange, but then GitHub can't see its own record, and can't get the certificate for `https`. The privacy policy also names only GitHub as the host.
+4. Back on GitHub's page, wait until it says *DNS check successful*, then tick **Enforce HTTPS**. GitHub says that can take up to 24 hours to become available.
+5. Open **https://bf6.rats3g.net** and **https://bf6.rats3g.net/privacy.html** and see that both are there.
 
-### 11. Prove that the domain is yours
+If it doesn't work: is there an older record named `bf6`, or one named `*`? Then the older `bf6` has to go, and [GitHub advises against](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/troubleshooting-custom-domains-and-github-pages) one named `*`.
+If `rats3g.net` has records of the type **CAA**, one of them has to allow `letsencrypt.org`. If you have none, that's fine.
 
-Open **https://search.google.com/search-console** with **the same Google account** as the project. Add a property, and choose **Domain** (on the left), not *URL prefix*.
-Type your domain, copy the line that starts with `google-site-verification=`, add it at the seller of your domain as one more record (type **TXT**, name `@`), and press **Verify**.
-If it isn't found yet, wait a while and press it again.
+### 11. Prove to Google that the domain is yours
+
+1. Open **https://search.google.com/search-console** with **the same Google account** as the project. Add a property, and choose **Domain** (on the left), not *URL prefix*.
+2. Type **`rats3g.net`**, without `bf6`: Google [asks for the whole domain](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification), and a subdomain counts as part of it.
+   If `rats3g.net` is in your list there already and verified, this step is done.
+3. Copy the line that starts with `google-site-verification=` and add it at Cloudflare: type **TXT**, name `@`, content that line. Other TXT records named `@` (for email, for example) stay: there can be several.
+4. Press **Verify**. If it isn't found yet, wait a while and press it again. Leave the record there for good.
 
 ### 12. Fill in the branding, and publish
 
@@ -175,10 +200,10 @@ If it isn't found yet, wait a while and press it again.
    | Field | Type this |
    |---|---|
    | App logo | [`google-review/img/logo-120.png`](img/logo-120.png) |
-   | Application home page | `https://example.com/` |
-   | Application privacy policy link | `https://example.com/privacy.html` |
-   | Application terms of service link | `https://example.com/terms.html` |
-   | Authorized domains | `example.com` |
+   | Application home page | `https://bf6.rats3g.net/` |
+   | Application privacy policy link | `https://bf6.rats3g.net/privacy.html` |
+   | Application terms of service link | `https://bf6.rats3g.net/terms.html` |
+   | Authorized domains | `rats3g.net` (here without `bf6`) |
 
    **Save**.
 2. Open **https://console.cloud.google.com/auth/audience** and press **Publish app**, then **Confirm**. The status is now *In production*.
@@ -202,7 +227,6 @@ Then ask Claude to put uploading in a release. That is a small change that isn't
 
 - the release workflow puts the file inside the program (`_internal`), and `bf6/youtube.py` looks there too. Not next to the program: an update leaves a
   `google-client.json` there alone, as it could be someone's own, so it would never reach the people who update. And not in the repository: YouTube's rules forbid it in open source;
-- `SITE` in `bf6/youtube.py` gets your domain;
 - the note *isn't part of the downloads yet* goes from the homepage, and the README gets a section.
 
 In a downloaded program the file can be found by whoever looks for it. Google expects that of programs for a PC ("[not treated as a secret](https://developers.google.com/identity/protocols/oauth2#installed)"): it only says which program asks, and gives nobody access to an account.

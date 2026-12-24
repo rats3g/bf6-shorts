@@ -131,7 +131,8 @@ Windows paths and Edge above and below:
   Only the dialog's button uploads: no automation, no phone action. Never show or log an answer of Google or an address that was asked
   as they are: both can hold a secret. The sign-in (`google-token.dat`, `work/youtube-sessions.dat`) goes in no backup. `youtube.json` in a short's
   folder is in `backup.AS_IT_IS`, not in `SHORT_HAND`. What it stores or asks of Google is promised in `docs/privacy.html`: change them together.
-- `docs/` becomes a public website (GitHub Pages) once the owner switches it on: put nothing there that isn't meant for it.
+- `docs/` becomes a public website (GitHub Pages, https://bf6.rats3g.net) once the owner switches it on: put nothing there that isn't meant for it.
+  Its address is in `docs/CNAME`, `youtube.SITE` and google-review/: change them together. Google reviews that address: another one means a new review.
 - The first line of a sequel's `used.txt` says whose sequel it is: `shorts.sequels` reads it, `shorts.rename` changes it
   (`USED_ABOUT`). Changing that text loses the link for sequels that exist.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too

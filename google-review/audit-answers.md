@@ -19,7 +19,7 @@ What is between ⟨ ⟩ you fill in. Your name and address stay out of this file
 | Full legal name | ⟨your name⟩ |
 | Organization's legal name | `self` |
 | Parent company | none |
-| Website | `https://⟨your domain⟩` |
+| Website | `https://bf6.rats3g.net` |
 | Address | ⟨your address⟩ |
 | Category | Creator Tools and Services |
 | Size | Independent Developer / Sole Proprietor |
@@ -49,8 +49,8 @@ What is between ⟨ ⟩ you fill in. Your name and address stay out of this file
 |---|---|
 | Name | `bf6-shorts` |
 | Where to get it | `https://github.com/rats3g/bf6-shorts/releases` |
-| Privacy policy | `https://⟨your domain⟩/privacy.html` |
-| Terms of service | `https://⟨your domain⟩/terms.html` |
+| Privacy policy | `https://bf6.rats3g.net/privacy.html` |
+| Terms of service | `https://bf6.rats3g.net/terms.html` |
 | Publicly accessible? | ⟨Yes, once uploading is in a release⟩ |
 | Demo account | None is needed: there are no bf6-shorts accounts. Users sign in with their own Google account on Google's page |
 | Login address | None: it's a Windows program |

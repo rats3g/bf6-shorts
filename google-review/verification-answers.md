@@ -17,8 +17,8 @@ What is between ⟨ ⟩ you fill in. Nothing here has been sent.
 
 **Links to documentation (up to three):**
 
-1. `https://⟨your domain⟩/#youtube`
-2. `https://⟨your domain⟩/privacy.html`
+1. `https://bf6.rats3g.net/#youtube`
+2. `https://bf6.rats3g.net/privacy.html`
 3. `https://github.com/rats3g/bf6-shorts/blob/main/bf6/youtube.py` (the source code of everything that talks to Google)
 
 **Demo video:** ⟨link of the unlisted video, see [demo-video.md](demo-video.md)⟩

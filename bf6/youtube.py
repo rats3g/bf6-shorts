@@ -59,7 +59,7 @@ API = "https://youtube.googleapis.com/youtube/v3/"
 SEND = "https://youtube.googleapis.com/upload/youtube/v3/"
 SCOPES = {"https://www.googleapis.com/auth/youtube.upload": "upload videos",
           "https://www.googleapis.com/auth/youtube.readonly": "see your channel"}
-SITE = "https://rats3g.github.io/bf6-shorts/"         # docs/: the homepage and the privacy policy
+SITE = "https://bf6.rats3g.net/"         # docs/: the homepage and the privacy policy (docs/CNAME says the same)
 VISIBILITY = ("private", "unlisted", "public")
 GAMING = "20"                    # YouTube's category
 A_DAY = 100                      # uploads of everyone who uses the tool, together

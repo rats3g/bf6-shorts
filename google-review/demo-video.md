@@ -19,7 +19,7 @@ Put the caption on the screen, or say it.
 
 | # | On the screen | Caption (in English, to copy) |
 |---|---|---|
-| 1 | The homepage `https://⟨your domain⟩`. Scroll to *Uploading to YouTube*, then click *Privacy policy* and scroll through it slowly. | This is bf6-shorts, a free Windows program that builds YouTube Shorts from the user's own Battlefield 6 clips. Its homepage describes the YouTube integration and links to the privacy policy. |
+| 1 | The homepage `https://bf6.rats3g.net`. Scroll to *Uploading to YouTube*, then click *Privacy policy* and scroll through it slowly. | This is bf6-shorts, a free Windows program that builds YouTube Shorts from the user's own Battlefield 6 clips. Its homepage describes the YouTube integration and links to the privacy policy. |
 | 2 | bf6-shorts' home page. Open the short; show its *Cut list* for a moment and play a few seconds on the *Video* tab. | The program runs on the user's PC. The user picks moments from their clips and builds a video. |
 | 3 | The panel *Upload to YouTube* on the Video tab. Point at the links to the privacy policy and YouTube's Terms of Service. | Uploading is optional. The user agrees to the privacy policy and YouTube's Terms of Service by signing in. |
 | 4 | Click **Sign in to YouTube**. Google's page opens in the browser. **Click into the address bar and move along it until `client_id=…` is visible. Stay there for 5 seconds.** | The sign-in happens on Google's page in the user's own browser. The address contains the app's OAuth client ID. |

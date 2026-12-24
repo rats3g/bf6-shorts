@@ -32,7 +32,17 @@ def text(name):
 
 def test_the_program_links_to_a_page_that_is_there():
     assert "Y.site + 'privacy.html'" in (ROOT / "bf6/web/youtube.js").read_text(encoding="utf-8")
-    assert (ROOT / "docs/privacy.html").exists() and (ROOT / "docs/.nojekyll").exists() and YT.SITE.endswith("/")
+    assert (ROOT / "docs/privacy.html").exists() and (ROOT / "docs/.nojekyll").exists()
+
+
+def test_one_address_everywhere():
+    """GitHub Pages takes the domain from docs/CNAME: the name alone, on one line."""
+    assert YT.SITE == f"https://{(ROOT / 'docs/CNAME').read_text(encoding='utf-8').strip()}/"
+    guide = (ROOT / "google-review/README.md").read_text(encoding="utf-8")
+    assert all(YT.SITE + p in guide for p in ("", "privacy.html", "terms.html"))
+    for f in REVIEW:
+        says = f.read_text(encoding="utf-8")
+        assert "example.com" not in says and "your domain⟩" not in says, f.name
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
@@ -43,7 +53,7 @@ def test_a_page(page):
         if to.startswith("https://"):
             continue
         path, _, _ = to.partition("#")
-        assert (page.parent / (path or page.name)).exists(), to       # relative: also right at rats3g.github.io/bf6-shorts/
+        assert (page.parent / (path or page.name)).exists(), to       # relative: right at any address
     assert {"https://www.youtube.com/t/terms", "https://www.google.com/policies/privacy"} <= set(got.links)
     assert page.name == "privacy.html" or "privacy.html" in got.links
 
