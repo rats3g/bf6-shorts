@@ -77,14 +77,15 @@ Ideas under *Proposed* are not agreed yet.
    say what was found ("28 kills in 8 new clips: 1 quad, 3 triples"). CPU-only decoding was there already
    (`hwaccel: none`). Not done: starting the tool with Windows; a set time (it starts after the game, so there is
    no need); opening the page by clicking the notification; builds, which you start yourself, don't wait for the game.
-5. **Automatic short.** One click picks the best moments that fit in a Short (for example the
-   latest session's biggest multi-kills), ready for review. Mostly a recipe (`new --from
-   marauders --since 1d` already selects these); missing: (a) pre-filling the cut list
-   (today recipes only make candidates you accept one by one); (b) a `max_length` in recipes,
-   adding moments by rank, with padding, until the next one won't fit; (c) `recorded:
-   {session: latest}`, a session being clips with no gap of a few hours between recordings
-   (`--since 1d` cuts late sessions and merges two in a day). The one click would be a button
-   on the home page (1).
+5. ~~**Automatic shorts.**~~ Done 2026-12-24 (`bf6/auto.py`, `/auto/`): automations, each a name, a recipe, "at least" and
+   "at most" (a length or a number of clips) and a style, make and build a short from the last play session's best clips, 20
+   minutes after the game was closed. Decided with the owner: the best clip last; a clip in another short isn't used again unless
+   you allow it, so automations run in the order of their list, and a streak that one took is used with everything in it; when
+   there isn't enough, nothing is made (saving up for the next session is a choice); shorts are called after the automation and
+   the session's day. The page tries an automation on the last 8 sessions while you change it. Playing on in the same session
+   makes a short again only if you haven't touched it.
+   Not done: only the last session runs by itself after the tool was closed for longer (the page makes the others with a click);
+   a length for *New short* (the picker, `auto.pick`, could fill in its cut list too); titles that say it's a series.
 6. **Upload help.** ~~A suggested title, description and tags from the short (kill counts,
    weapons, date) and a thumbnail frame, to copy into YouTube.~~ First part done 2026-12-18
    (`bf6/upload.py`; the Video tab's Upload help panel: Copy buttons, counters against

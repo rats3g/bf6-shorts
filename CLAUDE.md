@@ -16,7 +16,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 - The owner wants to be involved as little as possible: decide what has a sensible default,
   then report what you decided.
 - The owner's real data lives next to run.py: `config.yaml`, `kills.csv` (with hand
-  corrections, manual=true), `moments.csv`, `stars.txt`, `clips.json`, `work/`, `shorts/`. Don't
+  corrections, manual=true), `moments.csv`, `stars.txt`, `automations.json`, `clips.json`, `work/`, `shorts/`. Don't
   overwrite it to test something. Use a sandbox (below), or back up first
   (`work/backup-<date>/`) when the real data must change, e.g. re-running detection.
 - Clips: the owner's in their configured `clip_sources`; another player's
@@ -95,7 +95,7 @@ Windows paths and Edge above and below:
   modules from the exe): import what you need up front. The page that is open then is the old release's
   too: `home.reload_old_page` makes it load again. Keep that, and what those pages read of `api/home`.
 - One server (bf6/home.py) serves the home page, `/short/<name>/` (review.html), `/kills/`
-  (kills.html), `/presets/` (presets.html, recipes and styles), `/weapons/` (weapons.html, bf6/rename.py) and `/disk/` (disk.html, bf6/disk.py); `review` and `review-kills` start it at their page. Page JS uses relative
+  (kills.html), `/presets/` (presets.html, recipes and styles), `/weapons/` (weapons.html, bf6/rename.py), `/auto/` (auto.html, bf6/auto.py) and `/disk/` (disk.html, bf6/disk.py); `review` and `review-kills` start it at their page. Page JS uses relative
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).
@@ -106,6 +106,10 @@ Windows paths and Edge above and below:
   `util.working` (`.pause`, `.low`): a new thread pool in it needs `initializer=util.as_here()`, a program it starts
   `creationflags=util.program_flags()`, a long step `util.wait_while_paused()`, never while holding `DATA_LOCK`; time it
   with `util.busy_clock`. A setting `BF6_NOTIFY=0` (the tests) keeps Windows' notifications away.
+- Automatic shorts (bf6/auto.py) run in a thread of their own (`auto.Runner`, ticks like `watch.Watch`), after the analysis and
+  20 minutes after the game. A run replaces a short only while it is `untouched`: a new file that the tool itself writes in a short's
+  folder goes in `untouched`'s list, one of yours in `backup.SHORT_HAND`, or a short would never, or wrongly, count as untouched.
+  `work/automations.json` says what has run; without it the last session runs again. Automations name recipes and styles, never weapons.
 - The phone page is another server (bf6/phone.py), on a home network address, plain http. It has only the
   actions in its `Handler.GET` and `Handler.POST` and gets four functions of home.py (`H.PHONE`): never hand it
   home's `Handler` or `/media/`. Everything but the sign-in page needs the cookie; tests/test_phone.py tries every
@@ -142,7 +146,7 @@ Windows paths and Edge above and below:
   `edCut` tells the parts apart, which share a player.
 - Backups (`bf6/backup.py`) hold what was done by hand. A new file of that kind in a short's folder
   goes in its `SHORT_HAND`, or going back won't restore it; one next to run.py goes in `_sources`,
-  `restore`, `update.PROTECTED` and .gitignore (see `stars.txt`).
+  `restore`, `update.PROTECTED` and .gitignore (see `stars.txt` and `automations.json`).
 - A weapon's name is in kills.csv, its icons' file names, `weapons:` of recipes and shorts, and the hash
   that names a rendered cut. bf6/rename.py changes them together and can undo it: a new place that
   stores weapon names goes in there too.

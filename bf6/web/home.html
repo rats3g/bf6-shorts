@@ -46,6 +46,8 @@
   .suggest { display: flex; align-items: center; gap: 14px; border-left: 3px solid var(--accent); background: #17233a; padding: 12px 14px; border-radius: 6px; }
   .suggest .t { font-weight: 600; }
   .suggest .b { margin-left: auto; }
+  #auto { align-items: flex-start; } #auto > div:first-child { flex: 1; min-width: 0; } #auto .row { flex: none; } #auto .row .b { margin: 0; }
+  #auto-l div { margin-top: 3px; overflow-wrap: anywhere; } #auto-l a { color: var(--accent); }
   .bar { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; margin: 10px 0 6px; }
   .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
   .bar.busy i { width: 30%; animation: slide 1.2s ease-in-out infinite; }
@@ -166,6 +168,7 @@
   <button class="chip" id="version" onclick="openNotes()"></button>
   <button id="ucheck" onclick="checkUpdate()" title="Ask GitHub now whether a newer version is out" hidden>Check for updates</button>
   <a class="b small" href="/stats/">Stats</a>
+  <a class="b small" href="/auto/" title="Shorts made and built by themselves after you play, from the session's best clips">Automatic shorts</a>
   <button class="b small" id="phbtn" onclick="openPhone()" title="Pick moments and build on your phone, on the same Wi-Fi">Use my phone</button>
   <a class="chip" id="achip" href="#analysis" hidden></a>
   <span class="spacer"></span>
@@ -208,6 +211,10 @@
     <div><div class="t" id="sg-t"></div><div class="sub" id="sg-s"></div></div>
     <a class="b accept" href="/kills/" id="sg-go">Name them</a>
   </div>
+  <div class="suggest" id="auto" hidden>
+    <div><div class="t" id="auto-t"></div><div class="sub" id="auto-l"></div></div>
+    <div class="row"><a class="b small" href="/auto/">Automations</a><button class="b small" onclick="hideAuto()" title="Until the next session">Hide</button></div>
+  </div>
 
   <section class="panel" id="shorts">
     <h2>Shorts <span class="right"><button class="b accept" id="newbtn" onclick="toggleNew()">New short</button></span></h2>
@@ -248,6 +255,7 @@
       </div>
     </div>
     <div class="row" id="stabs" role="group" aria-label="Which shorts to show" hidden></div>
+    <div class="sub" id="autonext" style="margin:-4px 0 10px" hidden></div>
     <div class="sub" id="sstat" hidden></div>
     <div class="unread" id="sunread" hidden></div>
     <div class="grid" id="grid"><div class="empty">Loading…</div></div>
@@ -442,7 +450,9 @@ async function poll() {
   render();
   const phones = seen.phones !== undefined && seen.phones !== H.phone_changes;      // a new short, or another cut in one
   seen.phones = H.phone_changes;
-  if (done.analyse || done.build || !L || phones) loadLibrary();
+  const auto = seen.auto !== undefined && seen.auto !== (H.auto.last || {}).at;         // an automation ran
+  seen.auto = (H.auto.last || {}).at || null;
+  if (done.analyse || done.build || !L || phones || auto) loadLibrary();
   if (done.analyse || seen.first === undefined) { seen.first = true; suggestNaming(); }
   const busy = Object.values(H.jobs).some(running) || restarting;
   pollT = setTimeout(poll, busy ? 800 : 4000);
@@ -526,6 +536,7 @@ function render() {
     : `Every kill has a weapon name. ${plural(c.kills, 'kill')} in all.`;
   renderAnalysis();
   renderBuilds();
+  renderAuto();
   renderTitle();
 }
 
@@ -608,6 +619,30 @@ async function analyse(mode) {
   poll();
 }
 
+// ------------------------------------------------------------ automatic shorts
+// After a session: what the automations made of it, or why not. Until you hide it, or the next session.
+const sessionDay = t => new Date(t).toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'});
+let autoShown = '';
+function renderAuto() {
+  const a = H.auto, last = a.last, el = $('auto');
+  $('autonext').hidden = !a.at;
+  if (a.at) $('autonext').textContent = `Your automations run at about ${new Date(a.at * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}, unless you go on playing.`;
+  el.hidden = !last || localStorage.getItem('bf6.autoHidden') === last.at;
+  if (el.hidden || !L) return;
+  const made = last.results.filter(r => r.short), not = last.results.filter(r => !r.short);
+  const waits = a.waiting.map(w => `<div>${esc(w.name)}: waits until ${plural(w.kills, 'kill has', 'kills have')} a weapon name. <a href="/kills/">Name them</a></div>`);
+  const how = name => {
+    const j = H.builds[name], s = L.shorts.find(s => s.name === name);
+    return !s ? 'renamed or deleted since' : running(j) ? 'being built' + (j.progress != null ? ` ${Math.floor(j.progress * 100)}%` : '') : waiting(j) ? 'waits to be built'
+      : j && j.state === 'failed' ? '<span class="bad">not built</span>' : s.built ? 'ready' : H.watch.game ? 'built after you close the game' : 'not built yet';
+  };
+  const html = made.map(r => `<div>${L.shorts.some(s => s.name === r.short) ? `<a href="${shortUrl(r.short)}">${esc(r.short)}</a>` : esc(r.short)}: ${how(r.short)}</div>`).join('')
+    + waits.join('') + not.filter(r => !a.waiting.some(w => w.id === r.id)).map(r => `<div>${esc(r.name)}: nothing made. ${esc(r.why)}</div>`).join('');
+  $('auto-t').textContent = `${made.length ? plural(made.length, 'short') : 'No shorts'} made from your session of ${sessionDay(last.first)}`;
+  if (html !== autoShown) $('auto-l').innerHTML = autoShown = html;          // not at every poll: a link keeps its focus
+}
+function hideAuto() { localStorage.setItem('bf6.autoHidden', H.auto.last.at); renderAuto(); }
+
 // ------------------------------------------------------------ naming kills
 function suggestNaming() {
   // Once analysis is done, offer the kill page when kills it couldn't name are waiting
@@ -632,6 +667,7 @@ async function loadLibrary() {
   renderBroken();
   fillForm();
   renderShorts();
+  if (H) renderAuto();
   openFromHash();
 }
 // Files with a mistake in them, usually after editing them by hand: which, and what's wrong.
@@ -664,12 +700,12 @@ function openFromHash() {
   if (h.has('from') || h.has('to')) { $('nrange').value = 'custom'; $('nfrom').value = h.get('from') || ''; $('nto').value = h.get('to') || ''; }
   toggleNew(true);
 }
-function recipeSummary(r) {
+function recipeSummary(r, auto) {
   const f = [];
   if ((r.kills_min || 1) > 1) f.push(r.kills_min + '+ kills');
   if ((r.streak_min || 0) > 1) f.push('streaks of ' + r.streak_min + '+');
   if (r.weapons && r.weapons !== 'any') f.push([].concat(r.weapons).join(', '));
-  const rec = r.recorded || {};
+  const rec = !auto && r.recorded || {};       // (an automatic one says of which session it is)
   if (rec.from || rec.since) f.push('from ' + String(rec.from || rec.since).replace('T', ' '));
   if (rec.to) f.push('to ' + String(rec.to).replace('T', ' '));
   f.push('style ' + (r.style || 'vertical-1080p'));
@@ -683,15 +719,17 @@ function lengthText(t) {
               : `<span title="Length of the short (without intro and outro)">${text}</span>`;
 }
 const shortUrl = n => '/short/' + encodeURIComponent(n) + '/';
-// To do and Posted: once a short is marked as posted, the list is split. The choice stays in this
-// browser; the posted ones come latest first.
-const TABS = {todo: ['To do', s => !s.posted], posted: ['Posted', s => s.posted], all: ['All', () => true]};
+// To do and Posted: once a short is marked as posted, the list is split; and Made for you, once an automation
+// has made one. The choice stays in this browser; the posted ones come latest first.
+const TABS = {todo: ['To do', s => !s.posted], auto: ['Made for you', s => s.auto && !s.posted], posted: ['Posted', s => s.posted], all: ['All', () => true]};
 const TAB_KEY = 'bf6-shorts-tab';
 function shownShorts() {
-  const some = L.shorts.some(s => s.posted), was = localStorage.getItem(TAB_KEY), tab = some && TABS[was] ? was : 'todo';
+  const posted = L.shorts.some(s => s.posted), auto = L.shorts.some(TABS.auto[1]), some = posted || auto;
+  const tabs = Object.entries(TABS).filter(([k]) => k === 'todo' || (k === 'auto' ? auto : posted));
+  const was = localStorage.getItem(TAB_KEY), tab = tabs.some(([k]) => k === was) ? was : 'todo';
   $('stabs').hidden = !some;
-  if (!some) localStorage.removeItem(TAB_KEY);
-  $('stabs').innerHTML = Object.entries(TABS).map(([k, [label, has]]) =>
+  if (tab !== was) localStorage.removeItem(TAB_KEY);
+  $('stabs').innerHTML = tabs.map(([k, [label, has]]) =>
     `<button aria-pressed="${k === tab}" onclick="pickTab('${k}')">${label} <span class="n">${L.shorts.filter(has).length}</span></button>`).join('');
   const list = L.shorts.filter(TABS[tab][1]);
   return tab === 'posted' ? list.sort((a, b) => b.posted.date.localeCompare(a.posted.date)) : list;
@@ -712,8 +750,9 @@ function renderShorts() {
       </div>
       <div class="meta">
         <div class="n">${esc(s.name)}</div>
-        <div class="sub">${esc(recipeSummary(s.recipe))}</div>
+        <div class="sub">${esc(recipeSummary(s.recipe, s.auto))}</div>
         <div class="sub">${plural(s.cuts, 'cut')}${s.length ? ` · ${lengthText(s.length)}` : ''} · ${plural(s.candidates, 'candidate')} to look at${s.missing ? ` · <span class="warn">${s.missing} missing</span>` : ''}</div>
+        ${s.auto ? `<div class="sub">Automatic: ${esc(s.auto.name)}, session of ${sessionDay(s.auto.first)}</div>` : ''}
         ${s.posted ? `<div class="sub pst">${postedText(s.posted)}</div>` : ''}
         ${s.style_problem ? `<div class="sub warn">Can't be built: ${esc(s.style_problem)}</div>` : ''}
         <div class="sub st"></div>

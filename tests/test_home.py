@@ -30,7 +30,7 @@ from bf6.util import DATA_LOCK, Progress, ROOT, atomic_write_json, log, write_cs
 from conftest import REPO, wait_until
 
 DATA = ("shorts", "recipes", "styles", "work", "icons")
-FILES = ("kills.csv", "moments.csv", "clips.json", "config.yaml")
+FILES = ("kills.csv", "moments.csv", "clips.json", "config.yaml", "automations.json")
 
 
 def clean():
@@ -960,6 +960,32 @@ def test_a_post_that_is_no_json_object_gets_an_answer(server, body):
     assert H.JOBS.current == {}
 
 
+def test_an_automation_replaces_a_short_that_is_being_built(data, jobs, monkeypatch):
+    """Its build stops, and a review page that is open can't save its old cuts over the new short's."""
+    from bf6 import review as RV
+    R.new_short("night", "all", hint=False)
+
+    def build(name):
+        while not util.working.stop.asked:
+            time.sleep(0.01)
+        raise util.Stopped
+    monkeypatch.setattr(H.B, "build_short", build)
+    job = H.start_build("night")
+    wait_until(lambda: job.state == "running", what="the build")
+    changes = RV.phone_changes("night")
+    H.replace_short("night")
+    assert job.state == "stopped" and not R.short_dir("night").exists() and RV.phone_changes("night") > changes
+    H.replace_short("night")                      # gone already
+
+
+def test_no_automation_runs_while_it_updates(server, jobs):
+    jobs.blocked = "Restarting with the new version ..."
+    assert call(server + "auto/api/run", {"id": "x"}) == (409, {"error": "Restarting with the new version ..."})
+    assert not H.AUTO.ready()
+    jobs.blocked = ""
+    assert call(server + "auto/api/run", {"id": "x"}) == (400, {"error": "That automation is gone"})
+
+
 def test_every_page_has_the_favicon(server):
     for path in ("/favicon.svg", "/favicon.ico"):   # the pages link the .svg; browsers ask for .ico unprompted
         r = raw_get(server, path)
@@ -967,7 +993,7 @@ def test_every_page_has_the_favicon(server):
         assert r.read() == (H.WEB / "favicon.svg").read_bytes()
     assert call(server + "api/new", {"name": "fav", "recipe": "all"})[0] == 200
     pages = {"/": "home.html", "/short/fav/": "review.html", "/kills/": "kills.html", "/presets/": "presets.html",
-             "/stats/": "stats.html", "/disk/": "disk.html", "/weapons/": "weapons.html"}
+             "/stats/": "stats.html", "/disk/": "disk.html", "/weapons/": "weapons.html", "/auto/": "auto.html"}
     assert sorted(pages.values()) == sorted(f.name for f in H.WEB.glob("*.html") if not f.name.startswith("phone"))   # a new page: add it here
     for path in pages:
         r = raw_get(server, path)

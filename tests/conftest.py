@@ -52,21 +52,39 @@ def wait_until(check, timeout: float = 15.0, what: str = "condition"):
         time.sleep(0.1)
 
 
-@pytest.fixture(scope="session")
-def library(tmp_path_factory) -> Path:
-    """The synthetic library (two test-pattern clips, three moments, short 'demo'), made once:
-    with pytest -n, the first worker to need it makes it and the others wait for that one."""
-    from dev.synthetic import sandbox
+def made_once(tmp_path_factory, name: str, make) -> Path:
+    """The library make(folder) makes: with pytest -n, the first worker to need it makes it and the
+    others wait for that one."""
     if "PYTEST_XDIST_WORKER" not in os.environ:      # not running in parallel
-        return sandbox(tmp_path_factory.mktemp("synthetic") / "lib")
+        return make(tmp_path_factory.mktemp(name) / "lib")
     from filelock import FileLock
-    shared = tmp_path_factory.getbasetemp().parent / "synthetic"       # the workers' common folder
+    shared = tmp_path_factory.getbasetemp().parent / name       # the workers' common folder
     done = shared / "done"
     with FileLock(f"{shared}.lock"):
-        if not done.exists():            # sandbox() starts over if an earlier try failed
-            sandbox(shared / "lib")
+        if not done.exists():            # make() starts over if an earlier try failed
+            make(shared / "lib")
             done.touch()
     return shared / "lib"
+
+
+@pytest.fixture(scope="session")
+def library(tmp_path_factory) -> Path:
+    """The synthetic library: two test-pattern clips, three moments, short 'demo'."""
+    from dev.synthetic import sandbox
+    return made_once(tmp_path_factory, "synthetic", sandbox)
+
+
+@pytest.fixture(scope="session")
+def played(library, tmp_path_factory) -> Path:
+    """The synthetic library with eight play sessions (dev/synthetic.py play_sessions)."""
+    from dev.synthetic import play_sessions
+
+    def make(root: Path) -> Path:
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(library, root)
+        play_sessions(root)
+        return root
+    return made_once(tmp_path_factory, "played", make)
 
 
 @pytest.fixture

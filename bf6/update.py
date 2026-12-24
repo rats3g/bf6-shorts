@@ -48,7 +48,7 @@ STAGE = ROOT / "work" / "update"  # on the install's drive, so the swap can rena
 EXE = "bf6-shorts.exe"
 PROGRAM = [EXE, "_internal", "tools"]   # program items of releases whose manifest doesn't list them
 # Never program items, whatever a release's manifest says: they hold your data.
-PROTECTED = {"config.yaml", "kills.csv", "deaths.csv", "moments.csv", "stars.txt", "clips.json", "work", "shorts", "icons",
+PROTECTED = {"config.yaml", "kills.csv", "deaths.csv", "moments.csv", "stars.txt", "automations.json", "clips.json", "work", "shorts", "icons",
              "recipes", "styles", "assets", "clips"}
 OLD = re.compile(r".+\.old-\d{14}")   # program items moved aside by an update
 MERGED = ("icons/", "recipes/", "styles/", "assets/")   # files you may add, edit, rename or delete

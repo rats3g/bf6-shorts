@@ -249,7 +249,7 @@ def test_delete_only_what_nothing_uses(lib):
     R.new_short("mine", "all", style="vertical-4k", hint=False)
     with pytest.raises(P.Invalid, match="Style 'vertical-4k' is used by short mine"):
         P.delete("style", "vertical-4k")
-    assert P.users("vertical-2k") == {"recipes": [], "shorts": []}
+    assert P.users("vertical-2k") == {"recipes": [], "shorts": [], "automations": []}
     data = P.read("style", "vertical-2k")["data"]
     P.save("style", "spare", data, new=True)
     P.delete("style", "spare")
@@ -265,7 +265,7 @@ def test_listing(lib):
     assert [r["name"] for r in got["recipes"]] == ["all", "kill-streaks", "kill-streaks-10", "marauders", "multi-kills"]
     assert [s["name"] for s in got["styles"]] == ["vertical-1080p", "vertical-2k", "vertical-4k"]
     v = next(s for s in got["styles"] if s["name"] == "vertical-1080p")
-    assert v["users"] == {"recipes": ["all", "kill-streaks", "kill-streaks-10", "marauders", "multi-kills"], "shorts": []}
+    assert v["users"] == {"recipes": ["all", "kill-streaks", "kill-streaks-10", "marauders", "multi-kills"], "shorts": [], "automations": []}
     assert got["orders"]["kills_desc"] == "Most kills" and "crop-feed" in got["framings"]
     assert yaml.safe_load(P.dump("style", got["defaults"]["style"])) == P.STYLE_DEFAULTS
 
