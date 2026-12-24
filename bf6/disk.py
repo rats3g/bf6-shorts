@@ -23,6 +23,7 @@ Unused, by cache:
   upload    a short that no longer exists
   build     what a build that didn't finish left (never while one runs: the home page
             refuses clean-up during analysis and builds)
+  drafts    all of it: a quick draft is made to look at once, and soon made again
   kill images  a clip with no kills in kills.csv
 Everything else in work/ (backups, name templates, logs, the update download, ...) is never
 deleted here.
@@ -51,12 +52,13 @@ GROUPS = {
              "rendered again by the next build that needs it"),
     "mixes": ("Audio mixes", "a cut's picked audio tracks, for the review page", "made again when played"),
     "upload": ("Upload thumbnails", "thumbnail frames for upload help", "made again when shown"),
+    "drafts": ("Quick drafts", "drafts of shorts and their cuts (review page)", "made again by Quick draft"),
     "build": ("Unfinished builds", "what a build left when it stopped", "not needed"),
     "kills": ("Kill images", "kill feed crops and snapshots (kill page)", "made again by re-detecting the clip"),
     "backups": ("Backups", "copies of your weapon names, icons, shorts and settings (work/backup-*)", "the last 10 are kept"),
     "other": ("Other", "name templates, logs, settings and anything else in work/", "kept"),
 }
-CACHES = ("previews", "cuts", "mixes", "upload", "build", "kills")
+CACHES = ("previews", "cuts", "mixes", "upload", "drafts", "build", "kills")
 KILL_DIRS = ("crops", "lines", "snaps")
 
 
@@ -141,8 +143,8 @@ def classify(p: Path, facts: Facts) -> tuple[str, str]:
         return "mixes", "unused" if partial else facts.moment_state(name.rsplit("_", 1)[0], needs_cut=True)
     if top == "upload" and (len(rel) == 2 or len(rel) == 3 and rel[1] == "strip"):      # upload.STRIPS
         return "upload", "used" if p.stem in facts.shorts and not partial else "unused"
-    if top == "build":
-        return "build", "unused"
+    if top in ("build", "drafts"):
+        return top, "unused"
     if top in KILL_DIRS and len(rel) == 3:
         cid = rel[1]
         if cid not in facts.kill_clips:
@@ -235,12 +237,12 @@ def clean() -> dict:
             n += 1
         except OSError:
             failed += 1
-    for sub in ("build", "cuts/text", *KILL_DIRS):       # folders left empty
+    for sub in ("build", "drafts", "cuts/text", *KILL_DIRS):       # folders left empty
         top = WORK / sub
         if not top.is_dir():
             continue
         for d in sorted((d for d in top.rglob("*") if d.is_dir()), key=lambda d: -len(d.parts)) + \
-                ([top] if sub == "build" else []):
+                ([top] if sub in ("build", "drafts") else []):
             try:
                 d.rmdir()
             except OSError:

@@ -20,8 +20,8 @@ from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .recycle import NoBin, recycle
-from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_end, parse_since, read_csv,
-                   read_made, write_csv)
+from .util import (CMD, RECIPES, SHORTS, STYLES, WORK, atomic_write_text, log, parse_dt, parse_end, parse_since, read_csv,
+                   read_made, replace_file, write_csv)
 
 # audio: "" = config default; text: shown at the start of the cut, in place of its title card.
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
@@ -112,6 +112,7 @@ def rename(old: str, new: str) -> str:
             atomic_write_text(f, USED_ABOUT.format(new) + f.read_text(encoding="utf-8").partition("\n")[2])
         except OSError:                       # the short has its new name all the same
             log(f"Couldn't note the new name in {f}")
+    _rename_draft(old, new)
     return new
 
 
@@ -466,6 +467,7 @@ def new_short(name: str, template: str, since=None, from_date=None, to_date=None
     if d.exists() and any(d.iterdir()):
         raise SystemExit(f"Short {name!r} already exists at {d}")
     src, text, recipe = make_recipe(template, since, from_date, to_date, style, weapons, picks)
+    drop_draft(name)              # of a short whose folder was deleted by hand
     d.mkdir(parents=True, exist_ok=True)
     atomic_write_text(d / "recipe.yaml", text)
     write_csv(d / "cutlist.csv", [], CUT_FIELDS)
@@ -521,6 +523,7 @@ def sequel(name: str, keep_look: bool = False) -> tuple[str, int]:
     used = set(s["used"]) | {i for i in taken_ids(s["cutlist"], by_id) if "moments" not in by_id.get(i, {})}
     new = sequel_name(name, numbered=bool(s["used"]))
     d = short_dir(new)
+    drop_draft(new)
     d.mkdir(parents=True)
     write_csv(d / "cutlist.csv", [], CUT_FIELDS)
     save_skipped(new, s["skipped"])
@@ -801,6 +804,42 @@ def video(name: str) -> Path:
     return short_dir(name) / f"{name}.mp4"
 
 
+# A quick draft (build.draft_short): a small video to check a short with. It and what it was made from are in work/drafts,
+# never in the short's folder: nothing that looks there for the built video, or for what you changed, sees a draft.
+DRAFTS = WORK / "drafts"
+
+
+def draft_video(name: str) -> Path:
+    return DRAFTS / f"{name}.mp4"
+
+
+def draft_file(name: str) -> Path:
+    """{"video", "made_from" (as in timeline.json), "width", "height"} of the draft."""
+    return DRAFTS / f"{name}.json"
+
+
+def _rename_draft(old: str, new: str):
+    try:
+        for was, to in ((draft_video(old), draft_video(new)), (draft_file(old), draft_file(new))):
+            if was.is_file():
+                replace_file(was, to)
+            else:                             # no other short's draft under the new name
+                to.unlink(missing_ok=True)
+    except OSError as e:                      # it's soon made again
+        log(f"The draft of {old} couldn't be renamed: {e}")
+        drop_draft(old)
+        drop_draft(new)
+
+
+def drop_draft(name: str):
+    """Deletes a short's draft, if there is one. Its cuts go with a clean-up (disk.py)."""
+    for f in (draft_file(name), draft_video(name)):         # without the first there is no draft
+        try:
+            f.unlink(missing_ok=True)
+        except OSError:                       # (Windows: open) a clean-up deletes it
+            pass
+
+
 # posted.json in a short's folder: when it was posted, and its link ("" for none). It says nothing
 # about the video, so marking a short doesn't make its build out of date.
 def posted_file(name: str) -> Path:
@@ -884,6 +923,31 @@ def built_timeline(name: str) -> dict | None:
     return tl if (tl.get("video") or {}) == {"size": st.st_size, "mtime": st.st_mtime} else None
 
 
+def _changed_since(was: dict, name: str) -> bool:
+    """Is the short another than the one with this fingerprint?"""
+    was, now = dict(was), fingerprint(name)
+    if "style" not in was:             # built before the style's settings were kept: no telling
+        del now["style"]
+    else:                              # all a build takes from the recipe is its style, not what it picks
+        for d in (was, now):
+            d.pop("recipe.yaml", None)
+    return was != now
+
+
+def draft(name: str) -> dict | None:
+    """The short's quick draft: {"file", "size", "made" (time), "mtime", "width", "height", "stale": the cut list or style
+    changed since}; None when there is none."""
+    v, facts = draft_video(name), read_made(draft_file(name)) or {}
+    if not v.is_file():
+        return None
+    st = v.stat()
+    if facts.get("video") != {"size": st.st_size, "mtime": st.st_mtime} or not facts.get("made_from"):
+        return None
+    return {"file": str(v), "size": st.st_size, "made": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+            "mtime": st.st_mtime, "width": facts.get("width"), "height": facts.get("height"),
+            "stale": _changed_since(facts["made_from"], name)}
+
+
 def built(name: str) -> dict | None:
     """The built video: {"file", "size", "built" (time), "stale": the cut list, recipe,
     style or the short's own changes to it aren't what it was made from}; None before the first build."""
@@ -893,13 +957,7 @@ def built(name: str) -> dict | None:
     st = v.stat()
     was = (built_timeline(name) or {}).get("made_from")
     if was is not None:      # what the build read: a change made while it ran isn't in the video
-        now = fingerprint(name)
-        if "style" not in was:             # built before the style's settings were kept: no telling
-            del now["style"]
-        else:                              # all a build takes from the recipe is its style, not what it picks
-            for d in (was, now):
-                d.pop("recipe.yaml", None)
-        stale = was != now
+        stale = _changed_since(was, name)
     else:                    # built by a version up to v0.11
         stale = max((p.stat().st_mtime for p in _inputs(name)), default=0) > st.st_mtime
     return {"file": str(v), "size": st.st_size, "built": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
