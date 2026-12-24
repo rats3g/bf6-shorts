@@ -1272,3 +1272,20 @@ def test_the_page_loads_again_after_an_update(page: Page, make_home, sees_done):
     state["phase"] = "new"
     page.wait_for_function("!window.oldPage")
     expect(page.locator("#version")).to_have_text("v0.6.0")
+
+
+def test_the_page_goes_on_after_the_tool_could_not_read_its_files(page: Page, make_home):
+    """One failed answer (a file that is just being replaced, say) stopped the page for good: no progress, nothing said."""
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(1)
+    clips = home.root / "clips.json"
+    was = clips.read_bytes()
+    clips.write_text("{half a file", encoding="utf-8")
+    expect(page.locator("#offline")).to_be_visible(timeout=15000)
+    expect(page.locator("#offline")).to_contain_text("The tool can't show how things are: ")
+    clips.write_bytes(was)
+    expect(page.locator("#offline")).to_be_hidden(timeout=10000)
+    with page.expect_request("**/api/home*", timeout=10000):
+        pass

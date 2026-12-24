@@ -429,19 +429,27 @@ async function postJSON(url, body) {
 }
 
 // ------------------------------------------------------------ polling
+poll.failed = 0;        // answers in a row that said something went wrong
 async function poll() {
   clearTimeout(pollT);
   const was = H && H.version;
+  let got = null, why = '';
   try {
-    H = await (await fetch('/api/home?reloads=1&log=' + logSeq)).json();
-  } catch (e) {
+    const r = await fetch('/api/home?reloads=1&log=' + logSeq);
+    got = await r.json();
+    if (!r.ok) { why = got.error || 'something went wrong'; got = null; }
+  } catch (e) { got = null; }
+  if (!got) {
     // The tool stops as soon as an update is installed: often before this page has seen it done.
-    if (H && running(H.jobs.update)) restarting = true;
-    $('offline').classList.add('on');
-    $('offline').textContent = restarting ? 'Restarting with the new version…' : "The tool isn't answering. Is its window still open?";
+    if (!why && H && running(H.jobs.update)) restarting = true;
+    // It answers, but can't say how it is doing (a file it can't read): said when that lasts.
+    $('offline').classList.toggle('on', !why || ++poll.failed > 1);
+    $('offline').textContent = why ? `The tool can't show how things are: ${why}. It keeps trying.`
+      : restarting ? 'Restarting with the new version…' : "The tool isn't answering. Is its window still open?";
     pollT = setTimeout(poll, 1500);
     return;
   }
+  H = got; poll.failed = 0;
   $('offline').classList.remove('on');
   if (was && H.version !== was) { location.reload(); return; }      // updated: this page is the old version's
   restarting = !!H.jobs.update && H.jobs.update.state === 'done';
@@ -452,7 +460,7 @@ async function poll() {
   seen.phones = H.phone_changes;
   const ran = (H.auto.last || {}).at || null, auto = seen.auto !== undefined && seen.auto !== ran;         // an automation ran
   seen.auto = ran;
-  if (done.analyse || done.build || !L || phones || auto) loadLibrary();
+  if (done.analyse || done.build || !L || libraryLate || phones || auto) loadLibrary().catch(() => {});
   if (done.analyse || seen.first === undefined) { seen.first = true; suggestNaming(); }
   const busy = Object.values(H.jobs).some(running) || restarting;
   pollT = setTimeout(poll, busy ? 800 : 4000);
@@ -660,8 +668,12 @@ function laterNaming() { localStorage.setItem('bf6.namingLater', H.counts.unname
 function byWeapon() { const w = $('kweapon').value.trim(); if (w) location.href = '/kills/?weapon=' + encodeURIComponent(w); }
 
 // ------------------------------------------------------------ shorts
+let libraryLate = false;      // it couldn't be read: again at the next poll
 async function loadLibrary() {
-  L = await (await fetch('/api/library')).json();
+  libraryLate = true;
+  const r = await fetch('/api/library'), got = await r.json();
+  if (!r.ok) return;
+  L = got; libraryLate = false;
   $('wlist').innerHTML = L.weapons.map(w => `<option value="${esc(w)}">`).join('');
   $('psum').textContent = `${plural(L.recipes.length, 'recipe')} (which moments a short gets) · ${plural(L.styles.length, 'style')} (how it looks and sounds)`;
   renderBroken();

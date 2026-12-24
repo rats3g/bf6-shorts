@@ -105,6 +105,8 @@ def load_config() -> dict:
             log(f"Created {CONFIG.name} with clip_sources: [clips/]")
     text = CONFIG.read_text(encoding="utf-8")
     data = yaml.safe_load(text) or {}
+    if not isinstance(data, dict):
+        raise ValueError("not a list of settings")
     cfg = dict(DEFAULTS)
     cfg.update({k: v for k, v in data.items() if v is not None})
     if not isinstance(cfg["player_name"], str):     # 12345 is a number to YAML, 007 is 7 and No is false
@@ -113,6 +115,14 @@ def load_config() -> dict:
         if isinstance(cfg.get(k), str):
             cfg[k] = [cfg[k]]
     return cfg
+
+
+def low_confidence(cfg: dict) -> float:
+    """Below this a weapon name is worth a look; the usual one when config.yaml has no number there."""
+    try:
+        return float(cfg.get("low_confidence", DEFAULTS["low_confidence"]))
+    except (TypeError, ValueError):
+        return DEFAULTS["low_confidence"]
 
 
 # ---------------------------------------------------------------- atomic IO
@@ -169,19 +179,31 @@ def recycle(path: Path):
         raise OSError(f"Couldn't move {path.name} to the Recycle Bin (error {err:#x}); is a file in it open?")
 
 
+def read_file(path: Path, encoding: str = "utf-8", wait: float = 2.0) -> str:
+    """A text file, trying for a moment: Windows refuses to open one just while it is replaced (replace_file)."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            with open(path, newline="", encoding=encoding) as f:
+                return f.read()
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.02)
+
+
 def read_json(path: Path, default=None):
     path = Path(path)
     if not path.exists():
         return default
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(read_file(path))
 
 
 def read_csv(path: Path) -> list[dict]:
     path = Path(path)
     if not path.exists():
         return []
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        return list(csv.DictReader(f))
+    return list(csv.DictReader(io.StringIO(read_file(path, "utf-8-sig"), newline="")))
 
 
 def write_csv(path: Path, rows: list[dict], fields: list[str]):

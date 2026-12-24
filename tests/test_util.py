@@ -164,3 +164,48 @@ def test_a_missing_tool_is_named(monkeypatch, tmp_path):
     (tmp_path / "ffmpeg").mkdir()
     (tmp_path / "ffmpeg" / "ffprobe.exe").write_text("")
     assert util.find_tool("ffprobe") == str(tmp_path / "ffmpeg" / "ffprobe.exe")            # the release's own first
+
+
+@pytest.mark.parametrize("read, text, got", [(util.read_json, '{"a": 1}', {"a": 1}), (util.read_csv, "a,b\n1,2\n", [{"a": "1", "b": "2"}])])
+def test_a_file_windows_refuses_for_a_moment_is_read_all_the_same(tmp_path, monkeypatch, read, text, got):
+    """It does just while the file is replaced: the page that asked for it then got an error."""
+    f = tmp_path / "data"
+    f.write_text(text, encoding="utf-8")
+    refusals = [PermissionError(13, "Permission denied")] * 2
+    real = open
+
+    def busy(*args, **kw):
+        if refusals:
+            raise refusals.pop()
+        return real(*args, **kw)
+    monkeypatch.setattr("builtins.open", busy)
+    monkeypatch.setattr("io.open", busy)            # (pathlib's)
+    assert read(f) == got
+
+
+def test_a_file_can_be_read_while_it_is_replaced(tmp_path):
+    f, stop, wrong = tmp_path / "data.json", threading.Event(), []
+    util.atomic_write_json(f, {"n": 0})
+
+    def write():
+        n = 0
+        while not stop.is_set():
+            n += 1
+            util.atomic_write_json(f, {"n": n})
+    writer = threading.Thread(target=write)
+    writer.start()
+    try:
+        for _ in range(1500):
+            try:
+                assert util.read_json(f)["n"] >= 0
+            except Exception as e:
+                wrong.append(e)
+    finally:
+        stop.set()
+        writer.join()
+    assert wrong == []
+
+
+@pytest.mark.parametrize("value, low", [(0.6, 0.6), ("0.5", 0.5), ("high", 0.7), ([1], 0.7)])
+def test_low_confidence_that_is_no_number_is_the_usual_one(value, low):
+    assert util.low_confidence({"low_confidence": value}) == low
