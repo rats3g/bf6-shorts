@@ -122,7 +122,7 @@ def pc_routes() -> set[str]:
 PC_ONLY = ["/api/delete-short", "/api/rename-short", "/api/update", "/api/phone", "/api/open", "/disk/api/restore", "/disk/api/clean",
            "/short/a/api/cutlist", "/short/a/api/style", "/short/a/api/export", "/weapons/api/rename", "/kills/api/decide", "/presets/api/save"]
 OTHERS = ["/media/kills.csv", "/media/shorts/a/recipe.yaml", "/media/work/previews/c1_1000.mp4", "/config.yaml", "/../config.yaml", "/%2e%2e/config.yaml",
-          "/thumb/..%2f..%2fconfig.jpg", "/preview/..%5c..%5cx.mp4", "/video/..%2fa.mp4", "/video/...mp4", "/save/nope.mp4", "/thumb/nope.jpg",
+          "/thumb/..%2f..%2fconfig.jpg", "/preview/..%5c..%5cx.mp4", "/video/..%2fa.mp4", "/video/...mp4", "/save/nope.mp4", "/thumb/nope.jpg", "/frame/nope.jpg", "/frame/..%2fa.jpg",
           "/home.html", "/review.html", "/api/picture?path=C:/x.png"]
 
 
@@ -198,7 +198,7 @@ def test_the_whole_tool_stays_on_this_pc(access, monkeypatch):
 def test_nothing_is_seen_without_signing_in(access, phone):
     v = Visitor(phone.url)
     paths = [*PH.Handler.GET, *PH.Handler.POST, *pc_routes(), *PC_ONLY, *OTHERS, "/phone.js", "/phone-new.js", "/fonts/anton.woff2", "/picture/vertical-1080p.png", "/phone.html", "/favicon.ico", "/api/short?name=a", "/api/build?name=a",
-             "/api/text?name=a", "/thumb/c1_1000.jpg", "/preview/c1_1000.mp4", "/video/a.mp4", "/save/a.mp4", "/nothing"]
+             "/api/text?name=a", "/thumb/c1_1000.jpg", "/preview/c1_1000.mp4", "/video/a.mp4", "/save/a.mp4", "/frame/a.jpg", "/nothing"]
     for p in paths:
         if p in ("/", "/index.html"):
             continue
@@ -296,12 +296,12 @@ def test_an_open_connection_ends_with_the_sign_in(access, phone):
 # ---------------------------------------------------------------- what a signed-in phone can't do
 def test_a_phone_has_its_own_actions_only():
     """Adding one is a decision: no deleting, trimming, backups, updates or settings here. (make and look: tests/test_phone_new.py.)"""
-    assert set(PH.Handler.GET) == {"/api/shorts", "/api/short", "/api/text", "/api/build", "/api/start", "/api/count", "/api/look"}
+    assert set(PH.Handler.GET) == {"/api/shorts", "/api/short", "/api/text", "/api/build", "/api/start", "/api/count", "/api/look", "/api/thumbnail"}
     assert set(PH.Handler.POST) == {"/api/accept", "/api/skip", "/api/star", "/api/order", "/api/remove", "/api/undo", "/api/build", "/api/cancel",
-                                     "/api/make", "/api/make-sequel", "/api/look", "/api/text", "/api/rename"}
+                                     "/api/make", "/api/make-sequel", "/api/look", "/api/text", "/api/thumbnail", "/api/rename"}
 
 
-SHARED = {"/style.js", "/fonts.css"}        # the style form and the fonts: the program's own files, the same for both
+SHARED = {"/style.js", "/thumb.js", "/fonts.css"}        # the style form, the thumbnail and the fonts: the program's own files, the same for both
 
 
 def test_a_phone_does_not_reach_the_pcs_actions(phone):
@@ -505,6 +505,40 @@ def test_changing_the_title_and_description(access, phone):
     before = files()
     for bad in ({"title": 5}, {"description": None}, {"again": True}, {"again": "tags"}, {"again": ["title"]}):
         assert phone.json("/api/text", {"name": "a", **bad})[0] == 400, bad
+    assert files() == before
+
+
+def test_the_thumbnail(access, phone, monkeypatch):
+    R.save_cutlist("a", [cut("c2_1000")])
+    f = R.short_dir("a") / "thumbnail.json"
+    st, got = phone.json("/api/thumbnail?name=a")
+    assert st == 200 and got["file"] == "a-thumbnail.jpg" and got["fonts"][0] == "Roboto"
+    assert got["look"] == {"text": "a", "font": "Roboto", "size": 130, "color": "#000000", "background": "#ffd92e", "opacity": 100, "position": "top"}
+    assert got["frame"] is None and phone.ask("/frame/a.jpg").status == 404                 # its clip is missing
+    picture = ROOT / "work" / "frame.jpg"
+    picture.write_bytes(b"frame")
+    monkeypatch.setattr(PH.UP, "thumbnail_source", lambda name: {"from": "clip", "path": picture, "t": 1.0})
+    monkeypatch.setattr(PH.UP, "thumbnail", lambda name: (picture, "clip"))
+    r = phone.ask(phone.json("/api/thumbnail?name=a")[1]["frame"])
+    assert (r.status, r.body, r.headers["Content-Type"]) == (200, b"frame", "image/jpeg")
+
+    # A font of the PC's own, picked there, stays when something else is changed here.
+    call(access + "short/a/api/thumbnail-text", {"font": "Arial", "face": "Arial-BoldMT"})
+    page, last = call(access + "short/a/api/upload")[1], PH.UP.LAST_LOOK.read_bytes()
+    st, got = phone.json("/api/thumbnail", {"name": "a", "text": "Hi\nthere", "size": 200})
+    assert st == 200 and (got["look"]["text"], got["look"]["size"], got["look"]["font"]) == ("Hi\nthere", 200, "Arial")
+    kept = json.loads(f.read_text(encoding="utf-8"))
+    assert (kept["text"], kept["size"], kept["font"], kept["face"]) == ("Hi\nthere", 200, "Arial", "Arial-BoldMT")
+    assert call(access + "short/a/api/build")[1]["phone_texts"] > page["phone_texts"]       # an open review page shows it
+    assert phone.json("/api/thumbnail", {"name": "a", "font": "Anton"})[1]["look"]["font"] == "Anton"
+    assert json.loads(f.read_text(encoding="utf-8"))["face"] == ""
+    assert PH.UP.LAST_LOOK.read_bytes() == last                      # what new shorts start with is the PC's
+
+    before = files()
+    for bad in ({"text": 5}, {"text": None}, {"font": "Arial"}, {"font": "Arial", "face": "Arial-BoldMT"}, {"font": ["Anton"]}, {"size": "big"},
+                {"color": "red"}, {"background": "url(x)"}, {"position": "left"}, {"opacity": None}):
+        assert phone.json("/api/thumbnail", {"name": "a", **bad})[0] == 400, bad
+    assert phone.json("/api/thumbnail", {"name": "nope", "text": "x"})[0] == 404
     assert files() == before
 
 

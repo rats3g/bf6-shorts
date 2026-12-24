@@ -36,6 +36,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python dev\explore.py prove tests/test_x.py::test_y   # fails without the uncommitted fix, passes with it? (explore skill)
 .venv\Scripts\python dev\eval_detection.py        # detection on 24 regression clips (eval-detection skill)
 .venv\Scripts\python dev\eval_weapons.py          # weapon naming on kills with a known weapon (tests/eval/weapons)
+.venv\Scripts\python dev\eval_names.py            # the name the first-run setup suggests, on the regression clips
 .venv\Scripts\python dev\resolve_test.py          # a zip to check the DaVinci Resolve export by hand, in Resolve
 pwsh packaging/build.ps1                          # Windows build -> build/dist/bf6-shorts
 .venv\Scripts\python packaging\test_update_exe.py build\dist\bf6-shorts   # the built exe updating itself
@@ -98,6 +99,9 @@ Windows paths and Edge above and below:
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).
+- The first-run form (bf6/settings.py, `web/settings.js`) changes config.yaml only through `with_setting`, which
+  keeps its comments. Its `api/settings...` are POST only: a GET with a path could be sent by any web page.
+  `BF6_VIDEOS` is where it looks for folders to suggest (tests/conftest.py: an empty place).
 - Analysis can start at any moment and can be paused for hours (bf6/watch.py: the game). Its threads carry
   `util.working` (`.pause`, `.low`): a new thread pool in it needs `initializer=util.as_here()`, a program it starts
   `creationflags=util.program_flags()`, a long step `util.wait_while_paused()`, never while holding `DATA_LOCK`; time it
@@ -110,7 +114,7 @@ Windows paths and Edge above and below:
   makes Windows ask about its firewall.
 - The review page saves its whole cut list: a change made to it elsewhere (the phone) must call
   `RV.changed_by_phone`, or an open page undoes it. The same goes for its style changes (`api/style_changes`).
-  Titles, descriptions and stars are saved one by one: those only count (`RV.text_by_phone`, `starred_by_phone`).
+  Titles, descriptions, the thumbnail's settings and stars are saved one by one: those only count (`RV.text_by_phone`, `starred_by_phone`).
 - The phone's *New short* and look screens (`web/phone-new.js`, `phone.make` and `phone.set_look`) write only in the
   short's folder. A recipe or style is taken by its listed name (`phone._listed`), never by path, and a setting in
   `presets.FILES` is refused: the phone only switches such a file off, and the short's `switched-off.json` keeps
@@ -124,6 +128,8 @@ Windows paths and Edge above and below:
   `framing_filters` and `cut_filters`. Change them together, and compare the preview with a built frame. Fonts, colors and the watermark's picture:
   `bf6/looks.py`, for both. A font is there twice: `.woff2` for the pages, and the same unpacked to
   `.ttf` (fontTools, `flavor = None`) for ffmpeg, whose Windows build crashes on a `.woff2`.
+- `web/thumb.js` draws the thumbnail for the review page and the phone page (`web/phone-thumb.js`): laid out on 1080 wide,
+  shown at that, saved at YouTube's recommended size (`Thumb.size`). No inline handlers and one global name, as style.js.
 - A setting added to the title card, counter or watermark goes in `looks.ADDED` with its default, or every
   cut rendered in a style that has it written out gets another name (tests/test_looks.py pins the names).
 - `web/recipe.js` has the recipe fields that the presets page and the review page's *Change…* panel

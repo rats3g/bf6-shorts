@@ -1,4 +1,5 @@
-# Copy this file to config.yaml (the first run does it for you) and edit it.
+# Copy this file to config.yaml (the first run does it for you) and edit it. The home page sets
+# clip_sources and player_name for you.
 # config.yaml is yours and is not committed.
 
 # Where clips come from. Folders list the video files directly inside them;

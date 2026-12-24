@@ -290,6 +290,7 @@ def short_view(ph: Phone, who: SignedIn, q: dict) -> dict:
 
 
 TEXTS = ("title", "description")        # the PC's page has the tags too
+THUMBNAIL = ("text", "font", "size", "color", "background", "opacity", "position")
 
 
 def text_view(ph: Phone, who, q) -> dict:
@@ -297,6 +298,14 @@ def text_view(ph: Phone, who, q) -> dict:
     name = short_named(q.get("name"))
     t, own = UP.for_short(name), UP.own_text(name)
     return {**{k: t[k] for k in TEXTS}, "own": [k for k in TEXTS if k in own], "limits": {k: t["limits"][k] for k in TEXTS}}
+
+
+def thumbnail_view(ph: Phone, who, q) -> dict:
+    """The thumbnail: its frame, and the text and look that the page draws over it (web/thumb.js)."""
+    name = short_named(q.get("name"))
+    t = UP.for_short(name)
+    return {"frame": f"/frame/{quote(name)}.jpg?{t['thumbnail'].partition('?')[2]}" if t["thumbnail"] else None, "from": t["thumbnail_from"],
+            "file": t["thumbnail_name"], "look": {k: t["thumbnail_text"][k] for k in THUMBNAIL}, "fonts": t["fonts"]}
 
 
 # ---------------------------------------------------------------- what the phone changes
@@ -403,6 +412,20 @@ def set_text(ph, who, data) -> dict:
         UP.save_text(name, {**got, "again": again})
         RV.text_by_phone(name)
         return text_view(ph, who, data)
+
+
+def set_thumbnail(ph, who, data) -> dict:
+    """Keeps the changed ones of the thumbnail's text and look with the short only: new shorts start with the
+    look last used on the PC. Only the included fonts: a phone doesn't have the PC's own."""
+    name = short_named(data.get("name"))
+    got = {k: data[k] for k in THUMBNAIL if k in data}
+    good = UP.checked_look({k: v for k, v in got.items() if k != "text"})
+    if not isinstance(got.get("text", ""), str) or any(k not in good for k in got if k != "text") or got.get("font", UP.FONTS[0]) not in UP.FONTS:
+        raise Sorry("Unknown setting", 400)
+    with RV.changing():
+        UP.save_thumbnail_text(name, got, for_new=False)
+        RV.text_by_phone(name)
+        return thumbnail_view(ph, who, data)
 
 
 def undo(ph, who, data) -> dict:
@@ -743,17 +766,17 @@ class Handler(Replies):
     server_version, sys_version = "bf6-shorts", ""
     timeout = 20                 # a connection that says nothing for this long is closed
     # All there is, and all of it only when signed in. Each gets (phone access, who asks, what was sent).
-    GET = {"/api/shorts": shorts_view, "/api/short": short_view, "/api/text": text_view, "/api/start": start_view,
+    GET = {"/api/shorts": shorts_view, "/api/short": short_view, "/api/text": text_view, "/api/thumbnail": thumbnail_view, "/api/start": start_view,
            "/api/count": count_view, "/api/look": look_view,
            "/api/build": lambda ph, who, q: build_view(ph, short_named(q.get("name")))}
     POST = {"/api/accept": accept, "/api/skip": skip, "/api/star": star, "/api/order": order, "/api/remove": remove, "/api/undo": undo,
             "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/make-sequel": sequel, "/api/look": set_look, "/api/text": set_text,
-            "/api/rename": rename}
-    # Its pages' files. The last two are the PC's too: the style form with its preview, and the fonts.
-    PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/favicon.ico": "favicon.svg",
-             "/style.js": "style.js", "/fonts.css": "fonts.css"}
+            "/api/thumbnail": set_thumbnail, "/api/rename": rename}
+    # Its pages' files. The last three are the PC's too: the style form with its preview, the thumbnail, and the fonts.
+    PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/phone-thumb.js": "phone-thumb.js",
+             "/favicon.ico": "favicon.svg", "/style.js": "style.js", "/thumb.js": "thumb.js", "/fonts.css": "fonts.css"}
     FONT = re.compile(r"/fonts/([a-z-]+\.woff2)")
-    MEDIA = re.compile(r"/(thumb|preview|video|save)/([^/]+)\.(jpg|mp4)")
+    MEDIA = re.compile(r"/(thumb|preview|frame|video|save)/([^/]+)\.(jpg|mp4)")
     PICTURE = re.compile(r"/picture/([^/]+)\.png")          # the watermark's of a style (?short=: with that short's changes)
 
     def do_GET(self):
@@ -764,7 +787,7 @@ class Handler(Replies):
 
     def end_headers(self):
         self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                         "img-src 'self'; font-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                         "img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
@@ -881,13 +904,15 @@ class Handler(Replies):
         self._bytes(png, "image/png")
 
     def _media(self, kind: str, name: str):
-        """A moment's thumbnail or preview by the moment's id, a short's built video by its name."""
+        """A moment's thumbnail or preview by the moment's id, a short's built video or its thumbnail's frame by its name."""
         headers = {}
         if kind in ("thumb", "preview"):
             m = with_streaks().get(name) or {}
             f = (ROOT / (m.get("thumbnail" if kind == "thumb" else "preview") or "-")).resolve()
             if not f.is_relative_to(WORK.resolve()):
                 raise Sorry("Not found", 404)
+        elif kind == "frame":
+            f = (UP.thumbnail(short_named(name)) or [Path("-")])[0]
         else:
             f = R.video(short_named(name))
             if kind == "save":
@@ -898,6 +923,6 @@ class Handler(Replies):
         # A phone reads on as it plays, however long that is paused.
         self.connection.settimeout(None)
         try:
-            self._file(Path(f), "image/jpeg" if kind == "thumb" else "video/mp4", headers)
+            self._file(Path(f), "image/jpeg" if kind in ("thumb", "frame") else "video/mp4", headers)
         finally:
             self.connection.settimeout(self.timeout)

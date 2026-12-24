@@ -72,11 +72,11 @@ def cmd_find_name(argv):
     ap.add_argument("--source", action="append", help="folder or glob replacing config.yaml's sources (repeatable)")
     a = ap.parse_args(argv)
     from bf6.inventory import run_inventory
-    from bf6.names import available, ensure
+    from bf6.names import available, ensure, not_found
     cfg = load_config()
     inv = run_inventory(cfg, a.source)
     if not ensure(cfg, inv["clips"], inv["active"], rebuild=a.rebuild):
-        sys.exit(1)
+        sys.exit(not_found(cfg["player_name"]))
     for h, p in sorted(available(cfg["player_name"]).items()):
         log(f"{h}p: {p}")
 

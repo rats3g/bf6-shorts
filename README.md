@@ -12,9 +12,9 @@ from the ones you pick.
    [Releases](https://github.com/rats3g/bf6-shorts/releases) and unzip it anywhere you can
    write to (not `Program Files`). ffmpeg and Tesseract are included.
 2. Double-click `bf6-shorts.exe`. It opens the [home page](#home-page) in your browser and
-   creates `config.yaml` next to it. Open that in Notepad and set `clip_sources` (your clip
-   folders) and `player_name` (your name as the kill feed shows it), then press
-   *Check for new clips* on the page.
+   asks for two things: your clip folders and your name. It suggests both, reading the name from
+   the kill feed in your newest clips; pick or type them and press *Save and find my kills* (see
+   [Clip folders and your name](#clip-folders-and-your-name)).
 3. Everything else is on the home page: naming kills, starting a short, picking its moments,
    building it. Keep the console window open while you use the page; it shows the same
    progress.
@@ -70,11 +70,11 @@ Windows may say "Windows protected your PC" because the exe isn't code-signed: c
    py -3.12 -m venv .venv
    .venv\Scripts\pip install -r requirements.txt
    ```
-3. Copy `config.example.yaml` to `config.yaml` and set:
-   - `clip_sources`: your clip folders, e.g. `C:/Users/<you>/Videos/NVIDIA/Battlefield 6`
-     (default: a `clips/` folder here).
-   - `player_name`: your name exactly as the kill feed shows it. Analysis stops until it is set.
-4. Open the home page: `.venv\Scripts\python run.py home`. It analyzes your clips first. The
+3. Open the home page: `.venv\Scripts\python run.py home`. It asks for your clip folders and your
+   name (see [Clip folders and your name](#clip-folders-and-your-name)); or copy
+   `config.example.yaml` to `config.yaml` and set `clip_sources` and `player_name` there. Analysis
+   waits until the name is set.
+4. It then analyzes your clips. The
    first run builds an image of your name from your clips (check
    `work/names/<name>_<height>_check.png`, see
    [Your name in the kill feed](#your-name-in-the-kill-feed)). Kills whose weapon icon
@@ -110,6 +110,8 @@ The console window prints the same lines, so you can also follow it there.
   reason and a link to the file, and left alone until the file's size or time changes.
   Recordings still being written are named too, and left until they're finished.
   Below that: what was found in the last new recordings ("28 kills in 8 new clips: 1 quad, 3 triples").
+  At the bottom: your name and clip folders, with *Change…*
+  (see [Clip folders and your name](#clip-folders-and-your-name)).
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
   the page offers the kill check page. *Later* waits until there are more. The Kills panel
   opens it any time, or lists every kill of one weapon, and leads to
@@ -196,6 +198,8 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 - **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
   to tap on yours) and copy the title and description. Tap either to change it: that is kept with the short, also
   after a new build, and *Use the suggested title* (or *description*) goes back. *Change how it looks* opens the look of this short again.
+  Below that is the thumbnail, with the PC's options (of the fonts, the included ones). *Save thumbnail*, or *Make the
+  picture* on an iPhone, puts it on the phone, and the page says how to set it in the YouTube Studio app.
 - **Sequel**, under the built video: a new short from the moments this one left over, as [on the PC](#sequels), but it
   keeps this short's look. Once there is one, it's *Open friday 2* there. In the list, hold a short for the same.
 
@@ -242,7 +246,7 @@ the PC itself, phone access on or not. Without a code, a visitor sees a page tha
 It uses plain http, as a page on a home network can't easily have https. So use it at home, not on Wi-Fi you share with
 strangers. Someone on your Wi-Fi who knows how to listen in on other devices could see what your phone
 sees, and with more effort pose as your phone while access is on: look at your shorts and moments, accept, skip,
-star, reorder, remove cuts, build, start new shorts, change a title or description and how a short looks. They could not delete shorts, change
+star, reorder, remove cuts, build, start new shorts, change a title, description or thumbnail and how a short looks. They could not delete shorts, change
 your recipes and styles, point the tool at a file, or reach your other files, settings or the rest of the tool. *Turn off* ends it for everyone.
 
 ## Setup
@@ -271,6 +275,8 @@ extensions: [mp4, mkv, mov]                              # used for plain folder
 player_name: YourName
 ```
 
+The home page sets `clip_sources` and `player_name` (next section); the rest is edited here.
+
 - Relative paths are relative to this folder; `~` and `%VARS%`/`$VARS` are expanded.
 - A source that is missing or matches nothing only gives a warning.
 - The same file found through two sources is used once.
@@ -287,6 +293,25 @@ Optional settings: `moment_gap` (8 s, the BF6 multi-kill window), `pad_before` (
 `hud_sway`: some players' HUD sways with their movement, so kill-feed lines wobble by a few
 pixels. Detection measures that for each clip and follows lines differently when they sway.
 Set `true` or `false` only if the automatic check gets it wrong for you.
+
+### Clip folders and your name
+
+Until your name is set, the home page starts with a form for these two. Later on, *Change…* in its
+Clips panel opens it (not while an analysis runs). Nothing changes before you press *Save*, which
+writes them to `config.yaml`, keeps the rest of that file and its comments, and analyzes.
+
+- **Clip folders**: a folder in your Videos named after Battlefield 6 is there already, and other
+  folders with videos are offered. *Add a folder…* clicks through the folders of this PC, or takes a
+  pasted path. Only the videos right in a folder count, not those in its subfolders (a `**` pattern in
+  `config.yaml` does that). The clips of a folder you take out count as missing; their kills stay.
+- **Your name**: the tool reads what stands after the "▸" marker in up to 12 of your newest clips (30 while
+  it finds none) and stops when it is sure, usually after three. It shows the name with a picture
+  of the kill feed to compare it with. Correct it or type another: what is in the field counts.
+  Capital letters and a wrong letter or two don't matter to the analysis. A name without any letter from
+  a to z or digit can't be found.
+
+A new name is looked for in new clips. Clips analyzed before keep their kills until you press
+*Re-detect all kills*.
 
 ## Adding clips
 
@@ -597,8 +622,9 @@ starts as the short's name; change it (Enter starts a new line, long lines wrap)
 for no text. Pick its font (*More fonts from this PC…*, at the end of the list, adds the ones
 installed on your PC, in Edge and Chrome, after the browser asks once), size, color, background color and opacity (all the way left: no
 background), and position: top, middle or bottom. *Save thumbnail* downloads what you see as a
-1080 pixels wide JPEG. The text and look are kept with the short (`thumbnail.json` in its
-folder), and a new short starts with the look you used last. The text is only on the thumbnail,
+JPEG in the size YouTube recommends: 2160 x 3840 for a Short, 3840 x 2160 for a video on its side (a square one
+stays square). It's enlarged to that when the video is smaller, so it's no sharper than the video. The text and look are kept with the short (`thumbnail.json` in its
+folder), and a new short starts with the look you used last on the PC. The text is only on the thumbnail,
 not in the video.
 
 **Style**, beside *Build*, changes the style the short builds with (another resolution, or a
@@ -856,7 +882,8 @@ python run.py find-name              # build now, without running detection
 python run.py find-name --rebuild    # build again, e.g. after adding more clips
 ```
 
-If your name isn't found, check `player_name` is spelled as the kill feed shows it (capital
+If your name isn't found, press *Change…* in the home page's Clips panel and *Find it in my clips*, or
+check `player_name` is spelled as the kill feed shows it (capital
 letters don't matter), and that the clips include some of your kills. A height with too few
 matches uses the image from the nearest other height, scaled. The images are yours and stay
 in `work/names/`; only the "▸" marker images in `assets/` ship with the project.

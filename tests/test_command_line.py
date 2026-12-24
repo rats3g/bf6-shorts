@@ -111,7 +111,7 @@ def test_find_name_says_where_the_templates_are(tool, monkeypatch):
     monkeypatch.setattr(N, "ensure", lambda *a, **k: False)
     with pytest.raises(SystemExit) as e:
         tool("find-name")
-    assert asked == [True] and e.value.code == 1
+    assert asked == [True] and "Could not find" in e.value.code
 
 
 def test_the_version_and_an_analysis_by_default(tool, monkeypatch, capsys):

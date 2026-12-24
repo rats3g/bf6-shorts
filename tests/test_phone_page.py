@@ -407,6 +407,38 @@ def test_renaming_a_short(tool, phone: Page):
     expect(m.locator(".short .n").filter(has_text="late")).to_have_count(1)
 
 
+def test_the_thumbnail_goes_along_with_a_new_name(tool, phones):
+    m = phones(ANDROID)
+    with_video(tool)
+    open_short(m, "video")
+    text, new = m.locator("#th-text"), tool.short.with_name("Friday night")
+    expect(m.locator("#th-save")).to_be_enabled()
+    expect(text).to_have_value("demo")
+
+    def rename(to: str):
+        m.locator("#ren").tap()
+        m.locator("#ren-name").fill(to)
+        m.locator("#ren-go").tap()
+        expect(m.locator("h1")).to_have_text(to)
+    # A change the PC didn't get, then another name: it's saved with that one. The text is still the short's name.
+    m.route("**/api/thumbnail", lambda r: r.abort())
+    m.locator("#th-size").fill("200")
+    rename("Friday night")
+    m.unroute("**/api/thumbnail")
+    wait_until(lambda: (new / "thumbnail.json").exists(), 15, "the size")
+    assert json.loads((new / "thumbnail.json").read_text(encoding="utf-8"))["size"] == 200
+    expect(text).to_have_value("Friday night", timeout=15_000)
+    expect(m.locator("#th-save")).to_be_enabled()
+    # The PC has this one: it goes with the folder.
+    text.fill("Mine")
+    expect(m.locator("#th-says")).to_have_text("Saved")
+    rename("late")
+    expect(text).to_have_value("Mine")
+    with m.expect_download() as d:
+        m.locator("#th-save").tap()
+    assert d.value.suggested_filename == "late-thumbnail.jpg"
+
+
 # ---------------------------------------------------------------- the video
 def test_build_cancel_watch_save_and_copy(tool, phone: Page):
     m = phone
@@ -509,6 +541,89 @@ def test_what_is_typed_while_the_pc_does_not_answer_is_saved_later(tool, phone: 
     assert json.loads((tool.short / "upload.json").read_text(encoding="utf-8")) == {"title": "Typed on the stairs"}
 
 
+def test_the_thumbnail(tool, page: Page, phone: Page):
+    import base64
+    import cv2
+    import numpy as np
+    m, f = phone, tool.short / "thumbnail.json"
+    with_video(tool)
+    kept = lambda: json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}  # noqa: E731
+    page.goto(tool.url + "short/demo/#video")
+    expect(page.locator("#th-text")).to_have_value("demo")
+    open_short(m, "video")
+    text, save = m.locator("#th-text"), m.locator("#th-save")
+    expect(text).to_have_value("demo")                                    # the short's name
+    expect(save).to_be_enabled()
+    expect(m.locator("#th-font option")).to_have_count(7)
+    drawn = lambda: m.evaluate("$('th-canvas').toDataURL()")  # noqa: E731
+    before = drawn()
+    text.fill("WWWWW")
+    m.locator("#th-position").select_option("bottom")
+    m.locator("#th-background").fill("#7a3b12")
+    m.locator("#th-font").select_option("Anton")
+    wait_until(lambda: drawn() != before, what="the picture to follow")
+    expect(m.locator("#th-says")).to_have_text("Saved")
+    wait_until(lambda: {k: kept().get(k) for k in ("text", "position", "background", "font")} == {
+        "text": "WWWWW", "position": "bottom", "background": "#7a3b12", "font": "Anton"}, what="the thumbnail")
+    page.evaluate("window.dispatchEvent(new Event('focus'))")               # the PC's page, left open, follows
+    expect(page.locator("#th-text")).to_have_value("WWWWW")
+
+    # The file: YouTube's recommended size, with the text where the preview has it.
+    apple = "iPhone" in m.evaluate("navigator.userAgent")
+    if apple:
+        save.tap()
+        expect(m.locator("#th-pic")).to_be_visible()
+        expect(m.locator("#th-steps")).to_contain_text("Save to Photos")
+        data = base64.b64decode(m.locator("#th-pic").get_attribute("src").split(",", 1)[1])
+    else:
+        with m.expect_download() as d:
+            save.tap()
+        assert d.value.suggested_filename == "demo-thumbnail.jpg"
+        expect(m.locator("#th-steps")).to_contain_text("Download")
+        expect(m.locator("#th-pic")).to_be_hidden()
+        data = d.value.path().read_bytes()
+    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    tall = img.shape[0] > img.shape[1]
+    assert img.shape[:2] == ((3840, 2160) if tall else (2160, 3840))
+    rows = np.flatnonzero((abs(img.astype(int) - [0x12, 0x3b, 0x7a]).max(axis=2) < 12).sum(axis=1) > 400) / img.shape[0]
+    assert len(rows) and 0.6 < rows[0] and rows[-1] < 0.88
+
+    # Changed after: the picture made before is gone, not saved by mistake.
+    text.fill("Later")
+    expect(m.locator("#th-made")).to_be_hidden()
+    m.locator("[data-tab=cuts]").tap()                                     # at once to another page: saved all the same
+    wait_until(lambda: kept()["text"] == "Later", what="the text")
+
+
+def test_a_thumbnail_in_a_font_of_the_pc(tool, phones):
+    with_video(tool)
+    call(tool.url + "short/demo/api/thumbnail-text", {"font": "Nope Sans", "face": "NopeSans-Bold"})
+    m = phones(IPHONE)
+    open_short(m, "video")
+    expect(m.locator("#th-note")).to_have_text("Nope Sans is a font of your PC. Here the thumbnail is made in Roboto.")
+    expect(m.locator("#th-font")).to_have_value("Nope Sans")
+    m.locator("#th-size").fill("200")
+    expect(m.locator("#th-says")).to_have_text("Saved")
+    kept = json.loads((tool.short / "thumbnail.json").read_text(encoding="utf-8"))
+    assert (kept["font"], kept["face"], kept["size"]) == ("Nope Sans", "NopeSans-Bold", 200)
+    m.locator("#th-font").select_option("Anton")
+    expect(m.locator("#th-note")).to_have_text("")
+
+
+def test_a_thumbnail_changed_while_the_pc_does_not_answer_is_saved_later(tool, phones):
+    with_video(tool)
+    m = phones(ANDROID)
+    open_short(m, "video")
+    expect(m.locator("#th-save")).to_be_enabled()
+    m.route("**/api/**", lambda r: r.abort())
+    m.locator("#th-text").fill("On the stairs")
+    expect(m.locator("#th-says")).to_have_text("Not saved yet")
+    m.unroute("**/api/**")
+    expect(m.locator("#th-says")).to_have_text("Saved", timeout=15_000)
+    expect(m.locator("#th-text")).to_have_value("On the stairs")
+    assert json.loads((tool.short / "thumbnail.json").read_text(encoding="utf-8"))["text"] == "On the stairs"
+
+
 # What the browser shows of the page, its own bars taken off. The two phones above are 393x659 and 412x839.
 SIZES = {"iPhone SE (1st)": (320, 454), "iPhone SE": (375, 553), "iPhone 14": (390, 664), "iPhone 17": (402, 681),
          "iPhone Pro Max": (440, 763), "Galaxy S": (360, 647), "Pixel": (412, 732), "Galaxy A": (480, 900),
@@ -516,14 +631,16 @@ SIZES = {"iPhone SE (1st)": (320, 454), "iPhone SE": (375, 553), "iPhone 14": (3
 
 
 @pytest.mark.parametrize("size", SIZES)
-def test_it_fits_common_phones(phones, size):
+def test_it_fits_common_phones(tool, phones, size):
     """Nothing sticks out sideways, every button can be reached, and Undo covers neither Accept nor Skip."""
     width, height = SIZES[size]
     m = phones(ANDROID if size.startswith(("Galaxy", "Pixel", "Android")) else IPHONE)
     m.set_viewport_size({"width": width, "height": height})
     fits = "document.documentElement.scrollWidth <= innerWidth"
     assert m.evaluate(fits)
+    with_video(tool)
     open_short(m)
+    m.locator("[data-tab=pick]").tap()
     m.locator("#accept").tap()
     expect(m.locator("#undo")).to_be_visible()
     assert m.evaluate(fits)
@@ -535,6 +652,11 @@ def test_it_fits_common_phones(phones, size):
     for t in ("cuts", "video"):
         m.locator(f"[data-tab={t}]").tap()
         assert m.evaluate(fits)
+    expect(m.locator("#th-save")).to_be_enabled()
+    assert m.evaluate(fits)
+    for el in m.locator("#th-body :is(canvas, textarea, select, input, button)").all():
+        box = el.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["width"] >= 44
     m.locator("#ren").tap()
     box = m.locator("#ren-go").bounding_box()
     assert m.evaluate(fits) and box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
@@ -860,9 +982,9 @@ def test_the_blurred_frame_without_a_canvas_filter(tool, phones):
 
 
 def test_the_page_counts_on_nothing_that_needs_https():
-    js = "".join((WEB / f).read_text(encoding="utf-8") for f in ("phone.js", "phone-new.js", "style.js")) + (WEB / "phone-sign-in.js").read_text(encoding="utf-8")
+    js = "".join((WEB / f).read_text(encoding="utf-8") for f in ("phone.js", "phone-new.js", "phone-thumb.js", "thumb.js", "style.js")) + (WEB / "phone-sign-in.js").read_text(encoding="utf-8")
     html = (WEB / "phone.html").read_text(encoding="utf-8")
     assert not re.findall(r"navigator\.(clipboard|share|canShare|serviceWorker|wakeLock)|crypto\.(subtle|randomUUID)|showSaveFilePicker", js)
     videos = re.findall(r"<video[^>]*>", html)
     assert len(videos) == 3 and all(" playsinline" in v for v in videos) and "cv.playsInline = true" in js
-    assert not re.findall(r"\son\w+=", html + (WEB / "style.js").read_text(encoding="utf-8"))                  # its Content-Security-Policy refuses those
+    assert not re.findall(r"\son\w+=", html + "".join((WEB / f).read_text(encoding="utf-8") for f in ("style.js", "thumb.js", "phone-thumb.js")))                  # its Content-Security-Policy refuses those
