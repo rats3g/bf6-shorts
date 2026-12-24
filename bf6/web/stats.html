@@ -179,10 +179,13 @@ function markSeg() {
 document.querySelectorAll('#layout button').forEach(b => b.onclick = () => { state.v = b.dataset.v; writeHash(); markSeg(); render(); });
 document.querySelectorAll('#range button').forEach(b => b.onclick = () => { state.d = +b.dataset.d; writeHash(); markSeg(); load(); });
 
+load.n = 0;
 async function load() {
+  const me = ++load.n;
   try {
     const r = await fetch('api/stats' + (state.d ? `?days=${state.d}` : ''));
     const got = await r.json();
+    if (me !== load.n) return;       // of the days picked before: this answer was slower
     if (!r.ok) { $('main').innerHTML = `<div class="empty">The stats can't be shown: ${esc(got.error)}</div>`; return; }
     S = got;
     render();

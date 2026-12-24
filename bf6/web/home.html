@@ -1065,15 +1065,18 @@ function formData() {
   return {recipe: $('nrecipe').value, range: $('nrange').value, from: $('nfrom').value, to: to ? to + 'T23:59:59' : '',
           weapons: wm === 'pick' ? [...picked] : wm, style: $('nstyle').value, name: $('nname').value.trim()};
 }
+countMatches.n = 0;
 async function countMatches() {
   const d = formData();
   if (Array.isArray(d.weapons) && !d.weapons.length) {
-    $('nmatch').className = 'sub warn'; $('nmatch').textContent = 'Pick at least one weapon'; return;
+    countMatches.n++; $('nmatch').className = 'sub warn'; $('nmatch').textContent = 'Pick at least one weapon'; return;
   }
   const q = new URLSearchParams({recipe: d.recipe, range: d.range, from: d.from, to: d.to, style: d.style,
                                  weapons: [].concat(d.weapons).join(';')});
+  const me = ++countMatches.n;
   let r, res = {error: "The tool isn't answering"};
   try { r = await fetch('/api/match?' + q); res = await r.json(); } catch (e) { r = {ok: false}; }
+  if (me !== countMatches.n) return;       // of what was picked before: this answer was slower
   $('nmatch').className = r.ok && res.moments ? 'sub' : 'sub warn';
   $('nmatch').textContent = r.ok ? (res.moments ? `${plural(res.moments, 'moment matches', 'moments match')}` : 'No moments match (yet)') : (res.error || '');
 }

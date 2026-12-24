@@ -1291,6 +1291,25 @@ def test_the_page_goes_on_after_the_tool_could_not_read_its_files(page: Page, ma
         pass
 
 
+def test_the_count_of_moments_is_of_what_is_picked_now(page: Page, make_home):
+    """A slower answer about the recipe picked before came in last, and stayed."""
+    home = make_home()
+    page.add_init_script("""const ask = window.fetch; window.fetch = async (u, o) => {
+        const r = await ask(u, o);
+        if (String(u).includes('recipe=all')) await new Promise(go => setTimeout(go, 700));
+        return r; }""")
+    page.goto(home.url + "#new")
+    page.select_option("#nrecipe", "multi-kills")
+    expect(page.locator("#nmatch")).to_have_text("2 moments match")
+    page.select_option("#nrecipe", "all")
+    page.wait_for_timeout(300)                              # asked, not answered yet
+    page.select_option("#nrecipe", "multi-kills")
+    page.wait_for_timeout(1000)
+    expect(page.locator("#nmatch")).to_have_text("2 moments match")
+    page.select_option("#nrecipe", "all")
+    expect(page.locator("#nmatch")).to_have_text("3 moments match")
+
+
 def test_buttons_say_when_the_tool_is_closed(page: Page, make_home):
     """Delete and Rename stayed grey, with no word about why."""
     home = make_home()
