@@ -224,7 +224,7 @@ function thumb(m, tag) {
 function weaponTip(w) {
   return `<b>${esc(w.weapon)}</b><br>${plural(w.kills, 'kill')} · ${pct(w.share)} of all<br>` +
     `<span class="m">In multi-kills:</span> ${pct(w.multi_rate)}<br>` +
-    `<span class="m">Best moment:</span> ${w.best_moment} kills · <span class="m">best streak:</span> ${w.best_streak || '–'}<br>` +
+    `<span class="m">Best moment:</span> ${plural(w.best_moment, 'kill')} · <span class="m">best streak:</span> ${w.best_streak || '–'}<br>` +
     `<span class="m">Used in</span> ${plural(w.sessions, 'session')}, ${dayShort(w.first)} – ${day(w.last)}`;
 }
 function hbars(weapons, top) {
@@ -234,7 +234,7 @@ function hbars(weapons, top) {
   let h = shown.map(w => `<span class="hit" data-tip="${esc(weaponTip(w))}"><span class="n">${esc(w.weapon)}</span>` +
     `<span class="track"><span class="fill" style="width:${w.kills / max * 88}%"></span><span class="val">${w.kills}</span></span></span>`).join('');
   if (rest.length) h += `<span class="hit" data-tip="${esc(rest.map(w => `${esc(w.weapon)}: ${w.kills}`).join('<br>'))}">` +
-    `<span class="n muted">${rest.length} others</span><span class="track"><span class="fill other" style="width:${other / max * 88}%"></span><span class="val">${other}</span></span></span>`;
+    `<span class="n muted">${plural(rest.length, 'other')}</span><span class="track"><span class="fill other" style="width:${other / max * 88}%"></span><span class="val">${other}</span></span></span>`;
   return `<div class="hbars">${h}</div>`;
 }
 function niceMax(v) { const s = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500]; for (const x of s) if (x * 4 >= v) return x * 4; return Math.ceil(v / 100) * 100; }
@@ -262,7 +262,7 @@ function sessionTip(s) {
   const kd = s.deaths ? (s.kills / s.deaths).toFixed(1) : '–';
   return `<b>${day(s.start)}</b> <span class="m">${s.start.slice(11, 16)}–${s.end.slice(11, 16)}</span><br>` +
     `${plural(s.kills, 'kill')} · ${plural(s.deaths, 'death')} · K/D ${kd}<br>` +
-    `<span class="m">Multi-kills:</span> ${s.multis} · <span class="m">best:</span> ${s.best_moment} kills · <span class="m">streak:</span> ${s.best_streak || '–'}<br>` +
+    `<span class="m">Multi-kills:</span> ${s.multis} · <span class="m">best:</span> ${plural(s.best_moment, 'kill')} · <span class="m">streak:</span> ${s.best_streak || '–'}<br>` +
     `<span class="m">${plural(s.clips, 'clip')}, ${s.minutes.toFixed(1)} min</span><br>` +
     `<span class="m">Weapons:</span> ${s.weapons.map(([w, n]) => `${esc(w)} ${n}`).join(', ')}`;
 }
@@ -283,13 +283,13 @@ function renderA() {
     ['Kills', t.kills.toLocaleString(), `${plural(t.clips, 'clip')}, ${Math.round(t.minutes)} min of video`],
     ['Multi-kills', t.multis.toLocaleString(), `${pct(t.kills_in_multis / (t.kills || 1))} of kills were part of one`],
     ['Longest streak', t.longest_streak, `${t.kills_per_life ?? '–'} kills per life on average`],
-    ['Biggest moment', `${t.best_moment} kills`, `${S.multis.filter(m => m.kills >= 5).reduce((a, m) => a + m.moments, 0)} moments of 5+`],
+    ['Biggest moment', plural(t.best_moment, 'kill'), `${plural(S.multis.filter(m => m.kills >= 5).reduce((a, m) => a + m.moments, 0), 'moment')} of 5+`],
     ['Kills per death', t.kpd ?? '–', `${plural(t.deaths, 'death')} in the clips`],
     ['Sessions', t.sessions, t.first ? `${dayShort(t.first)} – ${day(t.last)}` : ''],
   ];
   const streaks = S.streaks.slice(0, 5).map((s, i) => `<div class="mitem"><span class="rank">${s.streak}</span>${thumb(s)}
       <div><div class="ell">${s.weapons.map(([w, n]) => `${esc(w)} ${n}`).join(', ')}</div>
-      <div class="sub">${day(s.recorded_at)} · best moment ${s.best} kills · ${Math.round(s.end - s.start)} s</div></div></div>`).join('');
+      <div class="sub">${day(s.recorded_at)} · best moment ${plural(s.best, 'kill')} · ${Math.round(s.end - s.start)} s</div></div></div>`).join('');
   return `${caveat}
     <div class="tiles">${tiles.map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>
     <section class="panel"><h2>Kills per session <span class="right">hover a column for that session</span></h2>${sessionsChart(S.sessions)}</section>
@@ -357,7 +357,7 @@ function newShort(what, weapon, from, to) {
 }
 function weaponDetail(w) {
   return `<div style="display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:start">${thumb(w.top, w.top?.label)}
-    <div><div><b>${esc(w.weapon)}</b>: ${plural(w.kills, 'kill')}, ${w.in_multi} of them in multi-kills. Best moment ${w.best_moment} kills${w.top?.clip_name ? ` (${esc(w.top.clip_name)})` : ''}.</div>
+    <div><div><b>${esc(w.weapon)}</b>: ${plural(w.kills, 'kill')}, ${w.in_multi} of them in multi-kills. Best moment ${plural(w.best_moment, 'kill')}${w.top?.clip_name ? ` (${esc(w.top.clip_name)})` : ''}.</div>
     <div class="sub" style="margin:6px 0 4px">Kills per session, all sessions in the range</div>
     <div class="timeline">${cols(S.sessions.map((s, i) => ({ s, v: w.by_session[i] })), { value: x => x.v, caps: false, grid: false, tipOf: x => `<b>${day(x.s.start)}</b><br>${plural(x.v, 'kill')} with ${esc(w.weapon)} of ${x.s.kills}` })}${monthRow(S.sessions)}</div></div>
     ${newShort('New short with these kills…', w.weapon, state.d ? S.totals.first : '', S.totals.last)}</div>`;
@@ -394,9 +394,9 @@ function renderC() {
   const bestSess = [...S.sessions].sort((a, b) => b.kills - a.kills)[0];
   const fav = S.weapons[0];
   const recs = [
-    best && ['Biggest moment', `${best.kills}<small>kills</small>`, `${esc(best.weapons)} · ${day(best.recorded_at)}`, best, capLabel(best.label)],
+    best && ['Biggest moment', `${best.kills}<small>kill${best.kills === 1 ? '' : 's'}</small>`, `${esc(best.weapons)} · ${day(best.recorded_at)}`, best, capLabel(best.label)],
     streak && ['Longest streak', `${streak.streak}<small>kills in one life</small>`, `${esc(streak.weapons.map(([w, n]) => w).join(', '))} · ${day(streak.recorded_at)}`, streak, `${streak.streak} streak`],
-    bestSess && ['Best session', `${bestSess.kills}<small>kills</small>`, `${day(bestSess.start)} · ${bestSess.multis} multi-kills · best streak ${bestSess.best_streak || '–'}`, bestSess.top, bestSess.top?.label],
+    bestSess && ['Best session', `${bestSess.kills}<small>kill${bestSess.kills === 1 ? '' : 's'}</small>`, `${day(bestSess.start)} · ${plural(bestSess.multis, 'multi-kill')} · best streak ${bestSess.best_streak || '–'}`, bestSess.top, bestSess.top?.label],
     fav && ['Most used weapon', `${esc(fav.weapon)}`, `${plural(fav.kills, 'kill')} · ${pct(fav.multi_rate)} in multi-kills · best streak ${fav.best_streak || '–'}`, fav.top, fav.top?.label],
   ].filter(Boolean);
   const gallery = S.top_moments.map(m => `<div class="g">${thumb(m, capLabel(m.label))}<div class="cap ell">${esc(m.weapons)}</div><div class="sub">${day(m.recorded_at)}${m.streak ? ` · streak ${m.streak}` : ''}</div></div>`).join('');

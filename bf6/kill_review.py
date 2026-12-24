@@ -158,7 +158,7 @@ def kill_view(st: State, r: dict, clips: dict, moments: list[dict]) -> dict:
         "weapon_text": r.get("weapon_text") or "",
         "preview": f"/media/{m['preview']}" if m else None,
         "preview_start": float(m["preview_start"]) if m else 0.0,
-        "moment": f"{m['label']} ({m['kills']} kills)" if m else "",
+        "moment": f"{m['label']} ({m['kills']} kill{'' if int(m['kills']) == 1 else 's'})" if m else "",
     }
 
 
