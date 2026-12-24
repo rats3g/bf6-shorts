@@ -1238,6 +1238,9 @@ class Handler(Replies):
             if rest == "/api/thumbnail.jpg":
                 got = UP.thumbnail(name)
                 return self._file(got[0]) if got else self._json({"error": "No frame to take a thumbnail from"}, 404)
+            if rest == "/api/strip.jpg":
+                f = UP.strip(name)
+                return self._file(f) if f else self._json({"error": "No frames to show"}, 404)
             if rest == "/api/mix":
                 picked = [int(n) for n in (q.get("tracks") or "1").split(",") if n.strip().isdigit()]
                 try:

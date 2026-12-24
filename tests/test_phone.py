@@ -123,7 +123,7 @@ PC_ONLY = ["/api/delete-short", "/api/rename-short", "/api/update", "/api/phone"
            "/disk/api/recordings", "/disk/api/recording",
            "/short/a/api/cutlist", "/short/a/api/style", "/short/a/api/export", "/weapons/api/rename", "/kills/api/decide", "/presets/api/save"]
 OTHERS = ["/media/kills.csv", "/media/shorts/a/recipe.yaml", "/media/work/previews/c1_1000.mp4", "/config.yaml", "/../config.yaml", "/%2e%2e/config.yaml",
-          "/thumb/..%2f..%2fconfig.jpg", "/preview/..%5c..%5cx.mp4", "/video/..%2fa.mp4", "/video/...mp4", "/save/nope.mp4", "/thumb/nope.jpg", "/frame/nope.jpg", "/frame/..%2fa.jpg",
+          "/thumb/..%2f..%2fconfig.jpg", "/preview/..%5c..%5cx.mp4", "/video/..%2fa.mp4", "/video/...mp4", "/save/nope.mp4", "/thumb/nope.jpg", "/frame/nope.jpg", "/frame/..%2fa.jpg", "/strip/nope.jpg", "/strip/..%2fa.jpg",
           "/home.html", "/review.html", "/api/picture?path=C:/x.png"]
 
 
@@ -199,7 +199,7 @@ def test_the_whole_tool_stays_on_this_pc(access, monkeypatch):
 def test_nothing_is_seen_without_signing_in(access, phone):
     v = Visitor(phone.url)
     paths = [*PH.Handler.GET, *PH.Handler.POST, *pc_routes(), *PC_ONLY, *OTHERS, "/phone.js", "/phone-new.js", "/fonts/anton.woff2", "/picture/vertical-1080p.png", "/phone.html", "/favicon.ico", "/api/short?name=a", "/api/build?name=a",
-             "/api/text?name=a", "/thumb/c1_1000.jpg", "/preview/c1_1000.mp4", "/video/a.mp4", "/save/a.mp4", "/frame/a.jpg", "/nothing"]
+             "/api/text?name=a", "/thumb/c1_1000.jpg", "/preview/c1_1000.mp4", "/video/a.mp4", "/save/a.mp4", "/frame/a.jpg", "/strip/a.jpg", "/nothing"]
     for p in paths:
         if p in ("/", "/index.html"):
             continue
@@ -541,6 +541,31 @@ def test_the_thumbnail(access, phone, monkeypatch):
         assert phone.json("/api/thumbnail", {"name": "a", **bad})[0] == 400, bad
     assert phone.json("/api/thumbnail", {"name": "nope", "text": "x"})[0] == 404
     assert files() == before
+
+
+def test_picking_the_thumbnails_frame(access, phone):
+    R.save_cutlist("a", [cut("c1_1000")])
+    m = PH.with_streaks()["c1_1000"]
+    clip = ROOT / "work" / "clip.mp4"
+    clip.write_bytes(b"clip")
+    clips = json.loads((ROOT / "clips.json").read_text(encoding="utf-8"))
+    (ROOT / "clips.json").write_text(json.dumps({**clips, m["clip"]: {**clips.get(m["clip"], {}), "path": str(clip)}}), encoding="utf-8")
+    f = R.short_dir("a") / "thumbnail.json"
+    got = phone.json("/api/thumbnail?name=a")[1]
+    row = R.load_short("a")["cutlist"][0]
+    assert not got["frames"]["own"] and got["strip"].startswith("/strip/a.jpg?v=") and got["frames"]["cuts"][0]["moment"] == "c1_1000"
+    pick = {"moment": "c1_1000", "t": float(row["in"]) + 0.5}
+    st, new = phone.json("/api/thumbnail", {"name": "a", "frame": pick})
+    assert st == 200 and new["frames"]["own"] and new["frames"]["at"] == 0.5 and new["frame"] != got["frame"]
+    assert "frame" not in new["look"] and json.loads(f.read_text(encoding="utf-8"))["frame"] == pick
+    assert call(access + "short/a/api/upload")[1]["frames"] == new["frames"]                # the PC has the same
+    before = files()
+    for bad in ("x", {}, {"moment": "../x", "t": 1}, {"moment": "c1_1000", "t": "1"}, {"moment": "c1_1000", "t": -1}):
+        assert phone.json("/api/thumbnail", {"name": "a", "frame": bad})[0] == 400, bad
+    st, no = phone.json("/api/thumbnail", {"name": "a", "frame": {"moment": "c2_1000", "t": 10}})
+    assert st == 409 and "isn't in it any more" in no["error"] and files() == before
+    assert phone.json("/api/thumbnail", {"name": "a", "frame": None})[1]["frame"] == got["frame"]
+    assert "frame" not in json.loads(f.read_text(encoding="utf-8"))
 
 
 def test_renaming_a_short(access, phone, slow_builds):  # noqa: F811

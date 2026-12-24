@@ -443,6 +443,7 @@
                 <option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></div>
             </div>
             <a class="b" id="upsave" href="#" onclick="saveThumb(); return false" hidden>Save thumbnail</a></div></div>
+        <div id="th-frames" hidden></div>
         <div class="row"><span></span>
           <a class="b" href="https://studio.youtube.com" target="_blank" rel="noopener">Open YouTube Studio</a></div>
       </div>
@@ -1703,16 +1704,24 @@ async function loadUpload() {
   countUpload();
   $('upfrom').textContent = `from the ${UP.from_video ? 'built video' : 'cut list'}` + (UP.missing ? ` (${UP.missing} missing left out)` : '');
   $('upthumb').hidden = $('upsave').hidden = $('thopts').hidden = !UP.thumbnail;
-  $('upthumbsub').textContent = UP.thumbnail ? `the biggest moment's last kill, from the ${UP_FROM[UP.thumbnail_from]}` : 'No frame for a thumbnail: the clips are missing.';
-  if (!UP.thumbnail) return;
+  if (!UP.thumbnail) { thumbSays(); thStrip.show(null); return; }
   const T = UP.thumbnail_text;
   for (const k of TH) if (k !== 'font') $('th-' + k).value = T[k];
   if (T.face && !pcFonts[T.font]) pcFonts[T.font] = [T.face];
   renderFonts(UP.thumbnail_text.font);
   listPcFonts(false).then(ok => ok && fontsListed());      // not waited for: the browser can take seconds
+  await loadFrame();
+}
+function thumbSays() {
+  $('upthumbsub').textContent = !UP.thumbnail ? 'No frame for a thumbnail: the clips are missing.'
+    : `${UP.frames && UP.frames.own ? 'the frame you picked' : "the biggest moment's last kill"}, from the ${UP_FROM[UP.thumbnail_from]}`;
+}
+async function loadFrame() {
+  thumbSays();
+  if (framePick === undefined) thStrip.show(UP.frames, UP.frames && `api/strip.jpg?v=${UP.frames.v}`);      // else it's being dragged
   const img = new Image();
   img.src = UP.thumbnail;
-  try { await img.decode(); } catch (e) { $('upthumbsub').textContent = 'The frame could not be read.'; return; }
+  try { await img.decode(); } catch (e) { thumbImg = null; $('upthumbsub').textContent = 'The frame could not be read.'; return; }
   thumbImg = img;
   await drawThumb();
 }
@@ -1821,28 +1830,45 @@ function loadFace(family) {
     return null;
   })();
 }
-function editThumb() {
+function editThumb(wait = 400) {
   drawThumb();
   editThumb.unsent = true; upTyped++;
-  clearTimeout(editThumb.t); editThumb.t = setTimeout(sendThumb, 400);
+  clearTimeout(editThumb.t); editThumb.t = setTimeout(sendThumb, wait);
 }
+let framePick;                    // picked on the strip and not sent yet: {moment, t}, or null for the suggested frame
+const thStrip = Thumb.strip($('th-frames'), f => { framePick = f; editThumb(120); });
 // What was changed here since it was loaded or saved, not the rest: the phone may have changed that meanwhile.
 function thumbChanges() {
   const now = thumbLook(), was = UP.thumbnail_text, out = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== was[k]));
+  if (framePick !== undefined) out.frame = framePick;
   return 'font' in out || 'face' in out ? {...out, font: now.font, face: now.face} : out;       // they go together
 }
-async function sendThumb() {
+let thumbBusy = Promise.resolve();      // one after the other: of two frames picked, the last one is kept
+function sendThumb() {
   clearTimeout(editThumb.t);
+  return thumbBusy = thumbBusy.then(sendThumbNow);
+}
+async function sendThumbNow() {
   if (!editThumb.unsent) return;
   editThumb.unsent = false;
-  const changes = thumbChanges();
+  const changes = thumbChanges(), {frame, ...look} = changes;
   if (!Object.keys(changes).length) return;
   const was = UP.thumbnail_text;
-  UP.thumbnail_text = {...was, ...changes};
+  UP.thumbnail_text = {...was, ...look};
+  framePick = undefined;
   try {
     const r = await fetch('api/thumbnail-text', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(changes)});
-    if (!r.ok) throw new Error();
-  } catch (e) { UP.thumbnail_text = was; status('Could not keep the thumbnail text'); }
+    const got = await r.json();
+    if (!r.ok || got.error) throw new Error();
+    if (!('frame' in changes)) return;
+    UP = {...UP, thumbnail: got.thumbnail, thumbnail_from: got.thumbnail_from, frames: got.frames};
+  } catch (e) {
+    UP.thumbnail_text = was;
+    if ('frame' in changes && framePick === undefined) framePick = frame;       // goes along with the next change
+    status('Could not keep the thumbnail');
+    return;
+  }
+  await loadFrame();
 }
 addEventListener('pagehide', () => {
   if (deleted) return;
@@ -1863,6 +1889,8 @@ async function drawThumb() {
   if (face) Thumb.draw($('upthumb'), thumbImg, thumbLook(), face);
 }
 async function saveThumb() {
+  await sendThumb();              // a frame picked just now
+  if (framePick !== undefined) return;
   const face = thumbImg && await thumbFace();
   if (!face) return;
   let blob;

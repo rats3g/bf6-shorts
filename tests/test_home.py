@@ -77,8 +77,8 @@ def jobs(monkeypatch):
     monkeypatch.setattr(util, "LOG_SINKS", [H._on_log])
     monkeypatch.setattr(util, "PROGRESS_SINKS", [H._on_progress])
     yield j
-    for job in j.current.values():   # let nothing outlive the test
-        wait_until(lambda: job.state != "running", 10, f"job {job.title}")
+    for job in j.current.values():   # let nothing outlive the test (an analysis gives way: a busy PC keeps it waiting)
+        wait_until(lambda: job.state != "running", 60, f"job {job.title}")
 
 
 @pytest.fixture
