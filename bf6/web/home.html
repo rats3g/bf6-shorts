@@ -215,6 +215,8 @@
     <div id="astate">Loading…</div>
     <div class="bar" id="abar" hidden><i></i></div>
     <div class="sub" id="asub"></div>
+    <div class="row" id="apaused" style="margin-top:8px" hidden><button class="b" id="a-anyway" onclick="analyseAnyway()">Continue now</button></div>
+    <div class="sub" id="afound" hidden></div>
     <div class="unread" id="writing" hidden></div>
     <div class="unread" id="unread" hidden></div>
     <div class="row abuttons">
@@ -222,7 +224,7 @@
       <button class="b" id="a-weapons" onclick="analyse('weapons')" title="Match every kill's icon against your saved icons again">Re-identify weapons</button>
       <button class="b" id="a-redetect" onclick="analyse('redetect')" title="Find the kills in every clip again (as long as the first analysis)">Re-detect all kills</button>
     </div>
-    <div class="sub" style="margin-top:8px">New clips are also checked for each time the tool starts.</div>
+    <div class="sub" id="anote" style="margin-top:8px"></div>
     <details id="logbox"><summary>Log</summary><pre id="log"></pre></details>
   </section>
 
@@ -406,7 +408,7 @@ function finished() {
 // The tab's title: what runs and how far it is, then how the last build ended, until you look.
 let news = '';
 function renderTitle() {
-  const j = [H.jobs.build, H.jobs.analyse].find(running);
+  const j = [H.jobs.build, H.jobs.analyse].find(j => running(j) && !j.paused);
   document.title = j ? `${j.progress != null ? Math.floor(j.progress * 100) + '%' : 'Working'} · ${j.short || j.title}` : news || 'bf6-shorts';
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { news = ''; if (H) renderTitle(); } });
@@ -465,7 +467,12 @@ function render() {
 function renderAnalysis() {
   const j = H.jobs.analyse, c = H.counts, busy = running(j), bar = $('abar');
   const summary = `${plural(c.clips, 'clip')} · ${plural(c.kills, 'kill')} · ${plural(c.moments, 'moment')}`;
-  if (busy) {
+  if (busy && j.paused) {
+    $('astate').textContent = H.watch.game ? `Paused while ${H.watch.game} is running` : 'Paused: continues in a minute';
+    $('asub').textContent = [j.title, j.phase, j.progress != null ? Math.floor(j.progress * 100) + '%' : '',
+      H.watch.game ? 'continues a minute after you close the game' : ''].filter(Boolean).join(' · ');
+    $('asub').title = '';
+  } else if (busy) {
     $('astate').textContent = `${j.title}: ${j.phase || 'starting…'}`;
     $('asub').textContent = [j.left, (j.last || '').trim()].filter(Boolean).join(' · ');
     $('asub').title = (j.lines || []).join('\n');
@@ -479,14 +486,21 @@ function renderAnalysis() {
     $('asub').textContent = summary + last + (c.missing ? ` · ${plural(c.missing, 'clip')} no longer found` : '') + extra;
     $('asub').title = '';
   }
+  $('apaused').hidden = !(busy && j.paused);
+  const f = H.last_analysis && H.last_analysis.found;
+  $('afound').hidden = busy || !f;
+  $('afound').textContent = f ? `Last new recordings (${when(f.at)}): ${f.title}${f.text ? ': ' + f.text : ''}` : '';
+  $('anote').textContent = H.watch.game && !busy ? `${H.watch.game} is running` + (H.watch.on ? ': new recordings are analyzed after you close it.' : '.')
+    : H.watch.on ? 'New recordings are analyzed by themselves while the tool is open, but not while the game runs.'
+    : 'New clips are also checked for each time the tool starts.';
   renderWriting(!busy && j && j.result && j.result.writing || []);
   renderUnreadable();
   // The panel is below the shorts, so the header says it too.
   const chip = $('achip'), failed = !busy && j && j.state === 'failed';
   chip.hidden = !busy && !failed;
   chip.className = failed ? 'chip bad' : 'chip';
-  chip.textContent = failed ? 'Analysis stopped' : busy ? j.title + (j.progress != null ? ` ${Math.floor(j.progress * 100)}%` : '…') : '';
-  bar.hidden = !busy;
+  chip.textContent = failed ? 'Analysis stopped' : busy ? (j.paused ? 'Analysis paused' : j.title) + (j.progress != null ? ` ${Math.floor(j.progress * 100)}%` : j.paused ? '' : '…') : '';
+  bar.hidden = !busy || (j.paused && j.progress == null);
   bar.classList.toggle('busy', busy && j.progress == null);
   bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(1) + '%' : '';
   for (const id of ['a-new', 'a-weapons', 'a-redetect']) $(id).disabled = busy || !!H.config.problem || running(H.jobs.update);
@@ -495,7 +509,7 @@ function renderAnalysis() {
 function renderWriting(names) {
   $('writing').hidden = !names.length;
   $('writing').innerHTML = !names.length ? '' : `<div><b>${plural(names.length, 'recording is', 'recordings are')} still being written</b>
-    <span class="muted">or changed less than a minute ago: <i>Check for new clips</i> again when ${names.length === 1 ? "it's" : "they're"} finished</span></div>`
+    <span class="muted">or changed less than a minute ago: ${H.watch.on ? 'analyzed' : '<i>Check for new clips</i> again'} when ${names.length === 1 ? "it's" : "they're"} finished</span></div>`
     + names.map(n => `<div>${esc(n)}</div>`).join('');
 }
 // Clips the analysis leaves alone until their file changes: which, and why.
@@ -511,6 +525,11 @@ function renderUnreadable() {
 async function showClip(el) {
   const {ok, res} = await postJSON('/api/open-clip', {clip: el.dataset.clip});
   if (!ok) alert(res.error || 'Could not open the folder');
+}
+async function analyseAnyway() {
+  const {ok, res} = await postJSON('/api/analyse-anyway');
+  if (!ok) { alert(res.error || 'Could not continue'); return; }
+  poll();
 }
 async function analyse(mode) {
   const n = H.counts.clips;
@@ -530,6 +549,7 @@ function suggestNaming() {
   const c = H.counts, later = +(localStorage.getItem('bf6.namingLater') || 0);
   if (c.unnamed < later) localStorage.setItem('bf6.namingLater', c.unnamed);    // some got a name: ask about the next ones
   if (!c.unnamed || c.unnamed <= later || running(H.jobs.analyse)) return;
+  if (document.querySelector('.modal.on') || !$('newform').hidden) return;     // busy with something: the notice at the top says it
   $('dlg-t').textContent = `${plural(c.unnamed, 'kill needs', 'kills need')} a weapon name`;
   $('dlg-p').textContent = (c.groups ? `The analysis found ${plural(c.groups, 'weapon icon')} it hasn't seen before. ` : "Some kills' weapon icons don't match your saved icons. ")
     + 'Name them now? Naming one icon names its look-alikes, and every icon you name is recognized next time.';

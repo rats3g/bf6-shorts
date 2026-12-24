@@ -1,7 +1,6 @@
 """Analysis stages 1-6 with incremental, resumable bookkeeping."""
 from __future__ import annotations
 
-import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
 from datetime import datetime, timedelta
@@ -12,7 +11,7 @@ from . import kills as K
 from .detect import detect_clip, snapshot
 from .inventory import matching, run_inventory, save_clips
 from .moments import NOT_KILLS
-from .util import CMD, DATA_LOCK, WORK, Progress, atomic_imwrite, log
+from .util import CMD, DATA_LOCK, WORK, Progress, as_here, atomic_imwrite, busy_clock, log
 
 
 def _rec_plus(rec: str, t: float) -> str:
@@ -36,7 +35,7 @@ def detect_one(cid: str, entry: dict, cfg: dict, kills_too: bool = True) -> dict
         atomic_imwrite(K.line_path(cid, k["timestamp"]), k["line"])
         snapshot(path, k["timestamp"] + 0.5, K.snap_path(cid, k["timestamp"]))
 
-    t0 = time.time()
+    t0 = busy_clock()
     res = detect_clip(path, entry, cfg, save_media, kills_too=kills_too)
     if kills_too:       # only now: had it failed, the kills found before would stay, and need theirs
         for sub in ("crops", "lines", "snaps"):
@@ -61,7 +60,7 @@ def detect_one(cid: str, entry: dict, cfg: dict, kills_too: bool = True) -> dict
             "weapon_text": wt["text"] if wt else "",
         })
     return {"rows": rows, "deaths": deaths, "spawns": res["spawns"], "preexisting": res["preexisting"],
-            "secs": round(time.time() - t0, 1)}
+            "secs": round(busy_clock() - t0, 1)}
 
 
 def keep_manual(old: list[dict], new: list[dict], keep_all: bool = False) -> list[dict]:
@@ -104,7 +103,7 @@ def run_detection(clips: dict, todo: list[str], cfg: dict, workers: int = 2, dea
     # Time left goes by clip length (decoding time is about proportional to it).
     length = {cid: float(clips[cid].get("duration") or 0) or 60.0 for cid in todo}
     prog = Progress(sum(length.values()))
-    with ThreadPoolExecutor(max_workers=workers) as ex:
+    with ThreadPoolExecutor(max_workers=workers, initializer=as_here()) as ex:
         futs = {ex.submit(detect_one, cid, clips[cid], cfg, not deaths_only): cid for cid in todo}
         for n, fut in enumerate(as_completed(futs), 1):
             cid = futs[fut]

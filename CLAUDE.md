@@ -98,6 +98,10 @@ Windows paths and Edge above and below:
   `api/...` paths. Analysis and builds run in its threads: data writes that read-modify-write
   kills.csv, moments.csv or clips.json hold `util.DATA_LOCK`. home.py imports everything up
   front: after its Update button swaps the program it must not import (see the updater).
+- Analysis can start at any moment and can be paused for hours (bf6/watch.py: the game). Its threads carry
+  `util.working` (`.pause`, `.low`): a new thread pool in it needs `initializer=util.as_here()`, a program it starts
+  `creationflags=util.program_flags()`, a long step `util.wait_while_paused()`, never while holding `DATA_LOCK`; time it
+  with `util.busy_clock`. A setting `BF6_NOTIFY=0` (the tests) keeps Windows' notifications away.
 - The phone page is another server (bf6/phone.py), on a home network address, plain http. It has only the
   actions in its `Handler.GET` and `Handler.POST` and gets three functions of home.py (`H.PHONE`): never hand it
   home's `Handler` or `/media/`. Everything but the sign-in page needs the cookie; tests/test_phone.py tries every

@@ -23,7 +23,7 @@ from rapidfuzz import fuzz
 
 from .ocr import ocr_line, prep_text
 from .weapon_text import read_weapon
-from .util import atomic_imwrite, find_tool, log
+from .util import atomic_imwrite, find_tool, log, paused, program_flags, wait_while_paused
 
 # Kill-feed region as fractions of the frame (x0, y0, x1, y1).
 FEED = (0.70, 0.03, 1.00, 0.26)
@@ -87,9 +87,13 @@ def feed_rect(w: int, h: int) -> tuple[int, int, int, int]:
 
 
 def iter_feed(path: str, w: int, h: int, fps: float, hwaccel: str = "auto"):
-    """Yield (t, feed_crop_bgr) at `fps` samples per second, decoded by ffmpeg."""
+    """Yield (t, feed_crop_bgr) at `fps` samples per second, decoded by ffmpeg.
+
+    While the thread's work is paused no ffmpeg runs, so nothing of the graphics card is taken. Then it
+    starts over and skips the samples given before: seeking there could give slightly other ones."""
     x0, y0, cw, ch = feed_rect(w, h)
     frame_bytes = cw * ch * 3
+    i = 0           # samples given
     modes = {"auto": ["cuda", None], "cuda": ["cuda"], "none": [None]}.get(hwaccel, [None])
     for mode in modes:
         cmd = [find_tool("ffmpeg"), "-hide_banner", "-v", "quiet", "-nostdin"]
@@ -100,20 +104,27 @@ def iter_feed(path: str, w: int, h: int, fps: float, hwaccel: str = "auto"):
             cmd += ["-hwaccel", mode, "-hwaccel_output_format", mode]
             vf = f"fps={fps},hwdownload,format=nv12,crop={cw}:{ch}:{x0}:{y0}"
         cmd += ["-i", path, "-an", "-sn", "-dn", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        i = 0
-        try:
-            while True:
-                buf = p.stdout.read(frame_bytes)
-                if len(buf) < frame_bytes:
-                    break
-                yield i / fps, np.frombuffer(buf, np.uint8).reshape(ch, cw, 3)
-                i += 1
-        finally:
-            p.stdout.close()
-            p.wait()
-        if i > 0:
+        while True:
+            wait_while_paused()
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=program_flags())
+            n, held = 0, False           # samples read from this ffmpeg
+            try:
+                while not (held := paused()):
+                    buf = p.stdout.read(frame_bytes)
+                    if len(buf) < frame_bytes:
+                        break
+                    n += 1
+                    if n > i:
+                        yield i / fps, np.frombuffer(buf, np.uint8).reshape(ch, cw, 3)
+                        i = n
+            finally:
+                if held:
+                    p.kill()
+                p.stdout.close()
+                p.wait()
+            if not held:
+                break
+        if i > 0 and n >= i:         # (fewer than before a pause: it can't be decoded this way now)
             return
     raise RuntimeError(f"ffmpeg could not decode {path}")
 
@@ -756,7 +767,7 @@ def snapshot(path: str, t: float, out, width: int = 960):
         p = subprocess.run([find_tool("ffmpeg"), "-v", "quiet", "-nostdin", "-ss", f"{at:.3f}", "-i", path,
                             "-frames:v", "1", "-vf", f"scale={width}:-2", "-f", "image2pipe", "-vcodec", "mjpeg",
                             "-q:v", "4", "-"], capture_output=True,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                           creationflags=program_flags())
         if p.stdout:
             img = cv2.imdecode(np.frombuffer(p.stdout, np.uint8), cv2.IMREAD_COLOR)
             if img is not None:

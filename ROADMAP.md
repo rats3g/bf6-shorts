@@ -67,14 +67,14 @@ Ideas under *Proposed* are not agreed yet.
 
 ## Later
 
-4. **Analyze new clips automatically, without disturbing games.** Clips come from a replay
-   buffer during play, so analysis must never compete with the game for the GPU (detection
-   decodes on the GPU, previews encode with ffmpeg). Ideas:
-   - only start while the game isn't running (check for its process; name in config), and
-     pause or stop when it starts;
-   - or run after a session: when the game exits, or at a set time;
-   - run at low process priority; offer CPU-only decoding (`hwaccel: none`, slower);
-   - tell the player when done ("3 new triples since yesterday").
+4. ~~**Analyze new clips automatically, without disturbing games.**~~ Done 2026-12-23 (`bf6/watch.py`,
+   `bf6/notify.py`): while the home page's window is open, new recordings are analyzed by themselves
+   (`auto_analyze`). Nothing starts while the game runs (`game_process: bf6.exe`, looked for every 5 s); an
+   analysis that runs then is paused, without an ffmpeg left on the graphics card, and goes on a minute after
+   the game was closed, or with *Continue now*. Low priority. The page and a Windows notification (`notify`)
+   say what was found ("28 kills in 8 new clips: 1 quad, 3 triples"). CPU-only decoding was there already
+   (`hwaccel: none`). Not done: starting the tool with Windows; a set time (it starts after the game, so there is
+   no need); opening the page by clicking the notification; builds, which you start yourself, don't wait for the game.
 5. **Automatic short.** One click picks the best moments that fit in a Short (for example the
    latest session's biggest multi-kills), ready for review. Mostly a recipe (`new --from
    marauders --since 1d` already selects these); missing: (a) pre-filling the cut list

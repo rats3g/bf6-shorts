@@ -14,7 +14,7 @@ from .detect import snapshot
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
-from .util import ROOT, SHORTS, Progress, atomic_write_text, find_tool, log, read_csv, run
+from .util import ROOT, SHORTS, Progress, as_here, atomic_write_text, find_tool, log, read_csv, run, wait_while_paused
 
 PREVIEW_HEIGHT = 360
 
@@ -115,10 +115,14 @@ def run_previews(cfg: dict, workers: int = 3):
     if stale:
         log(f"  removed {stale} file(s) of moments that no longer exist")
 
+    def make(j: tuple):
+        wait_while_paused()        # one that has begun is done in seconds
+        work(j, cfg.get("hwaccel", "auto"))
+
     done = failed = 0
     prog = Progress(len(jobs))
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        futs = [ex.submit(work, j, cfg.get("hwaccel", "auto")) for j in jobs]
+    with ThreadPoolExecutor(max_workers=workers, initializer=as_here()) as ex:
+        futs = [ex.submit(make, j) for j in jobs]
         for f in futs:
             try:
                 f.result()

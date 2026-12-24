@@ -26,6 +26,18 @@ def label_for(n: int) -> str:
     return LABELS.get(n, f"{n}-kill")
 
 
+def tally(moments: list[dict]) -> str:
+    """The multi-kills among them, the biggest first: "1 quad, 3 triples"; "" when there are none."""
+    n: dict[int, int] = {}
+    for m in moments:
+        n[int(m["kills"])] = n.get(int(m["kills"]), 0) + 1
+
+    def many(kills: int) -> str:
+        name = LABELS.get(kills, f"{kills}-kill moment")
+        return f"{n[kills]} {name}{'s' if n[kills] != 1 else ''}"
+    return ", ".join(many(k) for k in sorted(n, reverse=True) if k > 1)
+
+
 def moment_id(clip: str, first_kill: float) -> str:
     return f"{clip}_{int(round(first_kill * 100)):06d}"
 
