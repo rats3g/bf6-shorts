@@ -11,7 +11,7 @@ A title, description or tags you changed are kept in shorts/<name>/upload.json, 
 of the suggestion, also after a new build, until you ask for the suggestions again.
 
 The thumbnail's text (the short's name until it's edited) and its look are kept in
-shorts/<name>/thumbnail.json; the review page draws it over the frame. Not in recipe.yaml: it
+shorts/<name>/thumbnail.json; the review and phone pages draw it over the frame (web/thumb.js). Not in recipe.yaml: it
 isn't in the video, so changing it doesn't make a build out of date. A short without its own
 look starts with the last one chosen (work/thumbnail-look.json).
 """
@@ -20,13 +20,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from pathlib import Path
 
 from . import shorts as R
 from .inventory import load_clips
 from .looks import FONTS
 from .moments import LABELS, NOT_KILLS, with_streaks
-from .util import ROOT, WORK, atomic_write_json, find_tool, log, parse_dt, read_json, run
+from .util import ROOT, WORK, atomic_write_json, find_tool, log, parse_dt, read_json, replace_file, run
 
 TITLE_MAX = 100          # YouTube's limits
 DESCRIPTION_MAX = 5000
@@ -41,9 +42,10 @@ NO_WEAPON = {"", "?", "unknown"} | NOT_KILLS
 AFTER_KILL = 0.3         # the frame: this long after the kill (the kill feed and counter show it)
 THUMBS = WORK / "upload"
 LAST_LOOK = WORK / "thumbnail-look.json"
+_making = threading.Lock()       # a frame: the PC's page and a phone may ask at once
 POSITIONS = ["top", "middle", "bottom"]
 TEXT_MAX = 200
-SIZES = (40, 320)        # pixels on a 1080 wide thumbnail
+SIZES = (40, 320)        # pixels on a 1080 wide thumbnail, whatever size the saved one is (web/thumb.js)
 LOOK = {"font": "Roboto", "face": "", "size": 130, "color": "#000000", "background": "#ffd92e",
         "opacity": 100, "position": "top"}      # opacity: of the background, 0 = none
 # font: one of FONTS, or a font family of the user's PC; then face is the PostScript name of the
@@ -322,6 +324,11 @@ def _key(src: dict) -> str:
 
 def thumbnail(name: str) -> tuple[Path, str] | None:
     """work/upload/<name>.jpg, made when its source changed: (file, where it came from)."""
+    with _making:
+        return _thumbnail(name)
+
+
+def _thumbnail(name: str) -> tuple[Path, str] | None:
     src = thumbnail_source(name)
     if not src:
         return None
@@ -341,12 +348,12 @@ def thumbnail(name: str) -> tuple[Path, str] | None:
         return None
     if not tmp.is_file() or not tmp.stat().st_size:
         return None
-    tmp.replace(out)
+    replace_file(tmp, out)
     meta.write_text(key, encoding="utf-8")
     return out, src["from"]
 
 
-def _look(d) -> dict:
+def checked_look(d) -> dict:
     """The valid settings of a look, others left out."""
     out = {}
     if not isinstance(d, dict):
@@ -379,17 +386,18 @@ def thumbnail_text(name: str) -> dict:
     """The text on the short's thumbnail ("" for none) and its look."""
     own = _read(R.short_dir(name) / "thumbnail.json")
     text = own.get("text")
-    return {**LOOK, **_look(_read(LAST_LOOK)), **_look(own), "text": text if isinstance(text, str) else name}
+    return {**LOOK, **checked_look(_read(LAST_LOOK)), **checked_look(own), "text": text if isinstance(text, str) else name}
 
 
-def save_thumbnail_text(name: str, data: dict) -> dict:
-    """Keeps the thumbnail's text and look for the short, and the look for new ones. Text that is
+def save_thumbnail_text(name: str, data: dict, for_new: bool = True) -> dict:
+    """Keeps the thumbnail's text and look for the short, and (for_new) the look for new ones. Text that is
     the short's name isn't written down, so it follows a rename."""
-    look = {**thumbnail_text(name), **_look(data)}
+    look = {**thumbnail_text(name), **checked_look(data)}
     if isinstance(data.get("text"), str):
         look["text"] = data["text"][:TEXT_MAX]
     atomic_write_json(R.short_dir(name) / "thumbnail.json", {k: v for k, v in look.items() if k != "text" or v != name})
-    atomic_write_json(LAST_LOOK, {k: look[k] for k in LOOK})
+    if for_new:
+        atomic_write_json(LAST_LOOK, {k: look[k] for k in LOOK})
     return look
 
 

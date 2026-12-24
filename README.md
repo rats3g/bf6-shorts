@@ -173,6 +173,8 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 - **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
   to tap on yours) and copy the title and description. Tap either to change it: that is kept with the short, also
   after a new build, and *Use the suggested title* (or *description*) goes back. *Change how it looks* opens the look of this short again.
+  Below that is the thumbnail, with the PC's options (of the fonts, the included ones). *Save thumbnail*, or *Make the
+  picture* on an iPhone, puts it on the phone, and the page says how to set it in the YouTube Studio app.
 
 What you choose on the phone is saved with that short only: your recipes and styles stay as they are. Music, an
 intro, an outro and a watermark picture are files on the PC, so they're picked there. If the style has one, the
@@ -217,7 +219,7 @@ the PC itself, phone access on or not. Without a code, a visitor sees a page tha
 It uses plain http, as a page on a home network can't easily have https. So use it at home, not on Wi-Fi you share with
 strangers. Someone on your Wi-Fi who knows how to listen in on other devices could see what your phone
 sees, and with more effort pose as your phone while access is on: look at your shorts and moments, accept, skip,
-star, reorder, remove cuts, build, start new shorts, change a title or description and how a short looks. They could not delete shorts, change
+star, reorder, remove cuts, build, start new shorts, change a title, description or thumbnail and how a short looks. They could not delete shorts, change
 your recipes and styles, point the tool at a file, or reach your other files, settings or the rest of the tool. *Turn off* ends it for everyone.
 
 ## Setup
@@ -571,8 +573,9 @@ starts as the short's name; change it (Enter starts a new line, long lines wrap)
 for no text. Pick its font (*More fonts from this PC…*, at the end of the list, adds the ones
 installed on your PC, in Edge and Chrome, after the browser asks once), size, color, background color and opacity (all the way left: no
 background), and position: top, middle or bottom. *Save thumbnail* downloads what you see as a
-1080 pixels wide JPEG. The text and look are kept with the short (`thumbnail.json` in its
-folder), and a new short starts with the look you used last. The text is only on the thumbnail,
+JPEG in the size YouTube recommends: 2160 x 3840 for a Short, 3840 x 2160 for a video on its side (a square one
+stays square). It's enlarged to that when the video is smaller, so it's no sharper than the video. The text and look are kept with the short (`thumbnail.json` in its
+folder), and a new short starts with the look you used last on the PC. The text is only on the thumbnail,
 not in the video.
 
 **Style**, beside *Build*, changes the style the short builds with (another resolution, or a

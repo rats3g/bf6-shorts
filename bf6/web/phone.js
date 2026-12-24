@@ -428,6 +428,7 @@ function takeTexts(name, got) {
   showTexts();
 }
 function loadText() {
+  loadThumb();             // phone-thumb.js
   const name = shown;
   if (!texts || texts.name !== name) {           // another short's until the PC answers
     texts = null; textSays = {};
@@ -440,6 +441,7 @@ function loadText() {
 }
 function sendTexts() {
   clearTimeout(textTimer);
+  sendThumb();
   for (const name of Object.keys(typed)) {
     const body = {...typed[name]};
     const sent = line.then(() => ask('/api/text', {name, ...body}, {keepalive: true}));     // also when the page is closed
@@ -563,7 +565,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const code = location.hash.match(/^#([\w-]{20,})$/);
-addEventListener('DOMContentLoaded', async () => {        // phone-new.js is there by then
+addEventListener('DOMContentLoaded', async () => {        // phone-new.js and phone-thumb.js are there by then
   if (code) {      // signed in already, and a new code scanned: it counts for this sign-in
     history.replaceState(null, '', '#/');
     await ask('/api/sign-in', {code: code[1]}).catch(() => {});
