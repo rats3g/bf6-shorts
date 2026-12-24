@@ -183,7 +183,7 @@ This is for the home page: `python run.py` in a terminal analyzes right away.
 
 ## Automatic shorts
 
-An automation makes a short from a play session's best clips and builds it, ready to upload. To change something,
+An automation makes a short (or several) from a play session's best clips and builds it, ready to upload. To change something,
 open the short like any other and build it again. Make automations on the *Automatic shorts* page (top of the
 home page). Two examples are there to start with, switched off: tick *Run after each session* and save to use one, change
 it, or delete it.
@@ -203,6 +203,9 @@ it, or delete it.
   whole streak is one clip: its moments, one after the other, without the quiet time between them (more than
   `moment_gap`, 8 s, from one kill to the next). A fight that is in two recordings counts once.
 - **Order**: the best last, unless you pick another.
+- **Shorts**: one from each session, or up to 20. After the first it makes another from the clips that are left, as long as
+  there are enough for "at least". For a short of every great streak of the evening: a recipe for streaks, at most 1 clip, and
+  *Shorts* at 5, say. The best is in the first; the others are called "… 2", "… 3". They never share a clip, also when *Used before* is unticked.
 - **Not enough** clips for "at least": it makes nothing. Or it saves them up for the next session, until there is enough.
 - **Used before**: it leaves out clips that are in another short, also one you made yourself. Untick it to allow them.
 - **Style**: the recipe's, or another.
@@ -220,8 +223,8 @@ apart, as on the *Stats* page. *Run after each session* switches one off. A reci
 session's kills have their weapon names; those below it don't wait for it.
 
 **When you play on** in the same session, they run again, and a short is made again if there is something better. The one
-it replaces goes to the Recycle Bin. One that you changed, renamed, exported, marked as posted or
-started a sequel from stays, and you may get a second.
+it replaces goes to the Recycle Bin. With several shorts, those whose clips are still among the best stay as they are. One that
+you changed, renamed, exported, marked as posted or started a sequel from stays too, and you may get one more.
 
 ## On your phone
 

@@ -182,6 +182,33 @@ def test_run_on_the_last_session(page: Page, tool):
     expect(page.locator("#title")).to_contain_text(name)
 
 
+def test_more_shorts_from_one_session(page: Page, tool):
+    write(tool.root, {"name": "Best", "recipe": "marauders"})
+    page.goto(tool("--no-analyze").url + "auto/")
+    rows, stat = page.locator(".s"), page.locator("#stat")
+    expect(page.locator("#shorts-t")).to_have_text("1")
+    expect(page.locator("#try-t")).to_have_text("Your last 8 sessions: 7 shorts")
+    page.click("#brun")
+    expect(stat).to_contain_text(f"Made “Best {LAST}”")
+    slide(page, "#shorts", 3)
+    expect(page.locator("#shorts-t")).to_have_text("up to 3")
+    expect(page.locator("#called")).to_contain_text("then “… 2”")
+    expect(rows.nth(0).locator("i")).to_have_text(["7"])
+    expect(rows.nth(0).get_by_role("link", name="Open")).to_have_count(1)       # that one stays
+    expect(rows.nth(1).locator(".d")).to_be_empty()                             # the same session's
+    expect(rows.nth(1).locator("i")).to_have_text(["5"])
+    rows.nth(1).get_by_role("button", name="Make").click()
+    expect(stat).to_contain_text(f"Made “Best {LAST} 2”")
+    expect(rows.nth(1).get_by_role("link", name="Open")).to_have_count(1)
+    expect(page.locator("#list li a")).to_contain_text(["marauders, 1 clip, up to 3 shorts"])
+    assert tool.autos()[0]["shorts"] == 3
+    rows.nth(2).get_by_role("button", name="Make").click()                      # another session: both of its shorts
+    expect(stat).to_contain_text("Made 2 shorts: Best 2026-12-13 (")
+    assert tool.shorts() == ["Best 2026-12-13", "Best 2026-12-13 2", f"Best {LAST}", f"Best {LAST} 2"]
+    page.click("#brun")
+    expect(stat).to_contain_text("Its 2 shorts are there already")
+
+
 def test_it_runs_by_itself_after_the_analysis(page: Page, tool):
     write(tool.root, {"name": "Best", "recipe": "marauders"}, {"name": "Montage", "recipe": "marauders", "by": "length"})
     page.goto(tool().url)

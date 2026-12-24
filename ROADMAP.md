@@ -84,6 +84,8 @@ Ideas under *Proposed* are not agreed yet.
    there isn't enough, nothing is made (saving up for the next session is a choice); shorts are called after the automation and
    the session's day. The page tries an automation on the last 8 sessions while you change it. Playing on in the same session
    makes a short again only if you haven't touched it. Two examples come with it, switched off (`auto.EXAMPLES`).
+   More than one short from a session, up to a number you set, while there are enough clips left (`auto.pick_all`): done the same day, asked
+   for by the owner for evenings with several great streaks. Its shorts never share a clip, so it doesn't need "used before".
    Not done: only the last session runs by itself after the tool was closed for longer (the page makes the others with a click);
    a length for *New short* (the picker, `auto.pick`, could fill in its cut list too); titles that say it's a series.
 6. **Upload help.** ~~A suggested title, description and tags from the short (kill counts,
