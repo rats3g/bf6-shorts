@@ -202,7 +202,8 @@ it, or delete it.
 - **What it picks**: the best that match, up to "at most". The best has the most kills, then the fastest, then the
   longest streak. One that doesn't fit is passed over for the next. With a recipe for kill streaks (`streak_min`), a
   whole streak is one clip: its moments, one after the other, without the quiet time between them (more than
-  `moment_gap`, 8 s, from one kill to the next). A fight that is in two recordings counts once.
+  `moment_gap`, 8 s, from one kill to the next). A fight that is in two recordings counts once. If the recipe leaves out
+  quiet parts, the clips come without them, and their length counts so.
 - **Order**: the best last, unless you pick another.
 - **Shorts**: one from each session, or up to 20. After the first it makes another from the clips that are left, as long as
   there are enough for "at least". For a short of every great streak of the evening: a recipe for streaks, at most 1 clip, and
@@ -247,7 +248,8 @@ on the PC, and the phone must be on the same Wi-Fi or router.
   Change the name if you like; then you go straight to picking.
 - **Pick**: watch a moment (tap it), then *Accept* or *Skip*, or swipe right or left. ☆ stars it, for any
   short, as on the PC. The card says when a moment is part of a longer streak, and which shorts it was posted or used in.
-- **Cuts**: tap a cut to watch it, drag it by ≡ (or use *Move up* and *Move down*), remove it with ✕.
+- **Cuts**: tap a cut to watch it, drag it by ≡ (or use *Move up* and *Move down*), remove it with ✕. One whose
+  [quiet parts](#reviewing) are left out is one cut here too, and plays without them.
 - The pencil beside a short's name renames it: its folder and video on the PC too, so not while it builds.
 - *Undo* takes back what you did on that phone, one step at a time.
 - **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
@@ -542,7 +544,8 @@ The home page's *New short* does the same with a form. This creates `shorts/<nam
 containing:
 
 - `recipe.yaml`: its own copy of the recipe.
-- `cutlist.csv`: `order, moment_id, in, out, transition, audio`.
+- `cutlist.csv`: `order, moment_id, in, out, transition, audio, text`. A cut whose quiet parts are left out has a row
+  for each part that stays, with `left out` in a column `quiet` from its second row on.
 - `skipped.txt`: rejected moment ids.
 - `used.txt`: only in a [sequel](#sequels), the moments the shorts before it used.
 - `style.yaml`: this short's own changes to its style, once you make any (see [Reviewing](#reviewing)).
@@ -601,8 +604,8 @@ are, and so does the built video; the seconds are for the moments you accept fro
   streak's moments, each as its own cut, in order, also those the recipe leaves out (fewer
   kills than `kills_min`, say), but not those already accepted or skipped. Its menu (▾)
   can instead add the whole streak as **one cut**, from the first kill to the last with the
-  quiet parts in between (taking the place of any of its moments already accepted); its
-  preview is made right then, which takes a few seconds.
+  quiet parts in between, unless the recipe leaves those out (taking the place of any of its
+  moments already accepted); its preview is made right then, which takes a few seconds.
   A cut that would start inside the cut before it (same clip, with padding longer than the
   gap between the moments) starts where that one ends instead, joined with a plain cut, so
   nothing is shown twice. With the default padding (3 s + 2 s) moments never overlap: they
@@ -617,8 +620,16 @@ are, and so does the built video; the seconds are for the moments you accept fro
     video shows the frame under the handle while you drag. Or Set In (`I`) and Set Out (`O`)
     at the playhead.
   - ±0.5 s nudges, and Reset back to the default padding.
-  - **Split here** (`X`) makes two cuts of one at the playhead, to leave out the quiet seconds
-    between two kills: split, move on to where it gets interesting again and press `I`. The
+  - **Leave out quiet parts** takes out what is more than 1 second after a kill and more than
+    1.5 seconds before the next one in the cut, where that saves half a second or more. The button
+    says how much it saves; the same button puts it back. It stays one cut: one item in the list,
+    with its length without those parts and how many are left out, that moves, goes and comes back as
+    a whole. The timeline shows them hatched, *Play cut* and *Play all* go past them, and the kill
+    counter stays on. Its transition is at its ends; between the parts are plain cuts. Trim it, and
+    what is quiet follows; what you had already trimmed or split off stays out. To have it done for
+    every cut you accept, switch on *Leave out quiet parts* in the [recipe](#recipes).
+  - **Split here** (`X`) makes two cuts of one at the playhead, to leave out other seconds: split,
+    move on to where it gets interesting again and press `I`. The
     parts ("1 of 2", "2 of 2") are cuts like any other, with their own trims, transition and
     audio, and can be split again; the timeline shows the other parts and what is left out.
     Next to each other they still count as one: one title card, a kill counter that counts on.
@@ -664,7 +675,7 @@ line under the header follows them. Two choices:
   Import > Timeline* opens it: your cuts in order and trimmed, linked to the original recordings, with
   a marker at each kill. Every audio track is there; those a cut doesn't use are switched off (select
   the clip and press D to switch one on). The timeline has the recordings' size and frame rate. Keep
-  the recordings where they are, or Resolve asks where they went.
+  the recordings where they are, or Resolve asks where they went. A cut without its quiet parts is several clips there.
 - **One video per cut**: the recording's full picture with your trims and every audio track, in the
   folder `cuts` inside the short's, named like `01 triple M4A1.mp4`. The number is the cut's place in
   the cut list. Exporting again replaces them, and takes away those of cuts that are gone.
@@ -771,6 +782,7 @@ confidence_min: 0
 order: kills_desc               # chronological | newest | kills_desc | kills_asc | confidence | weapon | streak_desc
 padding: {before: 3, after: 2}
 end_before_death: false         # true: a cut ends just before I die, when that is in those seconds
+leave_out_quiet: false          # true: cuts leave out what is over 1 s after a kill and over 1.5 s before the next
 style: vertical-1080p
 ```
 
@@ -785,6 +797,10 @@ With `end_before_death: true` (*End the cut just before it* in the form), a cut 
 death instead of `after` seconds after the last kill, but always shows at least half a second after
 that kill. It is about the cuts you accept (and *Reset*), not about ones already in a cut list.
 Deaths come from the kill feed (`deaths.csv`).
+
+With `leave_out_quiet: true` (*Leave out quiet parts* in the form), every cut you accept from then on, on the PC or
+the phone, and every cut of an [automatic short](#automatic-shorts), comes without the quiet seconds between its kills, as with
+the button in the [cut editor](#reviewing), which also puts them back. Cuts already in a cut list don't change.
 
 A short keeps its own copy of the recipe it was made from (`recipe.yaml` in its folder), so
 changing a recipe changes only the shorts you make after. To change what a short picks, use *Change…*

@@ -106,7 +106,8 @@ def test_a_new_recipe(lib):
     assert P.save("recipe", "smg-triples", data, "  SMG   triples. ", new=True)["name"] == "smg-triples"
     r = R.load_yaml(RECIPES / "smg-triples.yaml")
     assert r == {"recorded": {"since": "2w"}, "kills_min": 3, "streak_min": 8, "weapons": ["P90", "scw-10"], "confidence_min": 0,
-                 "order": "newest", "padding": {"before": 2.5, "after": 1}, "end_before_death": False, "style": "vertical-4k"}
+                 "order": "newest", "padding": {"before": 2.5, "after": 1}, "end_before_death": False, "leave_out_quiet": False,
+                 "style": "vertical-4k"}
     assert R.about(RECIPES / "smg-triples.yaml") == "SMG triples."
     assert any(x["name"] == "smg-triples" for x in R.recipes())
     R.new_short("week", "smg-triples", hint=False)                     # New short can use it
@@ -435,7 +436,7 @@ def test_what_a_short_picks_can_change_however_its_file_is_written(lib, text):
     d = make_short(text)
     was = R.parse_yaml(text)
     want = {"recorded": {"from": "2026-12-02T10:00", "to": "2026-12-03"}, "kills_min": 3, "streak_min": 4, "weapons": ["M4A1", "#5: x"],
-            "confidence_min": 0.5, "padding": {"before": 2, "after": 0.5}, "end_before_death": True}
+            "confidence_min": 0.5, "padding": {"before": 2, "after": 0.5}, "end_before_death": True, "leave_out_quiet": True}
     P.save_picks("s", want)
     now = R.load_yaml(d / "recipe.yaml")
     assert {k: now[k] for k in want} == want

@@ -176,6 +176,18 @@ def test_a_draft_is_the_short_only_smaller(lib):
 
 
 @pytest.mark.media
+def test_a_draft_leaves_out_the_quiet_parts_too(lib):
+    write_csv(ROOT / "moments.csv", [{**moment("here_500", "here", 2), "kill_times": "5.00;11.00"}], MOMENT_FIELDS)
+    R.save_cutlist("s", [{"moment_id": "here_500", "in": 4, "out": 12, "parts": R.without_quiet(4, 12, [5, 11])}])
+    assert len(R.load_short("s")["cutlist"]) == 2
+    draft, real = B.draft_short("s"), B.build_short("s")
+    assert B.picture_length(draft) == pytest.approx(B.picture_length(real), abs=0.001) == pytest.approx(1.5 + 2 + 2.5 + 1.5 - 2 * 0.5, abs=0.05)
+    for t in (2, 2.8, 3.2, 4.8):           # before and after what was left out, with the counter's number on both sides
+        assert apart(draft, real, t) < 6, f"at {t} s"
+    assert not H.build_status("s")["draft"]["made"]["stale"]
+
+
+@pytest.mark.media
 @pytest.mark.parametrize("built", [False, True])
 def test_a_draft_never_counts_as_the_built_video(lib, built):
     if built:

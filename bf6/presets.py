@@ -32,6 +32,7 @@ RECIPE_DEFAULTS = {
     "order": "chronological",
     "padding": {"before": 3, "after": 2},
     "end_before_death": False,
+    "leave_out_quiet": False,
     "style": R.DEFAULT_STYLE,
 }
 
@@ -81,6 +82,7 @@ COMMENTS = {
         "padding.before": ([], "seconds before the first kill"),
         "padding.after": ([], "seconds after the last kill"),
         "end_before_death": ([], "true: a cut ends just before I die, when that is in those seconds"),
+        "leave_out_quiet": ([], "true: cuts leave out what is over 1 s after a kill and over 1.5 s before the next"),
         "style": ([], "a style in styles/"),
     },
     "style": {
@@ -327,6 +329,7 @@ def check_picks(r: dict) -> dict:
     _num(pad, "before", "Seconds before the first kill", 0, 60)
     _num(pad, "after", "Seconds after the last kill", 0, 60)
     _flag(r, "end_before_death")
+    _flag(r, "leave_out_quiet")
     return r
 
 
@@ -635,7 +638,7 @@ def save_short_as(name: str, recipe: dict, new_name: str) -> str:
 # ---------------------------------------------------------------- what one short picks
 # The settings the review page's Change… panel changes in a short's own copy of its recipe.
 PICKS = ("recorded", "kills_min", "streak_min", "weapons", "confidence_min", "padding.before", "padding.after",
-         "end_before_death")
+         "end_before_death", "leave_out_quiet")
 
 
 def _at(d: dict, path: str):

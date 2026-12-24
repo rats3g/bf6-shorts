@@ -49,7 +49,7 @@ FONT_CANDIDATES = [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arialbd.
 # ---------------------------------------------------------------- what went wrong, in plain words
 class NotBuilt(SystemExit):
     """Why a short couldn't be built, for the player (`code`, as with any SystemExit here).
-    details: what ffmpeg said. cut: the cut it's about, {"n" (its place in the cut list, from 1),
+    details: what ffmpeg said. cut: the cut it's about, {"n" (its card's place in the cut list, from 1),
     "moment_id", "in", "out"}, or None."""
 
     def __init__(self, message: str, details: str = "", cut: dict | None = None):
@@ -358,6 +358,8 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
             border = pixels(max(2, int(3 * out.get("draft_of", min(W, H)) / 1080)), out, W, H)
             rel = [t - seg["in"] for t in seg["kill_times"] if t >= seg["in"]]   # those the cut shows
             base = seg.get("counter_offset", 0)
+            if seg.get("counted"):          # on from the part before, over the quiet part left out
+                rel, base = [0.0, *rel], base - 1
             for k, t0 in enumerate(rel):
                 if t0 >= dur:
                     break
@@ -401,6 +403,8 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
     trimmed = any(t < seg["in"] for t in seg.get("kill_times") or [])
     if counter and trimmed and not before_v012:
         key["counts"] = "shown"         # v0.11 counted kills trimmed off the start too
+    if counter and seg.get("counted"):
+        key["counted"] = True           # the number so far, from its start
     if punch_kills(style, seg):
         key["punch_in"] = [float(style["punch_in"].get(k, v)) for k, v in (("zoom", 12), ("duration", 0.35))]
     if seg.get("text") and overlays:
@@ -656,10 +660,16 @@ def plan_short(name: str, quiet: bool = False) -> dict:
     before = None
 
     segs, skipped, total_kills = [], [], 0
-    for n, r in enumerate(cut, 1):
+    left_out: set[int] = set()
+
+    def skip(n: int, mid: str, why: str):       # once for a cut whose quiet parts are left out
+        if n not in left_out:
+            left_out.add(n)
+            skipped.append((mid, why))
+    for n, r in R.numbered(cut):
         m = moments.get(r["moment_id"])
         if not m:
-            skipped.append((r["moment_id"], "the moment no longer exists"))
+            skip(n, r["moment_id"], "the moment no longer exists")
             continue
         info = clips.get(m["clip"], {})
         gone = bool(info.get("missing")) or not Path(info.get("path") or "").is_file()     # "" is this folder
@@ -683,6 +693,8 @@ def plan_short(name: str, quiet: bool = False) -> dict:
                "audio": picked, "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
                "transition": r.get("transition") or "", "text": r.get("text") or "", "counter_offset": offset, "continues": prev is not None,
                "clip_gone": gone}
+        if prev and prev["n"] == n and (prev.get("counted") or any(prev["in"] <= t <= prev["out"] for t in kt)):
+            seg["counted"] = True           # quiet time left out: the counter stays, as in the whole cut
         seg["file"] = cut_file(seg, style)
         if gone and not seg["file"].exists():       # what an older version rendered is all there is,
             seg["file"] = cut_file(seg, style, before_v012=True)
@@ -690,7 +702,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
             seg.update({k: was[k] for k in AS_RENDERED if k in was})      # (kept so by the next build)
             seg["file"] = cut_file(seg, style)
         if gone and not seg["file"].exists():
-            skipped.append((r["moment_id"], CLIP_MISSING))
+            skip(n, r["moment_id"], CLIP_MISSING)
             continue
         segs.append(seg)
         total_kills += sum(1 for t in kt if a <= t <= b)

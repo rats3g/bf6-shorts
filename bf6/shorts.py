@@ -25,6 +25,10 @@ from .util import (CMD, RECIPES, SHORTS, STYLES, WORK, atomic_write_text, log, p
 
 # audio: "" = config default; text: shown at the start of the cut, in place of its title card.
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
+# A cut without its quiet parts is several rows, like one split by hand, so what builds, measures or counts rows
+# needs to know no more. This column tells the two apart: it's filled in on each row that goes on from the one above
+# it, and only there in a cut list with such a row (one more column would make every built short count as changed).
+QUIET, LEFT_OUT = "quiet", "left out"
 CUT_TEXT_MAX = 100                   # review.html's field has the same limit
 DEFAULT_STYLE = "vertical-1080p"     # a recipe without a style uses it
 # Styles shipped up to v0.6 -> the shipped style that took their place.
@@ -165,6 +169,8 @@ def check_recipe(r: dict) -> dict:
         check(pad, k, float, "a number", f"padding {k}")
     if not isinstance(r.get("end_before_death") or False, bool):
         raise ValueError(f"end_before_death must be true or false, not {r['end_before_death']!r}")
+    if not isinstance(r.get("leave_out_quiet") or False, bool):
+        raise ValueError(f"leave_out_quiet must be true or false, not {r['leave_out_quiet']!r}")
     for k, read, what in (("since", parse_since, "a time like 18h, 3d or 2w"), ("from", parse_dt, "a date"),
                           ("to", parse_dt, "a date")):
         if rec.get(k):
@@ -637,6 +643,74 @@ def default_in_out(recipe: dict, m: dict, clips: dict | None = None,
     return round(a, 2), round(b, 2)
 
 
+# What is quiet in a cut: more than QUIET_AFTER after a kill and more than QUIET_BEFORE before the next one in it. Left
+# in where leaving it out saves less than QUIET_MIN. (web/quiet.js has the same, for the cut editor.)
+QUIET_AFTER, QUIET_BEFORE, QUIET_MIN = 1.0, 1.5, 0.5
+
+
+def without_quiet(a: float, b: float, kill_times: list[float]) -> list[tuple[float, float]]:
+    """What stays of a cut from a to b without its quiet parts, as (in, out); one when it has none. What is
+    before its first kill and after its last is the padding, or what it was trimmed to: that stays."""
+    kills, out, start = sorted(t for t in kill_times if a <= t <= b), [], a
+    for t, then in zip(kills, kills[1:]):
+        x, y = round(t + QUIET_AFTER, 2), round(then - QUIET_BEFORE, 2)
+        if y - x > QUIET_MIN - 0.001:
+            out.append((start, x))
+            start = y
+    return [*out, (start, b)]
+
+
+def default_parts(recipe: dict, a: float, b: float, kill_times: list[float]) -> list[tuple[float, float]]:
+    """What a cut from a to b that is accepted now shows: all of it, or without its quiet parts."""
+    return without_quiet(a, b, kill_times) if recipe.get("leave_out_quiet") is True else [(a, b)]
+
+
+def new_cut(recipe: dict, m: dict, in_out: tuple[float, float], prev: dict | None, by_id: dict) -> dict:
+    """The card (see `cards`) of a moment that is accepted, after the card prev."""
+    a, b = in_out
+    item = join_overlap(prev, {"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": "", "text": ""}, by_id)
+    parts = default_parts(recipe, float(item["in"]), float(item["out"]), [float(t) for t in m["kill_times"].split(";")])
+    return {**item, "parts": parts} if len(parts) > 1 else item
+
+
+def _goes_on(before: dict, r: dict) -> bool:
+    """Is a row the next part of a cut without its quiet parts? Not when it was given something of its own in the file."""
+    return bool((r.get(QUIET) or "").strip()) and r["moment_id"] == before["moment_id"] and float(r["in"]) >= float(before["out"]) \
+        and r.get("transition") == "cut" and not r.get("text") and (r.get("audio") or "") == (before.get("audio") or "")
+
+
+def cards(rows: list[dict]) -> list[dict]:
+    """A cut list as the pages show it. The rows of a cut without its quiet parts are one card, from the first one's In to
+    the last one's Out, with "parts": the (in, out) of each. Every other row is a card as it is, also the parts of a cut
+    split by hand. save_cutlist takes cards."""
+    out: list[dict] = []
+    for r in rows:
+        if out and _goes_on(out[-1], r):
+            c = out[-1]
+            c["parts"] = [*c.get("parts", [(c["in"], c["out"])]), (r["in"], r["out"])]
+            c["out"] = r["out"]
+        else:
+            out.append({k: v for k, v in r.items() if k != QUIET})
+    return out
+
+
+def rows_of(cards: list[dict]) -> list[dict]:
+    """The rows of cutlist.csv that cards are."""
+    out = []
+    for c in cards:
+        (a, b), *rest = c.get("parts") or [(c["in"], c["out"])]
+        out.append({**{k: v for k, v in c.items() if k != "parts"}, "in": a, "out": b})
+        out += [{"moment_id": c["moment_id"], "in": a, "out": b, "transition": "cut", "audio": c.get("audio") or "", "text": "",
+                 QUIET: LEFT_OUT} for a, b in rest]
+    return out
+
+
+def numbered(rows: list[dict]) -> list[tuple[int, dict]]:
+    """The rows, each with the number of its card on the review page (from 1)."""
+    sizes = [len(c.get("parts") or [1]) for c in cards(rows)]
+    return list(zip((n for n, size in enumerate(sizes, 1) for _ in range(size)), rows))
+
+
 def taken_ids(cutlist: list[dict], by_id: dict) -> set[str]:
     """Moment ids a cut list holds, counting the moments of a whole streak taken as one cut."""
     out = set()
@@ -708,12 +782,17 @@ def load_short(name: str) -> dict:
 
 
 def save_cutlist(name: str, items: list[dict]):
+    """items: rows, or cards."""
     rows = [{"order": i + 1, "moment_id": it["moment_id"], "in": f"{float(it['in']):.2f}",
              "out": f"{float(it['out']):.2f}", "transition": it.get("transition") or "",
              "audio": it.get("audio") or "",
-             "text": " ".join(str(it.get("text") or "").split())[:CUT_TEXT_MAX]}
-            for i, it in enumerate(items)]
-    write_csv(short_dir(name) / "cutlist.csv", rows, CUT_FIELDS)
+             "text": " ".join(str(it.get("text") or "").split())[:CUT_TEXT_MAX], QUIET: it.get(QUIET) or ""}
+            for i, it in enumerate(rows_of(items))]
+    quiet = any(r[QUIET] for r in rows)
+    if not quiet:
+        for r in rows:
+            del r[QUIET]
+    write_csv(short_dir(name) / "cutlist.csv", rows, [*CUT_FIELDS, QUIET] if quiet else CUT_FIELDS)
 
 
 def save_skipped(name: str, ids: list[str]):
@@ -933,7 +1012,7 @@ def length(cutlist: list[dict], style: dict, by_id: dict) -> float:
 def _card(d: Path, moments: list[dict], by_id: dict) -> dict:
     """What the home page shows of a short."""
     s = load_short(d.name)
-    cut_ids = [r["moment_id"] for r in s["cutlist"]]
+    cut_ids = [c["moment_id"] for c in cards(s["cutlist"])]
     first = next((by_id[i] for i in cut_ids if i in by_id), None)
     problem = ""
     try:

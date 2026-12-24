@@ -120,6 +120,7 @@ def _state(name: str, order: str | None) -> dict:
 
     def view(m):
         a, b = R.default_in_out(recipe, m, clips, deaths)
+        times = [float(t) for t in m["kill_times"].split(";")]
         return {"id": m["id"], "clip": m["clip"], "clip_name": m.get("clip_name", ""), "recorded_at": m["recorded_at"],
                 "kills": int(m["kills"]), "label": m["label"], "weapons": m["weapons"],
                 "streak": int(m["streak"]) if m.get("streak") else None, "streak_id": m.get("streak_id") or "",
@@ -128,10 +129,11 @@ def _state(name: str, order: str | None) -> dict:
                 "whole_streak": "moments" not in m and streak_cut_id(m.get("streak_id") or "") in moments
                 and not used & set(moments[streak_cut_id(m["streak_id"])]["moments"]),
                 "min_confidence": float(m["min_confidence"] or 0),
-                "kill_times": [float(t) for t in m["kill_times"].split(";")],
+                "kill_times": times,
                 "fps": float(clips.get(m["clip"], {}).get("fps") or 30),        # the arrow keys step one frame
                 "preview_start": float(m["preview_start"]), "preview_end": float(m["preview_end"]),
                 "default_in": a, "default_out": b,
+                "default_parts": R.default_parts(recipe, a, b, times),
                 "starred": m["id"] in stars, "session": sessions.get(m["clip"], ("", ""))[0],   # its start is its name
                 "thumb": f"/media/{m['thumbnail']}", "preview": f"/media/{m['preview']}"}
 
@@ -141,9 +143,10 @@ def _state(name: str, order: str | None) -> dict:
     elsewhere = R.used_elsewhere(name, moments)
     cands = [{**view(m), "used_in": elsewhere.get(m["id"], [])} for m in R.remaining(short, plain, moments, order)]
     cut = []
-    for r in short["cutlist"]:
+    for r in R.cards(short["cutlist"]):
         m = moments.get(r["moment_id"])
         item = {"moment_id": r["moment_id"], "in": float(r["in"]), "out": float(r["out"]),
+                "parts": [[float(a), float(b)] for a, b in r["parts"]] if "parts" in r else None,
                 "transition": r.get("transition") or "", "audio": A.text(r.get("audio")), "text": r.get("text") or "",
                 "missing": m is None}
         if m:
@@ -221,11 +224,10 @@ def post(name: str, action: str, data: dict) -> dict:
 def _post(name: str, action: str, data: dict) -> dict:
     short = R.load_short(name)
     recipe = short["recipe"]
-    items = [dict(r) for r in short["cutlist"]]
+    items = R.cards(short["cutlist"])
 
-    def cut(m):
-        a, b = R.default_in_out(recipe, m)
-        return {"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": "", "text": ""}
+    def cut(m, at):          # to go in place `at`
+        return R.new_cut(recipe, m, R.default_in_out(recipe, m), items[at - 1] if at else None, by_id)
 
     if action == "accept":
         by_id = with_streaks()
@@ -233,7 +235,7 @@ def _post(name: str, action: str, data: dict) -> dict:
         if not m:
             return {"error": "unknown moment"}
         if m["id"] not in R.taken_ids(items, by_id):    # else a double-click, or another tab
-            items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
+            items.append(cut(m, len(items)))
             R.save_cutlist(name, items)
     elif action == "accept_streak":
         plain = load_moments()
@@ -248,7 +250,7 @@ def _post(name: str, action: str, data: dict) -> dict:
             at = next((i for i, r in enumerate(items) if r["moment_id"] in members), len(items))
             items = [r for r in items if r["moment_id"] not in members]
             if whole["id"] not in {r["moment_id"] for r in items}:
-                items.insert(at, R.join_overlap(items[at - 1] if at else None, cut(whole), by_id))
+                items.insert(at, cut(whole, at))
             try:
                 P.ensure(whole, load_config())       # its preview, for the cut editor
             except Exception as e:  # the cut builds without it
@@ -260,7 +262,7 @@ def _post(name: str, action: str, data: dict) -> dict:
             taken = R.taken_ids(items, by_id) | set(short["skipped"]) | set(short["used"])
             for m in sorted((m for m in plain if m["id"] in whole["moments"] and m["id"] not in taken),
                             key=lambda m: float(m["start"])):
-                items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
+                items.append(cut(m, len(items)))
         R.save_cutlist(name, items)
     elif action == "star":       # for every short (stars.py)
         if data.get("on") and data.get("id") not in {m["id"] for m in load_moments()}:

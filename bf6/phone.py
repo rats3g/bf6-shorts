@@ -226,9 +226,14 @@ def short_named(name) -> str:
     raise Sorry("That short is gone: renamed or deleted on the PC", 404)
 
 
-def rev(rows: list[dict]) -> str:
-    """What a cut list holds, to notice a change made on the PC meanwhile."""
-    return hashlib.sha1(json.dumps([[r.get(k) or "" for k in R.CUT_FIELDS[1:]] for r in rows]).encode()).hexdigest()[:12]
+def rev(cuts: list[dict]) -> str:
+    """What a cut list (shorts.cards) holds, to notice a change made on the PC meanwhile."""
+    return hashlib.sha1(json.dumps([[r.get(k) or "" for k in (*R.CUT_FIELDS[1:], R.QUIET)] for r in R.rows_of(cuts)]).encode()).hexdigest()[:12]
+
+
+def _cuts(name: str) -> list[dict]:
+    """A short's cut list as the page shows it: one card for a cut whose quiet parts are left out."""
+    return R.cards(R.load_short(name)["cutlist"])
 
 
 def _built(name: str) -> dict | None:
@@ -257,12 +262,15 @@ def shorts_view(ph: Phone, who, q) -> dict:
 
 
 def _moment(m: dict) -> dict:
-    """A moment for the page: its preview plays from `from` to `to` (seconds in the preview)."""
+    """A moment for the page: its preview plays from `from` to `to` (seconds in the preview); its `parts` when quiet ones
+    between them are left out."""
     a, b = m.get("in", m["default_in"]), m.get("out", m["default_out"])
     t0, end = m["preview_start"], m["preview_end"]
+    parts = (m.get("parts") if "in" in m else m.get("default_parts")) or [(a, b)]
     return {"label": m["label"], "kills": m["kills"], "weapons": m["weapons"], "recorded_at": m["recorded_at"],
-            "seconds": round(b - a, 1), "from": round(max(0.0, a - t0), 2), "to": round(min(b, end) - t0, 2),
-            "kill_times": [round(t - t0, 2) for t in m["kill_times"] if a <= t <= b],
+            "seconds": round(sum(y - x for x, y in parts), 1), "parts": [[round(max(0.0, x - t0), 2), round(min(y, end) - t0, 2)] for x, y in parts],
+            "from": round(max(0.0, a - t0), 2), "to": round(min(b, end) - t0, 2),
+            "kill_times": [round(t - t0, 2) for t in m["kill_times"] if any(x <= t <= y for x, y in parts)],
             "thumb": f"/thumb/{quote(m['id'])}.jpg", "preview": f"/preview/{quote(m['id'])}.mp4",
             "unsure": m["min_confidence"] < m["low_confidence"]}
 
@@ -270,17 +278,17 @@ def _moment(m: dict) -> dict:
 def short_view(ph: Phone, who: SignedIn, q: dict) -> dict:
     name = short_named(q.get("name"))
     with RV.changing():
-        s, rows = RV.state(name), R.load_short(name)["cutlist"]
+        s, listed = RV.state(name), _cuts(name)
         low = {"low_confidence": s["low_confidence"]}
         undo = (who.undo.get(name) or [None])[-1]
-        cuts = [{"missing": True, "seconds": round(c["out"] - c["in"], 1)} if c["missing"] else
+        cuts = [{"missing": True, "seconds": round(sum(b - a for a, b in c["parts"] or [(c["in"], c["out"])]), 1)} if c["missing"] else
                 {**_moment({**c, **low}), "text": c["text"], "gone": c["clip_gone"]} for c in s["cutlist"]]
         try:
             style = R.short_style(name, s["recipe"])
-            seconds = R.length(rows, style, with_streaks())
+            seconds = R.length(R.rows_of(listed), style, with_streaks())
         except (Exception, SystemExit):      # the home page says what is wrong with the style
             seconds = sum(c["seconds"] for c in cuts if not c["missing"])
-    return {"name": name, "rev": rev(rows), "length": round(seconds, 1), "skipped": s["skipped"],
+    return {"name": name, "rev": rev(listed), "length": round(seconds, 1), "skipped": s["skipped"],
             "moments": [{"id": c["id"], **_moment({**c, **low}), "starred": c["starred"],
                          "streak": c["streak"] if (c["streak"] or 0) > c["kills"] else None,       # of a longer one
                          "posted_in": [n for n in c["used_in"] if n in s["posted"]],
@@ -317,8 +325,8 @@ def _remember(who: SignedIn, name: str, what: str, text: str, **more):
     del mine[:-UNDO_MAX]
 
 
-def _save(name: str, rows: list[dict]):
-    R.save_cutlist(name, rows)
+def _save(name: str, cuts: list[dict]):
+    R.save_cutlist(name, cuts)
     RV.changed_by_phone(name)
 
 
@@ -329,13 +337,13 @@ def _about(m: dict | None) -> str:
 def accept(ph, who, data) -> dict:
     name, mid = short_named(data.get("name")), data.get("id")
     with RV.changing():
-        before = R.load_short(name)["cutlist"]
+        before = _cuts(name)
         if not isinstance(mid, str) or "error" in RV.post(name, "accept", {"id": mid}):
             raise Sorry("That moment is gone: its clip was analyzed again")
-        rows = R.load_short(name)["cutlist"]
-        if len(rows) > len(before):          # else it was in there already (accepted on the PC)
+        cuts = _cuts(name)
+        if len(cuts) > len(before):          # else it was in there already (accepted on the PC)
             RV.changed_by_phone(name)
-            _remember(who, name, "accept", "Accepted " + _about(with_streaks().get(mid)), row=rows[-1])
+            _remember(who, name, "accept", "Accepted " + _about(with_streaks().get(mid)), cut=cuts[-1])
         return short_view(ph, who, data)
 
 
@@ -367,37 +375,37 @@ def star(ph, who, data) -> dict:
         return short_view(ph, who, data)
 
 
-def _rows_as_shown(name: str, data: dict) -> list[dict]:
-    rows = R.load_short(name)["cutlist"]
-    if data.get("rev") != rev(rows):
+def _as_shown(name: str, data: dict) -> list[dict]:
+    cuts = _cuts(name)
+    if data.get("rev") != rev(cuts):
         raise Sorry("The cut list was changed on the PC. This is how it is now; try again.")
-    return rows
+    return cuts
 
 
 def order(ph, who, data) -> dict:
     """order: the cuts' places in the list as it was shown, in their new order."""
     name, want = short_named(data.get("name")), data.get("order")
     with RV.changing():
-        rows = _rows_as_shown(name, data)
-        if not isinstance(want, list) or any(type(i) is not int for i in want) or sorted(want) != list(range(len(rows))):
+        cuts = _as_shown(name, data)
+        if not isinstance(want, list) or any(type(i) is not int for i in want) or sorted(want) != list(range(len(cuts))):
             raise Sorry("That isn't an order of these cuts", 400)
-        new = [rows[i] for i in want]
-        if new != rows:
+        new = [cuts[i] for i in want]
+        if new != cuts:
             _save(name, new)
-            _remember(who, name, "order", "Changed the order", rows=rows, after=rev(new))
+            _remember(who, name, "order", "Changed the order", cuts=cuts, after=rev(new))
         return short_view(ph, who, data)
 
 
 def remove(ph, who, data) -> dict:
     name, i = short_named(data.get("name")), data.get("cut")
     with RV.changing():
-        rows = _rows_as_shown(name, data)
-        if type(i) is not int or not 0 <= i < len(rows):
+        cuts = _as_shown(name, data)
+        if type(i) is not int or not 0 <= i < len(cuts):
             raise Sorry("There is no such cut", 400)
-        row, left = rows[i], rows[:i] + rows[i + 1:]
+        cut, left = cuts[i], cuts[:i] + cuts[i + 1:]
         _save(name, left)
-        _remember(who, name, "remove", "Removed " + _about(with_streaks().get(row["moment_id"])), row=row, at=i,
-                  after=rev(left), same=sum(r["moment_id"] == row["moment_id"] for r in left))
+        _remember(who, name, "remove", "Removed " + _about(with_streaks().get(cut["moment_id"])), cut=cut, at=i,
+                  after=rev(left), same=sum(c["moment_id"] == cut["moment_id"] for c in left))
         return short_view(ph, who, data)
 
 
@@ -444,25 +452,25 @@ def undo(ph, who, data) -> dict:
         mine = who.undo.get(name) or []
         if not mine or mine[-1]["id"] != data.get("undo"):      # tapped twice
             return short_view(ph, who, data)
-        u, short = mine.pop(), R.load_short(name)
-        rows, changed = short["cutlist"], Sorry("Not undone: that was changed on the PC meanwhile")
+        u, cuts = mine.pop(), _cuts(name)
+        changed = Sorry("Not undone: that was changed on the PC meanwhile")
         same = lambda a, b: rev([a]) == rev([b])  # noqa: E731
         if u["what"] == "skip":
             RV.post(name, "unskip", {"id": u["moment"]})
             RV.changed_by_phone(name)
         elif u["what"] == "accept":
-            at = next((i for i in reversed(range(len(rows))) if same(rows[i], u["row"])), None)
+            at = next((i for i in reversed(range(len(cuts))) if same(cuts[i], u["cut"])), None)
             if at is None:
                 raise changed
-            _save(name, rows[:at] + rows[at + 1:])
+            _save(name, cuts[:at] + cuts[at + 1:])
         elif u["what"] == "order":
-            if rev(rows) != u["after"]:
+            if rev(cuts) != u["after"]:
                 raise changed
-            _save(name, u["rows"])
+            _save(name, u["cuts"])
         else:
-            if rev(rows) != u["after"] and sum(r["moment_id"] == u["row"]["moment_id"] for r in rows) > u["same"]:
+            if rev(cuts) != u["after"] and sum(c["moment_id"] == u["cut"]["moment_id"] for c in cuts) > u["same"]:
                 raise changed          # it is in there again
-            _save(name, rows[:u["at"]] + [u["row"]] + rows[u["at"]:])
+            _save(name, cuts[:u["at"]] + [u["cut"]] + cuts[u["at"]:])
         return short_view(ph, who, data)
 
 
@@ -574,8 +582,8 @@ def _picks(d: dict) -> tuple[str, dict, dict]:
 
 def _sample(m: dict, recipe: dict) -> dict:
     """A moment to show a style on."""
-    a, b = R.default_in_out(recipe, m)
-    return _moment({**m, "default_in": a, "default_out": b, "kills": int(m["kills"]), "kill_times": [float(t) for t in m["kill_times"].split(";")],
+    (a, b), times = R.default_in_out(recipe, m), [float(t) for t in m["kill_times"].split(";")]
+    return _moment({**m, "default_in": a, "default_out": b, "default_parts": R.default_parts(recipe, a, b, times), "kills": int(m["kills"]), "kill_times": times,
                     "preview_start": float(m["preview_start"]), "preview_end": float(m["preview_end"]), "min_confidence": 1, "low_confidence": 0})
 
 
@@ -780,9 +788,10 @@ class Handler(Replies):
     POST = {"/api/accept": accept, "/api/skip": skip, "/api/star": star, "/api/order": order, "/api/remove": remove, "/api/undo": undo,
             "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/make-sequel": sequel, "/api/look": set_look, "/api/text": set_text,
             "/api/thumbnail": set_thumbnail, "/api/rename": rename}
-    # Its pages' files. The last three are the PC's too: the style form with its preview, the thumbnail, and the fonts.
+    # Its pages' files. The last four are the PC's too: the style form with its preview, the thumbnail, the quiet parts, and the fonts.
     PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/phone-thumb.js": "phone-thumb.js",
-             "/favicon.ico": "favicon.svg", "/style.js": "style.js", "/thumb.js": "thumb.js", "/fonts.css": "fonts.css"}
+             "/favicon.ico": "favicon.svg", "/style.js": "style.js", "/thumb.js": "thumb.js", "/quiet.js": "quiet.js",
+             "/fonts.css": "fonts.css"}
     FONT = re.compile(r"/fonts/([a-z-]+\.woff2)")
     MEDIA = re.compile(r"/(thumb|preview|frame|strip|video|save)/([^/]+)\.(jpg|mp4)")
     PICTURE = re.compile(r"/picture/([^/]+)\.png")          # the watermark's of a style (?short=: with that short's changes)
