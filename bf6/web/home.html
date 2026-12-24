@@ -646,7 +646,7 @@ function renderAuto() {
       : j && j.state === 'failed' ? '<span class="bad">not built</span>' : s.built ? 'ready' : H.watch.game ? 'built after you close the game' : 'not built yet';
   };
   const html = made.map(r => `<div>${L.shorts.some(s => s.name === r.short) ? `<a href="${shortUrl(r.short)}">${esc(r.short)}</a>` : esc(r.short)}: ${how(r.short)}</div>`).join('')
-    + waits.join('') + not.filter(r => !a.waiting.some(w => w.id === r.id)).map(r => `<div>${esc(r.name)}: nothing made. ${esc(r.why)}</div>`).join('');
+    + waits.join('') + not.filter(r => !a.waiting.some(w => w.id === r.id)).map(r => `<div>${esc(r.name)}: ${made.some(m => m.id === r.id) ? '' : 'nothing made. '}${esc(r.why)}</div>`).join('');
   $('auto-t').textContent = `${made.length ? plural(made.length, 'short') : 'No shorts'} made from your session of ${sessionDay(last.first)}`;
   if (html !== autoShown) $('auto-l').innerHTML = autoShown = html;          // not at every poll: a link keeps its focus
 }

@@ -2,6 +2,7 @@
 stand-in for Google on this PC (dev/fake_google.py)."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -109,6 +110,25 @@ def test_sign_in_and_upload(page: Page, signed_in):
     expect(card.locator(".pst")).to_contain_text("On YouTube (private)")
     expect(page.locator(".short[data-name=demo] .tag.posted")).to_have_count(0)
     assert errors == []
+
+
+def test_the_frame_picked_just_before_goes_along(page: Page, signed_in):
+    """The strip under the thumbnail saves a frame a moment after it was picked: the upload waits for that."""
+    expect(page.locator("#upthumb")).to_be_visible(timeout=15000)
+    expect(page.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080)
+    drawn = lambda: base64.b64decode(page.evaluate("""async () => {
+        const b = new Uint8Array(await (await Thumb.file(thumbImg, thumbLook(), await thumbFace())).arrayBuffer());
+        let s = ''; for (const x of b) s += String.fromCharCode(x);
+        return btoa(s); }"""))  # noqa: E731
+    before = drawn()
+    page.get_by_role("slider", name="Frame").press("Home")
+    dlg = ask(page)
+    dlg.get_by_label("No", exact=True).check()
+    dlg.get_by_role("button", name="Upload as private").click()
+    expect(page.locator("#yt-list li")).to_contain_text("With your thumbnail.", timeout=15000)
+    assert json.loads((signed_in.short / "thumbnail.json").read_text())["frame"]
+    (v,) = signed_in.google.videos.values()
+    assert v["thumbnail"] == drawn() != before
 
 
 def test_a_second_time_only_when_you_say_so(page: Page, signed_in):

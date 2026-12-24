@@ -143,6 +143,7 @@ Windows paths and Edge above and below:
   `.ttf` (fontTools, `flavor = None`) for ffmpeg, whose Windows build crashes on a `.woff2`.
 - `web/thumb.js` draws the thumbnail for the review page and the phone page (`web/phone-thumb.js`): laid out on 1080 wide,
   shown at that, saved at YouTube's recommended size (`Thumb.size`). No inline handlers and one global name, as style.js.
+  Its `Thumb.strip` picks the frame on both pages; the frame is a moment and a time in its clip (`upload.own_frame`), never a time in the video.
 - A setting added to the title card, counter or watermark goes in `looks.ADDED` with its default, or every
   cut rendered in a style that has it written out gets another name (tests/test_looks.py pins the names).
 - `web/recipe.js` has the recipe fields that the presets page and the review page's *Change…* panel
@@ -157,6 +158,11 @@ Windows paths and Edge above and below:
 - A split cut is several cut list rows with one moment id (the review page's *Split here*): never
   look a cut up by moment id alone, and count its kills once (`upload._cuts`). In `review.html`
   `edCut` tells the parts apart, which share a player.
+- Moving recordings to the Recycle Bin (`bf6/recordings.py`) is the only thing that deletes what can't be made again. When in
+  doubt a recording stays off the list: a new way to need one (a list of moments, a setting that names a file) goes in
+  `recordings.Facts`, with a test in tests/test_recordings.py. Only by clip id, and never on the phone page.
+- Only `recycle.recycle` puts things in the Recycle Bin. Windows deletes for good, without a word, what the bin can't take: never call the
+  shell yourself. `BF6_RECYCLE=0` (tests, test copies) moves files to `recycled/`; the real bin is tested in CI only (tests/test_recycle.py).
 - Backups (`bf6/backup.py`) hold what was done by hand. A new file of that kind in a short's folder
   goes in its `SHORT_HAND`, or going back won't restore it; one next to run.py goes in `_sources`,
   `restore`, `update.PROTECTED` and .gitignore (see `stars.txt` and `automations.json`).

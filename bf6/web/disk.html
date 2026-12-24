@@ -45,6 +45,18 @@
   .dialog p { color: var(--muted); margin: 0 0 14px; }
   .dialog p b { color: var(--text); font-weight: 600; }
   .dialog .row { justify-content: flex-end; }
+  .rgroup { margin-top: 18px; } .rgroup .head { display: flex; align-items: baseline; gap: 10px; }
+  .rgroup h3 { margin: 0; font-size: 15px; font-weight: 600; } .rgroup .head .sub { flex: 1; }
+  .rgroup .scroll { max-height: 440px; overflow: auto; margin-top: 6px; }
+  .rgroup th { position: sticky; top: 0; background: var(--panel); }
+  .rgroup input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
+  .rgroup label { cursor: pointer; overflow-wrap: anywhere; }
+  .rgroup td.w { white-space: nowrap; text-align: right; }
+  #rbar { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); margin: 14px -16px -14px; padding: 12px 16px;
+          border-radius: 0 0 10px 10px; }
+  .player { width: min(1100px, 94vw); max-width: none; }
+  .player h3 { overflow-wrap: anywhere; }
+  .player video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: 6px; margin-bottom: 14px; }
 </style>
 </head>
 <body>
@@ -57,7 +69,7 @@
   <div class="notice" id="err" role="alert" hidden></div>
   <div class="notice good" id="done" role="status" hidden></div>
   <section class="panel">
-    <h2>Total</h2>
+    <h2>The tool's own files</h2>
     <div class="big" id="total">Measuring…</div>
     <div class="sub" id="totalsub"></div>
     <div class="stack" id="stack"></div>
@@ -66,6 +78,19 @@
       <span id="cleansub" class="sub"></span>
     </div>
     <div class="notice" id="unsure" style="margin-top:12px" hidden></div>
+  </section>
+
+  <section class="panel" id="recordings">
+    <h2>Recordings</h2>
+    <div class="big" id="rtotal">Looking…</div>
+    <div class="sub" id="rsub"></div>
+    <div class="notice" id="rtrouble" style="margin-top:12px" hidden></div>
+    <div id="rgroups"></div>
+    <p class="sub" id="rkept" style="margin:14px 0 0" hidden></p>
+    <div class="row" id="rbar" hidden>
+      <button class="b danger" id="rgo" onclick="askRecycle()" disabled>Move to the Recycle Bin…</button>
+      <span class="sub" id="rpicked" role="status"></span>
+    </div>
   </section>
 
   <section class="panel">
@@ -103,9 +128,16 @@
   <div class="row"><button class="b" onclick="closeModal()">Cancel</button><button class="b danger" id="mgo"></button></div>
 </div></div>
 
+<div class="modal" id="player"><div class="dialog player" role="dialog" aria-modal="true" aria-labelledby="pt">
+  <h3 id="pt"></h3>
+  <video id="pv" controls></video>
+  <div class="notice" id="pno" style="margin-bottom:14px" hidden>This browser can't play this recording. Show it in its folder, and open it there.</div>
+  <div class="row"><button class="b" id="pshow">Show in folder</button><button class="b" id="pclose" onclick="closePlayer()">Close</button></div>
+</div></div>
+
 <script src="/keys.js"></script>
 <script>
-Keys.list([{title: 'Disk use', keys: [['Esc', 'cancel the question that is open']]}]);
+Keys.list([{title: 'Disk use', keys: [['Esc', 'cancel the question, or close the video, that is open']]}]);
 const COLORS = {previews: '#4f8cff', cuts: '#b07cf0', mixes: '#3cc8cf', upload: '#f0b440', build: '#ef5b5b',
                 kills: '#3ccf7a', backups: '#8a8f98', other: '#5d6470', videos: '#e07b39'};
 let U = null;
@@ -135,6 +167,7 @@ function showError(msg) {
 }
 
 async function load() {
+  loadRecordings();
   try { U = await send('api/usage'); } catch (e) { return showError(e.message); }
   if (U.problem) { showError(U.problem); document.getElementById('total').textContent = 'Not measured'; return renderBackups(); }
   render();
@@ -216,6 +249,118 @@ function askRestore(name) {
     }, 'Go back');
 }
 
+// ---- recordings you're done with
+let RECS = null;
+const ticked = new Set();         // clip ids; empty when the page opens
+const recRows = () => RECS.groups.flatMap(g => g.rows);
+async function loadRecordings() {
+  let got;
+  try { got = await send('api/recordings'); } catch (e) { got = {problem: e.message}; }
+  if (got.problem) {              // the top of the page says what it is
+    RECS = null;
+    document.getElementById('rtotal').textContent = 'Not measured';
+    for (const id of ['rsub', 'rgroups']) document.getElementById(id).textContent = '';
+    for (const id of ['rtrouble', 'rkept', 'rbar']) document.getElementById(id).hidden = true;
+    return;
+  }
+  RECS = got;
+  const there = new Set(recRows().filter(r => !r.refused).map(r => r.id));
+  for (const id of ticked) if (!there.has(id)) ticked.delete(id);
+  renderRecordings();
+}
+function renderRecordings() {
+  const at = id => document.getElementById(id);
+  at('rtotal').textContent = `${count(RECS.recordings, 'recording')}, ${size(RECS.size)}`;
+  at('rsub').textContent = 'Those below can go to the Recycle Bin, if you want. Their kills, stats, corrections, stars and shorts stay. '
+    + 'Watch one first when you are not sure.';
+  const t = at('rtrouble');
+  t.hidden = !RECS.trouble.length;
+  t.innerHTML = `<b>Nothing is listed, to be safe.</b> It can't be told which recordings ${RECS.trouble.length === 1 ? 'this short needs' : 'these shorts need'}:`
+    + RECS.trouble.map(s => `<div><b>${esc(s.name)}</b>: ${esc(s.why)}</div>`).join('');
+  at('rgroups').innerHTML = RECS.trouble.length ? '' : RECS.groups.map(g => {
+    const can = g.rows.filter(r => !r.refused);
+    return `<div class="rgroup" data-recs="${g.key}">
+      <div class="head"><h3>${esc(g.label)}</h3>
+        <span class="sub">${g.rows.length ? `${count(g.rows.length, 'recording')}, ${size(g.rows.reduce((a, r) => a + r.size, 0))}: ` : 'none now: '}${esc(g.about)}</span>
+        ${can.length > 1 ? `<button class="b small" onclick="tickAll('${g.key}')"></button>` : ''}</div>
+      ${g.rows.length ? `<div class="scroll"><table>
+        <thead><tr><th></th><th>Recorded</th><th>Recording</th><th class="n">Kills</th><th class="n">Size</th><th></th></tr></thead>
+        <tbody>${g.rows.map(recRow).join('')}</tbody></table></div>` : ''}</div>`;
+  }).join('');
+  const k = at('rkept');
+  k.hidden = !RECS.kept.length || !!RECS.trouble.length;
+  k.textContent = 'Not listed: ' + RECS.kept.map(x => `${x.n} (${x.why})`).join(', ') + '.';
+  at('rbar').hidden = !recRows().some(r => !r.refused);
+  renderPicked();
+}
+const recRow = r => `
+  <tr data-clip="${esc(r.id)}">
+    <td><input type="checkbox" id="r-${esc(r.id)}" ${r.refused ? 'disabled' : ''} ${ticked.has(r.id) ? 'checked' : ''} onchange="tick(this)"></td>
+    <td style="white-space:nowrap">${r.recorded_at ? esc(when(r.recorded_at)) : ''}</td>
+    <td><label for="r-${esc(r.id)}">${esc(r.name)}<div class="sub">${esc(r.why)}</div></label>
+      ${r.refused ? `<div class="sub warn">Can't go: ${esc(r.refused)}</div>` : ''}</td>
+    <td class="n">${r.kills}</td><td class="n">${size(r.size)}</td>
+    <td class="w"><button class="b small" onclick="watchRec(this)">Watch</button></td></tr>`;
+const clipOf = el => el.closest('tr').dataset.clip;
+function tick(box) { ticked[box.checked ? 'add' : 'delete'](clipOf(box)); renderPicked(); }
+const canGo = key => RECS.groups.find(g => g.key === key).rows.filter(r => !r.refused);
+function tickAll(key) {
+  const rows = canGo(key), all = rows.every(r => ticked.has(r.id));
+  for (const r of rows) ticked[all ? 'delete' : 'add'](r.id);
+  renderRecordings();
+}
+function renderPicked() {
+  const rows = recRows().filter(r => ticked.has(r.id)), by = {};
+  for (const r of rows) by[r.drive] = (by[r.drive] || 0) + r.size;
+  // More than fits: Windows would delete the oldest things in the bin for good.
+  const full = Object.entries(by).filter(([d, n]) => RECS.drives[d] && RECS.drives[d].room != null && n > RECS.drives[d].room);
+  document.querySelectorAll('.rgroup .head button').forEach(b => {
+    b.textContent = canGo(b.closest('.rgroup').dataset.recs).every(r => ticked.has(r.id)) ? 'Untick all' : 'Tick all';
+  });
+  document.getElementById('rgo').disabled = !rows.length || full.length > 0 || RECS.busy;
+  const p = document.getElementById('rpicked');
+  p.classList.toggle('warn', full.length > 0);
+  p.textContent = RECS.busy ? 'Wait until analysis and builds have finished.'
+    : (rows.length ? `${count(rows.length, 'recording')} ticked, ${size(rows.reduce((a, r) => a + r.size, 0))}.` : 'Nothing is ticked.')
+    + full.map(([d]) => ` The Recycle Bin of ${d} has room for ${size(RECS.drives[d].room)}: tick less, empty it first, or make it bigger in its Properties.`).join('');
+}
+function askRecycle() {
+  const rows = recRows().filter(r => ticked.has(r.id)), bytes = size(rows.reduce((a, r) => a + r.size, 0));
+  const files = count(rows.length, 'file');
+  modal(`Move ${count(rows.length, 'recording')} to the Recycle Bin?`,
+    `<b>${files}, ${bytes}</b>. The space is free once you empty the Recycle Bin. Until then you can put them back from there; after that they are gone.`
+    + (rows.some(r => r.kills) ? '<br><br><b>A posted short may not build again without its recordings</b>, for example in another style. Videos that are built stay.' : ''),
+    async () => {
+      const r = await post('api/recycle', {clips: rows.map(x => x.id)});
+      const d = document.getElementById('done');
+      d.hidden = !r.moved.length;
+      d.textContent = `Moved ${count(r.moved.length, 'recording')}, ${size(r.moved.reduce((a, m) => a + m.size, 0))}, to the Recycle Bin.`;
+      showError(r.refused.length ? `Not moved: ` + r.refused.map(x => `${x.name}: ${x.why}`).join(' · ') : '');
+      (r.refused.length ? document.getElementById('err') : d).scrollIntoView({block: 'center'});
+    }, 'Move to the Recycle Bin');
+}
+function watchRec(btn) {
+  const id = clipOf(btn), r = recRows().find(x => x.id === id), v = document.getElementById('pv');
+  const no = bad => { v.hidden = bad; document.getElementById('pno').hidden = !bad; };
+  document.getElementById('pt').textContent = r.name;
+  no(false);
+  v.onerror = () => no(true);
+  v.onloadedmetadata = () => { if (!v.videoWidth) { v.pause(); no(true); } };      // only its sound can be played
+  v.src = `api/recording?clip=${encodeURIComponent(id)}`;
+  v.play().catch(() => {});
+  document.getElementById('pshow').onclick = () => post('/api/open-clip', {clip: id}).catch(e => { closePlayer(); showError(e.message); });
+  document.getElementById('player').classList.add('on');
+  document.getElementById('pclose').focus();
+}
+function closePlayer() {
+  const v = document.getElementById('pv');
+  v.onerror = null;
+  v.pause();
+  v.removeAttribute('src');
+  v.load();
+  document.getElementById('player').classList.remove('on');
+}
+
 function modal(title, html, go, label) {
   document.getElementById('mt').textContent = title;
   document.getElementById('mp').innerHTML = html;
@@ -244,7 +389,7 @@ function askVideo(name) {
     () => post('api/delete-video', {short: name}), 'Delete video');
 }
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closePlayer(); } });
 load();
 </script>
 </body>

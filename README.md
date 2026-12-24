@@ -183,7 +183,7 @@ This is for the home page: `python run.py` in a terminal analyzes right away.
 
 ## Automatic shorts
 
-An automation makes a short from a play session's best clips and builds it, ready to upload. To change something,
+An automation makes a short (or several) from a play session's best clips and builds it, ready to upload. To change something,
 open the short like any other and build it again. Make automations on the *Automatic shorts* page (top of the
 home page). Two examples are there to start with, switched off: tick *Run after each session* and save to use one, change
 it, or delete it.
@@ -203,6 +203,9 @@ it, or delete it.
   whole streak is one clip: its moments, one after the other, without the quiet time between them (more than
   `moment_gap`, 8 s, from one kill to the next). A fight that is in two recordings counts once.
 - **Order**: the best last, unless you pick another.
+- **Shorts**: one from each session, or up to 20. After the first it makes another from the clips that are left, as long as
+  there are enough for "at least". For a short of every great streak of the evening: a recipe for streaks, at most 1 clip, and
+  *Shorts* at 5, say. The best is in the first; the others are called "… 2", "… 3". They never share a clip, also when *Used before* is unticked.
 - **Not enough** clips for "at least": it makes nothing. Or it saves them up for the next session, until there is enough.
 - **Used before**: it leaves out clips that are in another short, also one you made yourself. Untick it to allow them.
 - **Style**: the recipe's, or another.
@@ -214,14 +217,19 @@ A streak is left out as a whole when a part of it is used.
 Below the form, the page tries the automation on your last 8 sessions as you change it: which clips, how long, or why
 it would have made nothing. *Make* makes that short now; *Run on last session now* does so for the last one.
 
+**Your earlier sessions**: *Run on all sessions…* runs the automation on every session that it has made nothing from yet, the
+oldest first, also those from before you had it. It first says how many shorts that makes, and does nothing until you agree. The
+builds go one after the other: they stop while you play, and go on the next time the tool starts. A session is left alone once it
+has given a short, also when you have deleted that. With several automations, start with the top one: a clip that one takes isn't used again.
+
 **When they run**: 20 minutes after you closed the game and your last recording ended, once the new clips are analyzed, as long as the tool is
 open. If it was closed, they run the next time it starts, for the last session only. A session is clips less than 3 hours
 apart, as on the *Stats* page. *Run after each session* switches one off. A recipe with certain weapons waits until the
 session's kills have their weapon names; those below it don't wait for it.
 
 **When you play on** in the same session, they run again, and a short is made again if there is something better. The one
-it replaces goes to the Recycle Bin. One that you changed, renamed, exported, marked as posted or
-started a sequel from stays, and you may get a second.
+it replaces goes to the Recycle Bin. With several shorts, those whose clips are still among the best stay as they are. One that
+you changed, renamed, exported, marked as posted or started a sequel from stays too, and you may get one more.
 
 ## On your phone
 
@@ -244,7 +252,7 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 - **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
   to tap on yours) and copy the title and description. Tap either to change it: that is kept with the short, also
   after a new build, and *Use the suggested title* (or *description*) goes back. *Change how it looks* opens the look of this short again.
-  Below that is the thumbnail, with the PC's options (of the fonts, the included ones). *Save thumbnail*, or *Make the
+  Below that is the thumbnail, with the PC's options (of the fonts, the included ones) and the strip to pick its frame on. *Save thumbnail*, or *Make the
   picture* on an iPhone, puts it on the phone, and the page says how to set it in the YouTube Studio app.
 - **Sequel**, under the built video: a new short from the moments this one left over, as [on the PC](#sequels), but it
   keeps this short's look. Once there is one, it's *Open friday 2* there. In the list, hold a short for the same.
@@ -537,7 +545,7 @@ containing:
 - `skipped.txt`: rejected moment ids.
 - `used.txt`: only in a [sequel](#sequels), the moments the shorts before it used.
 - `style.yaml`: this short's own changes to its style, once you make any (see [Reviewing](#reviewing)).
-- `thumbnail.json`, `upload.json`: the text on its thumbnail, and the title, description and tags you
+- `thumbnail.json`, `upload.json`: the text on its thumbnail and the frame you picked, and the title, description and tags you
   changed, once you do.
 - `posted.json`: once you mark it as posted, the date and the link.
 - `auto.json`: in an [automatic short](#automatic-shorts), which automation made it, from which session.
@@ -664,13 +672,16 @@ the short (`upload.json` in its folder), also after a new build, until *Suggest 
 suggestions again; what you left alone follows the new video. Below them is
 the thumbnail, and *Open YouTube Studio* to upload. The tool doesn't upload for you.
 
-**Thumbnail**: the biggest moment's last kill in the built video, with text over it. The text
+**Thumbnail**: the biggest moment's last kill in the built video, with text over it. For another frame, drag along
+the strip under it, where red marks are the kills; ◀ and ▶ (or the arrow keys) move a little at a time, and *Suggested
+frame* goes back. The frame you pick stays the same one after a new build, also when you move or trim cuts; if its
+part is cut out, the thumbnail is the suggested one again. An intro and outro aren't on the strip. The text
 starts as the short's name; change it (Enter starts a new line, long lines wrap), or empty it
 for no text. Pick its font (*More fonts from this PC…*, at the end of the list, adds the ones
 installed on your PC, in Edge and Chrome, after the browser asks once), size, color, background color and opacity (all the way left: no
 background), and position: top, middle or bottom. *Save thumbnail* downloads what you see as a
 JPEG in the size YouTube recommends: 2160 x 3840 for a Short, 3840 x 2160 for a video on its side (a square one
-stays square). It's enlarged to that when the video is smaller, so it's no sharper than the video. The text and look are kept with the short (`thumbnail.json` in its
+stays square). It's enlarged to that when the video is smaller, so it's no sharper than the video. The text, look and frame are kept with the short (`thumbnail.json` in its
 folder), and a new short starts with the look you used last on the PC. The text is only on the thumbnail,
 not in the video.
 
@@ -877,6 +888,28 @@ runs.
 A short's built video can be deleted on its own (*Delete video*) while the short can be built
 again: every cut's clip is there or its cut is rendered. The short stays, and its page builds
 the video again when you want it, for example after uploading one you won't change.
+
+### Recordings you're done with
+
+The page also says what your recordings take, and lists those that can go: the ones without kills, and the
+ones whose moments are all in a short you marked as posted, or skipped in a short. Nothing is ticked for
+you. *Watch* plays one (or shows it in its folder, when the browser can't play it), and *Move to the
+Recycle Bin…* asks first.
+
+Never listed: a recording with a starred moment, with kills still to name or check, with a moment that is
+still to pick, or that a short which isn't posted has in its cut list; one that isn't fully analyzed, can't
+be read, is still being written, or is used by a style (as an intro, say). While a short that isn't posted
+can't be read, nothing is listed. Everything is checked again when you move them, and not while analysis or
+a build runs.
+
+They only go to the Recycle Bin. Windows deletes a file for good, without asking, on a network drive or USB
+stick, when it's bigger than the bin can hold, or when the bin is switched off. The page refuses those and says why,
+and so it does when the bin hasn't enough room left: Windows would then delete the oldest things in it. The
+space is free once you empty the bin.
+
+Kills, stats, corrections, stars and shorts stay. A posted short may not build again without its
+recordings, for example in another style. A recording you put back from the Recycle Bin is the same clip
+again, with everything it had.
 
 ## Backups
 

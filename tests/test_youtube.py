@@ -554,6 +554,7 @@ def test_what_waits_for_an_upload(signed_in, slow_builds, monkeypatch):  # noqa:
     for code, got in (api("short/a/api/build"), api("api/delete-short", short="a"), api("api/rename-short", short="a", name="b"),
                       api("disk/api/delete-video", short="a")):
         assert code == 409 and "being uploaded to YouTube" in got["error"]
+    assert api("disk/api/recycle", clips=["x"]) == (409, {"error": "Wait until the upload to YouTube has finished"})
     for p in ("disk/api/clean", "disk/api/restore", "weapons/api/undo"):
         assert api(p) == (409, {"error": "Wait until the upload to YouTube has finished"})
     assert signed_in.account_do("sign-out")[0] == 409 and signed_in.google.grants

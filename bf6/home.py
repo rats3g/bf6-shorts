@@ -7,7 +7,8 @@ One local server (standard library only) for every page:
   /weapons/        renaming and merging weapons (web/weapons.html, bf6/rename.py)
   /presets/        making and editing recipes and styles (web/presets.html, bf6/presets.py)
   /auto/           automations, which make shorts by themselves (web/auto.html, bf6/auto.py)
-  /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py)
+  /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py); recordings
+                   you're done with (bf6/recordings.py)
   (uploading a short to YouTube, from its review page: bf6/youtube.py, hidden unless a Google client file is there)
 The home page also asks for the clip folders and the player's name (bf6/settings.py).
 The phone page is another server (bf6/phone.py), which this one switches on and off.
@@ -51,6 +52,7 @@ from . import notify as N
 from . import phone as PH
 from . import pipeline as P
 from . import presets as PR
+from . import recordings as RC
 from . import rename as RN
 from . import review as RV
 from . import settings as SE
@@ -784,13 +786,29 @@ AUTO = AU.Runner(WATCH, busy=lambda: bool(analysis_running()), ready=lambda: WAT
 
 
 def run_automation(data: dict) -> dict:
-    """Runs one automation on a session (default: the last), and builds the short right away."""
+    """Runs one automation on a session (default: the last), and builds what it made right away."""
     if JOBS.running("update") or JOBS.blocked:       # before it is made
         raise Refused(JOBS.blocked or "Updating; wait until it's done")
     got = AU.run_by_hand(data.get("id"), data.get("session"), replace_short, data.get("from"))
-    if got["new"]:
-        start_build(got["short"])
-    return {**got, "url": f"/short/{quote(got['short'])}/" if got["short"] else None}
+    for r in (got, *got["more"]):
+        if r["new"]:
+            start_build(r["short"])
+        r["url"] = f"/short/{quote(r['short'])}/" if r["short"] else None
+    return got
+
+
+def run_automation_on_all(data: dict) -> dict:
+    """Runs one automation on every session it has made nothing of yet. "count": only says what that would make. Its
+    builds can take hours: they wait for the game, and go on at the next start, as those after a session."""
+    if data.get("count"):
+        return AU.count_all(data)
+    if JOBS.running("update") or JOBS.blocked:
+        raise Refused(JOBS.blocked or "Updating; wait until it's done")
+    got = AU.run_all(data.get("id"), queue=AUTO.auto)
+    if not AUTO.auto:
+        for name in got["shorts"]:
+            start_build(name)
+    return got
 
 
 def export_kind(data: dict) -> str:
@@ -894,6 +912,20 @@ def clean_disk() -> dict:
     with JOBS.lock:
         JOBS.quiet()
         return D.clean()
+
+
+def recycle_recordings(clips) -> dict:
+    """Moves recordings to the Recycle Bin, by their clip ids (recordings.move). Not while analysis or a build runs,
+    and with the shorts, automations and data files held: nothing can start to need one meanwhile."""
+    if not isinstance(clips, list) or not clips or not all(isinstance(c, str) for c in clips):
+        raise Refused("Send a list of clips")
+    with AU.resting(), JOBS.lock:
+        JOBS.quiet()
+        with RV.changing():
+            got = RC.move(clips)
+    for m in got["moved"]:
+        WATCH.seen.pop(m["path"], None)      # put back from the bin, it's looked at like a new one
+    return got
 
 
 def delete_video(name) -> dict:
@@ -1167,7 +1199,7 @@ class Handler(Replies):
         if path == "/disk":
             return self._redirect("/disk/")
         if path.startswith("/disk/"):
-            return self._disk(method, path[len("/disk"):], data)
+            return self._disk(method, path[len("/disk"):], q, data)
         if path == "/auto":
             return self._redirect("/auto/")
         if path.startswith("/auto/"):
@@ -1290,6 +1322,9 @@ class Handler(Replies):
             if rest == "/api/thumbnail.jpg":
                 got = UP.thumbnail(name)
                 return self._file(got[0]) if got else self._json({"error": "No frame to take a thumbnail from"}, 404)
+            if rest == "/api/strip.jpg":
+                f = UP.strip(name)
+                return self._file(f) if f else self._json({"error": "No frames to show"}, 404)
             if rest == "/api/mix":
                 picked = [int(n) for n in (q.get("tracks") or "1").split(",") if n.strip().isdigit()]
                 try:
@@ -1381,7 +1416,7 @@ class Handler(Replies):
         self._json({"error": "not found"}, 404)
 
     # -- disk use
-    def _disk(self, method, rest, data):
+    def _disk(self, method, rest, q, data):
         if method == "GET":
             if rest in ("/", "/index.html"):
                 return self._file(WEB / "disk.html")
@@ -1393,6 +1428,17 @@ class Handler(Replies):
                 got["busy"] = JOBS.running()
                 got["backups"] = [{k: v for k, v in b.items() if k != "content"} for b in BK.listing()]
                 return self._json(got)
+            if rest == "/api/recordings":
+                try:
+                    got = RC.listing()
+                except SystemExit as e:
+                    got = {"problem": str(e.code)}
+                return self._json({**got, "busy": JOBS.running()})
+            if rest == "/api/recording":       # to watch it: only one of the clip list
+                f = RC.file_of(q.get("clip"))
+                return self._file(f) if f else self._json({"error": "That recording is gone"}, 404)
+        elif rest == "/api/recycle":
+            return self._json(recycle_recordings(data.get("clips")))
         elif rest == "/api/clean":
             return self._json(clean_disk())
         elif rest == "/api/restore":
@@ -1444,6 +1490,8 @@ class Handler(Replies):
             return self._json({"sessions": AU.preview(data)})
         elif rest == "/api/run":
             return self._json(run_automation(data))
+        elif rest == "/api/run_all":
+            return self._json(run_automation_on_all(data))
         self._json({"error": "not found"}, 404)
 
     # -- recipes and styles
