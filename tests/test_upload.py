@@ -295,6 +295,44 @@ def test_changed_text_is_kept_until_the_suggestions_are_asked_for_again(short):
     assert texts("t") == {k: new[k] for k in first}
 
 
+def test_a_picked_frame_stays_the_same_one(short):
+    auto = U.thumbnail_time("s")
+    f = U.frames_view("s")
+    assert (f["start"], f["end"], f["own"]) == (0, 12, False)                    # 5 s of the triple, 7 s of the quad
+    assert f["kills"] == [2, 2.5, 3, 7, 8, 9, 10] and f["at"] == pytest.approx(10 + U.AFTER_KILL)
+    assert [(c["moment"], c["start"], c["in"], c["out"]) for c in f["cuts"]] == [("c1_1500", 0, 13, 18), ("c1_1000", 5, 8, 15)]
+
+    U.save_thumbnail_text("s", {"text": "Hi", "frame": {"moment": "c1_1500", "t": 14.5}})
+    assert U.thumbnail_time("s") == ("clip", 14.5)
+    assert (U.frames_view("s")["at"], U.frames_view("s")["own"]) == (1.5, True)
+    U.save_thumbnail_text("s", {"size": 200})                                    # the look alone: the frame stays
+    assert U.thumbnail_time("s") == ("clip", 14.5) and "frame" not in json.loads(U.LAST_LOOK.read_text(encoding="utf-8"))
+
+    # Moved, trimmed and built, behind an intro of 2 s: the same picture, now in the video.
+    cuts = [{"moment_id": "c1_1000", "in": 8, "out": 15}, {"moment_id": "c1_1500", "in": 14, "out": 18}]
+    R.save_cutlist("s", cuts)
+    assert U.frames_view("s")["at"] == 7.5
+    R.video("s").write_bytes(b"video")
+    B.write_timeline("s", R.load_short("s")["cutlist"], [2, 8.5])                 # half a second of transition
+    assert U.thumbnail_time("s") == ("video", 9.0)
+    f = U.frames_view("s")
+    assert (f["start"], f["end"], f["at"]) == (2, 12.5, 9.0)
+
+    # Trimmed out: the suggested one, until the cut has it again.
+    R.video("s").unlink()
+    R.save_cutlist("s", [cuts[0], {**cuts[1], "in": 15}])
+    assert U.thumbnail_time("s") == auto and not U.frames_view("s")["own"]
+    R.save_cutlist("s", cuts)
+    assert U.thumbnail_time("s") == ("clip", 14.5)
+
+    for bad in ("x", 5, {}, {"moment": "c1_1500"}, {"moment": "c1_1500", "t": "15"}, {"moment": "c1_1500", "t": True}, {"moment": "c1_1500", "t": float("nan")},
+                {"moment": "nope", "t": 14.5}, {"moment": "c1_1500", "t": 3}):       # the last two: not in the short
+        U.save_thumbnail_text("s", {"frame": bad})
+        assert U.thumbnail_time("s") == ("clip", 14.5), bad
+    U.save_thumbnail_text("s", {"frame": None})
+    assert U.thumbnail_time("s") == auto and "frame" not in json.loads((short / "thumbnail.json").read_text(encoding="utf-8"))
+
+
 def test_every_font_is_shipped_with_its_license():
     for f in U.FONTS:
         stem = f.lower().replace(" ", "-")
@@ -323,7 +361,18 @@ def test_thumbnail_from_the_clip_then_from_the_built_video(short):
     s = U.for_short("s")
     assert s["thumbnail_from"] == "video" and s["from_video"] is True
 
+    # The strip: ten frames side by side, made again only when what it shows changed.
+    strip = U.strip("s")
+    assert size(strip) == (U.TILES * U.TILE[0], U.TILE[1])
+    made = strip.stat().st_mtime_ns
+    assert U.strip("s").stat().st_mtime_ns == made
+    v = U.frames_view("s")["v"]
+    U.save_thumbnail_text("s", {"frame": {"moment": "c1_1500", "t": 14.5}})
+    assert U.frames_view("s")["v"] == v and U.thumbnail_time("s") == ("video", 1.5)
+    U.save_thumbnail_text("s", {"frame": None})
+
     # A video built again without a timeline (an older version): back to the clip.
     ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30:duration=11", "-c:v", "libx264",
            "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(R.video("s")))
     assert U.thumbnail("s")[1] == "clip"
+    assert U.frames_view("s")["v"] != v and size(U.strip("s")) == (U.TILES * U.TILE[0], U.TILE[1])     # from the recordings

@@ -134,6 +134,7 @@ Windows paths and Edge above and below:
   `.ttf` (fontTools, `flavor = None`) for ffmpeg, whose Windows build crashes on a `.woff2`.
 - `web/thumb.js` draws the thumbnail for the review page and the phone page (`web/phone-thumb.js`): laid out on 1080 wide,
   shown at that, saved at YouTube's recommended size (`Thumb.size`). No inline handlers and one global name, as style.js.
+  Its `Thumb.strip` picks the frame on both pages; the frame is a moment and a time in its clip (`upload.own_frame`), never a time in the video.
 - A setting added to the title card, counter or watermark goes in `looks.ADDED` with its default, or every
   cut rendered in a style that has it written out gets another name (tests/test_looks.py pins the names).
 - `web/recipe.js` has the recipe fields that the presets page and the review page's *Change…* panel

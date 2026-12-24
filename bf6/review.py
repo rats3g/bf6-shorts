@@ -251,7 +251,8 @@ def post(name: str, action: str, data: dict) -> dict:
         elif action == "picks":     # the cut list and what was skipped stay as they are
             PR.save_picks(name, data.get("data"))
         elif action == "thumbnail-text":
-            return UP.save_thumbnail_text(name, data)
+            look = UP.save_thumbnail_text(name, data)
+            return {**look, **UP.thumbnail_view(name)} if "frame" in data else look
         elif action == "upload-text":
             return {"ok": True, "own": UP.save_text(name, data)}
         elif action == "style_changes":

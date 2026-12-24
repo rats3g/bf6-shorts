@@ -595,6 +595,54 @@ def test_the_thumbnail(tool, page: Page, phone: Page):
     wait_until(lambda: kept()["text"] == "Later", what="the text")
 
 
+def test_picking_the_thumbnails_frame(tool, page: Page, phone: Page):
+    m, f = phone, tool.short / "thumbnail.json"
+    with_video(tool)
+    kept = lambda: json.loads(f.read_text(encoding="utf-8")).get("frame") if f.exists() else None  # noqa: E731
+    page.goto(tool.url + "short/demo/#video")
+    expect(page.locator("#upthumbsub")).to_contain_text("the biggest moment's last kill")
+    open_short(m, "video")
+    at, save = m.get_by_role("slider", name="Frame"), m.locator("#th-save")
+    expect(save).to_be_enabled()
+    expect(m.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080)
+    strip = m.locator(".fstrip")
+    strip.scroll_into_view_if_needed()
+    box = strip.bounding_box()
+    assert at.bounding_box()["height"] == pytest.approx(box["height"] + 8, abs=1)          # the bar is as tall as the strip
+    assert box["height"] >= 44 and box["x"] >= 0 and box["x"] + box["width"] <= m.viewport_size["width"]
+    drawn = lambda: m.evaluate("$('th-canvas').toDataURL()")  # noqa: E731
+    before = drawn()
+    # A finger that scrolls the page over the strip picks nothing; a tap anywhere does.
+    m.evaluate("""() => { const s = document.querySelector('.fstrip'), b = s.getBoundingClientRect(), x = b.left + 9, y = b.top + 9;
+        s.setPointerCapture = () => {};
+        for (const [t, dy] of [['down', 0], ['move', 3], ['cancel', 3], ['move', 9]])
+          s.dispatchEvent(new PointerEvent('pointer' + t, {pointerId: 7, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y + dy, bubbles: true, cancelable: true}));
+        delete s.setPointerCapture; }""")
+    expect(m.locator("#th-says")).to_have_text("")
+    expect(m.locator("#th-from")).to_have_text("The biggest moment's last kill")
+    strip.tap(position={"x": box["width"] * 0.2, "y": box["height"] / 2})
+    expect(m.locator("#th-from")).to_have_text("The frame you picked")
+    expect(m.locator("#th-says")).to_have_text("Saved")
+    wait_until(lambda: drawn() != before, what="the picture to follow")
+    expect(save).to_be_enabled()
+    was = kept()["t"]
+    for _ in range(3):                                                      # quickly: the last one counts
+        m.get_by_role("button", name="A little later").tap()
+    expect(save).to_be_disabled()                                           # not the picture of before by mistake
+    wait_until(lambda: abs(kept()["t"] - was - 0.15) < 0.01, what="the frame")
+    expect(save).to_be_enabled()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")               # the PC's page, left open, follows
+    expect(page.locator("#upthumbsub")).to_contain_text("the frame you picked")
+
+    # Its cut is taken out on the PC meanwhile: the phone says so, and shows the suggested one.
+    cut = call(tool.url + "short/demo/api/state")[1]["cutlist"][0]
+    call(tool.url + "short/demo/api/cutlist", {"items": [{**cut, "out": cut["in"] + 0.5}]})
+    m.get_by_role("button", name="A little later").tap()
+    expect(m.locator("#problem")).to_contain_text("isn't in it any more")
+    expect(m.locator("#th-from")).to_have_text("The biggest moment's last kill")
+    expect(save).to_be_enabled()
+
+
 def test_a_thumbnail_in_a_font_of_the_pc(tool, phones):
     with_video(tool)
     call(tool.url + "short/demo/api/thumbnail-text", {"font": "Nope Sans", "face": "NopeSans-Bold"})
@@ -654,6 +702,8 @@ def test_it_fits_common_phones(tool, phones, size):
         assert m.evaluate(fits)
     expect(m.locator("#th-save")).to_be_enabled()
     assert m.evaluate(fits)
+    m.locator(".fstrip").tap()                                    # a frame picked: the button to go back is there too
+    expect(m.get_by_role("button", name="Suggested frame")).to_be_visible()
     for el in m.locator("#th-body :is(canvas, textarea, select, input, button)").all():
         box = el.bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["width"] >= 44

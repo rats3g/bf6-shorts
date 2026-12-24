@@ -138,7 +138,7 @@ def classify(p: Path, facts: Facts) -> tuple[str, str]:
         return "cuts", "unused"          # old cuts, .part files, drawtext text (written for each render)
     if top == "mix" and len(rel) == 2:
         return "mixes", "unused" if partial else facts.moment_state(name.rsplit("_", 1)[0], needs_cut=True)
-    if top == "upload" and len(rel) == 2:
+    if top == "upload" and (len(rel) == 2 or len(rel) == 3 and rel[1] == "strip"):      # upload.STRIPS
         return "upload", "used" if p.stem in facts.shorts and not partial else "unused"
     if top == "build":
         return "build", "unused"
