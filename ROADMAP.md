@@ -427,31 +427,45 @@ high with the 4K style.
 your microphone in yellow, the voice chat in blue, say. All on the PC: nothing is sent anywhere.
 
 - **Tracks.** Tick which tracks get subtitles, by their name as `audio_tracks` does ("Mic", "Discord"), each with a color and a place of its
-  own, so two people talking at once are two lines that don't jump. At first only tracks that are in the cut's sound. Everyone in a
-  voice chat is on one track and gets one color: telling them apart isn't part of this. A recording with a single track gives one color
-  and more mistakes, as the game is in it too. **First of all:** look whether the owner's own recordings have the microphone on its own track.
+  own, so two people talking at once are two lines that don't jump. The owner will record the voice on a track of its own, so a mixed
+  track isn't a goal. Everyone in a voice chat is on one track and gets one color: telling them apart isn't part of this.
 - **Correcting.** *Make subtitles* on the review page, for a cut or the whole short; then a list beside the cut with time, color and text, to
   correct, move or remove. Corrections are kept with the short, also after a new build. A switch in the style makes them in automatic shorts.
 - **Look.** Font, size and position in the style's form, above what YouTube puts at the bottom, live in the preview. Long lines wrap.
 
-**Checked**, with made-up squad talk by generated voices on two tracks and the `base` model (60 MB, MIT license), not yet with real voice chat:
-- 22 s of a track took 1.6 s. The `small` model (190 MB) took three times as long and was no better here.
-- With silence around it, a line said from 2.0 to 3.8 s got the time 0.0 to 9.1 s, and "a quad" became "acquired". Cutting the track into its
-  spoken pieces first put every line within 0.2 s of its place and got "quad" right, at 1.6 s per piece. So that step is a must.
-- A short list of game words given to the model turned "God him" into "Got him". The weapon names could go in it too.
-- Drawing them added about 0.1 s per second of video.
+**Which model.** Suggested: Parakeet Ultra, Moondream's further training of an NVIDIA Parakeet. The owner knows Parakeet Unified and Whisper Turbo.
+Both users have a 16 GB NVIDIA card; without a card the Parakeets are still quick. Measured on 325 s of real people talking in meetings on
+headsets (AMI, 890 words), on 4 processor cores and no graphics card, all in the same program (8-bit models):
 
-**How:** the ffmpeg that ships has a [`whisper` filter](https://ffmpeg.org/ffmpeg-filters.html#whisper-1) with a voice detector
-(`vad_model`, 1 MB more), a line length (`max_len`), any language and JSON with times, but no way to give it words. Try it first, on Windows;
-whisper.cpp's own program is the way out if the words matter. The model is downloaded at first use, with its checksum. Draw with
-`drawtext`, as the other texts: fonts, colors and the preview are there (P27). ffmpeg's subtitle filter (`ass`) could light up each word
-as it's said, but it takes another font without a word when the name is off (our Montserrat calls itself "Montserrat Thin"), and reads every
-file in a font folder, the `.woff2` ones that crash the Windows ffmpeg too: it needs a folder with only the font used.
+| | Download | Wrong words | 25 s of talk took | Languages |
+|---|---|---|---|---|
+| Whisper base (60 MB in ffmpeg's format) | 85 MB | 17.0% | 1.5 s | 99 |
+| Whisper Turbo | 886 MB | 12.8% | 16.9 s | 99 |
+| Parakeet Unified | 731 MB | 11.1% | 2.9 s | English |
+| **[Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)** (CC BY 4.0: name its makers) | 740 MB | **9.3%** | **2.6 s** | 25, European |
+
+With 890 words, a point or two between models can be chance.
+
+The [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard) has them in the same order: on average
+Whisper Turbo 7.8% and Parakeet Ultra 5.3%, and NVIDIA [gives 5.9%](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) for Parakeet
+Unified on its tests. Not measured: a graphics card, and real voice chat with game words.
+
+**When a line is said** matters as much. On made-up squad talk with silence in between, Parakeet Ultra began each line 0.1 to 0.4 s early
+and Unified 0.3 to 0.6 s late; both Whisper models put lines up to 5 s early or let them stand for 11 s too long. So take the start from the sound's level, or cut the track into its spoken
+pieces first, whichever model it is.
+
+**How:** ffmpeg's own [`whisper` filter](https://ffmpeg.org/ffmpeg-filters.html#whisper-1) runs any Whisper model, Turbo too, and the build
+that ships can use the graphics card for it (Vulkan), but it can't run Parakeet. [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)
+(MIT) runs both: its Windows library is 18 MB, with Vulkan, and gives a time for every word. Try it first, on the owner's PC. The model is
+downloaded at first use, with its checksum. Whisper Turbo stays the choice for a language Parakeet lacks. Draw with `drawtext`, as the other texts: fonts, colors and the preview are there (P27). ffmpeg's
+subtitle filter (`ass`) could light up each word as it's said, but it takes another font without a word when the name is off (our Montserrat calls
+itself "Montserrat Thin"), and reads every file in a font folder, the `.woff2` ones that crash the Windows ffmpeg too: it needs a folder with
+only the font used. Drawing added about 0.1 s per second of video.
 YouTube [asks no AI label](https://support.google.com/youtube/answer/14328491) for making captions. What friends say in a voice chat ends up in a
 public video: the page should say so once.
-**Where:** a new `bf6/speech.py` (tracks from `audio.py`, results in `work/`), a file in the short's folder (`backup.SHORT_HAND`,
-`auto.untouched`), `build.cut_filters` and `cut_file` (only when there are subtitles), `web/style.js`, `review.html`, `disk.py`. **Size** L.
-**Complexity** high. **Risk** low: an option, off by default. **Value** high with a microphone or voice chat on a track of its own, else little.
+**Where:** a new `bf6/speech.py` (tracks from `audio.py`, results in `work/`; never while the game runs), a file in the short's folder
+(`backup.SHORT_HAND`, `auto.untouched`), `build.cut_filters` and `cut_file` (only when there are subtitles), `web/style.js`, `review.html`,
+`disk.py`. **Size** L. **Complexity** high. **Risk** low: an option, off by default. **Value** high with a voice on a track of its own, else little.
 
 ![Two subtitles at once, a color per track](docs/ideas/subtitles-by-track.jpg)
 
@@ -469,21 +483,23 @@ Can't be tried here, only on Windows. **Where:** a shortcut in the Startup folde
 speaks. *Read aloud* beside the cut's own text (P8), or a text that is only heard; voice and speed in the style, and a button to listen
 before building. Made on the PC, and only again when the text or the voice changes.
 
-Which voice, the choice to make first:
+Which voice, the choice to make first. The owner found Kokoro too robotic, so it is out; both users have a 16 GB NVIDIA card:
 
-| | Sound, as others describe it | To download | License | |
+| | Good at | Graphics memory | License | |
 |---|---|---|---|---|
-| [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) | natural | about 120 MB | model Apache 2.0: free to use and publish | **suggested**; 54 voices, 28 of them English |
-| Windows' own voices | plainer | nothing | unclear for published videos | to try on the owner's PC |
-| [Piper](https://github.com/OHF-Voice/piper1-gpl) | in between | 35 MB and a voice | GPL-3.0 since its move | |
-| ffmpeg's `flite` | an old robot | nothing, it ships already | not looked up | only as a joke |
-| online services | the best | nothing | an account, often paid | sends the text away: not for this tool |
+| [Qwen3-TTS 1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) | told in words how to say it ("excited, shouting to friends") | about 6 GB, others say | Apache 2.0 | **suggested**; 9 voices |
+| [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) | `[laugh]`, `[chuckle]` in the text | less | MIT | quickest here; marks its sound as generated, not audibly |
+| [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) | a voice made from a description | about 8 GB | Apache 2.0 | not tried |
+| [Higgs TTS 3](https://huggingface.co/bosonai/higgs-tts-3-4b) | many emotions | not looked up | free for creators who credit it, not in a product | not tried |
+| [Fish Audio Drama 3](https://huggingface.co/fishaudio/drama-3) | first in blind listening tests | about 24 GB at its smallest | its own | doesn't fit the cards |
 
-**Checked:** Kokoro made 8.9 s of speech in 4.4 s, without a graphics card, and speech to text (P45) understood nearly every word of it. ffmpeg
-lowered the game while the voice spoke (`sidechaincompress`), by 16 dB with the first settings tried; less will sound better. How natural the
-voices sound is for the owner to judge. Windows' voices, Piper and `flite` were only read about.
-**To watch:** the usual Kokoro package needs `phonemizer`, which is GPL, while this tool is MIT: keep that in a program of its own, as ffmpeg
-is, or do without it. A text that takes longer to say than the cut lasts: say so while typing. The voice goes in before the loudness is
+**Checked:** on 4 processor cores without a graphics card, Qwen3-TTS took 6 to 7 s per second of speech and Chatterbox Turbo 2 to 3 s once
+warm. ffmpeg lowered the game while a voice spoke (`sidechaincompress`), by 16 dB with the first settings tried; less will sound better. The owner has
+samples of both to choose from. Blind tests ([Artificial Analysis](https://artificialanalysis.ai/text-to-speech/leaderboard/provider-voice/open-weights))
+put the older Chatterbox below Kokoro and don't list Qwen3-TTS: go by ear.
+**How:** both come as Python packages of 1.5 GB: far too much to ship. [audio.cpp](https://github.com/0xShug0/audio.cpp) (Apache 2.0) runs both on
+Windows, with NVIDIA cards, from a 2.8 GB file for Qwen3-TTS. Not tried yet. It runs Whisper Turbo and an older Parakeet too, so it could serve P45.
+**To watch:** A text that takes longer to say than the cut lasts: say so while typing. The voice goes in before the loudness is
 set. YouTube [wants a label](https://support.google.com/youtube/answer/14328491) for realistic AI content, such as a real person appearing to
 say what they didn't; it names neither game videos with a generated voice nor general voices, except that your own cloned voice and game
 footage need none. So no cloning of other people's voices, and a line about it in the upload help.
