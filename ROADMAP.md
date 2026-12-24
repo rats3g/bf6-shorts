@@ -384,13 +384,11 @@ later on, is still tried again by every analysis.
   Tested in Chrome at common phone sizes; saving it (holding the picture on an iPhone, the download on Android)
   not yet on a real phone. Not done: the PC's own fonts there; a frame from the recording where that is sharper than the video.
 
-## Proposed (2026-12-24, not decided yet)
+## Picked (2026-12-24)
 
-Only ideas for new features, found by using the pages on test clips; nothing here is agreed. Most useful first. Size, complexity
-and risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips. "Real clips" are the 24
-regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Times were measured on a 4-core cloud machine, on test patterns.
-
-### Top 10
+The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). None is built yet. Size, complexity and
+risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
+are the 24 regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Times were measured on a 4-core cloud machine, on test patterns.
 
 **P34. Leave out the quiet parts.** A button in the cut editor takes out what is more than 1 s after a kill and 1.5 s before the
 next, and puts it back. A switch in a recipe does it for every cut you accept, and so for automatic shorts. Today that is *Split
@@ -404,55 +402,6 @@ penta in five parts would be five cards, and four fit on the screen.
 **Risk** medium: everything that takes a cut for one row with a moment's id. **Value** high.
 
 ![Five kills in 25 seconds, and in 15](docs/ideas/leave-out-quiet-parts.jpg)
-
-**P35. Make it fit.** Beside the length of the cut list: pick 3:00, 1:00 or another length, see what it takes, and trim every cut at
-once. First the quiet parts (P34), then the seconds before the first and after the last kill, evenly, to no less than 1 s before and
-0.5 s after; if that isn't enough it names the smallest moments to drop. One *Undo*.
-**Checked:** accepting the first 14 test moments gave 3:59, "over the 3:00 Shorts limit", and the only way down is cut by cut. With
-this all 14 stay, at 2:59. In the real clips 38% of a multi-kill's seconds are those before and after the kills.
-**Where:** `review.html` (`renderTotal`), a function beside `shorts.length`. **Size** M. **Complexity** medium. **Risk** low.
-**Value** high. After P34.
-
-![14 cuts of 3:59 made to fit in 2:59](docs/ideas/make-it-fit.jpg)
-
-**P36. Pick the thumbnail's frame.** A strip of the short under the thumbnail, the kills marked, to drag along; on the phone too.
-**Checked:** it is always 0.3 s after the biggest moment's last kill (`upload.thumbnail_source`), and neither page can change that. A
-muzzle flash or a menu there means no usable thumbnail from the tool.
-**Where:** `upload.thumbnail_source`, `checked_look` and `thumbnail.json` (kept as a moment and a time, so a new build keeps the
-frame), `review.html`, `web/phone-thumb.js`. **Size** S. **Complexity** low. **Risk** low. **Value** high.
-
-![A strip of frames under the thumbnail](docs/ideas/pick-the-thumbnail-frame.jpg)
-
-**P37. Undo every change to the cut list.** `Ctrl+Z` also takes back trims, order, transitions, audio and texts, one step at a time,
-as the phone's *Undo* does.
-**Checked:** after moving In by 7 s and after moving a cut down, `Ctrl+Z` changed nothing. A handle dragged by mistake is only fixed
-by *Reset*, which also drops the trim you had.
-**Where:** `review.html` (`offerUndo`, `undoLast`, `saveCut`: keep the cut lists as they were), its `Keys.list`. **Size** S.
-**Complexity** medium. **Risk** low; a change made on the phone meanwhile must end the steps. **Value** high.
-
-**P38. A short from the last session.** *New short from these* beside "28 kills in 8 new clips", and *Last play session* first in New
-short's *When*.
-**Checked:** nothing on the home page leads from what was found to those moments. *When* has only "Last 24 hours" and longer, or
-whole days, so two sessions on a day come together and one past midnight takes two dates.
-**Where:** `home.range_args`, `home.html` (`#new…`), `stats.session_spans`; recipes already take exact times. **Size** S.
-**Complexity** low. **Risk** low. **Value** high.
-
-![A button beside what was found](docs/ideas/short-from-last-session.jpg)
-
-**P39. Music: where it starts, and hear it before building.** Drag to the part of the track to use, and *Play all* plays it under the
-cuts at the style's levels. A button to pick the file in place of typing its path.
-**Checked:** `build.finish_audio` always starts a track at 0:00, so a drop at 0:45 can't be used without cutting the file in another
-program first. How music fits is only heard after a full build.
-**Where:** `build.finish_audio`, `presets.py` (a setting `music_start`), `web/style.js`, `review.html` (`playFrom`), a picker like
-`web/settings.js` has for folders. **Size** M. **Complexity** medium. **Risk** low; the phone must not get the picker. **Value** medium
-to high, for shorts with music.
-
-**P40. Your own lines under every description.** A text (your channel, links, hashtags) and tags of your own, once, that every short's
-suggestion ends with.
-**Checked:** the suggestion has fixed hashtags and tags (`upload.HASHTAGS`, `BASE_TAGS`). What you add is kept per short, so it is
-pasted again for each, automatic ones too.
-**Where:** `upload.suggest`, a small file next to run.py (with what CLAUDE.md asks of one: `backup._sources`, `restore`,
-`update.PROTECTED`, .gitignore), `review.html`. **Size** S. **Complexity** low. **Risk** low. **Value** medium to high.
 
 **P41. Recordings you're done with.** On the *Disk use* page: how much the recordings take, and which have no kill in them, or only
 moments that are posted or skipped, to look at and move to the Recycle Bin.
@@ -474,44 +423,82 @@ high with the 4K style.
 
 ![Quick draft beside Build](docs/ideas/quick-draft.jpg)
 
-**P43. Slow motion on the last kill.** In a style's form: the last kill of each cut, or only of the short, at 40% speed for a second,
-sound included.
-**Checked:** ffmpeg makes it in one go, with picture and sound equally long; a 60 fps recording still has 24 real frames a second
-then. A 30 fps one has 12, which stutters.
-**Where:** `build.cut_filters`, `render_segment` and `cut_file`, `shorts.length`, `timeline.json` (upload help's times), `web/style.js`
-(`drawStyled` and the video's own speed). **Size** L. **Complexity** high: every time inside a cut shifts, for the kill counter,
-punch-in, texts and the split parts of P34. **Risk** medium: cuts without it must keep their names. **Value** medium to high.
+**P45. Subtitles from what is said, a color per track.** Speech to text for one or more of a recording's audio tracks, drawn on the video:
+your microphone in yellow, the voice chat in blue, say. All on the PC: nothing is sent anywhere.
 
-### More ideas
+- **Tracks.** Tick which tracks get subtitles, by their name as `audio_tracks` does ("Mic", "Discord"), each with a color and a place of its
+  own, so two people talking at once are two lines that don't jump. At first only tracks that are in the cut's sound. Everyone in a
+  voice chat is on one track and gets one color: telling them apart isn't part of this. A recording with a single track gives one color
+  and more mistakes, as the game is in it too. **First of all:** look whether the owner's own recordings have the microphone on its own track.
+- **Correcting.** *Make subtitles* on the review page, for a cut or the whole short; then a list beside the cut with time, color and text, to
+  correct, move or remove. Corrections are kept with the short, also after a new build. A switch in the style makes them in automatic shorts.
+- **Look.** Font, size and position in the style's form, above what YouTube puts at the bottom, live in the preview. Long lines wrap.
 
-- **P44. Save one moment to share.** *Save video…* in the player: the full picture, small enough for Discord (20 MB for free accounts
-  since August 2026). **Checked:** now it takes a short, an accept and *Export > One video per cut*, in full quality. The real clips'
-  average multi-kill, 13 s, can have 12 Mbps in 20 MB; making 720p at half that took 0.7 s per second of video.
-  **Where:** `export.py`, `review.html`, `phone.js`. **Size** S to M. **Complexity** low. **Risk** low. **Value** medium.
-- **P45. Subtitles from your microphone.** What you say, on the video, to correct per cut. **Checked:** the ffmpeg in v0.14.0 has
-  the speech model's filter (`whisper`) built in; the model is a download of 60 MB. With the same model, 10 s of clear speech took 1.5 s
-  and came out right; with loud gunfire over it several words were wrong, so it needs a recording with the microphone on its own
-  track. Not tried: real voice chat, and the filter itself. **Where:** a new module, `build.cut_filters`, `web/style.js`, `review.html`. **Size** L.
-  **Complexity** high. **Risk** low, as an option. **Value** high for those who talk while playing, none for others.
-- **P46. A moment without a kill.** Pick a recording, set In and Out, and it's a candidate: a fail, a stunt, a vehicle going up.
-  **Checked:** a recording without kills is nowhere to be found on the review page. **Where:** `moments.py` (rebuilt from the kills each
-  time: these need a file of their own, in the backups), a page to look through recordings, `upload.py`. **Size** L. **Complexity** high.
-  **Risk** medium: much takes a moment's first kill for granted, its id too. **Value** medium.
-- **P47. Put the cut list in order.** A menu above it: best last, best first, as they happened, the choices automations have. **Checked:**
-  14 cuts with the biggest last took 8 drags, with 4 cuts in view at a time. **Where:** `review.html`, `auto._in_order`. **Size** S.
-  **Complexity** low. **Risk** low; the parts of a split cut stay together. **Value** medium.
-- **P48. Build with the graphics card.** A setting that makes the video with the card's own encoder where there is one. **Checked:**
-  the shipped ffmpeg has those of NVIDIA, AMD and Intel. The gain and the picture quality can't be measured without a card: try both on
-  the owner's PC first. **Where:** `build.render_segment`, `join_batch`; never while the game runs. **Size** M. **Complexity** medium. **Risk**
-  medium: cuts from both kinds are joined without rendering again. **Value** high with the 4K style, else low once P42 is there.
-- **P49. Start with Windows.** A tick on the home page: the tool starts minimized, without opening the browser. **Checked:** automatic
-  shorts and analysis only run while the window is open, and after it was closed for longer only the last session gets its short.
-  Can't be tried here, only on Windows. **Where:** a shortcut in the Startup folder, `home.html`, `update.py` (its restart). **Size** S.
-  **Complexity** medium. **Risk** low. **Value** high with automatic shorts.
-- **P50. HDR recordings in the right colors.** **Checked:** in a short made from a test HDR recording, white came out at 58%
-  brightness and light gray (75%) at 51%: washed out. Nothing in the tool looks for HDR. Only worth it if someone records in HDR. **Where:** `build.framing_filters`,
-  `previews.py`, `upload._thumbnail`; the shipped ffmpeg has the filter for it (`zscale`), the cloud's hasn't. **Size** M. **Complexity**
-  medium. **Risk** low: other recordings don't change. **Value** high with HDR, else none.
+**Checked**, with made-up squad talk by generated voices on two tracks and the `base` model (60 MB, MIT license), not yet with real voice chat:
+- 22 s of a track took 1.6 s. The `small` model (190 MB) took three times as long and was no better here.
+- With silence around it, a line said from 2.0 to 3.8 s got the time 0.0 to 9.1 s, and "a quad" became "acquired". Cutting the track into its
+  spoken pieces first put every line within 0.2 s of its place and got "quad" right, at 1.6 s per piece. So that step is a must.
+- A short list of game words given to the model turned "God him" into "Got him". The weapon names could go in it too.
+- Drawing them added about 0.1 s per second of video.
+
+**How:** the ffmpeg that ships has a [`whisper` filter](https://ffmpeg.org/ffmpeg-filters.html#whisper-1) with a voice detector
+(`vad_model`, 1 MB more), a line length (`max_len`), any language and JSON with times, but no way to give it words. Try it first, on Windows;
+whisper.cpp's own program is the way out if the words matter. The model is downloaded at first use, with its checksum. Draw with
+`drawtext`, as the other texts: fonts, colors and the preview are there (P27). ffmpeg's subtitle filter (`ass`) could light up each word
+as it's said, but it takes another font without a word when the name is off (our Montserrat calls itself "Montserrat Thin"), and reads every
+file in a font folder, the `.woff2` ones that crash the Windows ffmpeg too: it needs a folder with only the font used.
+YouTube [asks no AI label](https://support.google.com/youtube/answer/14328491) for making captions. What friends say in a voice chat ends up in a
+public video: the page should say so once.
+**Where:** a new `bf6/speech.py` (tracks from `audio.py`, results in `work/`), a file in the short's folder (`backup.SHORT_HAND`,
+`auto.untouched`), `build.cut_filters` and `cut_file` (only when there are subtitles), `web/style.js`, `review.html`, `disk.py`. **Size** L.
+**Complexity** high. **Risk** low: an option, off by default. **Value** high with a microphone or voice chat on a track of its own, else little.
+
+![Two subtitles at once, a color per track](docs/ideas/subtitles-by-track.jpg)
+
+**P48. Build with the graphics card.** A setting that makes the video with the card's own encoder where there is one. **Checked:**
+the shipped ffmpeg has those of NVIDIA, AMD and Intel. The gain and the picture quality can't be measured without a card: try both on
+the owner's PC first. **Where:** `build.render_segment`, `join_batch`; never while the game runs. **Size** M. **Complexity** medium. **Risk**
+medium: cuts from both kinds are joined without rendering again. **Value** high with the 4K style, else low once P42 is there.
+
+**P49. Start with Windows.** A tick on the home page: the tool starts minimized, without opening the browser. **Checked:** automatic
+shorts and analysis only run while the window is open, and after it was closed for longer only the last session gets its short.
+Can't be tried here, only on Windows. **Where:** a shortcut in the Startup folder, `home.html`, `update.py` (its restart). **Size** S.
+**Complexity** medium. **Risk** low. **Value** high with automatic shorts.
+
+**P51. Text to speech.** A generated voice reads a text you type on a cut ("wait for the grenade"), over the game, which goes down while it
+speaks. *Read aloud* beside the cut's own text (P8), or a text that is only heard; voice and speed in the style, and a button to listen
+before building. Made on the PC, and only again when the text or the voice changes.
+
+Which voice, the choice to make first:
+
+| | Sound, as others describe it | To download | License | |
+|---|---|---|---|---|
+| [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) | natural | about 120 MB | model Apache 2.0: free to use and publish | **suggested**; 54 voices, 28 of them English |
+| Windows' own voices | plainer | nothing | unclear for published videos | to try on the owner's PC |
+| [Piper](https://github.com/OHF-Voice/piper1-gpl) | in between | 35 MB and a voice | GPL-3.0 since its move | |
+| ffmpeg's `flite` | an old robot | nothing, it ships already | not looked up | only as a joke |
+| online services | the best | nothing | an account, often paid | sends the text away: not for this tool |
+
+**Checked:** Kokoro made 8.9 s of speech in 4.4 s, without a graphics card, and speech to text (P45) understood nearly every word of it. ffmpeg
+lowered the game while the voice spoke (`sidechaincompress`), by 16 dB with the first settings tried; less will sound better. How natural the
+voices sound is for the owner to judge. Windows' voices, Piper and `flite` were only read about.
+**To watch:** the usual Kokoro package needs `phonemizer`, which is GPL, while this tool is MIT: keep that in a program of its own, as ffmpeg
+is, or do without it. A text that takes longer to say than the cut lasts: say so while typing. The voice goes in before the loudness is
+set. YouTube [wants a label](https://support.google.com/youtube/answer/14328491) for realistic AI content, such as a real person appearing to
+say what they didn't; it names neither game videos with a generated voice nor general voices, except that your own cloned voice and game
+footage need none. So no cloning of other people's voices, and a line about it in the upload help.
+**Where:** a new `bf6/voice.py` (the download and the separate program shared with P45), `shorts.CUT_FIELDS`, `build.render_segment` and `cut_file`
+(only when a cut has a voice), `presets.py`, `web/style.js`, `review.html`, `disk.py`. **Size** L; M once P45 is there. **Complexity** medium.
+**Risk** low: an option, off by default. **Value** medium: to tell a story without speaking, or without a microphone.
+
+### Left out for now
+
+Proposed with the ones above and not picked, but not turned down either. What was measured for each, and the pictures: `git show e958b30`.
+
+- **P35** Make it fit: trim all cuts at once to 3:00 or 1:00. **P36** Pick the thumbnail's frame. **P37** Undo every change to the cut list.
+- **P38** A short from the last session. **P39** Music: where it starts, and hear it before building. **P40** Your own lines under every description.
+- **P43** Slow motion on the last kill. **P44** Save one moment to share. **P46** A moment without a kill. **P47** Put the cut list in order.
+- **P50** HDR recordings in the right colors.
 
 ## Decided against
 
