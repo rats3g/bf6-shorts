@@ -211,6 +211,24 @@ def test_lengths_and_numbers_count_the_cut_once_without_them(clips):
     assert card()["missing"] == 1 and len(B.plan_short(n)["skipped"]) == 1
 
 
+def test_the_thumbnails_frame_is_picked_from_what_stays(clips):
+    """The strip follows the short, so it has no quiet part; a frame picked in one that is taken out later is let go."""
+    n = short("s", "kills_min: 1\n")
+    RV.post(n, "accept", {"id": "a_001000"})
+    quiet, later = {"moment": "a_001000", "t": 12.0}, {"moment": "a_001000", "t": 24.0}
+    UP.save_thumbnail_text(n, {"frame": quiet})
+    assert UP.thumbnail_source(n)["own"] is True
+    got = items(n)
+    got[0]["parts"] = R.without_quiet(7, 32, FIVE)
+    RV.post(n, "cutlist", {"items": got})
+    seen = UP.frames_view(n)
+    assert (seen["start"], seen["end"], seen["own"], seen["kills"]) == (0, 15, False, [3, 5.5, 8, 10.5, 13])
+    assert [(c["start"], c["in"]) for c in seen["cuts"]] == [(0, 7), (4, 13.5), (6.5, 18.5), (9, 23.5), (11.5, 28.5)]
+    assert UP.in_short(n, later) and not UP.in_short(n, quiet)
+    UP.save_thumbnail_text(n, {"frame": later})
+    assert (UP.thumbnail_source(n)["t"], UP.thumbnail_source(n)["at"]) == (24, 9.5)
+
+
 # ---------------------------------------------------------------- the build
 def test_it_builds_as_a_cut_split_by_hand(clips, monkeypatch):
     """The same files: a rendered cut is found by its name, which can't change."""
@@ -319,6 +337,11 @@ def test_an_automation_counts_without_them(slow, settings, seconds, clips, why):
         assert A.untouched(got["short"])
     shown = A.preview(auto)[0]
     assert [c["seconds"] for c in shown["cuts"]] == [15 if auto["recipe"] == "slow" else 45] * clips
+
+
+def test_more_shorts_from_one_session(slow):
+    got = A.pick_all({**add(**{**QUIET, "length": [30, 180]}), "shorts": 3, "length": [15, 20]}, A.Library().moments, set(), A.Library())
+    assert [(g["clips"], g["seconds"], len(g["cuts"])) for g in got] == [(1, 15, 5)] * 3
 
 
 def test_many_small_parts_stay_under_three_minutes(lib):  # noqa: F811
