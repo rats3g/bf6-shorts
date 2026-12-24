@@ -116,8 +116,9 @@ Windows paths and Edge above and below:
   address of both servers. No clipboard, share or other https-only functions in `web/phone.js`; no inline
   handlers (CSP). Tests and tries use `dev/phone_here.py` (127.0.0.1): a server on the real address
   makes Windows ask about its firewall.
-- The review page saves its whole cut list: a change made to it elsewhere (the phone) must call
-  `RV.changed_by_phone`, or an open page undoes it. The same goes for its style changes (`api/style_changes`).
+- The review page saves its whole cut list: a change made to it elsewhere (the phone, a backup) must call
+  `RV.changed` (the phone: `changed_by_phone`), or an open page undoes it. The same goes for its style changes
+  (`api/style_changes`). Each page has an id (`X-Page`), so that the same short in two tabs is told apart too.
   Titles, descriptions, the thumbnail's settings and stars are saved one by one: those only count (`RV.text_by_phone`, `starred_by_phone`).
 - The phone's *New short* and look screens (`web/phone-new.js`, `phone.make` and `phone.set_look`) write only in the
   short's folder. A recipe or style is taken by its listed name (`phone._listed`), never by path, and a setting in

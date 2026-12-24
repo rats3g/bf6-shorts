@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+import time
 from pathlib import Path
 
 from . import audio as A
@@ -33,27 +34,49 @@ _mix_lock = threading.Lock()
 MIXES = WORK / "mix"
 
 
-_phone_changes: dict[str, int] = {}
+# Who changed a short last, and what of it: {short: {(who, what): stamp}}. `who`: one of ELSEWHERE, or the id a
+# review page gave itself; `what`: "cuts", "style", "" (nothing that a page's save would undo) or "all".
+_changes: dict[str, dict[tuple[str, str], int]] = {}
+_last = 0
+ELSEWHERE = {"phone": "you changed this short on your phone", "backup": "you went back to a backup",
+             "new": "another short got this name"}
+CHANGES = {"accept": "cuts", "accept_streak": "cuts", "cutlist": "cuts", "style": "style", "style_changes": "style",
+           "style_save_as": "style", "skip": "", "unskip": "", "unskip_all": "", "picks": ""}       # post's actions
+HOLDS = ("recipe.yaml", "cutlist.csv", "skipped.txt", "style.yaml")       # the files of a short that they change
 _phone_stars = 0
 _phone_texts: dict[str, int] = {}
 
 
+def changed(name: str, who: str, what: str = "all"):
+    """Notes a change to a short (holding `changing`). The review page saves its whole cut list and all the
+    short's changes to its style: one that hasn't seen the last change by someone else (the phone, the same short
+    in another tab, a backup) would undo it, so `post` refuses that."""
+    _changes.setdefault(name, {})[who, what] = _stamp()
+
+
+def _stamp() -> int:
+    """A number for a change, higher than those before: a time, so also than those before the tool was started again."""
+    global _last
+    _last = max(_last + 1, time.time_ns() // 1000)
+    return _last
+
+
 def changed_by_phone(name: str):
-    """Counts a change the phone page made to a short (holding `changing`). The review page saves its whole
-    cut list and all the short's changes to its style: one that hasn't seen the phone's last change would
-    undo it, so `post` refuses that."""
-    _phone_changes[name] = phone_changes(name) + 1
+    changed(name, "phone")
 
 
-def phone_changes(name: str) -> int:
-    return _phone_changes.get(name, 0)
+def changes(name: str, page: str = "", what: str | None = None) -> tuple[int, str]:
+    """The last change to a short by anyone but review page `page` (only of `what`, if given): (stamp, what to say of it)."""
+    n, who = max(((n, w) for (w, k), n in _changes.get(name, {}).items() if w != page and (what is None or k in (what, "all"))),
+                 default=(0, ""))
+    return n, ELSEWHERE.get(who, "you changed this short in another tab") if n else ""
 
 
 def starred_by_phone():
     """Counts a star put or taken on the phone. An open review page shows it when you go back to it, but nothing
     it saves could undo it, so unlike changed_by_phone nothing is refused."""
     global _phone_stars
-    _phone_stars += 1
+    _phone_stars = _stamp()
 
 
 def phone_stars() -> int:
@@ -63,7 +86,7 @@ def phone_stars() -> int:
 def text_by_phone(name: str):
     """Counts a title, description or thumbnail text or look changed on the phone: an open review page shows it, as
     with a star. That page saves only what is changed there, so nothing is refused."""
-    _phone_texts[name] = phone_texts(name) + 1
+    _phone_texts[name] = _stamp()
 
 
 def phone_texts(name: str) -> int:
@@ -71,8 +94,8 @@ def phone_texts(name: str) -> int:
 
 
 def all_phone_changes() -> int:
-    """Those of every short: the home page lists the shorts again when there are more."""
-    return sum(_phone_changes.values())
+    """The last change to any short that no review page made: the home page lists the shorts again when it's another."""
+    return max((n for of in list(_changes.values()) for (who, _), n in list(of.items()) if who in ELSEWHERE), default=0)
 
 
 def state(name: str, order: str | None = None) -> dict:
@@ -143,7 +166,7 @@ def _state(name: str, order: str | None) -> dict:
             "skipped": len(set(short["skipped"])), "used": len(used), "xfade_types": XFADE_TYPES, **default_transition(own["data"]),
             "default_audio": default_audio, "low_confidence": low_confidence(cfg), "style": R.style_of(recipe),
             "styles": R.styles(), "own_style": own, "style_choices": PR.CHOICES,
-            "watermark_defaults": PR.WATERMARK_DEFAULTS, "phone_changes": phone_changes(name),
+            "watermark_defaults": PR.WATERMARK_DEFAULTS, "changes": changes(name)[0],
             "phone_stars": phone_stars()}
 
 
@@ -181,83 +204,95 @@ def post(name: str, action: str, data: dict) -> dict:
     """The review page's changes to short `name`: accept, accept_streak, star, skip, unskip
     (undo of one skip), unskip_all, cutlist, picks (what the short picks), style, style_changes
     (the short's own changes to its style), style_save_as (those as a new style), thumbnail-text or
-    upload-text."""
+    upload-text. `data` can say which page asks ("page") and the last change it has seen ("seen")."""
+    page = data.get("page") if isinstance(data.get("page"), str) else ""
     with _lock:
-        short = R.load_short(name)
-        recipe = short["recipe"]
-        items = [dict(r) for r in short["cutlist"]]
+        if action in ("cutlist", "style_changes"):
+            n, what = changes(name, page, CHANGES[action])
+            if n > data.get("seen", n):
+                return {"error": f"Not saved: {what} meanwhile", "changed": what}
+        held = lambda: [f.read_bytes() if f.exists() else None for f in (R.short_dir(name) / n for n in HOLDS)]  # noqa: E731
+        was = held()
+        got = _post(name, action, data)
+        if page and action in CHANGES and held() != was:
+            changed(name, page, CHANGES[action])
+        return got
 
-        def cut(m):
-            a, b = R.default_in_out(recipe, m)
-            return {"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": "", "text": ""}
 
-        if action in ("cutlist", "style_changes") and phone_changes(name) > data.get("phone_changes", phone_changes(name)):
-            return {"error": "changed on your phone meanwhile", "phone": True}
-        if action == "accept":
-            by_id = with_streaks()
-            m = by_id.get(data.get("id"))
-            if not m:
-                return {"error": "unknown moment"}
-            if m["id"] not in R.taken_ids(items, by_id):    # else a double-click, or another tab
-                items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
-                R.save_cutlist(name, items)
-        elif action == "accept_streak":
-            plain = load_moments()
-            by_id = with_streaks(plain)
-            whole = by_id.get(streak_cut_id(data.get("streak_id") or ""))
-            if not whole:
-                return {"error": "unknown streak"}
-            if data.get("as_one"):
-                # One cut from the streak's first kill to its last, in place of any of its
-                # moments already in the cut list.
-                members = set(whole["moments"])
-                at = next((i for i, r in enumerate(items) if r["moment_id"] in members), len(items))
-                items = [r for r in items if r["moment_id"] not in members]
-                if whole["id"] not in {r["moment_id"] for r in items}:
-                    items.insert(at, R.join_overlap(items[at - 1] if at else None, cut(whole), by_id))
-                try:
-                    P.ensure(whole, load_config())       # its preview, for the cut editor
-                except Exception as e:  # the cut builds without it
-                    log(f"  preview of {whole['id']} failed: {e}")
-            else:
-                # All its moments, in order, also those the recipe leaves out (fewer kills than
-                # kills_min, say): the streak is what was asked for, as with one cut. Not those
-                # already in the cut list, skipped for this short or used before it.
-                taken = R.taken_ids(items, by_id) | set(short["skipped"]) | set(short["used"])
-                for m in sorted((m for m in plain if m["id"] in whole["moments"] and m["id"] not in taken),
-                                key=lambda m: float(m["start"])):
-                    items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
+def _post(name: str, action: str, data: dict) -> dict:
+    short = R.load_short(name)
+    recipe = short["recipe"]
+    items = [dict(r) for r in short["cutlist"]]
+
+    def cut(m):
+        a, b = R.default_in_out(recipe, m)
+        return {"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": "", "text": ""}
+
+    if action == "accept":
+        by_id = with_streaks()
+        m = by_id.get(data.get("id"))
+        if not m:
+            return {"error": "unknown moment"}
+        if m["id"] not in R.taken_ids(items, by_id):    # else a double-click, or another tab
+            items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
             R.save_cutlist(name, items)
-        elif action == "star":       # for every short (stars.py)
-            if data.get("on") and data.get("id") not in {m["id"] for m in load_moments()}:
-                return {"error": "unknown moment"}
-            ST.put(data.get("id") or "", bool(data.get("on")))
-        elif action == "skip":
-            if data["id"] not in short["skipped"]:
-                R.save_skipped(name, short["skipped"] + [data["id"]])
-        elif action == "unskip":
-            if data.get("id") in short["skipped"]:
-                R.save_skipped(name, [s for s in short["skipped"] if s != data["id"]])
-        elif action == "unskip_all":
-            R.save_skipped(name, [])
-        elif action == "cutlist":
-            R.save_cutlist(name, data["items"])
-        elif action == "style":     # the next build uses it
-            return {"ok": True, "style": R.set_style(name, data.get("style") or "")}
-        elif action == "picks":     # the cut list and what was skipped stay as they are
-            PR.save_picks(name, data.get("data"))
-        elif action == "thumbnail-text":
-            return UP.save_thumbnail_text(name, data)
-        elif action == "upload-text":
-            return {"ok": True, "own": UP.save_text(name, data)}
-        elif action == "style_changes":
-            PR.save_for_short(name, recipe, data.get("changes"))
-            own = PR.for_short(name, recipe)
-            return {"ok": True, "own_style": own, **default_transition(own["data"])}
-        elif action == "style_save_as":
-            return {"ok": True, "style": PR.save_short_as(name, recipe, data.get("name") or "")}
+    elif action == "accept_streak":
+        plain = load_moments()
+        by_id = with_streaks(plain)
+        whole = by_id.get(streak_cut_id(data.get("streak_id") or ""))
+        if not whole:
+            return {"error": "unknown streak"}
+        if data.get("as_one"):
+            # One cut from the streak's first kill to its last, in place of any of its
+            # moments already in the cut list.
+            members = set(whole["moments"])
+            at = next((i for i, r in enumerate(items) if r["moment_id"] in members), len(items))
+            items = [r for r in items if r["moment_id"] not in members]
+            if whole["id"] not in {r["moment_id"] for r in items}:
+                items.insert(at, R.join_overlap(items[at - 1] if at else None, cut(whole), by_id))
+            try:
+                P.ensure(whole, load_config())       # its preview, for the cut editor
+            except Exception as e:  # the cut builds without it
+                log(f"  preview of {whole['id']} failed: {e}")
         else:
-            return {"error": "not found"}
+            # All its moments, in order, also those the recipe leaves out (fewer kills than
+            # kills_min, say): the streak is what was asked for, as with one cut. Not those
+            # already in the cut list, skipped for this short or used before it.
+            taken = R.taken_ids(items, by_id) | set(short["skipped"]) | set(short["used"])
+            for m in sorted((m for m in plain if m["id"] in whole["moments"] and m["id"] not in taken),
+                            key=lambda m: float(m["start"])):
+                items.append(R.join_overlap(items[-1] if items else None, cut(m), by_id))
+        R.save_cutlist(name, items)
+    elif action == "star":       # for every short (stars.py)
+        if data.get("on") and data.get("id") not in {m["id"] for m in load_moments()}:
+            return {"error": "unknown moment"}
+        ST.put(data.get("id") or "", bool(data.get("on")))
+    elif action == "skip":
+        if data["id"] not in short["skipped"]:
+            R.save_skipped(name, short["skipped"] + [data["id"]])
+    elif action == "unskip":
+        if data.get("id") in short["skipped"]:
+            R.save_skipped(name, [s for s in short["skipped"] if s != data["id"]])
+    elif action == "unskip_all":
+        R.save_skipped(name, [])
+    elif action == "cutlist":
+        R.save_cutlist(name, data["items"])
+    elif action == "style":     # the next build uses it
+        return {"ok": True, "style": R.set_style(name, data.get("style") or "")}
+    elif action == "picks":     # the cut list and what was skipped stay as they are
+        PR.save_picks(name, data.get("data"))
+    elif action == "thumbnail-text":
+        return UP.save_thumbnail_text(name, data)
+    elif action == "upload-text":
+        return {"ok": True, "own": UP.save_text(name, data)}
+    elif action == "style_changes":
+        PR.save_for_short(name, recipe, data.get("changes"))
+        own = PR.for_short(name, recipe)
+        return {"ok": True, "own_style": own, **default_transition(own["data"])}
+    elif action == "style_save_as":
+        return {"ok": True, "style": PR.save_short_as(name, recipe, data.get("name") or "")}
+    else:
+        return {"error": "not found"}
     return {"ok": True}
 
 

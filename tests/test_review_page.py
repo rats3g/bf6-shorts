@@ -6,8 +6,10 @@ from __future__ import annotations
 import base64
 import csv
 import json
+import os
 import re
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 
@@ -18,7 +20,7 @@ import yaml
 from playwright.sync_api import Page, expect
 
 from bf6 import audio as A
-from conftest import wait_until
+from conftest import REPO, wait_until
 from dev.synthetic import CLIPS, ffmpeg, make_clip
 
 pytestmark = pytest.mark.browser
@@ -1688,6 +1690,57 @@ def test_a_change_that_cant_reach_the_tool_says_so_and_is_saved_when_its_back(pa
     page.unroute("**/api/**")                                             # started again
     expect(page.locator("#offline")).to_be_hidden(timeout=8000)
     wait_until(lambda: float(cutlist(review)[0]["in"]) == first["in"] + 0.5, what="the trim made meanwhile")
+
+
+def test_the_same_short_in_two_tabs_loses_nothing(page: Page, review):
+    """Each tab saved its whole cut list as it knew it: what was accepted in the other one was gone."""
+    other = page.context.new_page()
+    for tab in (page, other):
+        tab.goto(review.url)
+        expect(tab.locator(".card")).to_have_count(3)
+    ids = page.evaluate("S.candidates.map(m => m.id)")
+    held = lambda: [r["moment_id"] for r in cutlist(review)]  # noqa: E731
+    page.evaluate("id => accept(id)", ids[0])
+    wait_until(lambda: held() == ids[:1], what="the first tab's moment")
+    other.evaluate("id => accept(id)", ids[1])
+    wait_until(lambda: held() == ids[:2], what="the other tab's moment")
+    start = page.evaluate("show('l'); select(0); S.cutlist[0].in")
+    page.evaluate("nudge('in', 0.5)")
+    expect(page.locator("#status")).to_have_text("Not saved: you changed this short in another tab meanwhile. This is how it is now.")
+    expect(page.locator("#nl")).to_have_text("(2)")
+    assert held() == ids[:2] and float(cutlist(review)[0]["in"]) == start
+    page.evaluate("select(0); nudge('in', 0.5)")                          # now it knows, and can
+    wait_until(lambda: float(cutlist(review)[0]["in"]) == start + 0.5, what="the trim")
+    assert held() == ids[:2]
+    other.evaluate("window.dispatchEvent(new Event('focus'))")            # back in the other tab: it shows it
+    expect(other.locator("#status")).to_have_text("Up to date: you changed this short in another tab")
+    assert other.evaluate("S.cutlist[0].in") == start + 0.5
+    # A style change of a page that doesn't know the other's.
+    other.evaluate("own.changes = {punch_in: {enabled: true}}; saveStyle()")
+    expect(other.locator("#status")).to_have_text("Saved")
+    page.evaluate("own.changes = {output: {crf: 30}}; saveStyle()")
+    expect(page.locator("#status")).to_contain_text("in another tab meanwhile")
+    assert yaml.safe_load((review.short / "style.yaml").read_text(encoding="utf-8")) == {"punch_in": {"enabled": True}}
+
+
+def test_an_open_page_does_not_undo_going_back_to_a_backup(page: Page, review):
+    home = review.url.split("short/")[0]
+    first = api(review, "api/state")["candidates"][0]["id"]
+    api(review, "api/accept", {"id": first})
+    subprocess.run([sys.executable, "-c", "from bf6 import backup; backup.make('test')"], cwd=REPO, check=True,
+                   env={**os.environ, "BF6_ROOT": str(review.root)}, capture_output=True)
+    page.goto(review.url)
+    expect(page.locator(".card")).to_have_count(2)
+    page.evaluate("Promise.all(S.candidates.map(m => post('api/accept', {id: m.id}))).then(load)")
+    expect(page.locator("#nl")).to_have_text("(3)")
+    name = json.load(urllib.request.urlopen(home + "disk/api/usage"))["backups"][0]["name"]
+    urllib.request.urlopen(urllib.request.Request(home + "disk/api/restore", data=json.dumps({"backup": name}).encode(),
+                                                  headers={"Content-Type": "application/json"}))
+    assert [r["moment_id"] for r in cutlist(review)] == [first]
+    page.evaluate("show('l'); select(0); nudge('in', 0.5)")
+    expect(page.locator("#status")).to_have_text("Not saved: you went back to a backup meanwhile. This is how it is now.")
+    expect(page.locator("#nl")).to_have_text("(1)")
+    assert [r["moment_id"] for r in cutlist(review)] == [first]
 
 
 def test_holding_a_key_takes_one_candidate(page: Page, review):

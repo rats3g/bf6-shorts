@@ -672,10 +672,12 @@ def video_url(name: str) -> str | None:
     return f"/media/shorts/{quote(name)}/{quote(R.video(name).name)}?v={int(b['mtime'])}" if b else None
 
 
-def build_status(name: str) -> dict:
+def build_status(name: str, page: str = "") -> dict:
+    """Of a short's build and exports, for its review page (`page`: the id that one gave itself), and whether it
+    was changed by anyone else."""
     job, exports, made = JOBS.builds.get(name), JOBS.exports.get(name, {}), EX.made(name)
-    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), "phone_changes": RV.phone_changes(name), "phone_stars": RV.phone_stars(),
-            "phone_texts": RV.phone_texts(name),
+    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), **dict(zip(("changed", "changed_how"), RV.changes(name, page))),
+            "phone_stars": RV.phone_stars(), "phone_texts": RV.phone_texts(name),
             "exports": {k: {"job": exports[k].view() if k in exports else None, "made": made[k]} for k in EX.KINDS}}
 
 
@@ -703,8 +705,6 @@ def replace_short(name: str):
     if short_known(name):
         JOBS.stop_build(name)
         delete_short(name)
-        with RV.changing():      # a review page still open for it would save its cuts over the new one's
-            RV.changed_by_phone(name)
 
 
 AUTO = AU.Runner(WATCH, busy=lambda: bool(analysis_running()), ready=lambda: WATCH.ready(), build=start_build,
@@ -749,6 +749,12 @@ def not_building(name: str) -> Job | None:
     return job
 
 
+def another_short(name: str):
+    """A short's name is free: a review page still open for it may not save its cuts over those of the next short of that name."""
+    with RV.changing():
+        RV.changed(name, "new")
+
+
 def delete_short(name) -> dict:
     """Moves a short's folder to the Recycle Bin (shorts.trash). Its clips, kills and moments
     stay: a new short can pick the moments again. Only a short the home page lists, by its
@@ -764,6 +770,7 @@ def delete_short(name) -> dict:
         where = R.trash(folder)
         JOBS.builds.pop(name, None)    # a new short of this name hasn't been built
         JOBS.exports.pop(name, None)
+        another_short(name)
     log(f"Deleted short {name} (in {where})")
     return {"ok": True, "name": name, "where": where}
 
@@ -782,6 +789,7 @@ def rename_short(name, new) -> dict:
             if job:
                 job.short = new
                 JOBS.builds[new] = job
+            another_short(name)
             log(f"Renamed short {name} to {new}")
     return {"ok": True, "name": new, "url": f"/short/{quote(new)}/"}
 
@@ -835,10 +843,14 @@ def restore_backup(name) -> dict:
     with JOBS.lock:
         if JOBS.running():
             raise Refused("Wait until analysis and builds have finished")
-        try:
-            got = BK.restore(name if isinstance(name, str) else "")
-        except BK.Unreadable as e:
-            raise Refused(str(e))
+        with RV.changing():       # the shorts' files
+            try:
+                got = BK.restore(name if isinstance(name, str) else "")
+            except BK.Unreadable as e:
+                raise Refused(str(e))
+            finally:
+                for d in SHORTS.iterdir() if SHORTS.exists() else []:
+                    RV.changed(d.name, "backup")
         _kill_states.clear()      # the kill page's lists are of the kills as they were
         RN.forget()
         return got
@@ -1169,13 +1181,14 @@ class Handler(Replies):
 
     # -- one short: review and build
     def _short(self, method, name, rest, q, data):
+        page = self.headers.get("X-Page") or ""
         if method == "GET":
             if rest in ("/", "/index.html"):
                 return self._file(WEB / "review.html")
             if rest == "/api/state":
-                return self._json({**RV.state(name, q.get("order")), **build_status(name)})
+                return self._json({**RV.state(name, q.get("order")), **build_status(name, page)})
             if rest == "/api/build":
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/picks":
                 return self._json({**RV.picks(name), "weapons": used_weapons()})
             if rest == "/api/upload":
@@ -1193,16 +1206,16 @@ class Handler(Replies):
         else:
             if rest == "/api/build":
                 start_build(name)
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/build-cancel":
                 JOBS.leave_line(name)
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/export":
                 start_export(name, export_kind(data))
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/export-cancel":
                 JOBS.leave_line(name, export_kind(data))
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/rename":
                 return self._json(rename_short(name, data.get("name")))
             if rest == "/api/sequel":
@@ -1221,8 +1234,8 @@ class Handler(Replies):
                     open_folder(d, d / f"{name}.xml" if data.get("export") else R.video(name))
                 return self._json({"ok": True})
             if rest.startswith("/api/"):
-                res = RV.post(name, rest[len("/api/"):], data)
-                return self._json(res, 409 if res.get("phone") else 404 if "error" in res else 200)
+                res = RV.post(name, rest[len("/api/"):], {**data, "page": page})
+                return self._json(res, 409 if res.get("changed") else 404 if "error" in res else 200)
         self._json({"error": "not found"}, 404)
 
     # -- kill review

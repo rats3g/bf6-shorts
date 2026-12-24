@@ -960,6 +960,20 @@ def test_a_post_that_is_no_json_object_gets_an_answer(server, body):
     assert H.JOBS.current == {}
 
 
+@pytest.mark.parametrize("gone", ["deleted", "renamed"])
+def test_a_page_left_open_for_a_short_cannot_change_the_next_one_of_that_name(data, jobs, server, monkeypatch, gone):
+    R.new_short("night", "all", hint=False)
+    seen = call(server + "short/night/api/state")[1].get("changes", 0)
+    if gone == "deleted":
+        monkeypatch.setattr(R, "trash", lambda d: (shutil.rmtree(d), "the bin")[1])
+        H.delete_short("night")
+    else:
+        H.rename_short("night", "evening")
+    R.new_short("night", "all", hint=False)
+    st, got = call(server + "short/night/api/cutlist", {"items": [], "seen": seen})
+    assert st == 409 and got["error"] == "Not saved: another short got this name meanwhile"
+
+
 def test_an_automation_replaces_a_short_that_is_being_built(data, jobs, monkeypatch):
     """Its build stops, and a review page that is open can't save its old cuts over the new short's."""
     from bf6 import review as RV
@@ -972,9 +986,9 @@ def test_an_automation_replaces_a_short_that_is_being_built(data, jobs, monkeypa
     monkeypatch.setattr(H.B, "build_short", build)
     job = H.start_build("night")
     wait_until(lambda: job.state == "running", what="the build")
-    changes = RV.phone_changes("night")
+    changes = RV.changes("night")[0]
     H.replace_short("night")
-    assert job.state == "stopped" and not R.short_dir("night").exists() and RV.phone_changes("night") > changes
+    assert job.state == "stopped" and not R.short_dir("night").exists() and RV.changes("night")[0] > changes
     H.replace_short("night")                      # gone already
 
 
