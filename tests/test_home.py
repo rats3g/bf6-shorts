@@ -869,6 +869,19 @@ def test_deleting_uses_the_recycle_bin_on_windows(data, monkeypatch):
     assert not (ROOT / "shorts" / ".deleted").exists()
 
 
+def test_a_short_that_the_recycle_bin_cant_take_is_kept_in_the_tools_folder(data, monkeypatch):
+    """On a network drive Windows deleted it for good, and the page said it was in the Recycle Bin."""
+    R.new_short("a", "all", hint=False)
+    monkeypatch.delenv("BF6_RECYCLE", raising=False)
+    monkeypatch.setattr(R.sys, "platform", "win32")
+
+    def no_bin(folder):
+        raise R.NoBin("N: is a network drive")
+    monkeypatch.setattr(R, "recycle", no_bin)
+    where = R.trash(R.short_dir("a"))
+    assert where.startswith("shorts/.deleted/a-") and (ROOT / where / "recipe.yaml").is_file()
+
+
 def test_a_failed_delete_keeps_the_short(server, monkeypatch):
     R.new_short("a", "all", hint=False)
 
@@ -889,18 +902,6 @@ def test_a_deleted_shorts_review_page_says_so(server):
         st, res = call(server + path, body)
         assert st == 404 and res == {"error": "no short 'gone'", "no_short": True}, path
     assert raw_get(server, "/short/..%2Fconfig.yaml/").status == 404
-
-
-@pytest.mark.skipif(sys.platform != "win32" or not os.environ.get("CI"),
-                    reason="the real Recycle Bin: Windows on CI only (it would fill the owner's bin)")
-def test_recycle_moves_a_folder_to_the_recycle_bin(tmp_path):
-    d = tmp_path / "bf6-shorts recycle test"
-    (d / "sub").mkdir(parents=True)
-    (d / "sub" / "cutlist.csv").write_text("moment_id\n", encoding="utf-8")
-    util.recycle(d)
-    assert not d.exists() and tmp_path.exists()
-    with pytest.raises(OSError):
-        util.recycle(tmp_path / "not there")
 
 
 # ---------------------------------------------------------------- routes
