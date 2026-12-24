@@ -38,7 +38,7 @@ const RecipeForm = {
   mount(root, changed) { this.root = root; this.changed = changed; },
   $: id => document.getElementById(id),
   fields() { return this.root.querySelectorAll('[data-k]'); },
-  shown: (k, v) => { v = String(v || ''); return v.length === 10 ? v + (k === 'to' ? 'T23:59' : 'T00:00') : v.slice(0, 16); },    // a date in its field; a day is all of it
+  shown: (end, v) => { v = String(v || ''); return v.length === 10 ? v + (end === 'to' ? 'T23:59' : 'T00:00') : v.slice(0, 16); },    // a date in its field; a day is all of it
   offer(weapons) {
     this.weapons = weapons;
     this.$('r-wlist').innerHTML = weapons.map(w => `<option value="${esc(w)}">`).join('');
