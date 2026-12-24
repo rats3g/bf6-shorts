@@ -183,7 +183,7 @@ This is for the home page: `python run.py` in a terminal analyzes right away.
 
 ## Automatic shorts
 
-An automation makes a short from a play session's best clips and builds it, ready to upload. To change something,
+An automation makes a short (or several) from a play session's best clips and builds it, ready to upload. To change something,
 open the short like any other and build it again. Make automations on the *Automatic shorts* page (top of the
 home page). Two examples are there to start with, switched off: tick *Run after each session* and save to use one, change
 it, or delete it.
@@ -203,6 +203,9 @@ it, or delete it.
   whole streak is one clip: its moments, one after the other, without the quiet time between them (more than
   `moment_gap`, 8 s, from one kill to the next). A fight that is in two recordings counts once.
 - **Order**: the best last, unless you pick another.
+- **Shorts**: one from each session, or up to 20. After the first it makes another from the clips that are left, as long as
+  there are enough for "at least". For a short of every great streak of the evening: a recipe for streaks, at most 1 clip, and
+  *Shorts* at 5, say. The best is in the first; the others are called "… 2", "… 3". They never share a clip, also when *Used before* is unticked.
 - **Not enough** clips for "at least": it makes nothing. Or it saves them up for the next session, until there is enough.
 - **Used before**: it leaves out clips that are in another short, also one you made yourself. Untick it to allow them.
 - **Style**: the recipe's, or another.
@@ -214,14 +217,19 @@ A streak is left out as a whole when a part of it is used.
 Below the form, the page tries the automation on your last 8 sessions as you change it: which clips, how long, or why
 it would have made nothing. *Make* makes that short now; *Run on last session now* does so for the last one.
 
+**Your earlier sessions**: *Run on all sessions…* runs the automation on every session that it has made nothing from yet, the
+oldest first, also those from before you had it. It first says how many shorts that makes, and does nothing until you agree. The
+builds go one after the other: they stop while you play, and go on the next time the tool starts. A session is left alone once it
+has given a short, also when you have deleted that. With several automations, start with the top one: a clip that one takes isn't used again.
+
 **When they run**: 20 minutes after you closed the game and your last recording ended, once the new clips are analyzed, as long as the tool is
 open. If it was closed, they run the next time it starts, for the last session only. A session is clips less than 3 hours
 apart, as on the *Stats* page. *Run after each session* switches one off. A recipe with certain weapons waits until the
 session's kills have their weapon names; those below it don't wait for it.
 
 **When you play on** in the same session, they run again, and a short is made again if there is something better. The one
-it replaces goes to the Recycle Bin. One that you changed, renamed, exported, marked as posted or
-started a sequel from stays, and you may get a second.
+it replaces goes to the Recycle Bin. With several shorts, those whose clips are still among the best stay as they are. One that
+you changed, renamed, exported, marked as posted or started a sequel from stays too, and you may get one more.
 
 ## On your phone
 

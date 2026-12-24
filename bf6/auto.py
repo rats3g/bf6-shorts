@@ -1,8 +1,9 @@
 """Automatic shorts: automations that make and build a short from a play session's best clips.
 
 An automation (automations.json, made on the /auto/ page) is a name, a recipe, how much goes in (seconds or
-a number of clips, at least and at most) and what to do when that isn't there. They run in the order of the
-list, once a session is over (Runner), or when asked for (run_by_hand).
+a number of clips, at least and at most), what to do when that isn't there, and how many shorts it may make of a
+session. They run in the order of the list, once a session is over (Runner), or when asked for (run_by_hand; run_all for
+every session that one has made nothing from yet).
 
 What one picks from a session (pick):
   a clip      a moment that matches the recipe; for a recipe of streaks (streak_min) a whole life, all its
@@ -12,6 +13,8 @@ What one picks from a session (pick):
               the next best, and the same fight in a second recording counts once
   no reuse    unless its "reuse" is on, a clip in another short's cut list isn't taken. So the order counts:
               what one takes, those below it don't get
+  more shorts with "shorts" above 1 it picks again from what is left, as long as there is enough for another
+              (pick_all). Those never share a clip, whatever "reuse" says
 The recipe's own dates don't count: the session takes their place.
 
 The short is one like any other. auto.json in its folder says who made it, from which session, and what its
@@ -52,9 +55,10 @@ ORDERS = {"best_last": "Best last", "best_first": "Best first", "hook": "Second 
           "time": "As they happened"}
 FEW = {"nothing": "Make nothing", "save": "Save them up for the next session, until there is enough"}
 LIMITS = {"length": (5, 180), "clips": (1, 20)}      # what "at least" and "at most" can be
+SHORTS_MOST = 20                 # shorts one automation can make of a session
 LEAST_MAX = {"length": 170, "clips": 20}             # "at least": whole clips never fill the last seconds up to LONGEST
 DEFAULTS = {"on": True, "recipe": "", "style": "", "by": "length", "length": [30, 180], "clips": [1, 1],
-            "order": "best_last", "few": "nothing", "reuse": False}
+            "order": "best_last", "few": "nothing", "reuse": False, "shorts": 1}
 # What the list holds, switched off, until you change something in it: automations.json is made then.
 EXAMPLES = [{"id": "streak", "name": "Streak of the night", "recipe": "kill-streaks-10", "by": "clips", "clips": [1, 1]},
             {"id": "marauders", "name": "Marauders", "recipe": "marauders", "length": [45, 180], "few": "save"}]
@@ -108,6 +112,12 @@ def check(data: dict) -> dict:
         if not lo <= least <= most <= hi:
             raise Invalid(f"At least and at most must be from {lo} to {hi}, and at most not less than at least")
         a[key] = [min(least, LEAST_MAX[key]), most]
+    try:
+        a["shorts"] = int(a["shorts"])
+    except (TypeError, ValueError):
+        raise Invalid("The number of shorts must be a whole number") from None
+    if not 1 <= a["shorts"] <= SHORTS_MOST:
+        raise Invalid(f"The number of shorts must be from 1 to {SHORTS_MOST}")
     return {"name": name, **a, "on": a["on"] is True, "reuse": a["reuse"] is True}
 
 
@@ -184,10 +194,31 @@ class Library:
         self.by_id = M.with_streaks(self.moments)
         self.sessions = sessions(self.moments, self.clips)
         self._extras: dict[str, float] = {}
+        self._parts: dict[tuple, tuple[dict, dict]] = {}
+
+    def parts(self, auto: dict) -> tuple[dict, dict]:
+        key = (auto["recipe"], auto["style"])
+        if key not in self._parts:
+            self._parts[key] = parts(auto)
+        return self._parts[key]
 
     def of(self, sess: list[dict]) -> list[dict]:
         clips = {c for s in sess for c in s["clips"]}
         return [m for m in self.moments if m["clip"] in clips]
+
+    def about(self, units: list[list[dict]], ids: set[str]) -> list[dict]:
+        """Those of the moments `ids` that can show the same fight as one of units: recorded within a day of them."""
+        def when(m: dict) -> float | None:
+            try:
+                return _seconds(self.clips[m["clip"]]["recorded_at"])
+            except (KeyError, TypeError, ValueError):
+                return None
+        times = [t for u in units for m in u if (t := when(m)) is not None]
+        if not times:
+            return []
+        lo, hi = min(times) - 86400, max(times) + 86400
+        found = (self.by_id[i] for i in ids if i in self.by_id and "moments" not in self.by_id[i])
+        return [m for m in found if (t := when(m)) is not None and lo <= t <= hi]
 
     def unnamed(self, sess: dict) -> int:
         clips = set(sess["clips"])
@@ -338,12 +369,12 @@ def parts(auto: dict) -> tuple[dict, dict]:
 def pick(auto: dict, moments: list[dict], used: set[str], lib: Library) -> dict:
     """What an automation makes of these moments; used: those it can't have. Returns {"made": is it enough?, "why":
     if not, "cuts": cut list rows, "clips": how many, "seconds", "units"}; also when it isn't enough, as far as it got."""
-    recipe, style = parts(auto)
+    recipe, style = lib.parts(auto)
     out = {"made": False, "why": "", "cuts": [], "clips": 0, "seconds": 0.0, "units": []}
-    units = _units(recipe, R.select(recipe, moments))
+    units = _units(recipe, R.select(recipe, moments, clips=lib.clips))
     if not units:
         return {**out, "why": "No clip matches the recipe"}
-    gone = [lib.by_id[i] for i in used if i in lib.by_id and "moments" not in lib.by_id[i]]
+    gone = lib.about(units, used)
     free = [u for u in units if not any(m["id"] in used for m in u) and not _seen(u, gone, lib.clips)]
     if not free:
         return {**out, "why": f"{'The clip that matches is' if len(units) == 1 else f'All {len(units)} clips that match are'} "
@@ -379,6 +410,19 @@ def pick(auto: dict, moments: list[dict], used: set[str], lib: Library) -> dict:
     return {**out, "made": True}
 
 
+def pick_all(auto: dict, moments: list[dict], used: set[str], lib: Library) -> list[dict]:
+    """What it makes of these moments, a pick for each short, the best first. When there isn't enough for one: only
+    that pick, which says why."""
+    out: list[dict] = []
+    while len(out) < auto["shorts"]:
+        got = pick(auto, moments, used, lib)
+        if not got["made"]:
+            return out or [got]
+        out.append(got)
+        used = used | _takes(got)
+    return out
+
+
 def _seen(unit: list[dict], others: list[dict], clips: dict) -> bool:
     return any(same_fight(m, o, clips) for m in unit for o in others)
 
@@ -390,7 +434,7 @@ def _takes(got: dict) -> set[str]:
 def waits(auto: dict, sess: dict, lib: Library) -> int:
     """How many of the session's kills need a weapon name before this automation can choose."""
     try:
-        recipe, _ = parts(auto)
+        recipe, _ = lib.parts(auto)
     except SystemExit:
         return 0
     return lib.unnamed(sess) if R.recipe_weapons(recipe) or float(recipe.get("confidence_min") or 0) > 0 else 0
@@ -399,30 +443,53 @@ def waits(auto: dict, sess: dict, lib: Library) -> int:
 # ---------------------------------------------------------------- trying one on past sessions
 def preview(data: dict, count: int = PREVIEWED) -> list[dict]:
     """What the automation the page shows (perhaps not saved) would have made of the last sessions, newest first, with
-    those above it in the list running before it. As if there were no shorts yet: one it made of a session is in "short"."""
+    those above it in the list running before it. As if there were no shorts yet: one it made of a session is in "short".
+    "more": the shorts after the first."""
     auto = {**check({**data, "name": "x"}), "id": data.get("id") or ""}         # (the name isn't finished while you type)
     autos = load()
     at = next((i for i, a in enumerate(autos) if a["id"] == auto["id"]), len(autos))
     lib, before = Library(), [a for a in autos[:at] if a["on"]]
     shown, own, kept = lib.sessions[-count:], made_shorts(), {}
+    had = _had(R.used_elsewhere("", lib.by_id)) if auto["id"] else {}
     rows, used = [], set()
     for i, sess in enumerate(shown):
         for a in [*before, auto]:
             pool = shown[kept.get(a["id"], 0):i + 1] if a["few"] == "save" else [sess]
             try:
-                got = pick(a, lib.of(pool), set() if a["reuse"] else used, lib)
+                gots = pick_all(a, lib.of(pool), set() if a["reuse"] else used, lib)
             except SystemExit as e:
                 if a is auto:
                     raise Invalid(str(e.code))
                 continue
-            if got["made"]:
-                used |= _takes(got)
+            if gots[0]["made"]:
+                used = used.union(*map(_takes, gots))
                 kept[a["id"]] = i + 1
-        rows.append({"first": sess["first"], "from": pool[0]["first"], "day": _day(sess), "made": got["made"], "why": got["why"], "seconds": got["seconds"],
-                     "clips": got["clips"], "unnamed": waits(auto, sess, lib),
-                     "cuts": [_block(u, got) for u in got["units"]],
-                     "short": next((n for n, s in own.items() if auto["id"] and _made_from(s, auto, sess)), None)})
+        there = [n for n, s in own.items() if auto["id"] and _made_from(s, auto, sess)]
+        same = _same(gots, there, had)
+        others = [n for n in there if n not in same.values()]       # changed since, or made with other settings
+        lines = [{"seconds": g["seconds"], "clips": g["clips"], "cuts": [_block(u, g) for u in g["units"]],
+                  "short": same.get(k) or (others.pop(0) if others else None)} for k, g in enumerate(gots)]
+        rows.append({"first": sess["first"], "from": pool[0]["first"], "day": _day(sess), "made": gots[0]["made"], "why": gots[0]["why"],
+                     "unnamed": waits(auto, sess, lib), **lines[0], "more": lines[1:]})
     return rows[::-1]
+
+
+def _had(elsewhere: dict[str, list[str]]) -> dict[str, set[str]]:
+    """R.used_elsewhere the other way around: a short's name -> the moments in its cut list."""
+    out: dict[str, set[str]] = {}
+    for i, names in elsewhere.items():
+        for n in names:
+            out.setdefault(n, set()).add(i)
+    return out
+
+
+def _same(gots: list[dict], names: list[str], had: dict[str, set[str]]) -> dict[int, str]:
+    """Which picks are in a short already, all of it and nothing else: the pick's place -> the short."""
+    out: dict[int, str] = {}
+    for k, got in enumerate(gots):
+        if got["made"] and (n := next((n for n in names if n not in out.values() and had.get(n) == _takes(got)), None)):
+            out[k] = n
+    return out
 
 
 def _block(unit: list[dict], got: dict) -> dict:
@@ -493,8 +560,10 @@ def _make(auto: dict, got: dict, pool: list[dict], lib: Library) -> str:
 
 # ---------------------------------------------------------------- running
 def state() -> dict:
-    """What has run: "done": {automation: {"clips" (of the session it last ran for), "upto"}}, "last": the last run
-    (for the home page), "build": shorts still to build."""
+    """What has run: "done": {automation: {"clips" (of the session it last ran for), "upto" (the
+    end of the last session it made a short of), "made" (clips of all sessions it made one of: run_all leaves those alone, also
+    when you have deleted the short), "saved" (the first session that run_all saved up)}}, "last": the last run (for the home
+    page), "build": shorts still to build."""
     try:
         got = read_json(STATE_JSON, {}) or {}
         return {"done": dict(got.get("done") or {}), "last": got.get("last") or None, "build": list(got.get("build") or [])}
@@ -506,16 +575,18 @@ def _keep(st: dict):
     atomic_write_json(STATE_JSON, st)
 
 
-def _pool(auto: dict, sess: dict, lib: Library, done: dict, old: dict | None, begin: str | None = None) -> list[dict]:
+def _pool(auto: dict, sess: dict, lib: Library, done: dict, olds: list[dict], begin: str | None = None) -> list[dict]:
     """The sessions it picks from: this one, and when it saves up those before it, from the last short it made (or from
-    when it was switched on). old: the short this one may take the place of; what that had saved up counts again.
+    when it was switched on). olds: the shorts it may make again; what those had saved up counts again.
     begin: the first session to pick from as the page showed it, from before it was switched on perhaps."""
     if auto["few"] != "save":
         return [sess]
     since, last = parse_dt(auto["since"]), done.get("upto") and parse_dt(done["upto"])
     if last and sess["over"] <= last:        # an earlier session: as the page showed it, or that one alone
         since, last = last, None
-    again, begin = (old or {}).get("from") or sess["first"], begin or sess["first"]
+    elif done.get("saved"):
+        begin = min(begin or sess["first"], done["saved"])
+    again, begin = min((o.get("from") or sess["first"] for o in olds), default=sess["first"]), begin or sess["first"]
 
     def saved(s: dict) -> bool:
         return s["first"] >= again or ((s["over"] > since or s["first"] >= begin) and not (last and s["over"] <= last))
@@ -524,71 +595,170 @@ def _pool(auto: dict, sess: dict, lib: Library, done: dict, old: dict | None, be
 
 def _run(autos: list[dict], sess: dict, lib: Library, remove, by_hand: bool, begin: str | None = None) -> list[dict]:
     """Runs automations, in this order, on a session. remove(name) deletes a short. Holding _lock. Returns for each {"id",
-    "name", "short" (made now, or there already), "new", "why" (nothing was made), "seconds", "clips"}."""
+    "name", "short" (made now, or there already), "new", "why" (nothing was made), "seconds", "clips"}; one that makes
+    more shorts is in it once for each."""
     st, own = state(), made_shorts()
     # Those made of this session before, now that it has gone on: as if they weren't there, until it's known what
     # takes their place. What you have changed or posted stays, and isn't used again.
     before = {a["id"]: [n for n, s in own.items() if _made_from(s, a, sess)] for a in autos}
     fresh = {n for ns in before.values() for n in ns if untouched(n)}
     elsewhere = R.used_elsewhere("", lib.by_id)
+    had = _had(elsewhere)
     used = {i for i, names in elsewhere.items() if set(names) - fresh}
     out = []
     for a in autos:
-        res = {"id": a["id"], "name": a["name"], "short": None, "new": False, "why": "", "seconds": 0, "clips": 0}
-        mine = {i for i, names in elsewhere.items() if set(names) & (set(before[a["id"]]) - fresh)}
-        old = next((n for n in before[a["id"]] if n in fresh), None)
-        pool, took = _pool(a, sess, lib, st["done"].get(a["id"]) or {}, own.get(old), begin), set()
+        results: list[dict] = []
+
+        def result(**what):
+            results.append({"id": a["id"], "name": a["name"], "short": None, "new": False, "why": "", "seconds": 0, "clips": 0, **what})
+        mine = set().union(*(had.get(n, set()) for n in before[a["id"]] if n not in fresh))
+        olds = [n for n in before[a["id"]] if n in fresh]
+        pool = _pool(a, sess, lib, st["done"].get(a["id"]) or {}, [own[n] for n in olds], begin)
         try:
-            got = pick(a, lib.of(pool), mine if a["reuse"] else used | mine, lib)
-            res.update(seconds=got["seconds"], clips=got["clips"])
-            had = {i for i, names in elsewhere.items() if old in names}
-            if old and (not got["made"] or _takes(got) == had):
-                res["short"], took = old, had
-            elif got["made"]:
-                if old:
-                    remove(old)
-                res.update(short=_make(a, got, pool, lib), new=True)
-                took = _takes(got)
-            else:
-                res["why"] = "It has made a short of this session already" if mine and not got["cuts"] else got["why"]
+            gots = pick_all(a, lib.of(pool), mine if a["reuse"] else used | mine, lib)
+            if not gots[0]["made"]:
+                if not olds:
+                    result(why="It has made a short of this session already" if mine and not gots[0]["cuts"] else gots[0]["why"],
+                           seconds=gots[0]["seconds"], clips=gots[0]["clips"])
+                gots = []
+            same = _same(gots, olds, had)
+            # A new one takes the place of an old one: first of those that have a clip of the new ones, which all go.
+            takes = set().union(*map(_takes, gots))
+            rest = sorted((n for n in olds if n not in same.values()), key=lambda n: not had.get(n, set()) & takes)
+            sharing = sum(1 for n in rest if had.get(n, set()) & takes)
+            go = max(len(gots) - len(same), sharing)
+            for n in rest[:go]:
+                remove(n)
+            used = used.union(*(had.get(n, set()) for n in [*same.values(), *rest[go:]]))
+            for k, got in enumerate(gots):
+                name = same.get(k) or _make(a, got, pool, lib)
+                used |= _takes(got)
+                result(short=name, new=k not in same, seconds=got["seconds"], clips=got["clips"])
+            for n in rest[go:]:
+                result(short=n)
         except (OSError, ValueError, LookupError, SystemExit) as e:       # it wouldn't go better the next time
-            res["why"] = str(e.code) if isinstance(e, SystemExit) else f"It could not be made: {R.why_unreadable(e)}"
-        used |= took
-        if res["new"]:
-            log(f"{a['name']}: made {res['short']} ({_many(res['clips'])}, {clock(res['seconds'])})")
-        else:
-            log(f"{a['name']}: " + (f"{res['short']} stays as it is" if res["short"] else f"nothing made. {res['why']}"))
+            result(why=str(e.code) if isinstance(e, SystemExit) else
+                   f"{'Another one' if results else 'It'} could not be made: {R.why_unreadable(e)}")
+        for res in results:
+            if res["new"]:
+                log(f"{a['name']}: made {res['short']} ({_many(res['clips'])}, {clock(res['seconds'])})")
+            else:
+                log(f"{a['name']}: " + (f"{res['short']} stays as it is" if res["short"] else f"nothing made. {res['why']}" if len(results) == 1 else res["why"]))
         was = st["done"].get(a["id"]) or {}
-        upto = max(was.get("upto") or "", sess["over"].isoformat()) if res["new"] else was.get("upto")
+        upto = max(was.get("upto") or "", sess["over"].isoformat()) if any(r["new"] for r in results) else was.get("upto")
         # By hand on an older session: the last one still has its turn.
         clips = sess["clips"] if sess is lib.sessions[-1] else was.get("clips", [])
-        st["done"][a["id"]] = {"clips": sorted(clips), **({"upto": upto} if upto else {})}
+        made = _made_clips(was).union(*(s["clips"] for s in pool)) if any(r["short"] for r in results) else _made_clips(was)
+        st["done"][a["id"]] = {**was, "clips": sorted(clips), "made": sorted(made), **({"upto": upto} if upto else {})}
         if not by_hand:
-            _note(st, sess, res)
+            _note(st, sess, results)
         _keep(st)
-        out.append(res)
+        out += results
     return out
 
 
-def _note(st: dict, sess: dict, res: dict):
+def _note(st: dict, sess: dict, results: list[dict]):
     """Adds what an automation that ran by itself did, for the home page (with what others did for the same
-    session), and its short to those to build."""
+    session), and its shorts to those to build."""
     last = st["last"] if st["last"] and set(st["last"]["clips"]) & set(sess["clips"]) else {"results": []}
     st["last"] = {"at": datetime.now().isoformat(), "first": sess["first"], "clips": sorted(sess["clips"]),
-                  "results": [r for r in last["results"] if r["id"] != res["id"]] + [res]}
-    if res["new"]:
-        st["build"] = [n for n in st["build"] if n != res["short"]] + [res["short"]]
+                  "results": [r for r in last["results"] if r["id"] != results[0]["id"]] + results}
+    new = [r["short"] for r in results if r["new"]]
+    st["build"] = [n for n in st["build"] if n not in new] + new
 
 
 def run_by_hand(aid: str, first: str | None, remove, begin: str | None = None) -> dict:
     """One automation, now, on the session that began at `first` (default: the last); one that saves up picks from the
-    sessions since the one that began at `begin` (preview's "from")."""
+    sessions since the one that began at `begin` (preview's "from"). Returns its first result, with the others in "more"."""
     with _lock:
         auto, lib = _of(load(), aid), Library()
         sess = next((s for s in lib.sessions if s["first"] == first), None) if first else (lib.sessions or [None])[-1]
         if sess is None:
             raise Invalid("That session is gone" if first else "There is no session with kills in it yet")
-        return {**_run([auto], sess, lib, remove, True, begin if isinstance(begin, str) else None)[0], "day": _day(sess), "unnamed": waits(auto, sess, lib)}
+        got = _run([auto], sess, lib, remove, True, begin if isinstance(begin, str) else None)
+        return {**got[0], "more": got[1:], "day": _day(sess), "unnamed": waits(auto, sess, lib)}
+
+
+def _made_clips(done: dict) -> set[str]:
+    """(What an earlier release kept has no "made": the last session it ran for counts then.)"""
+    return set(done.get("made", done.get("clips", [])))
+
+
+def _history(auto: dict, lib: Library, own: dict[str, dict], used: set[str], done: dict):
+    """Runs an automation on every session that it has made no short of, the oldest first, without making anything: yields
+    the sessions it picked from (one, or what it had saved up with it) and its picks."""
+    made, mine = _made_clips(done), [s for s in own.values() if s.get("automation") == auto["id"]]
+    begin = 0
+    for i, sess in enumerate(lib.sessions):
+        clips = set(sess["clips"])
+        if clips & made or any(clips & set(s["clips"]) or (s.get("from") or s["first"]) <= sess["first"] <= s["first"] for s in mine):
+            begin = i + 1
+            continue
+        pool = lib.sessions[begin:i + 1] if auto["few"] == "save" else [sess]
+        gots = pick_all(auto, lib.of(pool), set() if auto["reuse"] else used, lib)
+        if gots[0]["made"]:
+            begin, used = i + 1, used.union(*map(_takes, gots))
+        yield pool, gots
+
+
+def count_all(data: dict) -> dict:
+    """What run_all would make with the automation the page shows (perhaps not saved): "sessions" (it has made nothing of
+    yet), "of" (how many of those give a short), "shorts", "seconds", "unnamed" (kills without the weapon name it
+    needs) and "above": automations above it that would take clips first."""
+    auto = {**check({**data, "name": "x"}), "id": data.get("id") or ""}
+    with _lock:
+        autos, lib, own, done = load(), Library(), made_shorts(), state()["done"]
+    used = set(R.used_elsewhere("", lib.by_id))
+    out = {"sessions": 0, "of": 0, "shorts": 0, "seconds": 0.0, "unnamed": 0, "above": []}
+    try:
+        for pool, gots in _history(auto, lib, own, used, done.get(auto["id"]) or {}):
+            out["sessions"] += 1
+            out["unnamed"] += waits(auto, pool[-1], lib)
+            if gots[0]["made"]:
+                out["of"] += 1
+                out["shorts"] += len(gots)
+                out["seconds"] += sum(g["seconds"] for g in gots)
+    except SystemExit as e:
+        raise Invalid(str(e.code)) from None
+    if out["shorts"] and not auto["reuse"]:
+        for a in autos[:next((i for i, a in enumerate(autos) if a["id"] == auto["id"]), len(autos))]:
+            try:
+                if a["on"] and any(g[0]["made"] for _, g in _history(a, lib, own, used, done.get(a["id"]) or {})):
+                    out["above"].append(a["name"])
+            except SystemExit:         # it can't run
+                continue
+    return out
+
+
+def run_all(aid: str, queue: bool) -> dict:
+    """Makes the shorts of every session that this automation has made none of yet. queue: the Runner builds them.
+    Returns {"shorts": names, "why": what went wrong after those}."""
+    with _lock:
+        auto, lib, st = _of(load(), aid), Library(), state()
+        rec, names, why = dict(st["done"].get(aid) or {}), [], ""
+        made, saved = _made_clips(rec), None
+        try:
+            for pool, gots in _history(auto, lib, made_shorts(), set(R.used_elsewhere("", lib.by_id)), rec):
+                sess, saved = pool[-1], None if gots[0]["made"] else pool[0]["first"]
+                for got in gots if gots[0]["made"] else []:
+                    names.append(_make(auto, got, pool, lib))
+                    if queue:
+                        st["build"].append(names[-1])
+                    made = made.union(*(s["clips"] for s in pool))
+                    rec.update(made=sorted(made), upto=max(rec.get("upto") or "", sess["over"].isoformat()))
+                    st["done"][aid] = rec
+                    _keep(st)
+                if sess is lib.sessions[-1]:
+                    rec["clips"] = sorted(sess["clips"])
+            if saved and auto["few"] == "save":
+                rec["saved"] = saved
+        except (OSError, ValueError, LookupError, SystemExit) as e:
+            why = str(e.code) if isinstance(e, SystemExit) else R.why_unreadable(e)
+        rec["made"] = sorted(made)
+        st["done"][aid] = rec
+        _keep(st)
+        log(f"{auto['name']}: made {_many(len(names), 'short')} of earlier sessions" + (f". Then it stopped: {why}" if why else ""))
+        return {"shorts": names, "why": why}
 
 
 def due(lib: Library) -> tuple[dict | None, list[dict]]:
@@ -737,5 +907,6 @@ def listing() -> dict:
         problem = str(e.code)
     own_dates = [r["name"] for r in R.recipes() if r["recorded"]]
     return {"automations": autos, "problem": problem, "defaults": DEFAULTS, "orders": ORDERS, "few": FEW, "limits": LIMITS, "least_max": LEAST_MAX,
+            "shorts_most": SHORTS_MOST,
             "recipes": [{k: r[k] for k in ("name", "about", "style", "kills_min", "streak_min", "weapons")} for r in R.recipes()],
             "styles": R.styles(), "own_dates": own_dates, "name_max": NAME_MAX}
