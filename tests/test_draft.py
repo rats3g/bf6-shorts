@@ -298,6 +298,7 @@ def fake_draft(name: str, data: bytes = b"draft"):
                                            "width": 540, "height": 960})
 
 
+@pytest.mark.media
 def test_a_draft_goes_along_with_its_short(lib):
     fake_draft("s")
     fake_draft("t", b"of a short whose folder is gone")
@@ -316,6 +317,7 @@ def test_a_draft_goes_along_with_its_short(lib):
     assert R.draft("t") is None
 
 
+@pytest.mark.media
 def test_a_file_that_isnt_the_draft_it_says_is_none(lib):
     fake_draft("s")
     R.draft_video("s").write_bytes(b"another one")
@@ -325,6 +327,7 @@ def test_a_file_that_isnt_the_draft_it_says_is_none(lib):
     assert R.draft("s") is None and H.draft_status("s") == {"job": None, "made": None}
 
 
+@pytest.mark.media
 def test_clean_up_takes_the_drafts(lib):
     fake_draft("s")
     (R.DRAFTS / "cuts").mkdir()
@@ -358,6 +361,7 @@ def slow(lib, monkeypatch):
         j.over.wait(10)
 
 
+@pytest.mark.media
 def test_drafts_wait_in_line_with_the_builds(slow):
     go, ran = slow
     H.start_build("s")
@@ -391,12 +395,14 @@ def test_drafts_wait_in_line_with_the_builds(slow):
     assert ran == [("build", "s"), ("draft", "s"), ("build", "t")]
 
 
+@pytest.mark.media
 def test_an_automation_that_replaces_a_short_stops_its_draft(slow):
     d = H.start_draft("s")
     H.replace_short("s")
     assert d.state == "stopped" and not R.short_dir("s").exists() and R.draft("s") is None
 
 
+@pytest.mark.media
 def test_the_pages_actions(slow):
     srv = H.Server(("127.0.0.1", 0), H.Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
