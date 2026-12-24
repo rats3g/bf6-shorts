@@ -182,8 +182,11 @@ They have to be on `main` for this.
 4. Back on GitHub's page, wait until it says *DNS check successful*, then tick **Enforce HTTPS**. GitHub says that can take up to 24 hours to become available.
 5. Open **https://bf6.rats3g.net** and **https://bf6.rats3g.net/privacy.html** and see that both are there.
 
-If it doesn't work: is there an older record named `bf6`, or one named `*`? Then the older `bf6` has to go, and [GitHub advises against](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/troubleshooting-custom-domains-and-github-pages) one named `*`.
-If `rats3g.net` has records of the type **CAA**, one of them has to allow `letsencrypt.org`. If you have none, that's fine.
+About the records you have already (as they were on 2026-12-24):
+
+- The one named `*` can stay. It sends every name without a record of its own to your own server, so until step 3 `bf6.rats3g.net` goes there too. A record of its own
+  [goes before `*`](https://developers.cloudflare.com/dns/manage-dns-records/reference/wildcard-dns-records/), so from then on `bf6` goes to GitHub and the rest stays as it is.
+- If Cloudflare says that a record named `bf6` exists, edit that one into the CNAME above instead of adding it.
 
 ### 11. Prove to Google that the domain is yours
 
