@@ -122,6 +122,8 @@ Open a short that is built, and its **Video** tab. Above *Upload help* there is 
 **Worth checking here**, because it could only be tested against a stand-in for Google so far: that the sign-in comes back to the program, that the thumbnail shows on the Short,
 and that *Sign out* removes bf6-shorts from [your account's connections](https://myaccount.google.com/connections).
 
+The link *Privacy policy* in that panel leads nowhere until the website is on (step 10).
+
 **You'll have to sign in again every 7 days** while the project is in *Testing*. That is [Google's rule](https://support.google.com/cloud/answer/15549945) and ends with step 12.
 
 ---
