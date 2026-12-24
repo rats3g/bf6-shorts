@@ -9,6 +9,7 @@ One local server (standard library only) for every page:
   /auto/           automations, which make shorts by themselves (web/auto.html, bf6/auto.py)
   /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py); recordings
                    you're done with (bf6/recordings.py)
+  (uploading a short to YouTube, from its review page: bf6/youtube.py, hidden unless a Google client file is there)
 The home page also asks for the clip folders and the player's name (bf6/settings.py).
 The phone page is another server (bf6/phone.py), which this one switches on and off.
 
@@ -60,6 +61,7 @@ from . import stats as ST
 from . import update as U
 from . import upload as UP
 from . import watch as WA
+from . import youtube as YT
 from .inventory import load_clips
 from .moments import NOT_KILLS, load as load_moments, tally, used_weapons
 from .serving import Refused, Replies
@@ -70,7 +72,7 @@ from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS
 WEB = RV.WEB
 PORT = 8765
 APP_ID = "bf6-shorts"
-LANES = ("analyse", "build", "update")
+LANES = ("analyse", "build", "update", "upload")
 STATE_JSON = WORK / "home.json"      # when analysis last finished, and what it last found in new clips
 STAGE_RE = re.compile(r"Stage (\d): ([^(]+?)\s*(?:\(|$)")
 MODES = {"new": "Analyzing new clips", "redetect": "Re-detecting every kill", "weapons": "Re-identifying weapons"}
@@ -102,10 +104,10 @@ class Job:
 
     def __init__(self, lane: str, title: str, short: str | None = None, kind: str = "build"):
         self.id, self.lane, self.title, self.short = next(Job._ids), lane, title, short
-        self.stop, self.over = Stop(), threading.Event()      # (only builds are asked to stop)
+        self.stop, self.over = Stop(), threading.Event()      # (only builds and uploads are asked to stop)
         self.pause, self.anyway = Pause(), False      # (only analysis is); anyway: not for a game that runs
         self.before: Job | None = None     # the short's one of that kind before
-        self.kind = kind            # in the build lane: build, draft, or an export (one of export.KINDS)
+        self.kind = kind            # in the build lane: build, draft, or an export (one of export.KINDS); in the upload lane: upload
         self.state, self.error, self.result = "running", "", None    # or waiting, done, failed
         self.details = ""           # of the error: what ffmpeg said, or where the tool stopped
         self.cut: dict | None = None        # the cut a build failed on (build.NotBuilt)
@@ -141,7 +143,7 @@ class Job:
 
 
 class Jobs:
-    """Background work, one job per lane at a time: analysis and a build may run together; an
+    """Background work, one job per lane at a time: analysis, a build and an upload may run together; an
     update runs alone. Builds, quick drafts and exports can wait in line: each starts the moment the one before it
     ends, so while any waits, one is running."""
 
@@ -151,6 +153,7 @@ class Jobs:
         self.builds: dict[str, Job] = {}          # short -> its latest build (perhaps waiting)
         self.drafts: dict[str, Job] = {}          # the same of its quick drafts: apart, so that none is taken for a build
         self.exports: dict[str, dict[str, Job]] = {}      # short -> its latest export of each kind
+        self.uploads: dict[str, Job] = {}         # short -> its latest upload to YouTube
         self.waiting: list[tuple] = []            # in line: (job, fn)
         self.by_thread: dict[int, Job] = {}
         self.blocked = ""                         # set once an update is installed
@@ -160,20 +163,34 @@ class Jobs:
 
     def _latest(self, short: str, kind: str) -> tuple[dict, str]:
         """Where the short's latest job of that kind is kept: a dict and its key there."""
-        if kind in ("build", "draft"):
-            return self.builds if kind == "build" else self.drafts, short
+        own = {"build": self.builds, "draft": self.drafts, "upload": self.uploads}.get(kind)
+        if own is not None:
+            return own, short
         return self.exports.setdefault(short, {}), kind
 
     def exporting(self, short: str) -> Job | None:
         """An export of the short that runs or waits."""
         return next((j for j in self.exports.get(short, {}).values() if j.state in ("running", "waiting")), None)
 
-    def start(self, lane: str, title: str, fn, short: str | None = None, line: bool = False, kind: str = "build") -> Job:
+    def uploading(self, short: str) -> bool:
+        job = self.uploads.get(short)
+        return job is not None and job.state == "running"
+
+    def quiet(self):
+        """Refuses while anything runs."""
+        if self.running("upload"):
+            raise Refused("Wait until the upload to YouTube has finished")
+        if self.running():
+            raise Refused("Wait until analysis and builds have finished")
+
+    def start(self, lane: str, title: str, fn, short: str | None = None, line: bool = False, kind: str = "build", check=None) -> Job:
         """line: a build or export that waits its turn while another runs (one that waits already
-        keeps its place)."""
+        keeps its place). check: may still refuse, with nothing able to start meanwhile."""
         with self.lock:
             if self.blocked:
                 raise Refused(self.blocked)
+            if check:
+                check()
             book, key = self._latest(short, kind) if short else ({}, "")
             before = book.get(key)
             if before and before.state == "waiting":
@@ -182,10 +199,12 @@ class Jobs:
             busy = cur and cur.state == "running"
             if busy and not (line and (cur.short, cur.kind) != (short, kind)):
                 raise Refused(f"{cur.title} is still running")
-            if lane == "update" and self.running():
-                raise Refused("Wait until analysis and builds have finished")
+            if lane == "update":
+                self.quiet()
             if lane != "update" and self.running("update"):
                 raise Refused("Updating; wait until it's done")
+            if kind == "build" and short and self.uploading(short):      # it would replace the video that is being sent
+                raise Refused(f"{short} is being uploaded to YouTube; wait until that's done, or cancel it")
             job = Job(lane, title, short, kind)
             job.before = before
             book[key] = job
@@ -241,6 +260,14 @@ class Jobs:
             raise Refused(f"{short} is as good as built: too late to cancel" if kind == "build" else
                           f"The draft of {short} is as good as done: too late to cancel")
         job.over.wait(10)
+
+    def stop_upload(self, short: str):
+        with self.lock:
+            job = self.uploads.get(short)
+        if job and job.state == "running":
+            if not job.stop.ask():
+                raise Refused("All of the video has been sent: too late to cancel. Delete it in YouTube Studio if you don't want it")
+            job.over.wait(10)
 
     def _run(self, job: Job, fn):
         self.by_thread[threading.get_ident()] = job
@@ -692,8 +719,10 @@ def build_status(name: str, page: str = "") -> dict:
     """Of a short's build, quick draft and exports, for its review page (`page`: the id that one gave itself), and whether it
     was changed by anyone else."""
     job, exports, made = JOBS.builds.get(name), JOBS.exports.get(name, {}), EX.made(name)
+    yt, up = YOUTUBE.view(name), JOBS.uploads.get(name)
     return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), **dict(zip(("changed", "changed_how"), RV.changes(name, page))),
             "phone_stars": RV.phone_stars(), "phone_texts": RV.phone_texts(name), "draft": draft_status(name),
+            "youtube": yt and {**yt, "job": up.view() if up else None},
             "exports": {k: {"job": exports[k].view() if k in exports else None, "made": made[k]} for k in EX.KINDS}}
 
 
@@ -714,6 +743,47 @@ def start_build(name: str) -> Job:
 def start_draft(name: str) -> Job:
     """Makes a quick draft of a short (build.draft_short), in line with the builds, of how it is when its turn comes."""
     return JOBS.start("build", f"Making a draft of {name}", lambda job: {"file": str(B.draft_short(name))}, short=name, line=True, kind="draft")
+
+
+# ---------------------------------------------------------------- uploading to YouTube
+YOUTUBE = YT.Account()
+
+
+def youtube_action(do) -> dict:
+    """Signing in and out, on the review page."""
+    if not YT.there():
+        raise LookupError("not found")
+    if do == "sign-in":
+        return {"url": YOUTUBE.sign_in(base_url())}
+    if do == "not-now":
+        YOUTUBE.not_now()
+        return {"ok": True}
+    if do == "sign-out":
+        if JOBS.running("upload"):
+            raise Refused("Wait until the upload to YouTube has finished, or cancel it")
+        return {"ok": True, "said": YOUTUBE.sign_out()}
+    raise Refused(f"unknown {do!r}")
+
+
+def start_upload(name: str, data: dict) -> Job:
+    """Uploads a short's video: only from here, and only as the review page's dialog was confirmed (`data`)."""
+    if not YT.there():
+        raise LookupError("not found")
+    if JOBS.uploading(name):
+        raise Refused(f"{name} is being uploaded already")
+    what, jpeg = YOUTUBE.confirm(name, data), YT.picture(data.get("thumbnail"))
+
+    def run(job):
+        def tell(phase):
+            job.phase = phase
+        try:
+            got = YOUTUBE.upload(name, what, tell, job.on_progress)
+        except YT.Trouble as e:
+            raise SystemExit(str(e)) from None       # said as it is; no place in the program to look at
+        YOUTUBE.follow(got["id"], jpeg)
+        return {k: got[k] for k in ("link", "visibility")}
+
+    return JOBS.start("upload", f"Uploading {name} to YouTube", run, short=name, kind="upload", check=lambda: not_building(name, drafts=False))
 
 
 def tell_built(title: str, text: str):
@@ -774,16 +844,18 @@ def start_export(name: str, kind: str) -> Job:
     return JOBS.start("build", f"Exporting {name}", lambda job: EX.export(name, kind), short=name, line=True, kind=kind)
 
 
-def not_building(name: str) -> Job | None:
-    """Refuses while a short builds or is exported, or a draft of it is made, or it waits for that (holding JOBS.lock);
-    returns its last build."""
+def not_building(name: str, drafts: bool = True) -> Job | None:
+    """Refuses while a short builds, is exported or is uploaded, or a draft of it is made, or it waits for that (holding
+    JOBS.lock); returns its last build. drafts=False: a draft may be made meanwhile, which leaves the built video alone."""
     ex = JOBS.exporting(name)
     if ex and ex.state == "running":
         raise Refused(f"{name} is being exported; wait until it's done")
     if ex:
         raise Refused(f"{name} is waiting to be exported; press Don't export first")
+    if JOBS.uploading(name):
+        raise Refused(f"{name} is being uploaded to YouTube; wait until that's done, or cancel it")
     draft = JOBS.drafts.get(name)
-    if draft and draft.state in ("running", "waiting"):
+    if drafts and draft and draft.state in ("running", "waiting"):
         raise Refused(f"A draft of {name} is being made; wait until it's done, or cancel it" if draft.state == "running" else
                       f"{name} is waiting for a draft; cancel that first")
     job = JOBS.builds.get(name)
@@ -814,7 +886,7 @@ def delete_short(name) -> dict:
         not_building(name)
         where = R.trash(folder)
         R.drop_draft(name)
-        for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports):      # a new short of this name hasn't been built
+        for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports, JOBS.uploads):      # a new short of this name hasn't been built
             jobs.pop(name, None)
         another_short(name)
     log(f"Deleted short {name} (in {where})")
@@ -829,7 +901,7 @@ def rename_short(name, new) -> dict:
         job = not_building(name)
         new = RV.rename(name, new if isinstance(new, str) else "")
         if new != name:
-            for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports):       # (what an export said is of files that moved)
+            for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports, JOBS.uploads):       # (what an export said is of files that moved)
                 jobs.pop(name, None)
                 jobs.pop(new, None)
             if job:
@@ -864,8 +936,7 @@ def clean_disk() -> dict:
     """Deletes unused cache files (disk.clean). Not while analysis or a build runs: they make
     and use those files. Holding the jobs' lock, so none starts meanwhile."""
     with JOBS.lock:
-        if JOBS.running():
-            raise Refused("Wait until analysis and builds have finished")
+        JOBS.quiet()
         return D.clean()
 
 
@@ -875,8 +946,7 @@ def recycle_recordings(clips) -> dict:
     if not isinstance(clips, list) or not clips or not all(isinstance(c, str) for c in clips):
         raise Refused("Send a list of clips")
     with AU.resting(), JOBS.lock:
-        if JOBS.running():
-            raise Refused("Wait until analysis and builds have finished")
+        JOBS.quiet()
         with RV.changing():
             got = RC.move(clips)
     for m in got["moved"]:
@@ -892,6 +962,8 @@ def delete_video(name) -> dict:
         job = JOBS.builds.get(name)
         if job and job.state == "running":
             raise Refused(f"{name} is building; wait until it's done")
+        if JOBS.uploading(name):
+            raise Refused(f"{name} is being uploaded to YouTube; wait until that's done, or cancel it")
         try:
             return D.delete_video(name)
         except ValueError as e:
@@ -902,8 +974,7 @@ def restore_backup(name) -> dict:
     """Goes back to a backup (backup.restore). Not while analysis or a build runs: they read and
     write the same files."""
     with JOBS.lock:
-        if JOBS.running():
-            raise Refused("Wait until analysis and builds have finished")
+        JOBS.quiet()
         with RV.changing():       # the shorts' files
             try:
                 got = BK.restore(name if isinstance(name, str) else "")
@@ -921,8 +992,7 @@ def change_weapon(do) -> dict:
     """Renames a weapon or takes that back (`do`, of bf6/rename.py). Not while analysis or a build
     runs: they read and write the same files."""
     with JOBS.lock:
-        if JOBS.running():
-            raise Refused("Wait until analysis and builds have finished")
+        JOBS.quiet()
         with RV.changing():       # the shorts' recipes
             try:
                 got = do()
@@ -995,7 +1065,7 @@ def library() -> dict:
     (shorts, bad_shorts), (recipes, bad_recipes), (styles, bad_styles) = R.read_shorts(), R.read_recipes(), R.read_styles()
     made = AU.made_shorts()
     auto = lambda name: {k: made[name].get(k) for k in ("name", "first")} if name in made else None  # noqa: E731
-    return {"shorts": [{**s, "video": video_url(s["name"]), "auto": auto(s["name"])} for s in shorts], "recipes": recipes, "styles": styles,
+    return {"shorts": [{**s, "video": video_url(s["name"]), "auto": auto(s["name"]), "youtube": YT.last_link(s["name"])} for s in shorts], "recipes": recipes, "styles": styles,
             "unreadable": {"shorts": bad_shorts, "recipes": bad_recipes, "styles": bad_styles},
             "weapons": used_weapons(), "deletes_to": R.deletes_to()}
 
@@ -1119,8 +1189,10 @@ class Handler(Replies):
             return self._file(WEB / "favicon.svg", "image/svg+xml")
         if method == "GET" and re.fullmatch(r"/fonts/[a-z-]+\.woff2", path):
             return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
-        if method == "GET" and path in ("/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js", "/quiet.js"):   # forms, the thumbnail, every page's keys
+        if method == "GET" and path in ("/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js", "/quiet.js", "/youtube.js"):   # forms, the thumbnail, every page's keys
             return self._file(WEB / path[1:], "text/javascript; charset=utf-8")
+        if method == "GET" and path == "/youtube-logo.png":
+            return self._file(WEB / "youtube-logo.png", "image/png")
         if method == "GET" and path == "/fonts.css":
             return self._file(WEB / "fonts.css", "text/css; charset=utf-8")
         if method == "GET" and path == "/api/picture":     # a watermark's, by its path in the style
@@ -1172,6 +1244,11 @@ class Handler(Replies):
     # -- home
     def _home(self, method, path, q, data):
         if method == "GET":
+            if path == "/" and "state" in q and ("code" in q or "error" in q) and YT.there():       # Google's page sends you here
+                YOUTUBE.answered(q)
+                return self._redirect("/youtube")         # an address without the code
+            if path == "/youtube" and YT.there():
+                return self._bytes(YT.page(*YOUTUBE.said), "text/html; charset=utf-8")
             if path in ("/", "/index.html"):
                 return self._file(WEB / "home.html")
             if path == "/api/ping":
@@ -1198,6 +1275,11 @@ class Handler(Replies):
                 return self._json(analyse_anyway())
             if path == "/api/phone":
                 return self._json(phone_action(data.get("do"), data))
+            if path == "/api/youtube":
+                try:
+                    return self._json(youtube_action(data.get("do")))
+                except LookupError as e:
+                    return self._json({"error": str(e)}, 404)
             # What a folder on this PC holds: asked with POST, which no page elsewhere can.
             if path == "/api/settings":
                 return self._json(SE.look())
@@ -1290,6 +1372,20 @@ class Handler(Replies):
             if rest == "/api/draft-cancel":
                 JOBS.stop_build(name, "draft")
                 return self._json(build_status(name, page))
+            if rest.startswith("/api/youtube-"):
+                if not YT.there():
+                    return self._json({"error": "not found"}, 404)
+                if rest == "/api/youtube-look":
+                    return self._json(YOUTUBE.look(name))
+                if rest == "/api/youtube-upload":
+                    try:
+                        start_upload(name, data)
+                    except YT.Again as e:
+                        return self._json({"error": str(e), "again": True}, 409)
+                    return self._json(build_status(name, page))
+                if rest == "/api/youtube-cancel":
+                    JOBS.stop_upload(name)
+                    return self._json(build_status(name, page))
             if rest == "/api/export":
                 start_export(name, export_kind(data))
                 return self._json(build_status(name, page))

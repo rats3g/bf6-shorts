@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy: bf6-shorts</title>
+<meta name="description" content="What bf6-shorts accesses, stores and shares, above all of your YouTube account.">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="name" href="./"><img src="favicon.svg" alt="">bf6-shorts</a><a href="terms.html">Terms</a><a href="https://github.com/rats3g/bf6-shorts">GitHub</a></header>
+<main>
+<h1>Privacy policy</h1>
+<p class="muted">Of the program bf6-shorts and this website. Last changed on December 24, 2026.</p>
+<p class="lead">bf6-shorts runs on your own PC and there is no bf6-shorts server. Its developer receives nothing: not your videos, not your account, not how you use it.</p>
+
+<h2>In short</h2>
+<ul>
+<li>Your clips, kills and shorts stay on your PC.</li>
+<li>Only if you sign in to YouTube, bf6-shorts talks to YouTube for you: to show your channel's name and to upload the videos you confirm.</li>
+<li>There are no ads, no statistics and no tracking, and nothing is sold or shared.</li>
+<li><i>Sign out</i> withdraws the access and deletes it from your PC.</li>
+</ul>
+
+<h2 id="youtube">Your YouTube account</h2>
+<p>bf6-shorts uses <b>YouTube API Services</b> to upload videos. That is optional, and starts when you press <i>Sign in to YouTube</i>. By using it you also agree to <a href="https://www.youtube.com/t/terms">YouTube's Terms of Service</a>. What Google does with your data is in the <a href="https://www.google.com/policies/privacy">Google Privacy Policy</a> (http://www.google.com/policies/privacy).</p>
+
+<h3>What it accesses, and why</h3>
+<div class="scroll"><table>
+<tr><th>What</th><th>Why</th><th>Kept?</th></tr>
+<tr><td>Permission to upload (<code>youtube.upload</code>)</td><td>To upload the video you confirmed, with its title, description, tags and visibility, and to set its thumbnail.</td><td>As a sign-in token, on your PC only</td></tr>
+<tr><td>Permission to view your account (<code>youtube.readonly</code>)</td><td>To read your channel's name and id, so that you see where a video goes, and to ask whether YouTube has processed a video that was just uploaded.</td><td>The name and id aren't stored</td></tr>
+<tr><td>The videos you uploaded with it</td><td>To show their link, and to warn you before the same video is uploaded twice.</td><td>On your PC only: see below</td></tr>
+</table></div>
+<p>The second permission would let a program see more of your account, such as your playlists and subscriptions. bf6-shorts doesn't ask YouTube for any of that. Your password is typed on Google's own page, and bf6-shorts never sees it.</p>
+
+<h3>What it stores, all of it on your PC</h3>
+<ul>
+<li><b>The sign-in token</b>, in <code>google-token.dat</code> in the program's folder, encrypted for your Windows account. It isn't put in backups or logs.</li>
+<li><b>Uploads that were cut off</b>: the address where YouTube takes the rest of the video, encrypted in the same way, until the upload is done.</li>
+<li><b>Of each upload</b>: the video's link and id, its title, its visibility, when it was, how its thumbnail went, and a fingerprint of the video file. That is in <code>youtube.json</code> in the short's folder, and in the backups that bf6-shorts makes of your work on your PC.</li>
+</ul>
+
+<h3>What it shares</h3>
+<p>With YouTube: the video, its title, description, tags, visibility, whether it is made for kids, and the thumbnail, each time you confirm an upload. With nobody else, neither inside nor outside the project.</p>
+<p>bf6-shorts' use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. It isn't used for ads, isn't used to train AI models, and no person reads it.</p>
+
+<h3>How to withdraw it, and delete what is stored</h3>
+<ul>
+<li><b>Sign out</b>, on a short's Video tab, withdraws the access at Google and deletes the token and any cut-off uploads from your PC, right away.</li>
+<li>You can also withdraw it in your Google account, at <a href="https://security.google.com/settings/security/permissions">security.google.com/settings/security/permissions</a>. bf6-shorts deletes its token the next time it tries to use it.</li>
+<li>The links of your uploads stay with your shorts, so that it can still warn you before a second upload. Delete a short in bf6-shorts, or its <code>youtube.json</code>, to delete them; delete the program's folder to delete everything it stored.</li>
+<li>None of that deletes a video on YouTube. You do that in <a href="https://studio.youtube.com">YouTube Studio</a>.</li>
+</ul>
+
+<h2>The rest of the program</h2>
+<ul>
+<li><b>Your PC.</b> bf6-shorts reads the clip folders you chose and writes its results next to the program. Its pages are served by your own PC to your own browser; the browser keeps a few settings of those pages, and no cookies of anyone else.</li>
+<li><b>Your phone.</b> If you switch on the phone page, your phone reaches your PC over your home network, not over the internet, and keeps one cookie that says it is yours. You can't upload to YouTube from it.</li>
+<li><b>GitHub.</b> Once a day at most, bf6-shorts asks GitHub whether there is a new release, and downloads it when you update. GitHub sees your internet address then, as with any website (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>). <code>update_check: false</code> in the settings switches it off.</li>
+</ul>
+
+<h2>This website</h2>
+<p>It has no cookies, no scripts and no statistics. It is hosted by GitHub Pages, which logs visitors' internet addresses for security.</p>
+
+<h2>Changes and questions</h2>
+<p>When this policy changes, the date above changes, and <a href="https://github.com/rats3g/bf6-shorts/commits/main/docs/privacy.html">every earlier version</a> stays public. If bf6-shorts ever starts to use your account for something new, it asks you again first.</p>
+<p>Questions or complaints: <a href="https://github.com/rats3g/bf6-shorts/issues">open an issue on GitHub</a>, or, for something that others shouldn't read, write to the support address that Google shows when you click <i>bf6-shorts</i> on its sign-in page.</p>
+</main>
+<footer>
+<p>bf6-shorts is a free, open-source program by <a href="https://github.com/rats3g">rats3g</a>. <a href="privacy.html">Privacy policy</a> ·
+<a href="terms.html">Terms</a> · <a href="https://www.youtube.com/t/terms">YouTube's Terms of Service</a> · <a href="https://www.google.com/policies/privacy">Google's privacy policy</a></p>
+<p>It isn't made, endorsed or sponsored by Electronic Arts, DICE, Google or YouTube. Battlefield is a trademark of Electronic Arts; YouTube is a trademark of Google LLC.</p>
+</footer>
+</body>
+</html>
