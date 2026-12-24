@@ -395,6 +395,14 @@ def weapons_arg(weapons) -> str | list[str] | None:
     return out
 
 
+def _given(read, text, like: str):
+    """What someone typed as a time, read; SystemExit when it isn't one."""
+    try:
+        return read(text)
+    except (ValueError, OverflowError):
+        raise SystemExit(f"{str(text)!r} isn't {like}") from None
+
+
 def make_recipe(template: str, since=None, from_date=None, to_date=None, style=None,
                 weapons=None, picks: dict | None = None) -> tuple[Path, str, dict]:
     """The recipe a new short gets: (source recipe, text to write, parsed recipe). `weapons`
@@ -413,12 +421,13 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
     note = ""
     if since:
         # Freeze "since" to a fixed start so the short's candidates don't drift over time.
-        rec = {"from": (datetime.now() - parse_since(since)).replace(microsecond=0).isoformat()}
+        start = _given(lambda s: datetime.now() - parse_since(s), since, "a length of time, such as 18h, 3d or 2w")
+        rec = {"from": start.replace(microsecond=0).isoformat()}
         note = f"  # --since {since} at creation"
     if from_date:
-        rec["from"] = parse_dt(from_date).isoformat()
+        rec["from"] = _given(parse_dt, from_date, "a date, such as 2026-12-01").isoformat()
     if to_date:
-        rec["to"] = parse_end(to_date).isoformat()
+        rec["to"] = _given(parse_end, to_date, "a date, such as 2026-12-01").isoformat()
     if from_date or to_date:
         lo, hi = resolve_recorded(rec)
         if lo and hi and lo > hi:

@@ -99,6 +99,18 @@ def test_a_new_short_from_a_damaged_recipe_says_what_is_wrong(tool, text, why):
     assert not R.short_dir("mine").exists()
 
 
+@pytest.mark.parametrize("args, why", [
+    (["--since", "5"], "'5' isn't a length of time, such as 18h"), (["--since", "99999999999d"], "isn't a length of time"),
+    (["--from-date", "2026-13-01"], "'2026-13-01' isn't a date, such as"), (["--to-date", "1 December"], "isn't a date"),
+])
+def test_a_new_short_with_a_mistyped_time(tool, args, why):
+    """It ended in a Python error, and left no short."""
+    shutil.copytree(REPO / "recipes", ROOT / "recipes")
+    with pytest.raises(SystemExit) as e:
+        tool("new", "x", "--from", "all", *args)
+    assert why in str(e.value) and not (ROOT / "shorts" / "x").exists()
+
+
 def test_a_short_with_a_mistake_in_its_recipe_says_so(tool):
     R.short_dir("mine").mkdir(parents=True)
     (R.short_dir("mine") / "recipe.yaml").write_text("weapons: [P90\n", encoding="utf-8")
