@@ -8,11 +8,13 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -137,6 +139,30 @@ def replace_file(src: Path, dst: Path, wait: float = 3.0):
             if time.monotonic() >= end:
                 raise
             time.sleep(0.05)
+
+
+def part_file(path: Path) -> Path:
+    """What a program writes that is `path` once it's done. Each time another name: ffmpeg goes on when the tool was
+    stopped dead (or `build` runs next to the home page), and two of them in one file leave a damaged one."""
+    return path.with_name(f"{path.stem}.part.{secrets.token_hex(4)}{path.suffix}")
+
+
+@contextmanager
+def making(path: Path):
+    """The part_file to write `path` to (`with`): it becomes `path` at the end, or is deleted after an error."""
+    tmp = part_file(path)
+    try:
+        yield tmp
+        try:
+            replace_file(tmp, path)
+        except PermissionError:
+            if not path.exists():        # else someone made it meanwhile, and has it open: the same
+                raise
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:                  # (Windows: still open) Disk use offers to clean it up
+            pass
 
 
 def atomic_write_bytes(path: Path, data: bytes):

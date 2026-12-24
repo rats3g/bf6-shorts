@@ -519,7 +519,7 @@ def test_a_failed_build_says_which_cut_and_why(page: Page, make_home):
     expect(page.locator("#bfwhy")).to_be_hidden()
     page.get_by_role("button", name="Details").click()
     expect(page.locator("#bfwhy")).to_contain_text("ffmpeg")
-    assert not list((home.root / "work" / "cuts").glob("*.part.mp4"))
+    assert not list((home.root / "work" / "cuts").glob("*.part.*"))
     page.get_by_role("button", name="Go to cut 2").click()
     expect(page.locator(".item").nth(1)).to_have_class("item sel ")
 

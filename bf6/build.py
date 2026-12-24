@@ -28,7 +28,7 @@ from .moments import load as load_moments
 from .moments import with_streaks
 from .shorts import parse_transition, timeline
 from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_imwrite, atomic_write_bytes, atomic_write_json, find_tool,
-                   finishing, fmt_time, load_config, log, read_json, replace_file, run)
+                   finishing, fmt_time, load_config, log, making, part_file, read_json, replace_file, run)
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -399,7 +399,6 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     if dst.exists() and has_picture(dst):      # earlier versions kept empty ones too
         return dst
     CUTS.mkdir(parents=True, exist_ok=True)
-    tmp = dst.with_name(dst.stem + ".part.mp4")
     dur = seg["out"] - seg["in"]
     tags = color_tags(seg["src"]) if overlays and L.colored(style) else ("", "")
     vf = cut_filters(style, seg, fps, W, H, overlays, tags)
@@ -415,12 +414,11 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     cmd += ["-map", "0:v:0", "-vf", vf, *amap, "-t", f"{dur:.3f}",
             "-c:v", "libx264", "-preset", str(out.get("preset", "medium")), "-crf", str(out.get("crf", 18)),
             "-pix_fmt", "yuv420p", "-r", str(fps), "-video_track_timescale", str(fps * 1000),
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", tmp]
-    p = run(cmd, cwd=str(ROOT))
-    if not has_picture(tmp):        # the recording has nothing there: no error for ffmpeg
-        tmp.unlink(missing_ok=True)
-        raise CommandFailed([str(c) for c in cmd], p.returncode, p.stderr.decode("utf-8", "replace") + NO_PICTURE)
-    tmp.replace(dst)
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart"]
+    with making(dst) as tmp:
+        p = run([*cmd, tmp], cwd=str(ROOT))
+        if not has_picture(tmp):        # the recording has nothing there: no error for ffmpeg
+            raise CommandFailed([str(c) for c in [*cmd, tmp]], p.returncode, p.stderr.decode("utf-8", "replace") + NO_PICTURE)
     return dst
 
 
@@ -689,7 +687,10 @@ def clear_unfinished(name: str):
     shutil.rmtree(WORK / "build" / name, ignore_errors=True)
     for f in R.short_dir(name).glob("*.part.*"):
         if f.name.startswith(f"{name}.part."):
-            f.unlink(missing_ok=True)
+            try:
+                f.unlink(missing_ok=True)
+            except OSError:         # (Windows) a program that was left behind still writes it: next time
+                pass
 
 
 def build_short(name: str) -> Path:
@@ -761,14 +762,14 @@ def build_short(name: str) -> Path:
             durs.append(ex["dur"])
 
     d = R.short_dir(name)
-    tmpdir = WORK / "build" / name
-    shutil.rmtree(tmpdir, ignore_errors=True)
+    clear_unfinished(name)
+    tmpdir = part_file(WORK / "build" / name / "join")       # (a folder of its own, as part_file says)
     tmpdir.mkdir(parents=True, exist_ok=True)
     joined = tmpdir / "joined.mp4"
     with explained("The cuts couldn't be joined"):
         join_all(files, trans, joined, style, tmpdir)
     prog.step()
-    final_tmp = d / f"{name}.part.mp4"
+    final_tmp = part_file(d / f"{name}.mp4")
     log("  mixing audio" + (" with music" if (style.get("audio") or {}).get("music") else "") + " and normalizing loudness")
     with explained("The sound couldn't be mixed"):
         finish_audio(joined, final_tmp, style)
@@ -781,7 +782,7 @@ def build_short(name: str) -> Path:
         raise NotBuilt(f"{final.name} is open in another program. Close it there, then build again.", str(e)) from e
     write_timeline(name, [{**sg, "moment_id": sg["id"]} for sg in segs],
                    timeline(durs, trans)[first:first + len(segs)], made_from)
-    shutil.rmtree(tmpdir, ignore_errors=True)
+    clear_unfinished(name)
     total = probe_duration(final)
     log(f"Wrote {final} ({total:.1f} s)")
     if vertical and total > SHORTS_MAX:

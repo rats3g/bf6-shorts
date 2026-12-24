@@ -81,7 +81,7 @@ def test_a_recording_cut_off_before_the_cut(clip, tmp_path):
     with pytest.raises(B.NotBuilt, match=r"is cut off at 0:(09|10)\.\d\. Remove that cut to build the rest"), \
             B.explained("Cut 3 couldn't be made", B.cut_named(seg)):
         B.render_segment(seg, STYLE)
-    assert not dst.exists() and not list(B.CUTS.glob("*.part.mp4"))      # nothing empty to use next time
+    assert not dst.exists() and not list(B.CUTS.glob("*.part.*"))      # nothing empty to use next time
     before = {**seg, "in": 2.0, "out": 4.0, "kill_times": [3.0]}
     assert B.has_picture(B.render_segment(before, STYLE))                # what is there still builds
 
@@ -138,3 +138,20 @@ def test_a_running_build_can_be_stopped(tmp_path):
     t.start()
     t.join(10)
     assert not late.ask()
+
+
+@pytest.mark.media
+def test_an_ffmpeg_left_behind_doesnt_damage_the_cut(clip, monkeypatch):
+    """The tool was stopped dead in a build: its ffmpeg goes on, while the next build makes the same cut."""
+    seg = {**SEG, "src": str(clip), "src_id": "left", "in": 2.0, "out": 4.0, "kill_times": [3.0]}
+    real, files = B.run, []
+
+    def run(cmd, *args, **kw):
+        if "libx264" in cmd:
+            files.append(cmd[-1])
+        return real(cmd, *args, **kw)
+    monkeypatch.setattr(B, "run", run)
+    dst = B.render_segment(seg, STYLE)
+    dst.unlink()
+    assert B.render_segment(seg, STYLE) == dst and len(files) == 2 and files[0] != files[1]
+    assert not list(B.CUTS.glob("*.part.*"))

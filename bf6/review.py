@@ -22,7 +22,7 @@ from . import previews as P
 from . import upload as UP
 from .moments import load as load_moments
 from .moments import streak_cut_id, with_streaks
-from .util import WORK, find_tool, load_config, log, low_confidence, run
+from .util import WORK, find_tool, load_config, log, low_confidence, making, run
 
 WEB = Path(__file__).parent / "web"
 XFADE_TYPES = ["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "wipeup", "wipedown",
@@ -192,11 +192,10 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
     with _mix_lock:
         if not out.exists():
             MIXES.mkdir(parents=True, exist_ok=True)
-            tmp = out.with_name(out.stem + ".part.m4a")
-            run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{a:.3f}", "-to", f"{b:.3f}",
-                 "-i", path, "-filter_complex", A.mix_filter(picked), "-map", "[a]", "-vn",
-                 "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", tmp])
-            tmp.replace(out)
+            with making(out) as tmp:
+                run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{a:.3f}", "-to", f"{b:.3f}",
+                     "-i", path, "-filter_complex", A.mix_filter(picked), "-map", "[a]", "-vn",
+                     "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", tmp])
     return out
 
 

@@ -215,3 +215,20 @@ def test_a_file_can_be_read_while_it_is_replaced(tmp_path):
 @pytest.mark.parametrize("value, low", [(0.6, 0.6), ("0.5", 0.5), ("high", 0.7), ([1], 0.7)])
 def test_low_confidence_that_is_no_number_is_the_usual_one(value, low):
     assert util.low_confidence({"low_confidence": value}) == low
+
+
+def test_two_that_make_one_file_dont_write_in_each_others(tmp_path):
+    """The one that was left behind (the tool was stopped dead, its ffmpeg goes on) and the one that makes it again."""
+    f = tmp_path / "cut.mp4"
+    left = util.part_file(f)
+    with open(left, "wb") as old:
+        old.write(b"half")
+        with util.making(f) as tmp:
+            assert tmp != left and tmp.suffix == ".mp4" and tmp.name.startswith("cut.part.")
+            tmp.write_bytes(b"whole")
+        old.write(b" and the rest, written later")
+    assert f.read_bytes() == b"whole"
+    with pytest.raises(ValueError), util.making(f) as tmp:
+        tmp.write_bytes(b"not finished")
+        raise ValueError
+    assert f.read_bytes() == b"whole" and sorted(p.name for p in tmp_path.iterdir()) == sorted([left.name, "cut.mp4"])
