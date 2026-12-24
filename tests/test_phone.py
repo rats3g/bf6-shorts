@@ -301,7 +301,7 @@ def test_a_phone_has_its_own_actions_only():
                                      "/api/make", "/api/make-sequel", "/api/look", "/api/text", "/api/thumbnail", "/api/rename"}
 
 
-SHARED = {"/style.js", "/thumb.js", "/fonts.css"}        # the style form, the thumbnail and the fonts: the program's own files, the same for both
+SHARED = {"/style.js", "/thumb.js", "/quiet.js", "/fonts.css"}        # the style form, the thumbnail, the quiet parts and the fonts: the program's own files, the same for both
 
 
 def test_a_phone_does_not_reach_the_pcs_actions(phone):

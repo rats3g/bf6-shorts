@@ -1057,7 +1057,7 @@ class Handler(Replies):
             return self._file(WEB / "favicon.svg", "image/svg+xml")
         if method == "GET" and re.fullmatch(r"/fonts/[a-z-]+\.woff2", path):
             return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
-        if method == "GET" and path in ("/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js"):   # forms, the thumbnail, every page's keys
+        if method == "GET" and path in ("/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js", "/quiet.js"):   # forms, the thumbnail, every page's keys
             return self._file(WEB / path[1:], "text/javascript; charset=utf-8")
         if method == "GET" and path == "/fonts.css":
             return self._file(WEB / "fonts.css", "text/css; charset=utf-8")

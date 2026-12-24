@@ -303,13 +303,12 @@ def _in_order(units: list[list[dict]], order: str) -> list[list[dict]]:
     return units[::-1]
 
 
-def _cuts(units: list[list[dict]], ends: dict, by_id: dict) -> list[dict]:
-    rows: list[dict] = []
+def _cuts(units: list[list[dict]], ends: dict, by_id: dict, recipe: dict) -> list[dict]:
+    """The cut list's rows (a cut without its quiet parts is several)."""
+    cards: list[dict] = []
     for m in (m for u in units for m in u):
-        a, b = ends[m["id"]]
-        row = {"moment_id": m["id"], "in": a, "out": b, "transition": "", "audio": "", "text": ""}
-        rows.append(R.join_overlap(rows[-1] if rows else None, row, by_id))
-    return rows
+        cards.append(R.new_cut(recipe, m, ends[m["id"]], cards[-1] if cards else None, by_id))
+    return R.rows_of(cards)
 
 
 def clock(s: float) -> str:
@@ -349,10 +348,11 @@ def pick(auto: dict, moments: list[dict], used: set[str], lib: Library) -> dict:
     least, most = auto[auto["by"]]
     least = min(least, LEAST_MAX[auto["by"]])        # (one saved before there was a limit)
     longest = LONGEST if clips else min(most, LONGEST)
+    fps = float((style.get("output") or {}).get("fps") or 60)
     ends = {m["id"]: R.default_in_out(recipe, m, lib.clips, lib.deaths) for u in free for m in u}
 
     def made_of(units):
-        rows = _cuts(_in_order(units, auto["order"]), ends, lib.by_id)
+        rows = _cuts(_in_order(units, auto["order"]), ends, lib.by_id, recipe)
         return rows, extra + R.length(rows, style, lib.by_id)
     got: list[list[dict]] = []
     rows, secs = [], 0.0
@@ -362,7 +362,7 @@ def pick(auto: dict, moments: list[dict], used: set[str], lib: Library) -> dict:
         if _seen(u, [m for g in got for m in g], lib.clips):
             continue
         longer, length = made_of([*got, u])
-        if length <= longest + 0.05:
+        if length <= min(longest, B.SHORTS_MAX - len(longer) / fps) + 0.05:       # (many quiet parts left out: many rows)
             got, rows, secs = [*got, u], longer, length
     out.update(cuts=rows, clips=len(got), seconds=round(secs, 1), units=_in_order(got, auto["order"]))
     if not got:

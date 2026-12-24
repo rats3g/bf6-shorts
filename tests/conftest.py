@@ -93,9 +93,32 @@ def played(library, tmp_path_factory) -> Path:
     return made_once(tmp_path_factory, "played", make)
 
 
+@pytest.fixture(scope="session")
+def slow(library, tmp_path_factory) -> Path:
+    """The synthetic library with kills that have quiet time between them (dev/synthetic.py slow_kills)."""
+    from dev.synthetic import slow_kills
+
+    def make(root: Path) -> Path:
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(library, root)
+        slow_kills(root)
+        return root
+    return made_once(tmp_path_factory, "slow", make)
+
+
 @pytest.fixture
 def review(library, tmp_path):
     """A review server for short 'demo' on a fresh copy of the synthetic library."""
+    yield from serve_review(library, tmp_path)
+
+
+@pytest.fixture
+def slow_review(slow, tmp_path):
+    """The same on a copy of `slow`."""
+    yield from serve_review(slow, tmp_path)
+
+
+def serve_review(library, tmp_path):
     root = tmp_path / "lib"
     shutil.copytree(library, root)
     port = free_port()

@@ -4,6 +4,7 @@ resolve  shorts/<name>/<name>.xml: a timeline for DaVinci Resolve. The cuts in o
          linked to the original recordings, every audio track of them, and a marker at each kill.
 cuts     shorts/<name>/cuts/01 triple M4A1.mp4, ...: one video per cut, the recording's full picture
          and every audio track, no texts or transitions.
+A cut without its quiet parts is one video, and as many clips on the timeline as it has parts.
 
 The timeline is Final Cut Pro 7 XML ("xmeml"), one of the formats Resolve's manual names for File >
 Import > Timeline. Not FCPXML: Resolve puts its audio on tracks by role, and can merge ours. Not EDL:
@@ -80,37 +81,39 @@ def recording(path: Path) -> dict:
 
 def cuts_of(name: str) -> tuple[list[dict], list[dict]]:
     """(the short's cuts that can be exported, in order; those left out: [{"n", "why"}]). "n" is a
-    cut's place in the cut list, from 1. Unlike a build, a cut of a missing recording can't be made
-    from what was rendered of it before: that isn't the full picture."""
+    cut's place in the cut list, from 1: the parts of a cut without its quiet parts have the same. Unlike
+    a build, a cut of a missing recording can't be made from what was rendered of it before: that isn't
+    the full picture."""
     cutlist = R.load_short(name)["cutlist"]
     if not cutlist:
         raise SystemExit(f"The cut list of {name!r} is empty: accept some moments first.")
     moments, clips, default_audio = with_streaks(load_moments()), load_clips(), load_config().get("audio_tracks")
     weapons = {K.key(r): (r.get("weapon") or "").strip() for r in K.load()}
     files: dict[str, dict] = {}
-    cuts, left_out = [], []
-    for n, r in enumerate(cutlist, 1):
+    cuts, out = [], {}
+    rows = R.numbered(cutlist)
+    for n, r in rows:
         m = moments.get(r["moment_id"])
         if not m:
-            left_out.append({"n": n, "why": "its moment no longer exists"})
+            out[n] = "its moment no longer exists"
             continue
         info = clips.get(m["clip"], {})
         path = Path(os.path.abspath(info.get("path") or "."))       # (not resolve: it makes a mapped drive's a network path)
         if info.get("missing") or not path.is_file():
-            left_out.append({"n": n, "why": "its recording is missing"})
+            out[n] = "its recording is missing"
             continue
         if m["clip"] not in files:
             files[m["clip"]] = recording(path)
         a, b = float(r["in"]), float(r["out"])
         kills = [(t, weapons.get(f"{m['clip']}@{t:.2f}", "")) for t in map(float, m["kill_times"].split(";")) if a <= t < b]
-        cuts.append({"n": n, "of": len(cutlist), "id": m["id"], "label": m["label"],
+        cuts.append({"n": n, "of": rows[-1][0], "id": m["id"], "label": m["label"],
                      "weapons": [w for w in re.split(r"; ?", m["weapons"]) if w and w != "unknown"], "in": a, "out": b, "kills": kills,
                      "file": files[m["clip"]], "audio": A.resolve(str(path), r.get("audio") or default_audio)[0]})
     if not cuts:
-        whys = {x["why"] for x in left_out}
+        whys = set(out.values())
         raise SystemExit("Nothing to export: " + ("the recordings of all cuts are missing." if whys == {"its recording is missing"}
                                                   else "none of the cuts can be made."))
-    return cuts, left_out
+    return cuts, [{"n": n, "why": why} for n, why in out.items()]
 
 
 @contextmanager
@@ -279,15 +282,37 @@ def video_name(c: dict) -> str:
     return f"{c['n']:0{max(2, len(str(c['of'])))}d} {text}.mp4"
 
 
+def whole_cuts(cuts: list[dict]) -> list[dict]:
+    """cuts_of's cuts, with those of one number (a cut without its quiet parts) as one: "parts" has the (in, out) of each."""
+    out: dict[int, dict] = {}
+    for c in cuts:
+        was = out.get(c["n"], {**c, "parts": []})
+        out[c["n"]] = {**was, "out": c["out"], "parts": [*was["parts"], (c["in"], c["out"])]}
+    return list(out.values())
+
+
+def seconds(c: dict) -> float:
+    return sum(b - a for a, b in c["parts"])
+
+
 def render_cut(c: dict, dst: Path):
-    """The cut as recorded: size, frame rate (made even) and audio tracks with their names. Encoded
-    again, as a copy could only start at a keyframe; 10-bit (HDR) recordings stay that."""
-    f, dur = c["file"], f"{c['out'] - c['in']:.3f}"
+    """The cut as recorded: size, frame rate (made even) and audio tracks with their names, its parts one after
+    the other. Encoded again, as a copy could only start at a keyframe; 10-bit (HDR) recordings stay that."""
+    f, parts = c["file"], c["parts"]
     codec = (["-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", "-x265-params", "log-level=error"] if f["deep"]
              else ["-c:v", "libx264", "-pix_fmt", "yuv420p"])
-    cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{c['in']:.3f}", "-t", dur, "-i", f["path"],
-           "-map", "0:v:0", "-map", "0:a?", "-map_chapters", "-1", "-t", dur, "-r", str(f["rate"]),
-           *codec, "-preset", "medium", "-crf", CRF, "-c:a", "aac", "-b:a", "256k"]
+    cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin"]
+    for a, b in parts:
+        cmd += ["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", f["path"]]
+    if len(parts) == 1:
+        cmd += ["-map", "0:v:0", "-map", "0:a?"]
+    else:
+        tracks = range(len(f["audio"]))
+        cmd += ["-filter_complex", "".join(f"[{i}:v:0]" + "".join(f"[{i}:a:{k}]" for k in tracks) for i in range(len(parts)))
+                + f"concat=n={len(parts)}:v=1:a={len(tracks)}[v]" + "".join(f"[a{k}]" for k in tracks),
+                "-map", "[v]", *(x for k in tracks for x in ("-map", f"[a{k}]"))]
+    cmd += ["-map_chapters", "-1", "-t", f"{seconds(c):.3f}", "-r", str(f["rate"]), *codec,
+            "-preset", "medium", "-crf", CRF, "-c:a", "aac", "-b:a", "256k"]
     for i, label in enumerate(f["labels"]):       # ffmpeg reads an mp4's track names, but doesn't write them again
         if label:
             cmd += [f"-metadata:s:a:{i}", f"title={label}"]
@@ -360,14 +385,15 @@ def export(name: str, kind: str) -> dict:
         files = _videos(name, cuts)
     _record(name, kind, files)
     show = files[0].relative_to(d).as_posix() if kind == "resolve" else "cuts"
-    log(f"Exported {d / show} ({len(cuts)} cuts)")
+    log(f"Exported {d / show} ({len(whole_cuts(cuts))} cuts)")
     return {"file": show, "files": len(files), "left_out": left_out, "tracks": track_names(cuts) if kind == "resolve" else ""}
 
 
 def _videos(name: str, cuts: list[dict]) -> list[Path]:
     """Renders them all, then puts them in place: one that fails leaves the export before as it was."""
+    cuts = whole_cuts(cuts)
     log(f"Exporting {name}: {len(cuts)} cuts")
-    prog = Progress(sum(c["out"] - c["in"] for c in cuts))
+    prog = Progress(sum(map(seconds, cuts)))
     B.clear_unfinished(name)                    # in the build's folder: they take turns, and disk clean-up knows it
     tmpdir = part_file(WORK / "build" / name / "cuts")
     tmpdir.mkdir(parents=True, exist_ok=True)
@@ -379,7 +405,7 @@ def _videos(name: str, cuts: list[dict]) -> list[Path]:
                                "label": c["label"], "weapons": ", ".join(c["weapons"])})
             with explained(f"{cut['name']} couldn't be made", cut):
                 render_cut(c, tmpdir / file)
-            left = prog.step(c["out"] - c["in"])
+            left = prog.step(seconds(c))
             log(f"  cut {i}/{len(cuts)}: {file}" + (f", {left}" if left else ""))
             done.append(file)
         folder = R.short_dir(name) / "cuts"

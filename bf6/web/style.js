@@ -314,7 +314,8 @@ blurred.smaller = [];
 // Draws the video's current frame on the canvas as build.py would render it: framing_filters'
 // framing, punch_filters' zoom on a kill, then cut_filters' title card, kill counter and watermark, in output pixels.
 // cut: {in, out, kill_times, label, kills, weapons, offset: kills counted before this cut, continues:
-// the next part of a split cut, text: the cut's own, in place of the title card}, t: the time in the clip.
+// the next part of a split cut, counted: whose counter stays on from the part before (shorts.without_quiet), text: the
+// cut's own, in place of the title card}, t: the time in the clip.
 // Returns what shows at that time: {title, counter, punch}, and of the title, wide: it runs off the picture,
 // standIn: it isn't in the chosen font.
 // A font or picture that isn't loaded yet is left out, and drawStyled.again() called once it is.
@@ -379,7 +380,7 @@ function drawStyled(canvas, video, d, cut, t) {
     shown.title = true; shown.standIn = standIn(tc, str);
   }
   const n = cut.kill_times.filter(x => x >= cut.in && x <= t).length;
-  if (kc.enabled && n && rel > -0.05) {
+  if (kc.enabled && (n || cut.counted) && rel > -0.05) {
     text('x' + (cut.offset + n), kc, 64, 48, {border: Math.max(2, Math.trunc(3 * s)), stroke: 'rgba(0,0,0,.8)'});
     shown.counter = true;
   }
