@@ -373,3 +373,12 @@ def test_no_sequel_without_moments_left(phone):  # noqa: F811
     R.video("a").write_bytes(b"mp4")
     st, got = phone.json("/api/make-sequel", {"name": "a"})
     assert st == 409 and "No moments left" in got["error"] and not R.short_dir("a 2").exists()
+
+
+def test_a_renamed_short_still_leads_to_its_sequel(phone):  # noqa: F811
+    R.save_cutlist("a", [cut("c1_1000")])
+    R.video("a").write_bytes(b"mp4")
+    assert phone.json("/api/make-sequel", {"name": "a"})[1] == {"name": "a 2"}
+    assert phone.json("/api/rename", {"name": "a", "to": "friday"})[1]["sequels"] == ["a 2"]
+    assert phone.json("/api/rename", {"name": "a 2", "to": "saturday"})[0] == 200
+    assert phone.json("/api/short?name=friday")[1]["sequels"] == ["saturday"]

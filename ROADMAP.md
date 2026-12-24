@@ -365,6 +365,7 @@ later on, is still tried again by every analysis.
   picture), which it can only switch off and on for a short whose style has them.
   The title and description under the built video can be changed there too, one at a time back to the suggested
   one (`phone.set_text`, the same `upload.json` as on the PC). Tags are only on the PC.
+  The pencil beside a short's name renames it (`phone.rename`, the PC's own `home.rename_short`).
   The card you pick from also shows and sets the star, and says "streak of 7" and "posted in friday".
   *Sequel* there too, under the built video and by holding a short in the list (`phone.sequel`). It keeps the short's look,
   other than on the PC: a look made on a phone is only in that short. `shorts.sequels` finds a short's sequels
@@ -372,7 +373,7 @@ later on, is still tried again by every analysis.
   Tested in Chrome at common phone sizes; not yet on a real iPhone or Android phone.
   Not done: https (the phone's own share sheet needs it, and it would stop listening in); a review of whole
   streaks, filters (also of stars) and sort on the phone; trimming; *Cancel* for a running
-  build on the PC's pages; the thumbnail (P33). Left out on purpose: deleting and renaming shorts, backups, updates, settings.
+  build on the PC's pages; the thumbnail (P33). Left out on purpose: deleting shorts, backups, updates, settings.
 - **P33. Make the thumbnail on the phone.** Unknown whether it's worth it. The PC's review page makes one (the
   biggest moment's last kill with text over it, *Save thumbnail*); the phone page doesn't. To find out first, on
   a real phone: does the YouTube Studio app let you set a Short's thumbnail straight from an image file? If not,

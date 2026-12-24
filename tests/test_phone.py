@@ -65,7 +65,7 @@ def access(server, monkeypatch):  # noqa: F811
     monkeypatch.setattr(PH, "HOME_NETS", [ipaddress.ip_network("127.0.0.0/8")])
     monkeypatch.setattr(PH, "PORT", free_port())
     monkeypatch.setattr(RV, "_phone_changes", {})
-    ph = PH.Phone(build=H.start_build, cancel=lambda n: H.JOBS.stop_build(n), job=H._build_of)
+    ph = PH.Phone(build=H.start_build, cancel=lambda n: H.JOBS.stop_build(n), job=H._build_of, rename=H.rename_short)
     monkeypatch.setattr(H, "PHONE", ph)
     (ROOT / "work" / "thumbs").mkdir(parents=True, exist_ok=True)
     (ROOT / "work" / "previews" / "c1_1000.jpg").write_bytes(b"picture")
@@ -163,11 +163,11 @@ def test_only_home_network_addresses(monkeypatch):
     assert {"192.168.1.20", "172.20.0.1"} <= set(got) and all(map(PH.is_home, got))
     monkeypatch.setattr(PH, "addresses", lambda: [])
     with pytest.raises(PH.Sorry, match="isn't on a home network"):
-        PH.Phone(None, None, None).on()
+        PH.Phone(None, None, None, None).on()
     monkeypatch.setattr(PH, "addresses", lambda: ["192.168.1.20"])
     for a in ("0.0.0.0", "8.8.8.8", "127.0.0.1"):
         with pytest.raises(PH.Sorry, match="isn't an address of this PC"):
-            PH.Phone(None, None, None).on(a)
+            PH.Phone(None, None, None, None).on(a)
 
 
 def test_a_visitor_from_outside_a_home_network_is_refused(phone, monkeypatch):
@@ -295,10 +295,10 @@ def test_an_open_connection_ends_with_the_sign_in(access, phone):
 
 # ---------------------------------------------------------------- what a signed-in phone can't do
 def test_a_phone_has_its_own_actions_only():
-    """Adding one is a decision: no deleting, renaming, trimming, backups, updates or settings here. (make and look: tests/test_phone_new.py.)"""
+    """Adding one is a decision: no deleting, trimming, backups, updates or settings here. (make and look: tests/test_phone_new.py.)"""
     assert set(PH.Handler.GET) == {"/api/shorts", "/api/short", "/api/text", "/api/build", "/api/start", "/api/count", "/api/look"}
     assert set(PH.Handler.POST) == {"/api/accept", "/api/skip", "/api/star", "/api/order", "/api/remove", "/api/undo", "/api/build", "/api/cancel",
-                                     "/api/make", "/api/make-sequel", "/api/look", "/api/text"}
+                                     "/api/make", "/api/make-sequel", "/api/look", "/api/text", "/api/rename"}
 
 
 SHARED = {"/style.js", "/fonts.css"}        # the style form and the fonts: the program's own files, the same for both
@@ -506,6 +506,33 @@ def test_changing_the_title_and_description(access, phone):
     for bad in ({"title": 5}, {"description": None}, {"again": True}, {"again": "tags"}, {"again": ["title"]}):
         assert phone.json("/api/text", {"name": "a", **bad})[0] == 400, bad
     assert files() == before
+
+
+def test_renaming_a_short(access, phone, slow_builds):  # noqa: F811
+    R.new_short("b", "all", hint=False)
+    s = phone.json("/api/accept", {"name": "a", "id": "c1_1000"})[1]
+    R.video("a").write_bytes(b"film")
+    seen = call(access + "api/home")[1]["phone_changes"]
+    st, got = phone.json("/api/rename", {"name": "a", "to": " Friday night "})
+    assert st == 200 and got["name"] == "Friday night" and got["cuts"] == s["cuts"] and got["undo"] == s["undo"]
+    assert not R.short_dir("a").exists() and ids("Friday night") == ["c1_1000"]
+    assert phone.ask(got["built"]["video"]).body == b"film"
+    assert call(access + "api/home")[1]["phone_changes"] > seen               # the PC's home page lists them again
+    assert phone.json("/api/short?name=a")[0] == 404
+    st, got = phone.json("/api/undo", {"name": "Friday night", "undo": got["undo"]["id"]})
+    assert st == 200 and ids("Friday night") == []                            # what was done before can still be undone
+    before = files()
+    for bad, code in ((None, 400), (3, 400), ("", 400), ("  ", 400), ("../x", 409), ("CON", 409), ("b", 409)):
+        st, got = phone.json("/api/rename", {"name": "Friday night", "to": bad})
+        assert st == code and got["error"], bad
+    assert files() == before
+    assert phone.json("/api/rename", {"name": "b", "to": "b"})[1]["name"] == "b"
+    for n in ("Friday night", "b"):
+        R.save_cutlist(n, [cut("c1_1000")])
+        phone.json("/api/build", {"name": n})
+    for n in ("Friday night", "b"):                                           # one builds, one waits
+        st, got = phone.json("/api/rename", {"name": n, "to": "other"})
+        assert st == 409 and "cancel" in got["error"] and R.short_dir(n).exists()
 
 
 def test_build_and_cancel(access, phone, slow_builds):  # noqa: F811

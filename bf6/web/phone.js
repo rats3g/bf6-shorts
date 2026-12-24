@@ -67,7 +67,7 @@ function render() {
   const inShort = !!shown, look = tab === 'look' && (shown === NEW ? !!draft : !!S);
   $('back').hidden = !inShort;
   $('title').textContent = shown === NEW ? look ? 'How it looks' : 'New short' : look ? `Look: ${shown}` : shown || 'Shorts';
-  $('tabs').hidden = !S || look;
+  $('tabs').hidden = $('ren').hidden = !S || look;
   $('v-new').hidden = shown !== NEW || look || !draft;
   $('v-look').hidden = !look;
   $('bar').hidden = !look && $('v-new').hidden;
@@ -231,6 +231,51 @@ $('u-go').onclick = () => {
   if (!u) return;
   $('undo').hidden = true;
   change('/api/undo', () => ({undo: S && S.undo ? S.undo.id : u.id}));       // (one accepted just now may still be on its way)
+};
+
+// ------------------------------------------------------------ another name for the short
+const renDlg = $('ren-dlg');
+let renaming = false;            // on its way to the PC: the dialog stays until it answers
+function renSays(text) {
+  $('ren-err').hidden = !text; $('ren-err').textContent = text || '';
+  $('ren-go').disabled = renaming || !$('ren-name').value.trim();
+  $('ren-no').disabled = $('ren-name').readOnly = renaming;
+}
+$('ren').onclick = () => {
+  pv.pause(); cv.pause(); $('built').pause();
+  $('ren-name').value = shown;
+  renSays();
+  renDlg.showModal();
+  $('ren-name').focus(); $('ren-name').select();
+};
+$('ren-no').onclick = () => renDlg.close();
+renDlg.oncancel = e => { if (renaming) e.preventDefault(); };           // Android's back button
+renDlg.onclick = e => { if (e.target === renDlg && !renaming) { const b = renDlg.getBoundingClientRect(); if (e.clientY > b.bottom || e.clientY < b.top || e.clientX < b.left || e.clientX > b.right) renDlg.close(); } };
+$('ren-name').oninput = () => renSays();
+$('ren-name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('ren-go').click(); } };
+$('ren-go').onclick = async () => {
+  const name = shown, to = $('ren-name').value.trim();
+  if (to === name) { renDlg.close(); return; }
+  renaming = true; renSays();
+  sendTexts();                   // to the name it still has
+  $('built').removeAttribute('src'); $('built').load(); shownVideo = '';       // Windows can't rename a folder with an open file
+  const sent = line.then(() => ask('/api/rename', {name, to}));
+  line = sent.catch(() => {});
+  try {
+    const got = await sent;
+    renaming = false; renDlg.close();
+    if (typed[name]) { typed[got.name] = typed[name]; delete typed[name]; }
+    if (listed) { for (const s of listed.shorts) if (s.name === name) s.name = got.name; renderList(); }
+    if (shown !== name) return;
+    shown = got.name;
+    history.replaceState(history.state, '', `#/s/${encodeURIComponent(shown)}/${tab}`);
+    problem(null); take(got);
+  } catch (e) {
+    renaming = false;
+    renSays(e.said ? e.message : "Your PC doesn't answer. The name is as it was.");
+    if (S) render();
+    again();
+  }
 };
 
 // ------------------------------------------------------------ picking: watch, accept, skip
