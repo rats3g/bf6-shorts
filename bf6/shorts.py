@@ -402,8 +402,11 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
     recipe's, checked (presets.with_picks)."""
     weapons = weapons_arg(weapons)
     src = find_recipe(template)
-    text = src.read_text(encoding="utf-8")
-    recipe = parse_yaml(text)
+    try:
+        text = src.read_text(encoding="utf-8")
+        recipe = check_recipe(parse_yaml(text))
+    except Exception as e:
+        raise SystemExit(f"The recipe {src.name} can't be read: {why_unreadable(e)}") from None
     changed = any(recipe.get(k) != v for k, v in (picks or {}).items())
     recipe.update(picks or {})
     rec = dict(recipe.get("recorded") or {})

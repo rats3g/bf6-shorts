@@ -81,6 +81,22 @@ def test_a_command_that_cant_be_done_says_why_and_changes_nothing(tool, args, wh
     assert everything() == before
 
 
+@pytest.mark.parametrize("text, why", [
+    ("- a\n- b\n", "not a list of settings"),
+    ("kills_min: two\n", "kills_min must be a whole number, not 'two'"),
+    ("weapons: [P90\n", "line"),
+])
+def test_a_new_short_from_a_damaged_recipe_says_what_is_wrong(tool, text, why):
+    """It ended in a traceback, and the home page said "'list' object has no attribute 'update'"."""
+    shutil.copytree(REPO / "styles", ROOT / "styles")
+    (ROOT / "recipes").mkdir()
+    (ROOT / "recipes" / "typo.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        tool("new", "mine", "--from", "typo")
+    assert str(e.value.code).startswith("The recipe typo.yaml can't be read: ") and why in e.value.code
+    assert not R.short_dir("mine").exists()
+
+
 def test_not_a_kill_leaves_no_moment(tool):
     tool("name", "group_01=M4A1", "group_02=PW7A2")
     assert sum(int(m["kills"]) for m in M.load()) == 6
