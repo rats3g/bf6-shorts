@@ -385,9 +385,9 @@ def serve(port: int = PORT, path: str = "/", open_browser: bool = True, analyse:
             start_analysis("new")
         except Refused as e:
             log(f"Not analyzing: {e}")
-    AUTO.auto = analyse
+    AUTO.auto, closed = analyse, threading.Event()
     for w in (WATCH, AUTO):
-        threading.Thread(target=w.keep, args=(lambda: bool(JOBS.blocked),), daemon=True).start()
+        threading.Thread(target=w.keep, args=(lambda: bool(JOBS.blocked) or closed.is_set(),), daemon=True).start()
     if open_browser:
         webbrowser.open(url)
     try:
@@ -397,6 +397,7 @@ def serve(port: int = PORT, path: str = "/", open_browser: bool = True, analyse:
             log("\nStopped. Analysis picks up where it left off next time.")
             os._exit(0)   # don't wait for the clip being decoded
     finally:
+        closed.set()
         PHONE.off()
         srv.server_close()
         for sinks, f in ((LOG_SINKS, _on_log), (PROGRESS_SINKS, _on_progress)):
