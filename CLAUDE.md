@@ -146,6 +146,9 @@ Windows paths and Edge above and below:
 - A rendered cut (`work/cuts/`) can be the only copy of a clip that's gone, and is found by its name:
   raising `RENDER_VERSION` or changing what `build.cut_file` hashes loses it, unless `plan_short` also
   looks for the old name (see `before_v012`, and `last_build` for corrected weapons).
+- A quick draft (`build.draft_short`) must never be taken for the built short: it writes in `work/drafts/` only, its jobs are in
+  `JOBS.drafts`, not `builds`, and its style has `output.draft_of`, which makes `cut_file` keep its cuts there. A setting that is a fixed number
+  of pixels in any size of video goes through `build.pixels`, or a draft shows it too big (tests/test_draft.py).
 - A split cut is several cut list rows with one moment id (the review page's *Split here*): never
   look a cut up by moment id alone, and count its kills once (`upload._cuts`). In `review.html`
   `edCut` tells the parts apart, which share a player.

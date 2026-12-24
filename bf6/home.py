@@ -13,7 +13,7 @@ The phone page is another server (bf6/phone.py), which this one switches on and 
 
 Analysis starts when the home page does, and by itself when there are new recordings; it waits while the
 game runs (bf6/watch.py). It and builds run in background threads, one of each
-at a time (more builds wait in line, and exports, bf6/export.py, wait in the same one); everything they log still goes to the console, for whoever doesn't open the page,
+at a time (more builds wait in line; exports, bf6/export.py, and quick drafts wait in the same one); everything they log still goes to the console, for whoever doesn't open the page,
 and the page shows it too. kill_review's decisions and the analysis take turns on the data
 files (util.DATA_LOCK).
 """
@@ -103,7 +103,7 @@ class Job:
         self.stop, self.over = Stop(), threading.Event()      # (only builds are asked to stop)
         self.pause, self.anyway = Pause(), False      # (only analysis is); anyway: not for a game that runs
         self.before: Job | None = None     # the short's one of that kind before
-        self.kind = kind            # in the build lane: build, or an export (one of export.KINDS)
+        self.kind = kind            # in the build lane: build, draft, or an export (one of export.KINDS)
         self.state, self.error, self.result = "running", "", None    # or waiting, done, failed
         self.details = ""           # of the error: what ffmpeg said, or where the tool stopped
         self.cut: dict | None = None        # the cut a build failed on (build.NotBuilt)
@@ -140,13 +140,14 @@ class Job:
 
 class Jobs:
     """Background work, one job per lane at a time: analysis and a build may run together; an
-    update runs alone. Builds and exports can wait in line: each starts the moment the one before it
+    update runs alone. Builds, quick drafts and exports can wait in line: each starts the moment the one before it
     ends, so while any waits, one is running."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.current: dict[str, Job] = {}         # lane -> its latest job (running or finished)
         self.builds: dict[str, Job] = {}          # short -> its latest build (perhaps waiting)
+        self.drafts: dict[str, Job] = {}          # the same of its quick drafts: apart, so that none is taken for a build
         self.exports: dict[str, dict[str, Job]] = {}      # short -> its latest export of each kind
         self.waiting: list[tuple] = []            # in line: (job, fn)
         self.by_thread: dict[int, Job] = {}
@@ -157,7 +158,9 @@ class Jobs:
 
     def _latest(self, short: str, kind: str) -> tuple[dict, str]:
         """Where the short's latest job of that kind is kept: a dict and its key there."""
-        return (self.builds, short) if kind == "build" else (self.exports.setdefault(short, {}), kind)
+        if kind in ("build", "draft"):
+            return self.builds if kind == "build" else self.drafts, short
+        return self.exports.setdefault(short, {}), kind
 
     def exporting(self, short: str) -> Job | None:
         """An export of the short that runs or waits."""
@@ -202,7 +205,7 @@ class Jobs:
             job.position = i + 1
 
     def leave_line(self, short: str, kind: str = "build"):
-        """Takes a short's build (or export) out of the line; the one before that is its latest again."""
+        """Takes a short's build (or draft, or export) out of the line; the one before that is its latest again."""
         with self.lock:
             book, key = self._latest(short, kind)
             got = next((w for w in self.waiting if (w[0].short, w[0].kind) == (short, kind)), None)
@@ -223,16 +226,18 @@ class Jobs:
         elif book.get(key) is job:
             del book[key]
 
-    def stop_build(self, short: str):
-        """Stops a short's build, or takes it out of the line; the build before that is its latest again.
+    def stop_build(self, short: str, kind: str = "build"):
+        """Stops a short's build (or draft), or takes it out of the line; the one before that is its latest again.
         Returns once it has stopped, so the short is as it was before."""
         with self.lock:
-            job = self.builds.get(short)
+            book, key = self._latest(short, kind)
+            job = book.get(key)
             running = job is not None and job.state == "running"
         if not running:
-            return self.leave_line(short)
+            return self.leave_line(short, kind)
         if not job.stop.ask():
-            raise Refused(f"{short} is as good as built: too late to cancel")
+            raise Refused(f"{short} is as good as built: too late to cancel" if kind == "build" else
+                          f"The draft of {short} is as good as done: too late to cancel")
         job.over.wait(10)
 
     def _run(self, job: Job, fn):
@@ -672,12 +677,20 @@ def video_url(name: str) -> str | None:
     return f"/media/shorts/{quote(name)}/{quote(R.video(name).name)}?v={int(b['mtime'])}" if b else None
 
 
+def draft_status(name: str) -> dict:
+    """Of a short's quick draft: "job", and "made" (shorts.draft), with the "video" to play."""
+    job, d = JOBS.drafts.get(name), R.draft(name)
+    if d:
+        d["video"] = f"/media/work/drafts/{quote(name)}.mp4?v={int(d['mtime'] * 1000)}"
+    return {"job": job.view() if job else None, "made": d}
+
+
 def build_status(name: str, page: str = "") -> dict:
-    """Of a short's build and exports, for its review page (`page`: the id that one gave itself), and whether it
+    """Of a short's build, quick draft and exports, for its review page (`page`: the id that one gave itself), and whether it
     was changed by anyone else."""
     job, exports, made = JOBS.builds.get(name), JOBS.exports.get(name, {}), EX.made(name)
     return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), **dict(zip(("changed", "changed_how"), RV.changes(name, page))),
-            "phone_stars": RV.phone_stars(), "phone_texts": RV.phone_texts(name),
+            "phone_stars": RV.phone_stars(), "phone_texts": RV.phone_texts(name), "draft": draft_status(name),
             "exports": {k: {"job": exports[k].view() if k in exports else None, "made": made[k]} for k in EX.KINDS}}
 
 
@@ -695,6 +708,11 @@ def start_build(name: str) -> Job:
     return JOBS.start("build", f"Building {name}", run, short=name, line=True)
 
 
+def start_draft(name: str) -> Job:
+    """Makes a quick draft of a short (build.draft_short), in line with the builds, of how it is when its turn comes."""
+    return JOBS.start("build", f"Making a draft of {name}", lambda job: {"file": str(B.draft_short(name))}, short=name, line=True, kind="draft")
+
+
 def tell_built(title: str, text: str):
     if load_config().get("notify") is not False:
         N.notify(title, text)
@@ -704,6 +722,10 @@ def replace_short(name: str):
     """Deletes a short that an automation makes again, with more to pick from; its build stops."""
     if short_known(name):
         JOBS.stop_build(name)
+        try:
+            JOBS.stop_build(name, "draft")
+        except Refused:                      # as good as done
+            JOBS.drafts[name].over.wait(10)
         delete_short(name)
 
 
@@ -734,13 +756,17 @@ def start_export(name: str, kind: str) -> Job:
 
 
 def not_building(name: str) -> Job | None:
-    """Refuses while a short builds or is exported, or waits for that (holding JOBS.lock); returns its
-    last build."""
+    """Refuses while a short builds or is exported, or a draft of it is made, or it waits for that (holding JOBS.lock);
+    returns its last build."""
     ex = JOBS.exporting(name)
     if ex and ex.state == "running":
         raise Refused(f"{name} is being exported; wait until it's done")
     if ex:
         raise Refused(f"{name} is waiting to be exported; press Don't export first")
+    draft = JOBS.drafts.get(name)
+    if draft and draft.state in ("running", "waiting"):
+        raise Refused(f"A draft of {name} is being made; wait until it's done, or cancel it" if draft.state == "running" else
+                      f"{name} is waiting for a draft; cancel that first")
     job = JOBS.builds.get(name)
     if job and job.state == "running":
         raise Refused(f"{name} is building; wait until it's done")
@@ -768,8 +794,9 @@ def delete_short(name) -> dict:
     with JOBS.lock:    # a build can't start meanwhile
         not_building(name)
         where = R.trash(folder)
-        JOBS.builds.pop(name, None)    # a new short of this name hasn't been built
-        JOBS.exports.pop(name, None)
+        R.drop_draft(name)
+        for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports):      # a new short of this name hasn't been built
+            jobs.pop(name, None)
         another_short(name)
     log(f"Deleted short {name} (in {where})")
     return {"ok": True, "name": name, "where": where}
@@ -783,7 +810,7 @@ def rename_short(name, new) -> dict:
         job = not_building(name)
         new = RV.rename(name, new if isinstance(new, str) else "")
         if new != name:
-            for jobs in (JOBS.builds, JOBS.exports):       # (what an export said is of files that moved)
+            for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports):       # (what an export said is of files that moved)
                 jobs.pop(name, None)
                 jobs.pop(new, None)
             if job:
@@ -953,6 +980,7 @@ def status(since: int = 0) -> dict:
             "url": base_url(), "update": update_status(), "config": config,
             "jobs": {lane: JOBS.view(lane) for lane in LANES}, "watch": {"on": WATCH.on, "game": WATCH.game}, "auto": AUTO.view(),      # (jobs: not "names": the form follows that one)
             "builds": {name: j.view() for name, j in list(JOBS.builds.items())},
+            "drafting": {name: j.view() for name, j in list(JOBS.drafts.items()) if j.state in ("running", "waiting")},
             "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_made(STATE_JSON, None),
             "counts": numbers, "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
 
@@ -1218,6 +1246,12 @@ class Handler(Replies):
                 return self._json(build_status(name, page))
             if rest == "/api/build-cancel":         # one that runs, or waits in line
                 JOBS.stop_build(name)
+                return self._json(build_status(name, page))
+            if rest == "/api/draft":
+                start_draft(name)
+                return self._json(build_status(name, page))
+            if rest == "/api/draft-cancel":
+                JOBS.stop_build(name, "draft")
                 return self._json(build_status(name, page))
             if rest == "/api/export":
                 start_export(name, export_kind(data))

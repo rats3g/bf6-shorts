@@ -300,9 +300,69 @@ def automations(d: Demo):
     d.click("#stabs button:nth-child(2)", 3)
 
 
+def draft_and_cancel(d: Demo):
+    """A quick draft of a short, and a build that is cancelled, on the review page and the home page"""
+    def draft():
+        d.click("#draftbtn", 0)
+        d.page.wait_for_selector("#drline:not([hidden])")
+
+    def drafted():
+        d.page.wait_for_function("() => S.draft.job && S.draft.job.state === 'done' && S.draft.made && !S.draft.made.stale", timeout=120000)
+    open_cut_list(d)
+    d.caption("A short with slides between its cuts, titles and a kill counter", 2.5)
+    d.caption("Quick draft: the whole short, small, to check it before you build")
+    draft()
+    d.wait(3)
+    d.caption("It shows how far it is, and can be cancelled")
+    drafted()
+    d.caption("Done: it plays in the Video tab, marked Draft")
+    d.click("#tab-v", 0.5)
+    d.page.evaluate("() => { const v = document.getElementById('bv'); v.muted = true; v.play(); }")
+    d.wait(8)
+    d.page.evaluate("document.getElementById('bv').pause()")
+    d.caption("Another change: blurred sides instead of a crop")
+    d.click("#tab-l", 0.5)
+    d.click("#bchg", 1)
+    d.choose("#s-framing", "blur", 2)
+    d.click("#tab-v", 0.3)
+    d.caption("The draft says that it's from before the change", 3)
+    d.caption("New draft replaces it")
+    d.click("#redraft", 1.5)
+    with d.skip():
+        drafted()
+    d.page.evaluate("() => { const v = document.getElementById('bv'); v.muted = true; v.play(); }")
+    d.wait(4)
+    d.caption("Now the real build")
+    d.click("#buildbtn", 3.5)
+    d.caption("Changed your mind? Cancel")
+    d.click("#bcancel", 0)
+    d.page.wait_for_function("() => document.getElementById('said').textContent === 'Build cancelled'")
+    d.caption("Cancelled: nothing was built, and the draft is still there", 3)
+    home = d.url.split("/short/")[0]
+    with d.skip():
+        d.page.goto(home + "/")
+        d.page.wait_for_selector(".short [data-act=build]")
+        d.page.evaluate(OVERLAY)
+    d.caption("The same on the home page")
+    d.click(".short [data-act=build]", 3)
+    d.click(".short [data-act=cancel]", 0)
+    d.page.wait_for_selector(".short [data-act=cancel]", state="hidden")
+    d.caption("Stopped: the card is as it was before", 3)
+
+
+def slides(root: Path):
+    """What draft-cancel needs: the short has a look of its own."""
+    (root / "shorts" / SHORT / "style.yaml").write_text("""transition: {type: slideleft, duration: 0.5}
+title_cards: {enabled: true}
+overlays: {kill_counter: {enabled: true}}
+""", encoding="utf-8")
+
+
 kill_undo.setup = unnamed_kills       # what the scene needs in its library
 automations.setup = play_sessions
-SCENES = {"style-live": style_live, "style-flow": style_flow, "kill-undo": kill_undo, "automations": automations}
+draft_and_cancel.setup = slides
+SCENES = {"style-live": style_live, "style-flow": style_flow, "kill-undo": kill_undo, "automations": automations,
+          "draft-cancel": draft_and_cancel}
 
 
 # ---------------------------------------------------------------- running

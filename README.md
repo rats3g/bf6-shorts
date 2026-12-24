@@ -603,7 +603,7 @@ are, and so does the built video; the seconds are for the moments you accept fro
   short's length (each transition overlaps two cuts), in yellow when it's over 3:00, the
   YouTube Shorts limit. **Play all**, beside it, plays every cut from its In to its Out in
   order, with each cut's audio pick, to watch the short before building it (transitions,
-  music, intro and outro are only in the build); Stop, Esc or clicking a cut ends it.
+  music, intro and outro are only in the build and the quick draft); Stop, Esc or clicking a cut ends it.
   Click an item to trim it:
   - Drag the handles at either end of the blue range on the timeline to move In and Out; the
     video shows the frame under the handle while you drag. Or Set In (`I`) and Set Out (`O`)
@@ -641,6 +641,13 @@ again, reusing the cuts that didn't change.
 When a build fails, a red bar under the header says why ("Cut 3 (quad · B36A4) couldn't be made:
 its recording is cut off at 0:41. Remove that cut to build the rest."), with *Go to cut 3* and *Details*,
 what ffmpeg said. It stays until the next build, or until you close it.
+
+**Quick draft**, beside *Build*, makes a small video of the whole short in a fraction of the time (540 pixels on the short side,
+so 540 x 960 for vertical), to check the transitions, texts, music, intro and outro before you build. It waits in line like a build; a line
+under the header follows it, with *Cancel*. It plays in the **Video** tab, marked *Draft*, which says so when the
+cut list or style changed since; with a built video there too, the buttons above it switch between the two. A short has one draft: a new one replaces it.
+A draft never counts as the built video, and a build never uses anything of it. It isn't in the short's folder but in
+`work/drafts/`, which *Clean up* on the [Disk use](#disk-use) page empties.
 
 **Export**, beside *Build*, is for going on in a video editor. Exports wait in line like builds, and a
 line under the header follows them. Two choices:
@@ -687,7 +694,7 @@ rest, with the same form as the *Recipes and styles* page.
 - Beside the recording, the cut editor shows the cut in the short's style, live: framing, punch-in,
   title card, kill counter and watermark change as you edit, also while it plays. Editing the
   punch-in, a title card or the kill counter while paused jumps to where it shows; ◀ ▶ go to another cut. Transitions,
-  sound settings, intro and outro are only in the build.
+  sound settings, intro and outro are only in the build and the quick draft.
 - Changes are saved as you make them. Changed settings are blue, with ↺ to go back to the
   style's; *Reset all* drops every change (*Undo* brings them back).
 - *Save as new style…* makes the result a style in `styles/` for other shorts too, and this
@@ -856,13 +863,14 @@ python run.py disk --clean    # delete what nothing needs any more
 
 The *Disk use* page (from the home page's corner) shows the same and has the buttons.
 Most of `work/` is caches the tool makes again when they're needed: moment previews,
-rendered cuts, audio mixes, upload thumbnails and kill images. *Clean up* deletes the files
+rendered cuts, quick drafts, audio mixes, upload thumbnails and kill images. *Clean up* deletes the files
 of these that nothing uses now:
 
 - previews of moments that no longer exist, of whole streaks no cut list holds, and of
   moments of missing clips that no cut list holds (made again if the clip comes back);
 - rendered cuts no short's cut list uses as it is now (old trims, old styles, deleted
   shorts); a short going back to an old version renders them again;
+- quick drafts and their cuts, all of them (a new one is soon made);
 - audio mixes of moments in no cut list, upload thumbnails of deleted shorts, what an
   unfinished build left, and kill images of clips with no kills.
 

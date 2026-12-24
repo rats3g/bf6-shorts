@@ -386,7 +386,7 @@ later on, is still tried again by every analysis.
 
 ## Picked (2026-12-24)
 
-The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). None is built yet. Size, complexity and
+The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). Built so far: P42. Size, complexity and
 risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
 are the 24 regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Times were measured on a 4-core cloud machine, on test patterns.
 
@@ -413,13 +413,14 @@ only to the Recycle Bin, and never on a drive that has none. **Value** high once
 
 ![Recordings by whether they can go](docs/ideas/recordings-you-are-done-with.jpg)
 
-**P42. Quick draft, and cancel a build.** *Quick draft* builds at 540 x 960 to check transitions, music, intro and outro; it never
-counts as the built video. And a build that runs can be cancelled on the PC's pages, as on the phone.
-**Checked:** a draft took 0.3 s per second of video, `vertical-1080p` 2.9 s and `vertical-4k` 16 s: for a 3:00 short about 1, 9 and
-48 minutes. While one builds, the review page and the short's card offer no way to stop it; `Jobs.stop_build` is there.
-**Where:** `build.build_short` (smaller output, a file in `work/`), `disk.py` (a draft's cuts are unused), `home.py`, `home.html`,
-`review.html`. **Size** M. **Complexity** medium. **Risk** low to medium: a draft must never be taken for the short. **Value** medium;
-high with the 4K style.
+~~**P42. Quick draft, and cancel a build.**~~ Done 2026-12-24. *Cancel* on the home page's card and the review page stops a build
+that runs (`Jobs.stop_build`, as the phone does), or says that it's too late. *Quick draft* (`build.draft_short`; beside *Build* on the review
+page) makes the short with a short side of 540 pixels, to check transitions, music, intro and outro. It waits in line with the builds and plays in
+the Video tab, marked "Draft". Decided with the owner: one per short; it and its cuts are in `work/drafts/` only, all of which *Clean up*
+may delete; it never counts as the built video. Its cuts keep the style's frame rate, or motion couldn't be judged.
+**Measured:** a short of 5 s (two cuts from 1440p60 test patterns, slide transition, title card, kill counter, watermark, music, intro): draft
+6 to 7 s, `vertical-1080p` 46 to 54 s, `vertical-4k` 162 s; a second draft with one cut trimmed 3 to 4 s.
+Not done: a draft from the phone.
 
 ![Quick draft beside Build](docs/ideas/quick-draft.jpg)
 
@@ -475,7 +476,7 @@ public video: the page should say so once.
 **P48. Build with the graphics card.** A setting that makes the video with the card's own encoder where there is one. **Checked:**
 the shipped ffmpeg has those of NVIDIA, AMD and Intel. The gain and the picture quality can't be measured without a card: try both on
 the owner's PC first. **Where:** `build.render_segment`, `join_batch`; never while the game runs. **Size** M. **Complexity** medium. **Risk**
-medium: cuts from both kinds are joined without rendering again. **Value** high with the 4K style, else low once P42 is there.
+medium: cuts from both kinds are joined without rendering again. **Value** high with the 4K style, else low now that P42 is there.
 
 **P49. Start with Windows.** A tick on the home page: the tool starts minimized, without opening the browser. **Checked:** automatic
 shorts and analysis only run while the window is open, and after it was closed for longer only the last session gets its short.

@@ -29,7 +29,7 @@
   .tabs button { background: none; border: 0; color: var(--muted); padding: 8px 9px; font: inherit; cursor: pointer;
                  border-bottom: 2px solid transparent; }
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-  .filter { color: var(--muted); font-size: 12px; flex: 3 1 170px; text-align: right;
+  .filter { color: var(--muted); font-size: 12px; flex: 3 1 250px; text-align: right;
             display: flex; align-items: center; justify-content: flex-end; gap: 8px; }   /* long texts wrap, beside the button */
   .filter:empty { display: none; }
   .filter > * { line-height: 1.25; }
@@ -214,22 +214,22 @@
   #bfail .lnk:last-child { margin-left: auto; text-decoration: none; }
   #bfwhy { margin: 8px 0 2px; padding: 8px 10px; max-height: 40vh; overflow: auto; background: #0006; border-radius: 6px;
            font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-  /* Export: its menu, and a line under the header for each export that runs, waits or has ended */
+  /* Export: its menu. And under the header a line for the quick draft and each export that runs, waits or has ended */
   #expbox > button.b { border-radius: 6px; }
   #expbox .menu { bottom: auto; top: calc(100% + 4px); left: auto; right: 0; width: 330px; max-width: calc(100vw - 36px); }
   #expbox .menu button { white-space: normal; padding: 8px 10px; }
   #expbox .menu small { font-size: 12px; margin-top: 2px; }
   #expbox .menu small + small:empty { display: none; }
-  #exports { flex: 1 0 calc(100% + 36px); margin: 4px -18px -10px; font-size: 14px; }
-  #exports > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 9px 18px; background: var(--panel2); border-top: 1px solid var(--line); }
-  #exports > .done { border-top-color: var(--ok); } #exports > .failed { background: #4a2020; border-top-color: var(--bad); }
-  #exports .sub { flex: 1 0 100%; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } #exports .sub.warn { color: var(--warn); }
-  #exports .bar { background: var(--line); }
-  #exports .lnk { color: var(--text); text-decoration: underline; font-size: 14px; }
-  #exports .lnk.x { margin-left: auto; text-decoration: none; }
-  #exports pre { flex: 1 0 100%; margin: 4px 0 2px; padding: 8px 10px; max-height: 40vh; overflow: auto; background: #0006; border-radius: 6px;
+  #lines { flex: 1 0 calc(100% + 36px); margin: 4px -18px -10px; font-size: 14px; }
+  #lines .ln { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 9px 18px; background: var(--panel2); border-top: 1px solid var(--line); }
+  #lines .ln.done { border-top-color: var(--ok); } #lines .ln.failed { background: #4a2020; border-top-color: var(--bad); }
+  #lines .sub { flex: 1 0 100%; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } #lines .sub.warn { color: var(--warn); }
+  #lines .bar { background: var(--line); }
+  #lines .lnk { color: var(--text); text-decoration: underline; font-size: 14px; }
+  #lines .lnk.x { margin-left: auto; text-decoration: none; }
+  #lines pre { flex: 1 0 100%; margin: 4px 0 2px; padding: 8px 10px; max-height: 40vh; overflow: auto; background: #0006; border-radius: 6px;
                  font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-  #bfail:not([hidden]) + #exports { margin-top: 0; }
+  #bfail:not([hidden]) + #lines { margin-top: 0; }
   #offline { background: #4a2020; border-bottom: 1px solid var(--bad); padding: 9px 18px; font-size: 14px; }
   .build { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 8px; }
   .build button { white-space: nowrap; }
@@ -246,6 +246,11 @@
   @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
   .vidwrap { display: grid; grid-template-columns: minmax(0, auto) minmax(300px, 540px); gap: 18px; align-items: start; justify-content: start; }
   .vidwrap video { max-width: 100%; max-height: calc(100vh - 110px); background: #000; border-radius: 8px; display: block; }
+  .vbox { position: relative; min-width: 0; }
+  /* above the picture: a badge on it would hide the title card */
+  .vbox .tag { display: block; background: #7a4fc4; color: #fff; padding: 3px 12px; margin-bottom: 6px; border-radius: 5px; font-weight: 700;
+               font-size: 13px; letter-spacing: .06em; text-transform: uppercase; text-align: center; }
+  .vbox .tag:not([hidden]) + video { max-height: calc(100vh - 142px); }
   .vinfo { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
   .vinfo .sub { color: var(--muted); font-size: 12px; word-break: break-all; }
   .vside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -333,6 +338,8 @@
     <select id="bstyle" onchange="setStyle(this.value)"></select>
     <button class="lnk" id="bchg" onclick="openStyle()" title="Change the style for this short only">Customize</button>
     <button class="b accept" id="buildbtn" onclick="build(event)" title="Render the cut list into a video">Build</button>
+    <button class="b" id="draftbtn" onclick="draft(event)"
+        title="A small video in a fraction of the time, to check transitions, music, intro and outro. It isn't the video to upload">Quick draft</button>
     <div class="split" id="expbox"><button class="b" id="expbtn" onclick="toggleExport(event)" aria-haspopup="menu" aria-expanded="false"
         title="Go on with this short in a video editor">Export &#9662;</button>
       <div class="menu" role="menu" aria-label="Export">
@@ -350,7 +357,15 @@
       <button class="lnk" onclick="hushed = S.job.id; renderBuild()" title="Hide this" aria-label="Hide this">&times;</button></div>
     <pre id="bfwhy" hidden></pre>
   </div>
-  <div id="exports" hidden></div>
+  <div id="lines" hidden>
+    <div id="drline" class="ln" hidden><span id="drtext"></span><div class="bar"><i></i></div><span id="drleft"></span>
+      <button class="b small" id="drcancel" onclick="cancelDraft()">Cancel</button>
+      <button class="lnk" id="drcut" onclick="goToFailed(S.draft.job)"></button>
+      <button class="lnk" id="drmore" onclick="$('drwhy').hidden = !$('drwhy').hidden; renderDraft()" aria-controls="drwhy">Details</button>
+      <button class="lnk x" id="drx" onclick="exHushed.add(S.draft.job.id); renderBuild()" title="Hide this" aria-label="Hide this">&times;</button>
+      <pre id="drwhy" hidden></pre></div>
+    <div id="exports" hidden></div>
+  </div>
 </header>
 <div id="offline" role="alert" hidden>The tool isn't answering, so changes aren't saved. Is its window still open?</div>
 <main>
@@ -385,7 +400,7 @@
           <button id="side-s" onclick="showSide('s')" title="How this short looks and sounds">Style<span id="nst"></span></button></div>
         <div id="cutside"><div class="cuthead"><div class="cuttotal" id="cuttotal"></div>
         <button class="b small" id="playall" onclick="playAll()" hidden
-                title="Plays the cuts back to back in the short's style; transitions, music, intro and outro are only in the build">&#9654; Play all</button></div>
+                title="Plays the cuts back to back in the short's style; transitions, music, intro and outro are only in the build and the quick draft">&#9654; Play all</button></div>
         <ul class="cutlist" id="cutlist"></ul></div>
         <div id="styleside" hidden>
           <div class="shead">
@@ -406,15 +421,18 @@
   </section>
   <section id="view-v" hidden>
     <div class="vidwrap">
-      <video id="bv" controls preload="metadata"></video>
+      <div class="vbox"><span class="tag" id="vtag" hidden>Draft</span><video id="bv" controls preload="metadata"></video></div>
       <div class="vside">
       <div class="vinfo">
+        <div class="chips" id="vpick" role="group" aria-label="Which video" hidden>
+          <button class="chip" id="vp-built" onclick="pickVideo('built')">Built video</button><button class="chip" id="vp-draft" onclick="pickVideo('draft')">Draft</button></div>
         <div><b id="vname"></b></div>
         <div class="sub" id="vmeta"></div>
         <div class="warn" id="vstale"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="b" onclick="openFolder()">Open folder</button>
+          <button class="b" id="vfolder" onclick="openFolder()">Open folder</button>
           <button class="b" id="rebuild" onclick="build(event)">Build again</button>
+          <button class="b" id="redraft" onclick="draft(event)">New draft</button>
         </div>
       </div>
       <div class="vinfo upload" id="upload">
@@ -638,7 +656,7 @@ async function renameShort() {
   if (!r.ok) {
     $('renerr').textContent = res.error || 'Could not rename it';
     $('rengo').disabled = false;
-    if (S.video) v.src = S.video;
+    if (v.dataset.src) v.src = v.dataset.src;
     return;
   }
   for (const k of [SORT_KEY, FILTER_KEY]) {
@@ -731,7 +749,7 @@ async function post(url, body) {
   if (r.status === 409) { notSaved(await r.json()); return false; }
   if (url !== 'api/star') offerUndo(null);   // any other change ends the undo
   status(r.ok ? 'Saved' : 'Save failed');
-  if (r.ok && S.built) refreshBuild();   // "changed since the last build"
+  if (r.ok && (S.built || S.draft.made)) refreshBuild();   // "changed since the last build"
   return r.ok;
 }
 let early = null;      // a tab, Customize or Build clicked before the first load: done after it
@@ -745,15 +763,19 @@ function show(t) {
   writeHash();
 }
 // The tab and the selected cut live in the URL, so a reload or Back keeps them: #cut, #cut/N
-// (item N, from 0), with /style at the end for the Style panel, #video (the built video); none for Candidates.
+// (item N, from 0), with /style at the end for the Style panel, #video (the built video, or with /draft the draft); none for Candidates.
 function writeHash() {
-  const h = tab === 'l' ? '#cut' + (sel !== null ? '/' + sel : '') + (side === 's' ? '/style' : '') : (tab === 'v' ? '#video' : '');
+  const h = tab === 'l' ? '#cut' + (sel !== null ? '/' + sel : '') + (side === 's' ? '/style' : '') : (tab === 'v' ? '#video' + (S && showsDraft() ? '/draft' : '') : '');
   if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
 }
 function readHash() {
   const h = location.hash.match(/^#cut(?:\/(\d+))?(\/style)?$/);
   if (h) { side = h[2] ? 's' : 'c'; renderSide(); sel = h[1] !== undefined && S.cutlist[+h[1]] ? +h[1] : null; show('l'); }
-  else show(location.hash === '#video' && S.video ? 'v' : 'c');
+  else {
+    const v = location.hash.match(/^#video(\/draft)?$/);
+    if (v) { vpick = v[1] ? 'draft' : 'built'; renderVideo(); }
+    show(v && (S.video || S.draft.made) ? 'v' : 'c');
+  }
 }
 window.addEventListener('hashchange', () => { if (S && !deleted) { readHash(); renderCut(); } });
 
@@ -1202,7 +1224,7 @@ function renderEditor() {
   ed.innerHTML = `
     <div class="stage"><video id="ev" src="${c.preview}" controls preload="auto"></video>
       <canvas id="sv" role="img" aria-label="The cut in the short's style" title="How the short's style shows this cut. Click to play or pause" onclick="vid.paused ? vid.play() : vid.pause()"></canvas></div>
-    <div class="stnote">Right: in the short's style, roughly. Transitions, sound settings, intro and outro are only in the build.</div>
+    <div class="stnote">Right: in the short's style, roughly. Transitions, sound settings, intro and outro are only in the build and the quick draft.</div>
     <div class="timeline" id="tl"></div>
     <div class="times tabnum"><span>In <b id="tin"></b></span><span>Out <b id="tout"></b></span><span>Length <b id="tlen"></b></span><span>Playhead <b id="thead"></b></span></div>
     <div class="controls">
@@ -1524,41 +1546,57 @@ const building = () => !!S.job && ['running', 'waiting'].includes(S.job.state);
 const inLine = n => n === 1 ? 'Next in line' : `Waiting (${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'} in line)`;
 const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
 const exporting = () => Object.values(S.exports).some(x => x.job && ['running', 'waiting'].includes(x.job.state));
-const busy = () => building() || exporting();
-function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.exports = b.exports; renderBuild();
+const drafting = () => !!S.draft.job && ['running', 'waiting'].includes(S.draft.job.state);
+const busy = () => building() || drafting() || exporting();
+function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.draft = b.draft; S.exports = b.exports; renderBuild();
   if (UP && b.phone_texts > UP.phone_texts) loadUpload();       // a title, description or thumbnail changed on the phone
   const starred = b.phone_stars > S.phone_stars;
   if ((b.changed > S.changes || starred) && !cutUnsaved && !txTimer && !stTimer)
     takeChanges('Up to date: ' + (b.changed > S.changes ? b.changed_how : 'you starred moments on your phone')); }
 async function refreshBuild() { const r = await req('api/build'), b = await r.json(); if (r.ok) applyBuild(b); }
+async function savedForBuild() {      // it reads the cut list and style as saved
+  await flushStyle();
+  if (stErr) { openStyle(); return false; }
+  if (txTimer) saveText();
+  await saving;
+  if (!S.cutlist.length) status('Accept some moments first');
+  return S.cutlist.length > 0;
+}
 async function build(e) {
   if (e.detail > 1) return;      // a double-click must not take it out of the line again
   if (!S) { early = () => build(e); return; }
   const wait = S.job && S.job.state === 'waiting';
-  if (!wait) {
-    await flushStyle();
-    if (stErr) { openStyle(); return; }
-    if (txTimer) saveText();
-    await saving;        // the build reads the cut list as saved
-    if (!S.cutlist.length) { status('Accept some moments first'); return; }
-  }
+  if (!wait && !await savedForBuild()) return;
   const r = await req(wait ? 'api/build-cancel' : 'api/build', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
   const res = await r.json();
   if (!r.ok) { $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not start the build'; return; }
   applyBuild(res);
   if (busy()) pollBuild(); else clearTimeout(pollBuild.t);
 }
-// Stops the build that runs. The tool answers once it has stopped, or that it's too late.
+// The quick draft (api/draft, build.draft_short): a small video that waits in the same line, plays in the Video tab and
+// never counts as the built one.
+async function draft(e) {
+  if (e.detail > 1) return;
+  if (!S) { early = () => draft(e); return; }
+  if (!await savedForBuild()) return;
+  const r = await req('api/draft', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}), res = await r.json();
+  if (!r.ok) { status(res.error || 'Could not make a draft', 8000); return; }
+  applyBuild(res);
+  if (busy()) pollBuild();
+}
+// Stops the build (or draft) that runs. The tool answers once it has stopped, or that it's too late.
 let stopping = null;       // the build that is asked to
-async function cancelBuild() {
-  const j = S.job;
+const cancelDraft = () => cancelBuild('draft');
+async function cancelBuild(kind = 'build') {
+  const of = b => kind === 'draft' ? b.draft.job : b.job, j = of(S), what = kind === 'draft' ? 'Draft' : 'Build';
   stopping = j.id; renderBuild();
   try {
-    const r = await req('api/build-cancel', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}), res = await r.json();
+    const r = await req(`api/${kind}-cancel`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}), res = await r.json();
     if (!r.ok) { say(res.error || 'Could not cancel the build'); return; }
-    const late = res.job && res.job.id === j.id && res.job.state === 'done';      // it ended while you pressed
+    const now = of(res), same = now && now.id === j.id;
     applyBuild(res);
-    say(late ? 'Too late to cancel: it was just built' : building() ? 'Still stopping…' : 'Build cancelled');
+    say(!same ? `${what} cancelled` : now.state === 'done' ? `Too late to cancel: it was just ${kind === 'draft' ? 'made' : 'built'}`      // it ended while you pressed
+      : now.state === 'running' ? 'Still stopping…' : '');
   } catch (e) { /* no answer: the bar says so */ }
   finally { stopping = null; renderBuild(); }
 }
@@ -1572,11 +1610,33 @@ async function sequel() {
 }
 async function pollBuild() {
   clearTimeout(pollBuild.t);
-  const was = building() && S.job.id;
+  const was = building() && S.job.id, dr = drafting() && S.draft.job.id;
   await refreshBuild().catch(() => {});        // no answer: again until there is one
   clearTimeout(pollBuild.t);
   if (busy()) pollBuild.t = setTimeout(pollBuild, 700);
-  if (was && !building() && S.job && S.job.id === was && S.job.state === 'done') show('v');
+  if (dr && !drafting() && S.draft.job && S.draft.job.id === dr && S.draft.job.state === 'done') pickVideo('draft');
+  if (was && !building() && S.job && S.job.id === was && S.job.state === 'done') pickVideo('built');
+}
+// The line under the header that follows the draft; of one that ended, only why it wasn't made.
+function renderDraft() {
+  const j = S.draft.job, running = !!j && j.state === 'running', wait = !!j && j.state === 'waiting', bad = !!j && j.state === 'failed' && !exHushed.has(j.id);
+  const set = (el, t) => { if (el.textContent !== t) el.textContent = t; }, line = $('drline'), bar = line.querySelector('.bar'), i = bad ? failedCut(j) : -1;
+  $('draftbtn').disabled = $('redraft').disabled = running || wait || !S.cutlist.length;
+  line.hidden = !(running || wait || bad);
+  if (line.hidden) { $('drwhy').hidden = true; return; }
+  line.className = 'ln' + (bad ? ' failed' : '');
+  line.setAttribute('role', bad ? 'alert' : 'group');
+  set($('drtext'), bad ? `Draft not made. ${j.error}` : wait ? `${inLine(j.position)}: a quick draft` : 'Making a quick draft');
+  bar.hidden = !running;
+  bar.classList.toggle('busy', running && j.progress == null);
+  bar.querySelector('i').style.width = running && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
+  $('drleft').hidden = !running; set($('drleft'), running ? j.left || (j.last || 'Starting…').trim() : '');
+  $('drcancel').hidden = bad; $('drcancel').disabled = stopping === j.id;
+  set($('drcancel'), stopping === j.id ? 'Cancelling…' : 'Cancel');
+  $('drcut').hidden = i < 0; set($('drcut'), `Go to cut ${i + 1}`);
+  $('drmore').hidden = !bad || !j.details; $('drmore').setAttribute('aria-expanded', !$('drwhy').hidden);
+  $('drx').hidden = !bad;
+  $('drwhy').hidden = $('drwhy').hidden || !bad; set($('drwhy'), bad ? j.details : '');
 }
 // Export: for a video editor (api/export, bf6/export.py), in line with the builds. A line under the
 // header follows each kind; how one ended stays until its x, and is only said where it was seen running.
@@ -1637,20 +1697,21 @@ function renderExports() {
   }
   $('expbtn').disabled = !S.cutlist.length;
   $('exports').hidden = !html;
+  $('lines').hidden = !html && $('drline').hidden;
   if ($('exports').dataset.html !== html) { $('exports').dataset.html = html; $('exports').innerHTML = html; }     // not at every poll: a button keeps its focus
 }
 // Why the last build failed: a bar under the header, until the next build or its x.
 let hushed = null;       // the failed build whose bar was closed
 const failed = () => !!S.job && S.job.state === 'failed' && S.job.id !== hushed;
 // Where the cut it failed on is now (-1: removed). Trimmed since: when no other cut shows its moment.
-function failedCut() {
-  const f = S.job.cut;
+function failedCut(j = S.job) {
+  const f = j.cut;
   if (!f) return -1;
   const of = S.cutlist.filter(c => c.moment_id === f.moment_id);
   const c = of.find(c => Math.abs(c.in - f.in) < 0.005 && Math.abs(c.out - f.out) < 0.005) || (of.length === 1 ? of[0] : null);
   return S.cutlist.indexOf(c);
 }
-function goToFailed() { const i = failedCut(); if (i < 0) return; stopAll(); side = 'c'; renderSide(); sel = i; show('l'); renderCut();
+function goToFailed(j = S.job) { const i = failedCut(j); if (i < 0) return; stopAll(); side = 'c'; renderSide(); sel = i; show('l'); renderCut();
   document.querySelector('.item.sel').scrollIntoView({block: 'nearest'}); }
 function renderFailed() {
   $('bfail').hidden = !failed();
@@ -1663,7 +1724,7 @@ function renderFailed() {
 }
 // The tab's title: the short, and how its build is doing, to follow it from another tab.
 function renderTitle() {
-  const j = S.job, st = j && j.state;
+  const j = !building() && drafting() ? S.draft.job : S.job, st = j && j.state;
   document.title = st === 'running' ? `${j.progress != null ? Math.floor(j.progress * 100) + '%' : 'Building'} · ${S.short}`
     : st === 'waiting' ? `Waiting · ${S.short}`
     : failed() ? `✗ ${S.short} not built`
@@ -1684,7 +1745,7 @@ function renderBuild() {
   sq.disabled = running || !left;
   sq.title = left ? `New short with the same recipe and style, from the ${left} moment${left > 1 ? 's' : ''} this one left over`
     : 'No moments left: this short used or skipped all that match its recipe';
-  $('renbtn').disabled = $('rengo').disabled = running || wait || exporting();
+  $('renbtn').disabled = $('rengo').disabled = busy();
   $('bstyle').disabled = running;
   $('stfs').disabled = running;   // the build has read the style
   renderStyleHead();
@@ -1698,15 +1759,31 @@ function renderBuild() {
   else if (S.built && S.built.stale) { st.className = 'warn'; st.textContent = 'Changed since the last build'; st.title = ''; }
   else if (S.built) { st.textContent = 'Built ' + when(S.built.built); st.title = S.built.file; }
   else st.textContent = '';
-  renderFailed(); renderExports(); renderTitle();
-  $('tab-v').hidden = !S.video;
-  if (S.video) {
-    const v = $('bv');
-    if (v.dataset.src !== S.video) { v.dataset.src = S.video; v.src = S.video; loadUpload(); }
-    $('vname').textContent = S.built.file.split(/[\\/]/).pop();
-    $('vmeta').textContent = `Built ${when(S.built.built)} · ${(S.built.size / 1048576).toFixed(1)} MB · ${S.built.file}`;
-    $('vstale').textContent = S.built.stale ? 'The cut list or style changed since this was built: build again to include the changes.' : '';
+  renderFailed(); renderDraft(); renderExports(); renderTitle(); renderVideo();
+  if (S.video && upFor !== S.video) { upFor = S.video; loadUpload(); }
+}
+// The Video tab: the built video, or the quick draft. The upload help is about the built one, so it goes with that.
+let vpick = 'built', upFor = '';
+const showsDraft = () => !!S.draft.made && (vpick === 'draft' || !S.video);
+function pickVideo(which) { vpick = which; renderVideo(); show('v'); }
+function renderVideo() {
+  const D = S.draft.made, dr = showsDraft(), src = dr ? D.video : S.video, v = $('bv'), mb = n => (n / 1048576).toFixed(1) + ' MB';
+  $('tab-v').hidden = !src;
+  if ((v.dataset.src || null) !== (src || null)) {
+    if (src) { v.dataset.src = src; v.src = src; } else { delete v.dataset.src; v.removeAttribute('src'); v.load(); }
   }
+  if (!src) { if (tab === 'v') show('l'); return; }
+  $('vpick').hidden = !(D && S.video);
+  $('vp-built').setAttribute('aria-pressed', !dr); $('vp-draft').setAttribute('aria-pressed', dr);
+  $('vtag').hidden = $('redraft').hidden = !dr;
+  $('upload').hidden = $('vfolder').hidden = dr;
+  $('rebuild').textContent = S.built ? 'Build again' : 'Build';
+  $('vname').textContent = dr ? 'Quick draft' : S.built.file.split(/[\\/]/).pop();
+  $('vmeta').textContent = dr ? `Made ${when(D.made)} · ${D.width} × ${D.height} · ${mb(D.size)} · To check transitions, music, intro and outro. Build makes the video to upload.`
+    : `Built ${when(S.built.built)} · ${mb(S.built.size)} · ${S.built.file}`;
+  $('vmeta').style.wordBreak = dr ? 'normal' : '';
+  $('vstale').textContent = dr ? (D.stale ? 'The cut list or style changed since this draft: make a new one to see the changes.' : '')
+    : S.built.stale ? 'The cut list or style changed since this was built: build again to include the changes.' : '';
 }
 // Upload help: a title, description, tags and thumbnail frame suggested for YouTube (api/upload).
 // A changed one is kept with the short (api/upload-text), also after a new build, until Suggest again.
@@ -2023,7 +2100,7 @@ function saveStyle() {      // one at a time, in order
     if (r.ok) {
       S.own_style = res.own_style; S.default_transition = res.default_transition; S.transition_duration = res.transition_duration;
       renderCut();                  // the cuts' default transition and the length
-      if (S.built) refreshBuild();
+      if (S.built || S.draft.made) refreshBuild();
     }
     renderStyleHead();
   });

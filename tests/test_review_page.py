@@ -1408,7 +1408,7 @@ def test_the_header_fits_in_half_a_screen(page: Page, review):
     page.set_viewport_size({"width": 900, "height": 500})
     open_cut(page, review, 0)
     # As once it's built: the date, Build again and Sequel make the header its widest.
-    page.evaluate("applyBuild({job: null, video: null, built: {built: '2026-12-23T02:25:00', file: 'demo.mp4', size: 1, stale: false}, exports: S.exports})")
+    page.evaluate("applyBuild({job: null, video: null, built: {built: '2026-12-23T02:25:00', file: 'demo.mp4', size: 1, stale: false}, draft: S.draft, exports: S.exports})")
     page.evaluate("$('tab-v').hidden = false")
     box = lambda s: page.locator(s).bounding_box()  # noqa: E731
     restore = page.locator("#filter").get_by_role("button", name="Restore 1 skipped")
@@ -1424,7 +1424,9 @@ def test_the_header_fits_in_half_a_screen(page: Page, review):
     page.wait_for_function("() => scrollY > 400")
     assert abs(box(".shead")["y"] - box("header")["height"]) < 1.5
 
-    page.set_viewport_size({"width": 1600, "height": 700})                       # room enough: one line
+    page.set_viewport_size({"width": 1600, "height": 700})                       # not quite room for one line: two, and the text not squeezed
+    page.wait_for_function("() => document.querySelector('header').offsetHeight < 110 && $('picktext').offsetHeight < 40")
+    page.set_viewport_size({"width": 1720, "height": 700})                       # room enough: one line
     page.wait_for_function("() => document.querySelector('header').offsetHeight < 70")
     page.evaluate("status('Undone: Removed triple · M4A1; M67 from the cut list')")
     assert box("header")["height"] < 70                                          # a passing text doesn't change that
@@ -1880,6 +1882,7 @@ def test_change_what_the_short_picks(page: Page, review):
 def test_the_change_panel_keeps_settings_you_dont_touch(page: Page, review):
     f = review.short / "recipe.yaml"
     f.write_text("recorded: {from: '2026-12-15T21:46:58', to: '2026-12-15T23:59:59'}\nconfidence_min: 0.8\nweapons: M4A1\n", encoding="utf-8")
+    page.set_viewport_size({"width": 900, "height": 700})
     page.goto(review.url)
     expect(page.locator("#filter")).to_have_text("M4A1 · confidence 0.8+ · from 2026-12-15 21:46:58 · to 2026-12-15 23:59:59 Change…")
     text, change = page.locator("#picktext").bounding_box(), page.locator("#pickbtn").bounding_box()

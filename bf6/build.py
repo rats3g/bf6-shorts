@@ -7,6 +7,8 @@
    xfade/acrossfade a few clips at a time. Intro/outro are added as extra segments.
 3. Music (with the game audio lowered under it) and loudness normalisation are applied
    in a final pass.
+
+A quick draft (draft_short) goes the same way in a small size, all of it in work/drafts/.
 """
 from __future__ import annotations
 
@@ -31,6 +33,8 @@ from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_imwrite, ato
                    finishing, fmt_time, load_config, log, making, part_file, read_made, replace_file, run)
 
 CUTS = WORK / "cuts"
+DRAFT_CUTS = R.DRAFTS / "cuts"
+DRAFT_SIDE = 540            # a draft's short side in pixels
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
 AUDIO_BITRATE = "256k"
 PEAK_MAX = -1.0             # dBTP of the final AAC audio (YouTube's recommended maximum)
@@ -258,7 +262,7 @@ def framing_filters(out: dict, W: int, H: int) -> str:
     if mode == "crop":
         return cover
     if mode == "blur":
-        return (f"split[bg][fg];[bg]{cover},boxblur=24:2,eq=brightness=-0.10[bgb];"
+        return (f"split[bg][fg];[bg]{cover},boxblur={pixels(24, out, W, H)}:2,eq=brightness=-0.10[bgb];"
                 f"[fg]scale={W}:{H}:force_original_aspect_ratio=decrease[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)/2")
     if mode == "crop-feed":
         x0, y0, x1, y1 = FEED_BOX
@@ -269,6 +273,21 @@ def framing_filters(out: dict, W: int, H: int) -> str:
     if mode != "fit":
         raise SystemExit(f"Unknown output.framing {mode!r}; use one of {', '.join(FRAMINGS)}")
     return f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
+
+
+def draft_style(style: dict) -> dict:
+    """The style of a short's quick draft: the same in a small size, and quicker to encode. "draft_of", the short side of the
+    real video, marks it: cut_file keeps such cuts apart, and what is a number of pixels in any size is made smaller too."""
+    out = style.get("output") or {}
+    W, H = int(out.get("width", 1080)), int(out.get("height", 1920))
+    k = min(1, DRAFT_SIDE / min(W, H))
+    return {**style, "output": {**out, "width": round(W * k / 2) * 2, "height": round(H * k / 2) * 2,
+                                "preset": "veryfast", "crf": 23, "draft_of": min(W, H)}}
+
+
+def pixels(n: float, out: dict, W: int, H: int) -> int:
+    """A width that is n pixels in a video of any size: in a draft as much smaller as the draft is."""
+    return max(1, round(n * min(W, H) / out["draft_of"])) if out.get("draft_of") else n
 
 
 def margins(cfg: dict, default: int, s: float) -> tuple[int, int]:
@@ -336,6 +355,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
         if kc.get("enabled"):
             x, y = pos_xy(kc.get("position", "top-right"), *margins(kc, 48, s))
             size = int(int(kc.get("size", 64)) * s)
+            border = pixels(max(2, int(3 * out.get("draft_of", min(W, H)) / 1080)), out, W, H)
             rel = [t - seg["in"] for t in seg["kill_times"] if t >= seg["in"]]   # those the cut shows
             base = seg.get("counter_offset", 0)
             for k, t0 in enumerate(rel):
@@ -343,7 +363,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
                     break
                 t1 = rel[k + 1] if k + 1 < len(rel) else dur + 1
                 vf.append(f"{drawn_in(kc, f'x{base + k + 1}')}:fontsize={size}"
-                          f":borderw={max(2, int(3 * s))}:bordercolor=black@0.8:x={x}:y={y}"
+                          f":borderw={border}:bordercolor=black@0.8:x={x}:y={y}"
                           f":enable='between(t,{max(0, t0):.2f},{t1:.2f})'")
         wm = (style.get("overlays") or {}).get("watermark") or None
         if wm and wm.get("picture"):        # in place of the text
@@ -353,14 +373,14 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
         elif wm and wm.get("text"):
             x, y = pos_xy(wm.get("position", "bottom-right"), *margins(wm, 36, s))
             vf.append(f"{drawn_in(wm, str(wm['text']))}@{float(wm.get('opacity', 0.6)):.2f}"
-                      f":fontsize={int(int(wm.get('size', 32)) * s)}:borderw=2:bordercolor=black@0.4:x={x}:y={y}")
+                      f":fontsize={int(int(wm.get('size', 32)) * s)}:borderw={pixels(2, out, W, H)}:bordercolor=black@0.4:x={x}:y={y}")
     return ",".join(vf) + picture + (f",{tags[1]}" if overlays and tags[1] else "")
 
 
 def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = False) -> Path:
     """work/cuts/<hash>.mp4 for a segment: the hash covers everything that changes the picture
     or the sound, so a cut rendered once is reused, also by other shorts. before_v012: the name
-    versions up to v0.11 gave it (see `trimmed`)."""
+    versions up to v0.11 gave it (see `trimmed`). A draft's cuts are in work/drafts/cuts/, where no build looks."""
     out = style.get("output") or {}
     audio = style.get("audio") or {}
     ov = style.get("overlays")
@@ -387,7 +407,8 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
         key["text"] = seg["text"]       # in place of the title card, also on a split cut's next part
     elif seg.get("continues") and overlays and (style.get("title_cards") or {}).get("enabled"):
         key["continues"] = True         # no title card
-    return CUTS / f"{hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]}.mp4"
+    top = DRAFT_CUTS if out.get("draft_of") else CUTS
+    return top / f"{hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]}.mp4"
 
 
 def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
@@ -398,7 +419,7 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     dst = cut_file(seg, style, overlays)
     if dst.exists() and has_picture(dst):      # earlier versions kept empty ones too
         return dst
-    CUTS.mkdir(parents=True, exist_ok=True)
+    dst.parent.mkdir(parents=True, exist_ok=True)
     dur = seg["out"] - seg["in"]
     tags = color_tags(seg["src"]) if overlays and L.colored(style) else ("", "")
     vf = cut_filters(style, seg, fps, W, H, overlays, tags)
@@ -419,6 +440,21 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
         p = run([*cmd, tmp], cwd=str(ROOT))
         if not has_picture(tmp):        # the recording has nothing there: no error for ffmpeg
             raise CommandFailed([str(c) for c in [*cmd, tmp]], p.returncode, p.stderr.decode("utf-8", "replace") + NO_PICTURE)
+    return dst
+
+
+def small_cut(f: Path, style: dict) -> Path:
+    """A rendered cut in the draft's size, for one whose recording is gone. Named after that cut, whose name says what is in it."""
+    out = style["output"]
+    W, H, fps = int(out["width"]), int(out["height"]), int(out.get("fps", 60))
+    dst = DRAFT_CUTS / f"{f.stem}-{W}x{H}.mp4"
+    if dst.exists() and has_picture(dst):
+        return dst
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with making(dst, by_content=True) as tmp:
+        run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-i", f, "-map", "0:v:0", "-map", "0:a:0", "-vf", f"scale={W}:{H},setsar=1",
+             "-c:v", "libx264", "-preset", out["preset"], "-crf", str(out["crf"]), "-pix_fmt", "yuv420p", "-r", str(fps),
+             "-video_track_timescale", str(fps * 1000), "-c:a", "copy", "-movflags", "+faststart", tmp])
     return dst
 
 
@@ -693,11 +729,11 @@ def clear_unfinished(name: str):
                 pass
 
 
-def build_short(name: str) -> Path:
-    """Renders the short; returns the finished file."""
-    made_from = R.fingerprint(name)     # before reading them: a change from here on isn't in the video
+def _planned(name: str) -> tuple[dict, list[tuple[str, float]]]:
+    """plan_short for a build that starts now, saying what is wrong with it, and the transitions into each cut after
+    the first."""
     plan = plan_short(name)
-    recipe, style, segs = plan["recipe"], plan["style"], plan["segs"]
+    style, segs = plan["style"], plan["segs"]
     if not plan["cutlist"]:
         raise SystemExit(f"Cut list of {name!r} is empty. Accept moments with: {CMD} review {name}")
     for mid, why in plan["skipped"]:
@@ -720,15 +756,20 @@ def build_short(name: str) -> Path:
 
     out = style.get("output") or {}
     est = sum(sg["out"] - sg["in"] for sg in segs) - sum(d for t, d in trans if t != "cut")
-    vertical = int(out.get("height", 1920)) > int(out.get("width", 1080))
-    if vertical and est > SHORTS_MAX:
+    if _vertical(out) and est > SHORTS_MAX:
         log(f"  warning: about {est:.0f} s long; YouTube Shorts must be {SHORTS_MAX} s or less "
             f"(it would be posted as a regular video)")
-    log(f"Building {name}: {len(segs)} cuts, style {recipe.get('style', R.DEFAULT_STYLE)}"
-        + (" with this short's changes" if R.style_changes(name) else ""))
-    # Steps: each cut, intro and outro, then joining and the audio (each about as long as a cut).
-    prog = Progress(len(segs) + len(plan["extras"]) + 2)
-    files = []
+    return plan, trans
+
+
+def _vertical(out: dict) -> bool:
+    return int(out.get("height", 1920)) > int(out.get("width", 1080))
+
+
+def _render(plan: dict, style: dict, trans: list[tuple[str, float]], prog: Progress) -> tuple[list[Path], list[float]]:
+    """Every cut, the intro and the outro, in `style` (the plan's, or draft_style of it): their files and lengths, in order.
+    The transitions of an intro and outro are put into `trans`."""
+    segs, files = plan["segs"], []
     for i, seg in enumerate(segs, 1):
         cut = cut_named(seg)
         if seg["clip_gone"]:
@@ -736,6 +777,9 @@ def build_short(name: str) -> Path:
             if not has_picture(f):
                 raise NotBuilt(f"{cut['name']} couldn't be read: its clip is missing, and what was rendered of it before "
                                f"is damaged. Remove that cut.", str(f), cut["cut"])
+            if (style.get("output") or {}).get("draft_of"):
+                with explained(f"{cut['name']} couldn't be made"):
+                    f = small_cut(f, style)
         else:
             with explained(f"{cut['name']} couldn't be made", cut):
                 f = render_segment(seg, style)
@@ -746,7 +790,6 @@ def build_short(name: str) -> Path:
 
     dtr = parse_transition("", style)
     durs = [sg["out"] - sg["in"] for sg in segs]
-    first = 0          # files before the first cut (an intro)
     for ex in plan["extras"]:
         with explained(f"The {ex['key']} couldn't be made", {**ex["seg"], "advice": "Pick another one in the style."}):
             f = render_segment(ex["seg"], style, overlays=False)
@@ -755,36 +798,87 @@ def build_short(name: str) -> Path:
             files.insert(0, f)
             trans.insert(0, dtr)
             durs.insert(0, ex["dur"])
-            first = 1
         else:
             files.append(f)
             trans.append(dtr)
             durs.append(ex["dur"])
+    return files, durs
 
-    d = R.short_dir(name)
-    clear_unfinished(name)
-    tmpdir = part_file(WORK / "build" / name / "join")       # (a folder of its own, as part_file says)
+
+def _join(files: list[Path], trans: list[tuple[str, float]], dst: Path, style: dict, tmpdir: Path, prog: Progress):
+    """The files joined, with the sound as it should be. tmpdir: made for it (a folder of its own, as part_file says)."""
     tmpdir.mkdir(parents=True, exist_ok=True)
     joined = tmpdir / "joined.mp4"
     with explained("The cuts couldn't be joined"):
         join_all(files, trans, joined, style, tmpdir)
     prog.step()
-    final_tmp = part_file(d / f"{name}.mp4")
     log("  mixing audio" + (" with music" if (style.get("audio") or {}).get("music") else "") + " and normalizing loudness")
     with explained("The sound couldn't be mixed"):
-        finish_audio(joined, final_tmp, style)
+        finish_audio(joined, dst, style)
     prog.step()
+
+
+def _steps(plan: dict) -> Progress:
+    """Each cut, intro and outro, then joining and the audio (each about as long as a cut)."""
+    return Progress(len(plan["segs"]) + len(plan["extras"]) + 2)
+
+
+def build_short(name: str) -> Path:
+    """Renders the short; returns the finished file."""
+    made_from = R.fingerprint(name)     # before reading them: a change from here on isn't in the video
+    plan, trans = _planned(name)
+    style, segs = plan["style"], plan["segs"]
+    log(f"Building {name}: {len(segs)} cuts, style {plan['recipe'].get('style', R.DEFAULT_STYLE)}"
+        + (" with this short's changes" if R.style_changes(name) else ""))
+    prog = _steps(plan)
+    files, durs = _render(plan, style, trans, prog)
+    d = R.short_dir(name)
+    clear_unfinished(name)
+    final_tmp = part_file(d / f"{name}.mp4")
+    _join(files, trans, final_tmp, style, part_file(WORK / "build" / name / "join"), prog)
     final = d / f"{name}.mp4"
     finishing()
     try:
         replace_file(final_tmp, final)
     except PermissionError as e:
         raise NotBuilt(f"{final.name} is open in another program. Close it there, then build again.", str(e)) from e
+    first = sum(ex["key"] == "intro" for ex in plan["extras"])          # files before the first cut
     write_timeline(name, [{**sg, "moment_id": sg["id"]} for sg in segs],
                    timeline(durs, trans)[first:first + len(segs)], made_from)
     clear_unfinished(name)
     total = probe_duration(final)
     log(f"Wrote {final} ({total:.1f} s)")
-    if vertical and total > SHORTS_MAX:
+    if _vertical(style.get("output") or {}) and total > SHORTS_MAX:
         log(f"  warning: {total:.0f} s is over the {SHORTS_MAX} s YouTube Shorts limit")
+    return final
+
+
+def draft_short(name: str) -> Path:
+    """A quick draft of the short: what build_short would make, small. It writes in work/drafts/ only (and the texts to
+    draw, in work/cuts/text/), and never says that the short is built. A cut whose recording is gone comes from its
+    rendered cut, as in the build. Returns the file."""
+    made_from = R.fingerprint(name)
+    plan, trans = _planned(name)
+    style = draft_style(plan["style"])
+    out = style["output"]
+    log(f"Making a quick draft of {name}: {len(plan['segs'])} cuts, {out['width']} x {out['height']}")
+    prog = _steps(plan)
+    making_it = R.DRAFTS / "making" / name
+    shutil.rmtree(making_it, ignore_errors=True)          # what one that was stopped left
+    try:
+        files, _ = _render(plan, style, trans, prog)
+        tmpdir = part_file(making_it / "join")
+        _join(files, trans, tmpdir / "draft.mp4", style, tmpdir, prog)
+        finishing()
+        final = R.draft_video(name)
+        try:
+            replace_file(tmpdir / "draft.mp4", final)
+        except PermissionError as e:
+            raise NotBuilt(f"The draft {final.name} is open in another program. Close it there, then try again.", str(e)) from e
+        st = final.stat()
+        atomic_write_json(R.draft_file(name), {"video": {"size": st.st_size, "mtime": st.st_mtime}, "made_from": made_from,
+                                               "width": out["width"], "height": out["height"]})
+    finally:
+        shutil.rmtree(making_it, ignore_errors=True)
+    log(f"Made the draft {final}")
     return final
