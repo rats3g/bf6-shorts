@@ -197,8 +197,8 @@ Write-Host "Tesseract: eng found"
 $reported = & (Join-Path $App "bf6-shorts.exe") --version
 if ($reported -ne "bf6-shorts $Version") { throw "bf6-shorts.exe --version says '$reported', expected 'bf6-shorts $Version'" }
 Write-Host $reported
-foreach ($d in "work", "config.yaml") {   # nothing the checks created may end up in the zip
-    if (Test-Path (Join-Path $App $d)) { throw "the checks left $d in the release folder" }
+foreach ($d in "work", "config.yaml", "google-client.json", "google-token.dat") {   # nothing the checks created, or of yours, may end up in the zip
+    if (Test-Path (Join-Path $App $d)) { throw "$d is in the release folder" }
 }
 
 # ------------------------------------------------------------------ zip

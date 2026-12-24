@@ -16,7 +16,8 @@ Updating:
      start. After the swap this process must not import anything
      (PyInstaller would read the new exe), so it only prints, starts the new exe or exits.
 
-Your data (config.yaml, kills.csv, deaths.csv, moments.csv, stars.txt, clips.json, work/, shorts/) is never touched.
+Your data (config.yaml, kills.csv, deaths.csv, moments.csv, stars.txt, clips.json, work/, shorts/) is never touched,
+nor is your sign-in to YouTube (google-token.dat).
 """
 from __future__ import annotations
 
@@ -49,7 +50,7 @@ EXE = "bf6-shorts.exe"
 PROGRAM = [EXE, "_internal", "tools"]   # program items of releases whose manifest doesn't list them
 # Never program items, whatever a release's manifest says: they hold your data.
 PROTECTED = {"config.yaml", "kills.csv", "deaths.csv", "moments.csv", "stars.txt", "automations.json", "clips.json", "work", "shorts", "icons",
-             "recipes", "styles", "assets", "clips"}
+             "recipes", "styles", "assets", "clips", "google-client.json", "google-token.dat"}
 OLD = re.compile(r".+\.old-\d{14}")   # program items moved aside by an update
 MERGED = ("icons/", "recipes/", "styles/", "assets/")   # files you may add, edit, rename or delete
 SKIP_CLEANUP = "BF6_JUST_UPDATED"   # set for the new exe started right after a swap
@@ -328,6 +329,8 @@ def _merge(new: Path):
     new_files = (read_json(new / "_internal" / "bf6-release.json", {}) or {}).get("files", {})
     kept = []
     for rel in sorted(set(old_files) | set(new_files)):
+        if rel in PROTECTED:
+            continue
         src, dst = new / rel, ROOT / rel
         mine = _sha256(dst) if dst.is_file() else None
         before, after = old_files.get(rel), new_files.get(rel)

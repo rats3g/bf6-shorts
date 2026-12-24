@@ -461,7 +461,7 @@ async function poll() {
   seen.phones = H.phone_changes;
   const ran = (H.auto.last || {}).at || null, auto = seen.auto !== undefined && seen.auto !== ran;         // an automation ran
   seen.auto = ran;
-  if (done.analyse || done.build || !L || libraryLate || phones || auto) loadLibrary().catch(() => {});
+  if (done.analyse || done.build || done.upload || !L || libraryLate || phones || auto) loadLibrary().catch(() => {});
   if (done.analyse || seen.first === undefined) { seen.first = true; suggestNaming(); }
   const busy = Object.values(H.jobs).some(running) || restarting;
   pollT = setTimeout(poll, busy ? 800 : 4000);
@@ -766,7 +766,7 @@ function renderShorts() {
         <div class="sub">${esc(recipeSummary(s.recipe, s.auto))}</div>
         <div class="sub">${plural(s.cuts, 'cut')}${s.length ? ` · ${lengthText(s.length)}` : ''} · ${plural(s.candidates, 'candidate')} to look at${s.missing ? ` · <span class="warn">${s.missing} missing</span>` : ''}</div>
         ${s.auto ? `<div class="sub">Automatic: ${esc(s.auto.name)}, session of ${sessionDay(s.auto.first)}</div>` : ''}
-        ${s.posted ? `<div class="sub pst">${postedText(s.posted)}</div>` : ''}
+        ${s.posted ? `<div class="sub pst">${postedText(s.posted)}</div>` : s.youtube ? `<div class="sub pst">${uploadedText(s.youtube)}</div>` : ''}
         ${s.style_problem ? `<div class="sub warn">Can't be built: ${esc(s.style_problem)}</div>` : ''}
         <div class="sub st"></div>
         <div class="bar" hidden><i></i></div>
@@ -794,15 +794,16 @@ function renderBuilds() {
     const s = L.shorts.find(x => x.name === el.dataset.name); if (!s) return;
     const st = el.querySelector('.st'), bar = el.querySelector('.bar'), btn = el.querySelector('[data-act=build]');
     const j = H && H.builds[s.name], busy = running(j), wait = waiting(j), ex = H && H.exporting[s.name];
+    const uj = H && H.jobs.upload, up = running(uj) && uj.short === s.name;       // to YouTube, from its page
     bar.hidden = !busy;
     bar.classList.toggle('busy', busy && j.progress == null);
     bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
-    btn.disabled = busy || (!s.cuts && !wait);
+    btn.disabled = busy || up || (!s.cuts && !wait);
     btn.textContent = wait ? "Don't build" : s.built ? 'Build again' : 'Build';
     btn.classList.toggle('wait', !!wait);
     if (s.cuts) btn.title = wait ? 'Take this short out of the line' : '';
     const hold = busy ? 'Wait until the build has finished' : wait ? "Waiting to be built: press Don't build first"
-      : ex ? 'Wait until it is exported' : '';
+      : ex ? 'Wait until it is exported' : up ? 'Wait until it is uploaded to YouTube' : '';
     const del = el.querySelector('[data-act=delete]');
     del.disabled = !!hold;
     del.title = hold || `Move this short's folder to ${L.deletes_to}`;
@@ -813,6 +814,7 @@ function renderBuilds() {
     if (busy) st.textContent = 'Building… ' + (j.left || '');
     else if (wait) st.textContent = inLine(j.position);
     else if (ex) st.textContent = waiting(ex) ? inLine(ex.position) + ' to export' : 'Exporting… ' + (ex.left || '');
+    else if (up) st.textContent = 'Uploading to YouTube…' + (uj.progress != null ? ` ${Math.floor(uj.progress * 100)}%` : '');
     else if (j && j.state === 'failed') {
       st.className = 'sub st bad';
       const html = `<b>Not built.</b> ${esc(j.error)} <a href="${shortUrl(s.name)}" title="The short's page says more">Details</a>`;
@@ -870,6 +872,8 @@ function postedText(p) {
   const t = 'Posted' + (d ? ' ' + d.toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}) : '');
   return esc(t) + (p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener">Open video</a>` : '');
 }
+// Uploaded from here (the review page), but only for you to see, or no longer marked as posted.
+const uploadedText = u => `On YouTube (${esc(u.visibility)}) · <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a>`;
 function askPosted(el) {
   const s = shortOf(el), p = s.posted;
   posting = s.name;

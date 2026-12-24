@@ -415,6 +415,7 @@
           <button class="b" id="rebuild" onclick="build(event)">Build again</button>
         </div>
       </div>
+      <div class="vinfo" id="yt" hidden></div>
       <div class="vinfo upload" id="upload">
         <div class="row"><div><b>Upload help</b> <span class="sub" id="upfrom"></span></div>
           <button class="b small" onclick="suggestAgain()" title="Fill in the suggestions again, in place of your changes">Suggest again</button></div>
@@ -476,6 +477,7 @@
 <script src="/thumb.js"></script>
 <script src="/recipe.js"></script>
 <script src="/keys.js"></script>
+<script src="/youtube.js"></script>
 <script>
 let S = null, sel = null, tab = 'c';
 Keys.list([
@@ -487,7 +489,7 @@ Keys.list([
     ['Space', 'play or pause; on a button you went to with Tab: press it'], ['← →', 'a frame back or on'], ['Shift+← →', 'a second back or on'],
     ['Esc', 'stop Play all']]},
   {title: 'Every tab', keys: [['U or Ctrl+Z', 'undo the last accept, skip, removed or split cut, or style reset, until the next change'],
-    ['Esc', 'close the Export menu']]},
+    ['Esc', 'close the Export menu, or the questions before an upload']]},
   {title: 'In a field', keys: [['Enter or Esc', "done with the Weapon filter or a cut's text"], ['Enter', 'save the new name (Rename), or what the short picks (Change…)'],
     ['Esc', 'leave it as it was (Rename, Change…)']]},
 ]);
@@ -546,7 +548,8 @@ async function load() {
     fillStyle();
     readHash();
     if (early) early();
-    if (busy()) pollBuild();
+    Tube.show(S.youtube);
+    if (busy() || Tube.busy()) pollBuild();
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
   if (picks) countPicks();
@@ -1520,7 +1523,7 @@ const inLine = n => n === 1 ? 'Next in line' : `Waiting (${n}${['th', 'st', 'nd'
 const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
 const exporting = () => Object.values(S.exports).some(x => x.job && ['running', 'waiting'].includes(x.job.state));
 const busy = () => building() || exporting();
-function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.exports = b.exports; renderBuild();
+function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.exports = b.exports; S.youtube = b.youtube; renderBuild();
   if (UP && b.phone_texts > UP.phone_texts) loadUpload();       // a title, description or thumbnail changed on the phone
   const starred = b.phone_stars > S.phone_stars;
   if ((b.changed > S.changes || starred) && !cutUnsaved && !txTimer && !stTimer)
@@ -1541,7 +1544,7 @@ async function build(e) {
   const res = await r.json();
   if (!r.ok) { $('bstat').className = 'bad'; $('bstat').textContent = res.error || 'Could not start the build'; return; }
   applyBuild(res);
-  if (busy()) pollBuild(); else clearTimeout(pollBuild.t);
+  if (busy() || Tube.busy()) pollBuild(); else clearTimeout(pollBuild.t);
 }
 // A new short with this one's recipe and style, from the moments it left over.
 async function sequel() {
@@ -1556,7 +1559,7 @@ async function pollBuild() {
   const was = building() && S.job.id;
   await refreshBuild().catch(() => {});        // no answer: again until there is one
   clearTimeout(pollBuild.t);
-  if (busy()) pollBuild.t = setTimeout(pollBuild, 700);
+  if (busy() || Tube.busy()) pollBuild.t = setTimeout(pollBuild, busy() ? 700 : Tube.busy());
   if (was && !building() && S.job && S.job.id === was && S.job.state === 'done') show('v');
 }
 // Export: for a video editor (api/export, bf6/export.py), in line with the builds. A line under the
@@ -1584,7 +1587,7 @@ async function exportAs(kind, cancel) {
   if (!r.ok) { status(res.error || 'Could not start the export'); return; }
   if (!cancel && res.exports[kind].job) exSeen.add(res.exports[kind].job.id);
   applyBuild(res);
-  if (busy()) pollBuild(); else clearTimeout(pollBuild.t);
+  if (busy() || Tube.busy()) pollBuild(); else clearTimeout(pollBuild.t);
 }
 async function openExport(kind) {
   await req('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({export: kind})});
@@ -1676,7 +1679,7 @@ function renderBuild() {
   else if (S.built && S.built.stale) { st.className = 'warn'; st.textContent = 'Changed since the last build'; st.title = ''; }
   else if (S.built) { st.textContent = 'Built ' + when(S.built.built); st.title = S.built.file; }
   else st.textContent = '';
-  renderFailed(); renderExports(); renderTitle();
+  renderFailed(); renderExports(); renderTitle(); Tube.show(S.youtube);
   $('tab-v').hidden = !S.video;
   if (S.video) {
     const v = $('bv');
@@ -1871,6 +1874,11 @@ async function saveThumb() {
   a.href = URL.createObjectURL(blob); a.download = UP.thumbnail_name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
+// Uploading from here (youtube.js): what it takes along is what the fields say.
+Tube.mount({root: $('yt'), req, short: () => S.short, apply: applyBuild, poll: () => pollBuild(), pictured: () => !!thumbImg,
+  saved: async () => { await sendThumb(); await sendUpload(); await upBusy; },
+  text: () => ({title: $('up-title').value, description: $('up-desc').value, tags: $('up-tags').value}),
+  picture: async () => { const face = thumbImg && await thumbFace(); return face ? Thumb.file(thumbImg, thumbLook(), face) : null; }});
 // Tags as YouTube counts them: commas between, quotes around a tag with a space.
 const tagsLength = s => { const t = s.split(',').map(x => x.trim()).filter(Boolean); return t.reduce((n, x) => n + x.length + (x.includes(' ') ? 2 : 0), 0) + Math.max(0, t.length - 1); };
 function countUpload() {

@@ -11,6 +11,7 @@ work/backup-<date>-<time>/ holding, by their place in the tool's folder:
 
 The newest KEEP stay. Only folders this module made (by name and backup.json) are listed or
 deleted: other work/backup-* folders, made by hand, are left alone.
+Your sign-in to YouTube (google-token.dat) is never in one.
 
 Going back (restore) first makes a backup of how things are now, so it can be taken back too:
   kills   clips analysed at the time get their kills and deaths of then; clips analysed since
@@ -19,7 +20,8 @@ Going back (restore) first makes a backup of how things are now, so it can be ta
           backups hold none: icons/ stays as it is.)
   files   config.yaml, stars.txt, automations.json, recipes, styles and shorts of then are put back.
           Recipes, styles and shorts made since stay; so do built videos, and your stars and automations
-          when the backup has none (it's from before there were any).
+          when the backup has none (it's from before there were any), and what each short's youtube.json says was
+          uploaded: that has happened, whatever is gone back to.
 """
 from __future__ import annotations
 
@@ -47,9 +49,10 @@ PART = re.compile(NAME.pattern + r"\.part")     # being made, or being deleted
 # What is by hand in a short's folder; a file that wasn't there then is removed on going back.
 SHORT_HAND = ("recipe.yaml", "cutlist.csv", "skipped.txt", "used.txt", "style.yaml", "thumbnail.json",
               "upload.json", "posted.json", "switched-off.json")
-# timeline.json is about the built video: put back only where there is none. auto.json: which automation made
-# the short (bf6/auto.py).
-SHORT_FILES = (*SHORT_HAND, "timeline.json", "auto.json")
+# auto.json: which automation made the short (bf6/auto.py).
+SHORT_FILES = (*SHORT_HAND, "timeline.json", "auto.json", "youtube.json")
+# Put back only where there is none: they are about the built video and about what was uploaded (bf6/youtube.py).
+AS_IT_IS = ("timeline.json", "youtube.json")
 # Written by the tool alone: a change in these is no reason for another backup.
 NOT_BY_HAND = ("clips.json", "timeline.json", "auto.json")
 
@@ -268,7 +271,7 @@ def restore(name: str) -> dict:
         parts = rel.split("/")
         if parts[0] == "shorts" and len(parts) == 3:
             shorts.add(parts[1])
-            if parts[2] == "timeline.json" and (ROOT / rel).exists():
+            if parts[2] in AS_IT_IS and (ROOT / rel).exists():
                 continue
             _put(rel, data)
         elif rel in ("config.yaml", "stars.txt", "automations.json") or (parts[0] in ("recipes", "styles") and len(parts) == 2):

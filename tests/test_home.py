@@ -1021,7 +1021,7 @@ def test_every_page_has_the_favicon(server):
 def test_status(server):
     st, s = call(server + "api/home")
     assert st == 200 and s["app"] == "bf6-shorts" and s["url"] == server
-    assert s["config"]["problem"] == "" and s["jobs"] == {"analyse": None, "build": None, "update": None}
+    assert s["config"]["problem"] == "" and s["jobs"] == {"analyse": None, "build": None, "update": None, "upload": None}
     assert s["update"]["available"] is None and "git pull" in s["update"]["note"]
     log("one more line")
     st, s2 = call(server + f"api/home?log={s['log_seq']}")

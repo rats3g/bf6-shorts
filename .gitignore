@@ -10,6 +10,10 @@ stars.txt
 automations.json
 work/
 shorts/
+# uploading to YouTube (bf6/youtube.py): which program this is to Google (also as Google's console names it), and your sign-in
+google-client*.json
+client_secret*.json
+google-token.*
 *.tmp
 config.yaml
 # Windows release build (packaging/build.ps1)
