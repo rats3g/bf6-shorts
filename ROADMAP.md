@@ -444,21 +444,24 @@ headsets (AMI, 890 words), on 4 processor cores and no graphics card, all in the
 | Parakeet Unified | 731 MB | 11.1% | 2.9 s | English |
 | **[Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)** (CC BY 4.0: name its makers) | 740 MB | **9.3%** | **2.6 s** | 25, European |
 
-With 890 words, a point or two between models can be chance.
+With 890 words, a point or two between models can be chance. For all the talk in a 3:00 short that is about 20 s with a Parakeet and 2 minutes
+with Whisper Turbo, without a graphics card.
 
 The [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard) has them in the same order: on average
 Whisper Turbo 7.8% and Parakeet Ultra 5.3%, and NVIDIA [gives 5.9%](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) for Parakeet
-Unified on its tests. Not measured: a graphics card, and real voice chat with game words.
+Unified on its tests. Not measured: a graphics card, and real voice chat with game words. A short list of game words given to Whisper base
+turned "God him" into "Got him": worth trying with the weapon names. ffmpeg's filter has no option for one; transcribe.cpp has, not tried with Parakeet.
 
 **When a line is said** matters as much. On made-up squad talk with silence in between, Parakeet Ultra began each line 0.1 to 0.4 s early
-and Unified 0.3 to 0.6 s late; both Whisper models put lines up to 5 s early or let them stand for 11 s too long. So take the start from the sound's level, or cut the track into its spoken
-pieces first, whichever model it is.
+and Unified 0.3 to 0.6 s late; both Whisper models put lines up to 5 s early or let them stand
+for 11 s too long. So take the start from the sound's level, or cut the track into its spoken pieces first, whichever model it is.
 
 **How:** ffmpeg's own [`whisper` filter](https://ffmpeg.org/ffmpeg-filters.html#whisper-1) runs any Whisper model, Turbo too, and the build
 that ships can use the graphics card for it (Vulkan), but it can't run Parakeet. [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)
 (MIT) runs both: its Windows library is 18 MB, with Vulkan, and gives a time for every word. Try it first, on the owner's PC. The model is
-downloaded at first use, with its checksum. Whisper Turbo stays the choice for a language Parakeet lacks. Draw with `drawtext`, as the other texts: fonts, colors and the preview are there (P27). ffmpeg's
-subtitle filter (`ass`) could light up each word as it's said, but it takes another font without a word when the name is off (our Montserrat calls
+downloaded at first use, with its checksum. Whisper Turbo stays the choice for a language Parakeet lacks.
+Draw with `drawtext`, as the other texts: fonts, colors and the preview are there (P27). ffmpeg's subtitle filter (`ass`) could light up each
+word as it's said, but it takes another font without a word when the name is off (our Montserrat calls
 itself "Montserrat Thin"), and reads every file in a font folder, the `.woff2` ones that crash the Windows ffmpeg too: it needs a folder with
 only the font used. Drawing added about 0.1 s per second of video.
 YouTube [asks no AI label](https://support.google.com/youtube/answer/14328491) for making captions. What friends say in a voice chat ends up in a
@@ -483,7 +486,8 @@ Can't be tried here, only on Windows. **Where:** a shortcut in the Startup folde
 speaks. *Read aloud* beside the cut's own text (P8), or a text that is only heard; voice and speed in the style, and a button to listen
 before building. Made on the PC, and only again when the text or the voice changes.
 
-Which voice, the choice to make first. The owner found Kokoro too robotic, so it is out; both users have a 16 GB NVIDIA card:
+**Still open: which voice.** The owner found Kokoro too robotic, so it is out, and has a clip with the same lines by Qwen3-TTS and Chatterbox
+Turbo to choose from. Both users have a 16 GB NVIDIA card:
 
 | | Good at | Graphics memory | License | |
 |---|---|---|---|---|
@@ -493,13 +497,14 @@ Which voice, the choice to make first. The owner found Kokoro too robotic, so it
 | [Higgs TTS 3](https://huggingface.co/bosonai/higgs-tts-3-4b) | many emotions | not looked up | free for creators who credit it, not in a product | not tried |
 | [Fish Audio Drama 3](https://huggingface.co/fishaudio/drama-3) | first in blind listening tests | about 24 GB at its smallest | its own | doesn't fit the cards |
 
-**Checked:** on 4 processor cores without a graphics card, Qwen3-TTS took 6 to 7 s per second of speech and Chatterbox Turbo 2 to 3 s once
-warm. ffmpeg lowered the game while a voice spoke (`sidechaincompress`), by 16 dB with the first settings tried; less will sound better. The owner has
-samples of both to choose from. Blind tests ([Artificial Analysis](https://artificialanalysis.ai/text-to-speech/leaderboard/provider-voice/open-weights))
+**Checked:** on 4 processor cores without a graphics card, Qwen3-TTS took 6 to 7 s per second of speech (20 s for a line of 3 s) and
+Chatterbox Turbo 2 to 3 s once warm (7 s). A graphics card wasn't tried. ffmpeg lowered the game while a voice spoke (`sidechaincompress`), by 16
+dB with the first settings tried; less will sound better.
+Blind tests ([Artificial Analysis](https://artificialanalysis.ai/text-to-speech/leaderboard/provider-voice/open-weights))
 put the older Chatterbox below Kokoro and don't list Qwen3-TTS: go by ear.
 **How:** both come as Python packages of 1.5 GB: far too much to ship. [audio.cpp](https://github.com/0xShug0/audio.cpp) (Apache 2.0) runs both on
 Windows, with NVIDIA cards, from a 2.8 GB file for Qwen3-TTS. Not tried yet. It runs Whisper Turbo and an older Parakeet too, so it could serve P45.
-**To watch:** A text that takes longer to say than the cut lasts: say so while typing. The voice goes in before the loudness is
+**To watch:** a text that takes longer to say than the cut lasts: say so while typing. The voice goes in before the loudness is
 set. YouTube [wants a label](https://support.google.com/youtube/answer/14328491) for realistic AI content, such as a real person appearing to
 say what they didn't; it names neither game videos with a generated voice nor general voices, except that your own cloned voice and game
 footage need none. So no cloning of other people's voices, and a line about it in the upload help.
