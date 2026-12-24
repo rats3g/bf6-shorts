@@ -200,9 +200,11 @@
   .audio .note { color: var(--muted); font-size: 12px; }
   a.home { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
   a.home:hover { color: var(--text); }
-  #gone { max-width: 520px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn);
+  #gone, #cant { max-width: 520px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn);
           border-radius: 8px; padding: 18px 20px; font-size: 15px; }
-  #gone a { color: var(--accent); }
+  #gone a, #cant a { color: var(--accent); }
+  #cant { overflow-wrap: anywhere; }
+  .blank main > section, .blank header > :not(.home) { display: none; }
   /* Why the last build failed, as a line of its own under the rest of the header */
   #bfail { flex: 1 0 calc(100% + 36px); margin: 4px -18px -10px; padding: 9px 18px; background: #4a2020; border-top: 1px solid var(--bad); font-size: 14px; }
   #bfail[hidden], #bfwhy[hidden] { display: none; }
@@ -351,6 +353,7 @@
 <div id="offline" role="alert" hidden>The tool isn't answering, so changes aren't saved. Is its window still open?</div>
 <main>
   <div id="gone" hidden>This short was deleted or renamed. <a href="/">Back to Home</a></div>
+  <div id="cant" role="alert" hidden>This short can't be shown: <span id="cantwhy"></span>. It shows as soon as that is put right. <a href="/">Back to Home</a></div>
   <section id="view-c">
     <div class="toolbar"><label for="sort">Sort</label><select id="sort" onchange="setSort(this.value)"></select>
       <span class="sep"></span><span class="chips" id="sizes" role="group" aria-label="Size"></span>
@@ -517,7 +520,7 @@ async function load() {
     if (txTimer) saveText();
     await saving;
     n = edits; seq = stSeq;
-    got = await (await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
+    got = await state(order);
   } while (n !== edits);
   const same = S && sel !== null && S.cutlist[sel] === edCut;
   S = got;
@@ -548,6 +551,18 @@ async function load() {
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
   if (picks) countPicks();
   if (seq === stSeq) fillStyle();   // not over an edit made meanwhile
+}
+// The short's data. While it can't be read (a mistake in a file edited by hand) the page says why and asks
+// again: what is done with an old cut list could undo what was just saved.
+async function state(order) {
+  for (;;) {
+    const r = await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : '')), got = await r.json().catch(() => ({}));
+    $('cant').hidden = r.ok;
+    document.body.classList.toggle('blank', !r.ok && !S);
+    if (r.ok) return got;
+    $('cantwhy').textContent = got.error || 'something went wrong';
+    await new Promise(go => setTimeout(go, 1500));
+  }
 }
 // An edit made just before the page goes is sent as it closes. After a reload the page could ask for
 // its data before that save arrives, and the next change would then undo it: so the tab remembers it,
@@ -1505,7 +1520,7 @@ const busy = () => building() || exporting();
 function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.exports = b.exports; renderBuild();
   if (UP && b.phone_texts > UP.phone_texts) loadUpload();       // a title, description or thumbnail changed on the phone
   if ((b.phone_changes > S.phone_changes || b.phone_stars > S.phone_stars) && !cutUnsaved && !txTimer) takePhones('Up to date with what you did on your phone'); }
-async function refreshBuild() { applyBuild(await (await req('api/build')).json()); }
+async function refreshBuild() { const r = await req('api/build'), b = await r.json(); if (r.ok) applyBuild(b); }
 async function build(e) {
   if (e.detail > 1) return;      // a double-click must not take it out of the line again
   if (!S) { early = () => build(e); return; }
@@ -1534,7 +1549,7 @@ async function sequel() {
 async function pollBuild() {
   clearTimeout(pollBuild.t);
   const was = building() && S.job.id;
-  await refreshBuild();
+  await refreshBuild().catch(() => {});        // no answer: again until there is one
   clearTimeout(pollBuild.t);
   if (busy()) pollBuild.t = setTimeout(pollBuild, 700);
   if (was && !building() && S.job && S.job.id === was && S.job.state === 'done') show('v');

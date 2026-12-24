@@ -1946,3 +1946,22 @@ def test_export_for_an_editor(page: Page, review):
     expect(line.locator("pre")).to_contain_text("moov atom not found")
     expect(page.locator("#bfail")).to_be_hidden()                  # that bar is about builds
     assert errors == []
+
+
+def test_a_short_that_cant_be_read_says_why_and_shows_once_it_can(page: Page, review):
+    """After a mistake in a file edited by hand the page was empty, with no word about it."""
+    recipe, cuts = review.short / "recipe.yaml", review.short / "cutlist.csv"
+    config = review.root / "config.yaml"
+    for f, text, why in ((recipe, "kills_min: [\n", "recipe.yaml can't be read: line 2: "),
+                         (recipe, "kills_min: two\n", "recipe.yaml can't be read: kills_min must be a whole number, not 'two'"),
+                         (cuts, "order,moment_id,in,out\n1,m,abc,2\n", "cutlist.csv can't be read: cut 1: in must be a number, not 'abc'"),
+                         (config, "player_name: [\n", "config.yaml can't be read: line 2: ")):
+        was = f.read_bytes()
+        f.write_text(text, encoding="utf-8")
+        page.goto("about:blank")
+        page.goto(review.url)
+        expect(page.locator("#cant")).to_contain_text(f"This short can't be shown: {why}")
+        expect(page.locator("#view-c")).to_be_hidden()
+        f.write_bytes(was)
+        expect(page.locator(".card")).to_have_count(3, timeout=10000)              # by itself
+        expect(page.locator("#cant")).to_be_hidden()

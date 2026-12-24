@@ -63,7 +63,7 @@ from .moments import NOT_KILLS, load as load_moments, tally, used_weapons
 from .serving import Refused, Replies
 from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS_CSV, LOG_SINKS, MOMENTS_CSV,
                    PROGRESS_SINKS, ROOT, SHORTS, WORK, Pause, Stop, Stopped, atomic_write_json, atomic_write_text, give_way,
-                   load_config, log, read_csv, read_json, working)
+                   load_config, log, low_confidence, read_csv, read_json, working)
 
 WEB = RV.WEB
 PORT = 8765
@@ -547,9 +547,9 @@ _counts: dict = {"key": None, "value": {}}
 def counts() -> dict:
     """Numbers for the home page, recomputed only when a data file or the previews changed."""
     try:
-        low = float(load_config().get("low_confidence", 0.7))
+        low = low_confidence(load_config())
     except Exception:
-        low = 0.7
+        low = low_confidence({})
     files = (KILLS_CSV, MOMENTS_CSV, CLIPS_JSON, KR.W.GROUPS_JSON, ROOT / "work" / "previews")
     key = tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in files) + (low,)
     if key == _counts["key"]:
@@ -1021,6 +1021,10 @@ class Handler(Replies):
             except (ConnectionError, BrokenPipeError):
                 raise
             except Exception as e:
+                try:
+                    load_config()
+                except Exception as c:         # nearly every page reads it: that's what to correct
+                    return self._json({"error": f"config.yaml can't be read: {R.why_unreadable(c)}"}, 500)
                 log(traceback.format_exc().rstrip())
                 self._json({"error": str(e) or type(e).__name__}, 500)
         except (ConnectionError, BrokenPipeError):

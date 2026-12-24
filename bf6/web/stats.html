@@ -182,7 +182,9 @@ document.querySelectorAll('#range button').forEach(b => b.onclick = () => { stat
 async function load() {
   try {
     const r = await fetch('api/stats' + (state.d ? `?days=${state.d}` : ''));
-    S = await r.json();
+    const got = await r.json();
+    if (!r.ok) { $('main').innerHTML = `<div class="empty">The stats can't be shown: ${esc(got.error)}</div>`; return; }
+    S = got;
     render();
   } catch (e) { $('main').innerHTML = '<div class="empty">The tool isn\'t answering. Is its window still open?</div>'; }
 }

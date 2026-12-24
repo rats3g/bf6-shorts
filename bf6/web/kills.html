@@ -118,7 +118,10 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const fmt = t => { t = Math.round(t * 10) / 10; const m = Math.floor(t / 60); return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0'); };
 
 async function load() {
-  D = await (await fetch('api/kills' + location.search)).json();
+  let got = {error: "the tool isn't answering. Is its window still open?"}, ok = false;
+  try { const r = await fetch('api/kills' + location.search); got = await r.json(); ok = r.ok; } catch (e) { /* said below */ }
+  if (!ok) { $('main').innerHTML = `<div class="empty">The kills can't be shown: ${esc(got.error)}<br><br><a href="/">Back to the home page</a></div>`; return; }
+  D = got;
   $('title').textContent = D.title;
   $('weapons').innerHTML = D.weapons.map(w => `<option value="${esc(w)}">`).join('');
   readFilter(); renderQueue(); show(vis.length ? vis[0] : 0);
@@ -164,6 +167,7 @@ function renderTitle() {
   document.title = location.search ? D.title : n ? `${n} kill${n === 1 ? '' : 's'} to ${unnamed ? 'name' : 'check'}` : '✓ Kills checked';
 }
 function renderQueue() {
+  if (!D) return;
   const n = D.kills.filter(done).length, a = D.kills.filter(k => !done(k) && k.auto).length;
   renderTitle();
   $('progress').textContent = `${n} of ${D.kills.length} checked` + (a ? `, ${a} named from your ${D.kills.some(k => k.auto && !done(k) && k.weapon_text) ? 'answers' : 'icons'}` : '');

@@ -677,9 +677,14 @@ def load_short(name: str) -> dict:
         lines = (d / file).read_text(encoding="utf-8").splitlines() if (d / file).exists() else []
         return [s.strip() for s in lines if s.strip() and not s.startswith("#")]
 
-    cut = read_csv(d / "cutlist.csv")
+    try:
+        recipe = check_recipe(load_yaml(d / "recipe.yaml"))
+        cut = check_cuts(read_csv(d / "cutlist.csv"))
+    except Exception as e:
+        file, why = _unreadable_file(d, e)
+        raise SystemExit(f"{file or 'The short'} can't be read: {why}") from None
     cut.sort(key=lambda r: int(r.get("order") or 0))
-    return {"dir": d, "recipe": load_yaml(d / "recipe.yaml"), "cutlist": cut,
+    return {"dir": d, "recipe": recipe, "cutlist": cut,
             "skipped": ids("skipped.txt"), "used": ids("used.txt")}
 
 
@@ -854,7 +859,6 @@ def length(cutlist: list[dict], style: dict, by_id: dict) -> float:
 def _card(d: Path, moments: list[dict], by_id: dict) -> dict:
     """What the home page shows of a short."""
     s = load_short(d.name)
-    check_recipe(s["recipe"])
     cut_ids = [r["moment_id"] for r in s["cutlist"]]
     first = next((by_id[i] for i in cut_ids if i in by_id), None)
     problem = ""
@@ -874,6 +878,17 @@ def _card(d: Path, moments: list[dict], by_id: dict) -> dict:
             "changed": (d / "recipe.yaml").stat().st_mtime}
 
 
+def check_cuts(rows: list[dict]) -> list[dict]:
+    """The rows of a cutlist.csv, when they can be used; a ValueError says which cut makes no sense."""
+    for i, r in enumerate(rows, start=1):
+        for k, read in (("moment_id", str), ("order", lambda v: int(v or 0)), ("in", float), ("out", float)):
+            try:
+                read(r.get(k) if k == "order" else r[k])
+            except (TypeError, ValueError):
+                raise ValueError(f"cut {i}: {k} must be a number, not {r[k]!r}") from None
+    return rows
+
+
 def _unreadable_file(d: Path, e: BaseException) -> tuple[str, str]:
     """Which file of a short _card couldn't read, and why."""
     try:
@@ -881,12 +896,7 @@ def _unreadable_file(d: Path, e: BaseException) -> tuple[str, str]:
     except Exception as err:
         return "recipe.yaml", why_unreadable(err)
     try:
-        for i, r in enumerate(read_csv(d / "cutlist.csv"), start=1):
-            for k, read in (("moment_id", str), ("order", lambda v: int(v or 0)), ("in", float), ("out", float)):
-                try:
-                    read(r.get(k) if k == "order" else r[k])
-                except (TypeError, ValueError):
-                    return "cutlist.csv", f"cut {i}: {k} must be a number, not {r[k]!r}"
+        check_cuts(read_csv(d / "cutlist.csv"))
     except Exception as err:
         return "cutlist.csv", why_unreadable(err)
     return "", why_unreadable(e)

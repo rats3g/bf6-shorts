@@ -97,6 +97,13 @@ def test_a_new_short_from_a_damaged_recipe_says_what_is_wrong(tool, text, why):
     assert not R.short_dir("mine").exists()
 
 
+def test_a_short_with_a_mistake_in_its_recipe_says_so(tool):
+    R.short_dir("mine").mkdir(parents=True)
+    (R.short_dir("mine") / "recipe.yaml").write_text("weapons: [P90\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="recipe.yaml can't be read: line"):
+        tool("build", "mine")
+
+
 def test_not_a_kill_leaves_no_moment(tool):
     tool("name", "group_01=M4A1", "group_02=PW7A2")
     assert sum(int(m["kills"]) for m in M.load()) == 6

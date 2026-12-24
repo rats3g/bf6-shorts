@@ -21,7 +21,7 @@ from . import previews as P
 from . import upload as UP
 from .moments import load as load_moments
 from .moments import streak_cut_id, with_streaks
-from .util import WORK, find_tool, load_config, log, run
+from .util import WORK, find_tool, load_config, log, low_confidence, run
 
 WEB = Path(__file__).parent / "web"
 XFADE_TYPES = ["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "wipeup", "wipedown",
@@ -114,10 +114,6 @@ def _state(name: str, order: str | None) -> dict:
 
     cfg = load_config()
     default_audio = A.text(cfg.get("audio_tracks"))
-    try:     # below it, a candidate warns that its weapon name may be wrong
-        low_confidence = float(cfg.get("low_confidence", 0.7))
-    except (TypeError, ValueError):
-        low_confidence = 0.7
     order = order if order in R.ORDERS else R.order_of(recipe)
     elsewhere = R.used_elsewhere(name, moments)
     cands = [{**view(m), "used_in": elsewhere.get(m["id"], [])} for m in R.remaining(short, plain, moments, order)]
@@ -145,7 +141,7 @@ def _state(name: str, order: str | None) -> dict:
             # Of the shorts named in used_in, those that are posted: name -> date ("" when unknown).
             "posted": {n: p["date"] for n in sorted({n for c in cands for n in c["used_in"]}) if (p := R.posted(n))},
             "skipped": len(set(short["skipped"])), "used": len(used), "xfade_types": XFADE_TYPES, **default_transition(own["data"]),
-            "default_audio": default_audio, "low_confidence": low_confidence, "style": R.style_of(recipe),
+            "default_audio": default_audio, "low_confidence": low_confidence(cfg), "style": R.style_of(recipe),
             "styles": R.styles(), "own_style": own, "style_choices": PR.CHOICES,
             "watermark_defaults": PR.WATERMARK_DEFAULTS, "phone_changes": phone_changes(name),
             "phone_stars": phone_stars()}

@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from . import kills as K
 from .inventory import load_clips, matching
-from .util import CMD, WORK, log, write_csv
+from .util import CMD, WORK, log, low_confidence, write_csv
 
 LOWCONF_CSV = WORK / "lowconf" / "lowconf.csv"
 
 
 def low_rows(cfg: dict) -> list[dict]:
-    th = float(cfg.get("low_confidence", 0.7))
+    th = low_confidence(cfg)
     from .moments import NOT_KILLS
     return [r for r in K.load() if not K.is_true(r["manual"]) and float(r.get("confidence") or 0) < th
             and (r.get("weapon") or "").lower() not in NOT_KILLS]
@@ -19,7 +19,7 @@ def run_lowconf(cfg: dict):
     from .sheet import sheets
 
     rows = low_rows(cfg)
-    log(f"Stage 5: low-confidence review ({len(rows)} kill(s) below {cfg.get('low_confidence', 0.7)})")
+    log(f"Stage 5: low-confidence review ({len(rows)} kill(s) below {low_confidence(cfg)})")
     out = WORK / "lowconf"
     out.mkdir(parents=True, exist_ok=True)
     clips = load_clips()

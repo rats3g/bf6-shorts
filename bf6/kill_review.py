@@ -19,13 +19,13 @@ from . import weapon_text as WT
 from . import weapons as W
 from .inventory import load_clips
 from .moments import FIELDS as MOMENT_FIELDS, NOT_KILLS, build as build_moments
-from .util import MOMENTS_CSV, ROOT, imread, locked, read_json, write_csv
+from .util import MOMENTS_CSV, ROOT, imread, locked, low_confidence, read_json, write_csv
 
 
 class State:
     def __init__(self, cfg: dict, weapon: str | None, clip: str | None):
         self.cfg, self.weapon, self.clip = cfg, weapon, clip
-        self.low = float(cfg.get("low_confidence", 0.7))
+        self.low = low_confidence(cfg)
         self.templates = W.load_templates()
         self.reviewed: dict[str, str] = {}      # key -> decision made in this session
         self.added_icon: dict[str, object] = {} # key -> icon file saved for that decision
