@@ -155,6 +155,11 @@ Windows paths and Edge above and below:
   pages, orders, counts and messages go by card, builds and lengths by row. `save_cutlist` writes that column only when a row has
   it: an extra column in the others would make every built short count as changed. Which parts are quiet is in `shorts.without_quiet` and, for the
   pages, in `web/quiet.js`: change them together (tests/test_quiet_page.py compares them).
+- Moving recordings to the Recycle Bin (`bf6/recordings.py`) is the only thing that deletes what can't be made again. When in
+  doubt a recording stays off the list: a new way to need one (a list of moments, a setting that names a file) goes in
+  `recordings.Facts`, with a test in tests/test_recordings.py. Only by clip id, and never on the phone page.
+- Only `recycle.recycle` puts things in the Recycle Bin. Windows deletes for good, without a word, what the bin can't take: never call the
+  shell yourself. `BF6_RECYCLE=0` (tests, test copies) moves files to `recycled/`; the real bin is tested in CI only (tests/test_recycle.py).
 - Backups (`bf6/backup.py`) hold what was done by hand. A new file of that kind in a short's folder
   goes in its `SHORT_HAND`, or going back won't restore it; one next to run.py goes in `_sources`,
   `restore`, `update.PROTECTED` and .gitignore (see `stars.txt` and `automations.json`).

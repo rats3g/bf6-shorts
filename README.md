@@ -905,6 +905,28 @@ A short's built video can be deleted on its own (*Delete video*) while the short
 again: every cut's clip is there or its cut is rendered. The short stays, and its page builds
 the video again when you want it, for example after uploading one you won't change.
 
+### Recordings you're done with
+
+The page also says what your recordings take, and lists those that can go: the ones without kills, and the
+ones whose moments are all in a short you marked as posted, or skipped in a short. Nothing is ticked for
+you. *Watch* plays one (or shows it in its folder, when the browser can't play it), and *Move to the
+Recycle Bin…* asks first.
+
+Never listed: a recording with a starred moment, with kills still to name or check, with a moment that is
+still to pick, or that a short which isn't posted has in its cut list; one that isn't fully analyzed, can't
+be read, is still being written, or is used by a style (as an intro, say). While a short that isn't posted
+can't be read, nothing is listed. Everything is checked again when you move them, and not while analysis or
+a build runs.
+
+They only go to the Recycle Bin. Windows deletes a file for good, without asking, on a network drive or USB
+stick, when it's bigger than the bin can hold, or when the bin is switched off. The page refuses those and says why,
+and so it does when the bin hasn't enough room left: Windows would then delete the oldest things in it. The
+space is free once you empty the bin.
+
+Kills, stats, corrections, stars and shorts stay. A posted short may not build again without its
+recordings, for example in another style. A recording you put back from the Recycle Bin is the same clip
+again, with everything it had.
+
 ## Backups
 
 What you did by hand (weapon names, icons, stars, cut lists, posted marks, recipes, styles, automations, `config.yaml`) is

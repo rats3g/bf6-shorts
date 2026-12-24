@@ -708,6 +708,82 @@ def test_clean_up_says_what_it_keeps_for_a_short_that_cant_be_read(page: Page, m
     expect(page.locator("#unsure")).to_be_hidden()
 
 
+def test_recordings_you_are_done_with(page: Page, make_home):
+    home = make_home()
+    empty = home.root / "clips" / "Replay 2026-12-14 20-00-00.mp4"        # nothing was found in it
+    make_clip(empty, 3, [None])
+    wait_analysed(home)
+    clips = json.loads((home.root / "clips.json").read_text(encoding="utf-8"))
+    if empty.name not in {c["name"] for c in clips.values()}:
+        post(home, "api/analyse", {})
+        wait_analysed(home)
+        clips = json.loads((home.root / "clips.json").read_text(encoding="utf-8"))
+    cid = next(i for i, c in clips.items() if c["name"] == empty.name)
+    clips[cid]["stages"] = {"detect": {"done": "x", "kills": 0, "deaths": 0, "spawns": []}, "weapons": {"done": "x"}}   # (a test pattern has no name to find)
+    (home.root / "clips.json").write_text(json.dumps(clips), encoding="utf-8")
+    state = json.load(urllib.request.urlopen(home.url + "short/demo/api/state"))
+    done = next(c for c in state["candidates"] if c["kills"] == 4)
+    post(home, "short/demo/api/skip", {"id": done["id"]})
+
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(home.url + "disk/")
+    none, used = page.locator("[data-recs=none]"), page.locator("[data-recs=done]")
+    expect(page.locator("#rtotal")).to_contain_text("3 recordings, ")
+    expect(none.locator("tbody tr")).to_have_count(1)
+    expect(none).to_contain_text("No kills found")
+    expect(used.locator("tbody tr")).to_have_count(1)
+    expect(used).to_contain_text("1 moment: 1 skipped")
+    expect(page.locator("#rkept")).to_have_text("Not listed: 1 (moments still to pick or skip).")
+    expect(page.locator("#recordings input:checked")).to_have_count(0)                # nothing beforehand
+    expect(page.locator("#rgo")).to_be_disabled()
+
+    used.get_by_role("button", name="Watch").click()
+    page.wait_for_function("() => pv.videoWidth > 0 && pv.currentTime > 0")
+    page.keyboard.press("Escape")
+    expect(page.locator("#player")).to_be_hidden()
+
+    none.get_by_role("checkbox").check()
+    expect(page.locator("#rpicked")).to_contain_text("1 recording ticked")
+    page.locator("#rgo").click()
+    expect(page.locator("#mp")).to_contain_text("1 file, ")
+    expect(page.locator("#mp")).not_to_contain_text("posted short")                   # nothing of it can be in one
+    page.get_by_role("button", name="Cancel").click()
+    used.get_by_role("checkbox").check()
+    page.locator("#rgo").click()
+    expect(page.locator("#mt")).to_have_text("Move 2 recordings to the Recycle Bin?")
+    expect(page.locator("#mp")).to_contain_text("2 files, ")
+    expect(page.locator("#mp")).to_contain_text("A posted short may not build again without its recordings")
+    assert empty.is_file()
+    post(home, "short/demo/api/unskip", {"id": done["id"]})                          # meanwhile, in another tab
+    page.locator("#mgo").click()
+    expect(page.locator("#done")).to_contain_text("Moved 1 recording, ")
+    expect(page.locator("#err")).to_contain_text("moments still to pick or skip")
+    expect(page.locator("#rtotal")).to_contain_text("2 recordings, ")
+    expect(page.locator("#rbar")).to_be_hidden()
+    assert not empty.exists() and (home.root / "recycled" / empty.name).is_file()    # the tests: BF6_RECYCLE=0
+    assert (home.root / "clips" / done["clip_name"]).is_file()
+    assert errors == []
+
+
+def test_more_recordings_than_the_recycle_bin_has_room_for_cant_go(page: Page, make_home):
+    home = make_home()
+    row = lambda i, **more: {"id": f"c{i}", "name": f"Replay {i}.mp4", "recorded_at": f"2026-12-0{i}T20:00:00", "size": 3 * 1024 ** 3,
+                             "kills": 0, "why": "No kills found", "refused": "", "drive": "C:", **more}
+    page.route("**/api/recordings", lambda r: r.fulfill(json={
+        "recordings": 4, "size": 9e9, "busy": False, "trouble": [], "kept": [], "drives": {"C:": {"holds": 50 * 1024 ** 3, "room": 5 * 1024 ** 3}},
+        "groups": [{"key": "none", "label": "No kills in them", "about": "", "rows": [row(1), row(2), row(3, refused="N: is a network drive", drive="")]}]}))
+    page.goto(home.url + "disk/")
+    rows = page.locator("[data-recs=none] tbody tr")
+    expect(rows.nth(2)).to_contain_text("Can't go: N: is a network drive")
+    expect(rows.nth(2).get_by_role("checkbox")).to_be_disabled()
+    page.get_by_role("button", name="Tick all", exact=True).click()
+    expect(page.locator("#rpicked")).to_contain_text("2 recordings ticked, 6.0 GB. The Recycle Bin of C: has room for 5.0 GB")
+    expect(page.locator("#rgo")).to_be_disabled()
+    rows.nth(0).get_by_role("checkbox").uncheck()
+    expect(page.locator("#rgo")).to_be_enabled()
+
+
 def test_a_damaged_data_file_is_said_and_a_backup_can_be_gone_back_to(page: Page, make_home):
     """The home page stayed on "Loading…", and the disk page didn't show the backups."""
     home = make_home()

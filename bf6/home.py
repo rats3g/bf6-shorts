@@ -7,7 +7,8 @@ One local server (standard library only) for every page:
   /weapons/        renaming and merging weapons (web/weapons.html, bf6/rename.py)
   /presets/        making and editing recipes and styles (web/presets.html, bf6/presets.py)
   /auto/           automations, which make shorts by themselves (web/auto.html, bf6/auto.py)
-  /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py)
+  /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py); recordings
+                   you're done with (bf6/recordings.py)
 The home page also asks for the clip folders and the player's name (bf6/settings.py).
 The phone page is another server (bf6/phone.py), which this one switches on and off.
 
@@ -50,6 +51,7 @@ from . import notify as N
 from . import phone as PH
 from . import pipeline as P
 from . import presets as PR
+from . import recordings as RC
 from . import rename as RN
 from . import review as RV
 from . import settings as SE
@@ -839,6 +841,21 @@ def clean_disk() -> dict:
         return D.clean()
 
 
+def recycle_recordings(clips) -> dict:
+    """Moves recordings to the Recycle Bin, by their clip ids (recordings.move). Not while analysis or a build runs,
+    and with the shorts, automations and data files held: nothing can start to need one meanwhile."""
+    if not isinstance(clips, list) or not clips or not all(isinstance(c, str) for c in clips):
+        raise Refused("Send a list of clips")
+    with AU.resting(), JOBS.lock:
+        if JOBS.running():
+            raise Refused("Wait until analysis and builds have finished")
+        with RV.changing():
+            got = RC.move(clips)
+    for m in got["moved"]:
+        WATCH.seen.pop(m["path"], None)      # put back from the bin, it's looked at like a new one
+    return got
+
+
 def delete_video(name) -> dict:
     """Deletes a short's built video when it can be built again (disk.delete_video)."""
     if not isinstance(name, str) or not short_known(name):
@@ -1108,7 +1125,7 @@ class Handler(Replies):
         if path == "/disk":
             return self._redirect("/disk/")
         if path.startswith("/disk/"):
-            return self._disk(method, path[len("/disk"):], data)
+            return self._disk(method, path[len("/disk"):], q, data)
         if path == "/auto":
             return self._redirect("/auto/")
         if path.startswith("/auto/"):
@@ -1301,7 +1318,7 @@ class Handler(Replies):
         self._json({"error": "not found"}, 404)
 
     # -- disk use
-    def _disk(self, method, rest, data):
+    def _disk(self, method, rest, q, data):
         if method == "GET":
             if rest in ("/", "/index.html"):
                 return self._file(WEB / "disk.html")
@@ -1313,6 +1330,17 @@ class Handler(Replies):
                 got["busy"] = JOBS.running()
                 got["backups"] = [{k: v for k, v in b.items() if k != "content"} for b in BK.listing()]
                 return self._json(got)
+            if rest == "/api/recordings":
+                try:
+                    got = RC.listing()
+                except SystemExit as e:
+                    got = {"problem": str(e.code)}
+                return self._json({**got, "busy": JOBS.running()})
+            if rest == "/api/recording":       # to watch it: only one of the clip list
+                f = RC.file_of(q.get("clip"))
+                return self._file(f) if f else self._json({"error": "That recording is gone"}, 404)
+        elif rest == "/api/recycle":
+            return self._json(recycle_recordings(data.get("clips")))
         elif rest == "/api/clean":
             return self._json(clean_disk())
         elif rest == "/api/restore":
