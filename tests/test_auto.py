@@ -194,6 +194,121 @@ def test_a_fight_saved_twice_named_after_when_it_was_saved(lib):
     assert sorted(i[0] for i in cuts(got["short"])) == ["a", "c"]
 
 
+# ---------------------------------------------------------------- more shorts from one session
+def streaks(*lengths: int):
+    """A clip for each, with a streak of so many kills."""
+    return [(f"s{i}", at(10 * i), 120, burst(20, n)) for i, n in enumerate(lengths)]
+
+
+def all_of(auto: dict) -> dict[str, int]:
+    """Runs it by hand: the shorts it says there are, with their kills."""
+    got = hand(auto)
+    return {r["short"]: sum(kills(r["short"])) for r in (got, *got["more"]) if r["short"]}
+
+
+NIGHT = "Streaks 2026-12-20"
+STREAKS = {"name": "Streaks", "recipe": "kill-streaks-10", "by": "clips", "clips": [1, 1]}
+
+
+@pytest.mark.parametrize("most, made", [(1, [14]), (2, [14, 12]), (20, [14, 12, 11])])
+@pytest.mark.parametrize("reuse", [False, True])
+def test_a_short_of_every_great_streak(lib, most, made, reuse):
+    """The best in the first. They never share a clip, whatever "used before" says."""
+    lib(*streaks(11, 14, 9, 12))
+    auto = add(**STREAKS, shorts=most, reuse=reuse)
+    row = A.preview(auto)[0]
+    assert [c["kills"] for line in (row, *row["more"]) for c in line["cuts"]] == made
+    names = [NIGHT, f"{NIGHT} 2", f"{NIGHT} 3"]
+    assert all_of(auto) == dict(zip(names, made))
+    row = A.preview(auto)[0]
+    assert [line["short"] for line in (row, *row["more"])] == names[:len(made)]
+    again = hand(auto)
+    assert not any(r["new"] for r in (again, *again["more"])) and shorts() == names[:len(made)]
+
+
+def test_another_one_only_when_there_is_enough(lib):
+    lib(*FIVE)                                                        # 7, 6, 5 and 5 kills: 23, 20, 13 and 17 s
+    assert list(all_of(add(name="Long", length=[30, 45], shorts=5)).values()) == [13, 10]
+    for s in shorts():
+        remove(s)
+    assert list(all_of(add(name="Three", by="clips", clips=[3, 3], shorts=5)).values()) == [18]
+
+
+def test_the_ones_below_get_what_all_its_shorts_left(lib):
+    lib(*FIVE)
+    first, rest = add(name="First", by="clips", shorts=2), add(name="Rest", by="clips", clips=[1, 9])
+    lib_ = A.Library()
+    got = A._run([first, rest], lib_.sessions[-1], lib_, remove, by_hand=False)
+    assert [(r["name"], kills(r["short"])) for r in got] == [("First", [7]), ("First", [6]), ("Rest", [5, 5])]
+    assert A.state()["last"]["results"] == got and A.state()["build"] == [r["short"] for r in got]
+    assert [c["kills"] for c in A.preview(rest)[0]["cuts"]] == [5, 5]
+
+
+def test_played_on_makes_only_what_is_better(lib):
+    auto = add(**STREAKS, shorts=3)
+    lib(*streaks(11, 12))
+    assert all_of(auto) == {NIGHT: 12, f"{NIGHT} 2": 11}
+    lib(*streaks(11, 12, 10))                                         # room for a third
+    assert all_of(auto) == {NIGHT: 12, f"{NIGHT} 2": 11, f"{NIGHT} 3": 10}
+    stays = {n: (R.short_dir(n) / "auto.json").read_bytes() for n in (NIGHT, f"{NIGHT} 2")}
+    lib(*streaks(11, 12, 10, 14))                                     # the least one makes way
+    assert all_of(auto) == {f"{NIGHT} 3": 14, NIGHT: 12, f"{NIGHT} 2": 11}
+    assert {n: (R.short_dir(n) / "auto.json").read_bytes() for n in stays} == stays
+    assert all_of({**auto, **A.save({**auto, "shorts": 1})}) == {f"{NIGHT} 3": 14, NIGHT: 12, f"{NIGHT} 2": 11}       # none goes for nothing
+
+
+def test_played_on_mixes_the_clips_anew(lib):
+    """Two old ones have clips of the new best: neither may stay beside it."""
+    auto = add(by="clips", clips=[2, 2], shorts=2)
+    lib(*FIVE[:4])
+    assert [kills(n) for n in all_of(auto)] == [[6, 7], [5, 5]]
+    lib(*FIVE[:4], ("f", at(50), 60, burst(20, 8)))
+    names = list(all_of(auto))
+    assert [kills(n) for n in names] == [[7, 8], [5, 6]] and shorts() == sorted(names)
+
+
+def test_one_of_several_you_touched_stays(lib):
+    auto = add(**STREAKS, shorts=2)
+    lib(*streaks(11, 12))
+    all_of(auto)
+    R.set_posted(NIGHT)
+    lib(*streaks(11, 12, 14))
+    assert all_of(auto) == {f"{NIGHT} 3": 14, f"{NIGHT} 2": 11}
+    assert kills(NIGHT) == [12]
+
+
+def test_saved_up_into_more_than_one(lib):
+    auto = add(by="clips", clips=[2, 2], few="save", shorts=3)
+    lib(*days(1))
+    assert all_of(auto) == {}
+    lib(*days(1), *[(f"e{i}", f"2026-12-12T21:{i}0:00", 60, burst(20, 5)) for i in range(3)])
+    assert len(all_of(auto)) == 2
+    lib(*days(1), *[(f"e{i}", f"2026-12-12T21:{i}0:00", 60, burst(20, 5)) for i in range(5)])        # played on: the first day still counts
+    names = all_of(auto)
+    assert len(names) == 3 and len({i for n in names for i in cuts(n)}) == 6
+
+
+def test_what_was_made_before_it_went_wrong_is_said(lib, monkeypatch):
+    lib(*streaks(11, 12))
+    auto, make, n = add(**STREAKS, shorts=2), A._make, []
+
+    def full(*a):
+        n.append(1)
+        if len(n) > 1:
+            raise OSError("disk full")
+        return make(*a)
+    monkeypatch.setattr(A, "_make", full)
+    got = hand(auto)
+    assert (got["short"], got["new"], got["more"][0]["short"], got["more"][0]["why"]) == (NIGHT, True, None, "Another one could not be made: disk full")
+
+
+def test_an_automation_from_before_makes_one(lib):
+    lib(*streaks(11, 12))
+    auto = add(**STREAKS)
+    A._save([{k: v for k, v in auto.items() if k != "shorts"}])
+    assert all_of(auto) == {NIGHT: 12}
+
+
 # ---------------------------------------------------------------- the order they run in
 STREAK = [("s", at(0), 180, [*burst(20, 6), *burst(60, 2), *burst(100, 5)]), ("m", at(10), 60, burst(20, 5))]
 
@@ -368,11 +483,74 @@ def test_preview(lib):
     assert len(R.read_shorts()[0]) == 1
 
 
+# ---------------------------------------------------------------- all sessions it has made nothing from
+def test_all_sessions_from_before_it_was_there(lib):
+    lib(*days(1, 2, 3), ("few", "2026-12-14T21:00:00", 60, burst(20, 3)), *FIVE)
+    auto = add(by="clips", shorts=2)
+    A._save([{**auto, "since": A._now()}])
+    hand(auto, "2026-12-12T21:00:00")
+    count = A.count_all(auto)
+    assert (count["sessions"], count["of"], count["shorts"], count["seconds"]) == (4, 3, 4, 17 + 17 + 23 + 20) and len(shorts()) == 1
+    before = (R.short_dir("Marauder montage 2026-12-12") / "auto.json").read_bytes()
+    got = A.run_all(auto["id"], queue=True)
+    assert got == {"shorts": [f"Marauder montage 2026-12-{d}" for d in ("11", "13", "20", "20 2")], "why": ""}
+    assert A.state()["build"] == got["shorts"] and A.state()["last"] is None
+    assert (R.short_dir("Marauder montage 2026-12-12") / "auto.json").read_bytes() == before
+    remove("Marauder montage 2026-12-11")                             # you didn't want that one: it stays away
+    assert A.run_all(auto["id"], queue=True)["shorts"] == [] and A.count_all(auto)["sessions"] == 1
+    A.save({**auto, "recipe": "multi-kills"})                         # one that gave nothing can, with another recipe
+    assert A.run_all(auto["id"], queue=True)["shorts"] == ["Marauder montage 2026-12-14"]
+    assert A.count_all(A.load()[0])["sessions"] == 0
+
+
+def test_a_new_one_counts_before_its_saved(lib):
+    lib(*days(1, 2))
+    got = A.count_all({**A.DEFAULTS, "recipe": "marauders", "by": "clips", "name": ""})
+    assert (got["shorts"], got["above"], A.load()) == (2, [], [])
+    with pytest.raises(PR.Invalid, match="gone"):
+        A.run_all("", queue=True)
+
+
+def test_all_sessions_leave_what_others_took(lib):
+    lib(*STREAK, *days(1))
+    streak, marauders = two(streaks_first=True)
+    assert (A.count_all(marauders)["above"], A.count_all(streak)["above"]) == (["Streaks"], [])
+    A.run_all(streak["id"], queue=True)
+    assert A.count_all(marauders)["above"] == []
+    got = A.run_all(marauders["id"], queue=True)["shorts"]
+    assert [[i[:2] for i in cuts(n)] for n in got] == [["d1"], ["m_"]]
+
+
+def test_all_sessions_saved_up(lib):
+    """Two and two, and the one that is left waits for the next session."""
+    auto = add(by="clips", clips=[2, 2], few="save")
+    A._save([{**auto, "since": "2026-12-15T12:00:00"}])
+    lib(*days(1, 2, 3, 4, 5))
+    got = A.run_all(auto["id"], queue=False)["shorts"]
+    assert [[i[:2] for i in cuts(n)] for n in got] == [["d2", "d1"], ["d4", "d3"]]
+    assert A.state()["build"] == [] and A.count_all(auto)["sessions"] == 1
+    lib(*days(1, 2, 3, 4, 5, 6))
+    got = run([A.load()[0]])["Marauder montage"]
+    assert sorted(i[:2] for i in cuts(got["short"])) == ["d5", "d6"]
+    assert A.count_all(auto)["sessions"] == 0                         # the one it had saved up counts as used
+
+
+def test_all_sessions_as_far_as_it_goes(lib, monkeypatch):
+    lib(*days(1, 2, 3))
+    auto, make = add(by="clips"), A._make
+    monkeypatch.setattr(A, "_make", lambda a, got, pool, lib: make(a, got, pool, lib) if len(shorts()) < 2 else (_ for _ in ()).throw(OSError("disk full")))
+    got = A.run_all(auto["id"], queue=True)
+    assert (len(got["shorts"]), got["why"], A.state()["build"]) == (2, "disk full", got["shorts"])
+    monkeypatch.undo()
+    assert A.run_all(auto["id"], queue=True)["shorts"] == ["Marauder montage 2026-12-13"]
+
+
 # ---------------------------------------------------------------- the list
 @pytest.mark.parametrize("wrong, says", [
     ({"name": " "}, "name first"), ({"name": "a/b"}, "letters, digits"), ({"name": "x" * 61}, "at most 60"), ({"recipe": "gone"}, "no recipe"),
     ({"recipe": ""}, "Pick a recipe"), ({"style": "gone"}, "no style"), ({"length": [60, 30]}, "At least and at most"),
     ({"length": [30, 200]}, "from 5 to 180"), ({"clips": [0, 3]}, "from 1 to 20"), ({"clips": "x"}, "whole numbers"), ({"order": "z"}, "Unknown order"),
+    ({"shorts": 0}, "from 1 to 20"), ({"shorts": 21}, "from 1 to 20"), ({"shorts": "x"}, "whole number"),
     ({"name": "marauder MONTAGE"}, "already an automation")])
 def test_what_cant_be_saved(lib, wrong, says):
     add()
@@ -563,6 +741,19 @@ def test_runs_once_when_the_session_is_over(runner, lib):
     assert [(r["name"], r["short"]) for r in last["results"]] == [("Marauder montage", name)]
 
 
+def test_all_its_shorts_are_built(runner, lib):
+    add(by="clips", shorts=3)
+    lib(("a", ago(60), 60, burst(20, 5)), ("b", ago(40), 60, burst(20, 7)))
+    runner.go()
+    runner.go()
+    names = shorts()
+    assert runner.order == names and len(names) == 2
+    for n in names:
+        runner.finish(n)
+    runner.go()
+    assert runner.told == [("2 shorts are ready", ", ".join(names))]
+
+
 def test_waits_for_the_game_and_the_analysis(runner, lib):
     add(by="clips")
     lib(("a", ago(300), 60, burst(20, 5)))
@@ -608,6 +799,19 @@ def test_a_build_makes_way_for_the_game(runner, lib):
     runner.go()
     runner.go()
     assert (len(runner.order), runner.told) == (2, [("1 short could not be built", name)])
+
+
+def test_the_builds_of_all_sessions_wait_for_the_game(runner, lib):
+    auto = add(by="clips")
+    lib(*days(1, 2), ("a", ago(60), 60, burst(20, 5)))
+    runner.watch.game = "Battlefield 6"
+    names = A.run_all(auto["id"], queue=True)["shorts"]
+    runner.go()
+    assert runner.order == [] and len(names) == 3
+    runner.watch.game = ""
+    runner.go()
+    runner.go()
+    assert runner.order == names == A.state()["build"] and len(shorts()) == 3        # nor is the last session run again
 
 
 def test_a_build_goes_on_at_the_next_start(runner, lib):

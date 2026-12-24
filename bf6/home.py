@@ -713,13 +713,29 @@ AUTO = AU.Runner(WATCH, busy=lambda: bool(analysis_running()), ready=lambda: WAT
 
 
 def run_automation(data: dict) -> dict:
-    """Runs one automation on a session (default: the last), and builds the short right away."""
+    """Runs one automation on a session (default: the last), and builds what it made right away."""
     if JOBS.running("update") or JOBS.blocked:       # before it is made
         raise Refused(JOBS.blocked or "Updating; wait until it's done")
     got = AU.run_by_hand(data.get("id"), data.get("session"), replace_short, data.get("from"))
-    if got["new"]:
-        start_build(got["short"])
-    return {**got, "url": f"/short/{quote(got['short'])}/" if got["short"] else None}
+    for r in (got, *got["more"]):
+        if r["new"]:
+            start_build(r["short"])
+        r["url"] = f"/short/{quote(r['short'])}/" if r["short"] else None
+    return got
+
+
+def run_automation_on_all(data: dict) -> dict:
+    """Runs one automation on every session it has made nothing of yet. "count": only says what that would make. Its
+    builds can take hours: they wait for the game, and go on at the next start, as those after a session."""
+    if data.get("count"):
+        return AU.count_all(data)
+    if JOBS.running("update") or JOBS.blocked:
+        raise Refused(JOBS.blocked or "Updating; wait until it's done")
+    got = AU.run_all(data.get("id"), queue=AUTO.auto)
+    if not AUTO.auto:
+        for name in got["shorts"]:
+            start_build(name)
+    return got
 
 
 def export_kind(data: dict) -> str:
@@ -1348,6 +1364,8 @@ class Handler(Replies):
             return self._json({"sessions": AU.preview(data)})
         elif rest == "/api/run":
             return self._json(run_automation(data))
+        elif rest == "/api/run_all":
+            return self._json(run_automation_on_all(data))
         self._json({"error": "not found"}, 404)
 
     # -- recipes and styles

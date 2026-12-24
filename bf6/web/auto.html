@@ -109,6 +109,9 @@
       <fieldset>
         <legend>What it does</legend>
         <div class="f">
+          <label for="shorts">Shorts</label>
+          <div><div class="r"><input type="range" id="shorts" min="1" step="1" oninput="showShorts()"><b id="shorts-t"></b></div>
+            <div class="sub" id="shorts-about"></div></div>
           <label for="few">Not enough</label>
           <div><select id="few"></select></div>
           <span class="l">Used before</span>
@@ -124,6 +127,7 @@
       <div class="bar">
         <button class="b accept" id="bsave" onclick="save()">Save</button>
         <button class="b" id="brun" onclick="run()">Run on last session now</button>
+        <button class="b" id="brunall" onclick="runAll()" title="Also those from before you had it. First you see how many shorts that makes">Run on all sessions…</button>
         <button class="b" id="brevert" onclick="revert()">Undo changes</button>
         <span id="stat" role="status"></span>
         <button class="b danger" id="bdel" onclick="del()">Delete</button>
@@ -134,7 +138,7 @@
 
 <script src="/keys.js"></script>
 <script>
-Keys.list([{title: 'Automatic shorts', keys: [['Ctrl+S', 'save the automation that is open'], ['← →', 'on At least or At most: a little less or more']]}]);
+Keys.list([{title: 'Automatic shorts', keys: [['Ctrl+S', 'save the automation that is open'], ['← →', 'on At least, At most or Shorts: a little less or more']]}]);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -151,8 +155,9 @@ async function postJSON(url, body) {
 }
 
 // ------------------------------------------------------------ the list, in the order they run
-const amount = a => a.by === 'length' ? `${clock(a.length[0])} to ${clock(a.length[1])}`
-  : a.clips[1] === 1 ? 'the best clip' : (a.clips[0] === a.clips[1] ? '' : a.clips[0] + ' to ') + many(a.clips[1], 'clip');
+const amount = a => goes(a) + (a.shorts > 1 ? `, up to ${a.shorts} shorts` : '');
+const goes = a => a.by === 'length' ? `${clock(a.length[0])} to ${clock(a.length[1])}`
+  : a.clips[1] === 1 ? (a.shorts > 1 ? '1 clip' : 'the best clip') : (a.clips[0] === a.clips[1] ? '' : a.clips[0] + ' to ') + many(a.clips[1], 'clip');
 function take(res) {
   L = res;
   $('problem').hidden = !L.problem;
@@ -203,7 +208,9 @@ function open(a) {
   $('on').checked = cur.on;
   $('recipe').value = cur.recipe; $('style').value = cur.style; $('order').value = cur.order; $('few').value = cur.few;
   $('noreuse').checked = !cur.reuse;
+  $('shorts').max = L.shorts_most; $('shorts').value = cur.shorts;
   showBy();
+  showShorts();
   $('bdel').hidden = !a;
   say('');
   snap = state();
@@ -234,8 +241,15 @@ function slid(id) {      // one can't pass the other: it takes it along
   cur[cur.by] = id === 'least' ? [v, Math.max(v, both[1])] : [Math.min(v, both[0]), v];
   showBy();
 }
+function showShorts() {
+  const n = +$('shorts').value;
+  $('shorts-t').textContent = n > 1 ? `up to ${n}` : '1';
+  $('shorts').setAttribute('aria-valuetext', n > 1 ? `up to ${n} shorts` : '1 short');
+  $('shorts-about').textContent = n > 1 ? 'From each session: another one from the clips that are left, as long as there are enough. No clip is in two of them.'
+    : 'One from each session, with the best clips.';
+}
 const collect = () => ({id: cur.id, name: $('name').value.trim(), on: $('on').checked, recipe: $('recipe').value, style: $('style').value, by: cur.by,
-  length: cur.length, clips: cur.clips, order: $('order').value, few: $('few').value, reuse: !$('noreuse').checked});
+  length: cur.length, clips: cur.clips, order: $('order').value, few: $('few').value, reuse: !$('noreuse').checked, shorts: +$('shorts').value});
 const state = () => JSON.stringify(collect());
 let tried = '', lastFrom, lastDay = new Date().toLocaleDateString('sv');       // (as 2026-12-24)
 function changed() {
@@ -245,7 +259,7 @@ function changed() {
   $('recipe-about').textContent = r ? r.about : '';
   $('recipe-edit').href = '/presets/#recipe=' + encodeURIComponent($('recipe').value);
   $('style').options[0].textContent = `the recipe’s (${r ? r.style : 'none'})`;
-  $('called').textContent = $('name').value.trim() ? `Its shorts are called “${$('name').value.trim()} ${lastDay}”, with the session’s day` : '';
+  $('called').textContent = $('name').value.trim() ? `Its shorts are called “${$('name').value.trim()} ${lastDay}”, with the session’s day` + (+$('shorts').value > 1 ? ', then “… 2”, “… 3”' : '') : '';
   $('best').textContent = r && r.streak_min > 1 ? 'the best is the longest streak. The quiet time in it is left out' : 'the best has the most kills, then the fastest';
   const own = L.own_dates.includes($('recipe').value);
   $('note').hidden = !(was && was.problem && was.recipe === $('recipe').value && was.style === $('style').value) && !own;
@@ -269,18 +283,20 @@ async function tryIt() {
   const {ok, res} = await postJSON('api/preview', a);
   if (me !== sent) return;
   if (!ok) { $('try-t').textContent = res.error || 'Could not try it'; $('try-s').textContent = ''; $('rows').innerHTML = ''; return; }
-  const rows = res.sessions, made = rows.filter(s => s.made).length;
-  $('brun').disabled = !rows.length;
+  const rows = res.sessions, made = rows.reduce((n, s) => n + (s.made ? 1 + s.more.length : 0), 0);
+  $('brun').disabled = $('brunall').disabled = !rows.length;
   lastFrom = rows.length ? rows[0].from : undefined;
   if (rows.length && rows[0].day !== lastDay) { lastDay = rows[0].day; changed(); }
   $('try-t').textContent = rows.length ? `Your last ${rows.length === 1 ? 'session' : rows.length + ' sessions'}: ${made ? many(made, 'short') : 'no shorts'}` : 'No sessions yet: analyze some clips first';
   const at = L.automations.findIndex(x => x.id === cur.id), above = L.automations.slice(0, at < 0 ? undefined : at).some(x => x.on);
   $('try-s').textContent = rows.length ? `As if you had no shorts yet${above ? ', but those of the automations above it' : ''}. Each block is a clip, with its kills` : '';
-  $('rows').innerHTML = rows.map(s => `<div class="s ${s.made ? 'made' : ''}">
-    <span class="d">${day(s.day)}</span>
-    <div class="c">${s.cuts.map(c => `<i style="width:calc(${Math.min(100, c.seconds / 1.8)}% - 2px)" title="${many(c.kills, 'kill')}${c.moments > 1 ? ' in one life' : ''}, ${esc(c.weapons)}, ${clock(c.seconds)}">${c.kills}</i>`).join('')}</div>
-    <span class="t">${s.made ? `${clock(s.seconds)}, ${many(s.clips, 'clip')}` : esc(s.why) + (a.few === 'save' && s.cuts.length ? ', saved up' : '')}${s.unnamed ? `. ${many(s.unnamed, 'kill')} without a weapon name` : ''}</span>
-    <span class="g">${s.short ? `<a href="/short/${encodeURIComponent(s.short)}/" title="${esc(s.short)}">Open</a>` : s.made ? `<button class="b small" onclick="run('${s.first}', '${s.from}')" title="Make this short now, and build it">Make</button>` : ''}</span></div>`).join('');
+  // A line for each short. Make is for all that a session still lacks, so it is there once.
+  $('rows').innerHTML = rows.map(s => [s, ...s.more].map((l, k, all) => `<div class="s ${s.made ? 'made' : ''}">
+    <span class="d">${k ? '' : day(s.day)}</span>
+    <div class="c">${l.cuts.map(c => `<i style="width:calc(${Math.min(100, c.seconds / 1.8)}% - 2px)" title="${many(c.kills, 'kill')}${c.moments > 1 ? ' in one life' : ''}, ${esc(c.weapons)}, ${clock(c.seconds)}">${c.kills}</i>`).join('')}</div>
+    <span class="t">${s.made ? `${clock(l.seconds)}, ${many(l.clips, 'clip')}` : esc(s.why) + (a.few === 'save' && s.cuts.length ? ', saved up' : '')}${s.unnamed && !k ? `. ${many(s.unnamed, 'kill')} without a weapon name` : ''}</span>
+    <span class="g">${l.short ? `<a href="/short/${encodeURIComponent(l.short)}/" title="${esc(l.short)}">Open</a>`
+      : s.made && all.findIndex(x => !x.short) === k ? `<button class="b small" onclick="run('${s.first}', '${s.from}')" title="${all.filter(x => !x.short).length > 1 ? 'Make these shorts now, and build them' : 'Make this short now, and build it'}">Make</button>` : ''}</span></div>`).join('')).join('');
 }
 
 // ------------------------------------------------------------ saving, running, deleting
@@ -308,11 +324,40 @@ async function run(session, from) {
   const {ok, res} = await postJSON('api/run', {id: cur.id, session, from: session ? from : lastFrom});
   $('brun').disabled = false;
   if (!ok) { say(esc(res.error || 'Could not run it'), 'bad'); return; }
-  const link = res.short ? ` <a href="${res.url}">Open it</a>` : '';
+  const all = [res, ...res.more], made = all.filter(r => r.new), there = all.filter(r => r.short), failed = res.short && all.find(r => !r.short);
+  const one = made[0] || res, link = one.short ? ` <a href="${one.url}">Open it</a>` : '', oops = failed ? ` <span class="bad">${esc(failed.why)}</span>` : '';
   const names = res.unnamed ? ` ${many(res.unnamed, 'kill')} of ${day(res.day)} ${res.unnamed === 1 ? 'has' : 'have'} no weapon name yet. <a href="/kills/">Name them</a>` : '';
-  if (res.new) say(`Made “${esc(res.short)}” (${clock(res.seconds)}). It is being built.${link}${names}`, 'ok');
+  if (made.length > 1) say(`Made ${made.length} shorts: ${made.map(r => `<a href="${r.url}">${esc(r.short)}</a> (${clock(r.seconds)})`).join(', ')}. They are being built.${oops}${names}`, 'ok');
+  else if (made.length) say(`Made “${esc(one.short)}” (${clock(one.seconds)}). It is being built.${link}${oops}${names}`, 'ok');
+  else if (there.length > 1) say(`Its ${there.length} shorts are there already, and nothing would change.`);
   else if (res.short) say(`“${esc(res.short)}” is there already, and nothing would change.${link}`);
   else say(`Nothing made from ${day(res.day)}: ${esc(res.why)}.${names}`, 'warn');
+  tryIt();
+}
+async function runAll() {      // every session it has made nothing of: what that makes first, then only if you want it
+  const buttons = [$('brun'), $('brunall')], busy = on => buttons.forEach(b => b.disabled = on), unsaved = dirty() || !cur.id;
+  busy(true);
+  say('Looking at all your sessions…');
+  const {ok, res: n} = await postJSON('api/run_all', {...collect(), count: true});
+  busy(false);
+  if (!ok) { say(esc(n.error || 'Could not try it'), 'bad'); return; }
+  if (!n.sessions) { say('It has made shorts from all your sessions already.'); return; }
+  const names = n.unnamed ? `${many(n.unnamed, 'kill')} in these sessions ${n.unnamed === 1 ? 'has' : 'have'} no weapon name yet, so clips can be missed.` : '';
+  if (!n.shorts) { say(`Nothing to make: ${n.sessions === 1 ? 'the session it has made nothing from yet doesn’t have enough' : `none of the ${n.sessions} sessions it has made nothing from yet has enough`}. ${names}`, 'warn'); return; }
+  const length = n.seconds < 90 ? `${Math.round(n.seconds)} seconds` : `${Math.round(n.seconds / 60)} minutes`;
+  if (!confirm([`Make ${many(n.shorts, 'short')}, ${length} of video in all, and build ${n.shorts === 1 ? 'it' : 'them'}?`,
+    `From ${n.of} of the ${many(n.sessions, 'session')} it has made nothing from yet.` + (n.shorts > 1 ? ' They are built one after the other, and that waits while you play.' : ''),
+    names && names + ' You can name them first.',
+    n.above.length && `${n.above.join(', ')} ${n.above.length === 1 ? 'comes' : 'come'} first in the list, and can’t have the clips this one takes. To keep that order, run ${n.above.length === 1 ? 'that one' : 'those'} on all sessions first.`,
+    unsaved && 'Your changes are saved first.'].filter(Boolean).join('\n\n'))) { say(unsaved ? 'Not saved yet' : '', 'warn'); return; }
+  if (unsaved && !await save()) return;
+  busy(true);
+  say(`Making ${many(n.shorts, 'short')}…`);
+  const {ok: did, res} = await postJSON('api/run_all', {id: cur.id});
+  busy(false);
+  if (!did) { say(esc(res.error || 'Could not run it'), 'bad'); return; }
+  const oops = res.why ? ` <span class="bad">Then it stopped: ${esc(res.why)}</span>` : '';
+  say(`Made ${many(res.shorts.length, 'short')}.${res.shorts.length ? ` ${res.shorts.length === 1 ? 'It is' : 'They are'} being built: see the <a href="/">home page</a>.` : ''}${oops}`, 'ok');
   tryIt();
 }
 function revert() { open(L.automations.find(a => a.id === cur.id)); }
