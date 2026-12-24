@@ -207,7 +207,7 @@ def users(style: str) -> dict:
     shorts = []
     for d in sorted(SHORTS.iterdir()) if SHORTS.is_dir() else []:
         try:
-            if uses(R.load_yaml(d / "recipe.yaml").get("style", R.DEFAULT_STYLE)):
+            if uses(R.load_yaml(d / "recipe.yaml").get("style") or R.DEFAULT_STYLE):
                 shorts.append(d.name)
         except Exception:
             continue
@@ -574,7 +574,7 @@ def build_settings(style: dict) -> str:
 
 
 def _base_of(recipe: dict) -> dict:
-    base = complete(R.find_style(recipe.get("style", R.DEFAULT_STYLE)))
+    base = complete(R.find_style(recipe.get("style") or R.DEFAULT_STYLE))
     try:      # written as save_for_short writes a value, so an equal one isn't a change
         return check_style(copy.deepcopy(base))
     except Invalid:

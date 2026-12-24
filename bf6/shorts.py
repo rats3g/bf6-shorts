@@ -243,7 +243,7 @@ def style_changes(name: str) -> dict:
 def short_style(name: str, recipe: dict) -> dict:
     """The style a short builds with: its recipe's, with the short's own changes on top.
     Without changes exactly the style file's settings, so rendered cuts stay shared."""
-    style = find_style(recipe.get("style", DEFAULT_STYLE))
+    style = find_style(recipe.get("style") or DEFAULT_STYLE)
     changes = style_changes(name)
     return merged(style, changes) if changes else style
 
@@ -331,7 +331,7 @@ def _read_all(folder: Path, read) -> tuple[list[dict], list[dict]]:
 
 def _recipe(p: Path) -> dict:
     r = check_recipe(load_yaml(p))
-    return {"name": p.stem, "about": about(p), "style": r.get("style", DEFAULT_STYLE),
+    return {"name": p.stem, "about": about(p), "style": r.get("style") or DEFAULT_STYLE,
             "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0),
             "weapons": recipe_weapons(r) or "any", "recorded": r.get("recorded") or {}}
 
