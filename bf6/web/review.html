@@ -1688,11 +1688,16 @@ function renderBuild() {
 }
 // Upload help: a title, description, tags and thumbnail frame suggested for YouTube (api/upload).
 // A changed one is kept with the short (api/upload-text), also after a new build, until Suggest again.
-let UP = null, thumbImg = null;
+let UP = null, thumbImg = null, upTyped = 0;       // upTyped: goes up with every change made here
 const UP_FROM = {video: 'built video', clip: 'recording', preview: 'preview'};
 async function loadUpload() {
-  await sendThumb(); await sendUpload();   // edits not sent yet
-  UP = await (await fetch('api/upload')).json();
+  let got, typed;
+  do {      // once more when something was typed meanwhile: a build can end at any moment
+    typed = upTyped;
+    await sendThumb(); await sendUpload();   // edits not sent yet
+    got = await (await fetch('api/upload')).json();
+  } while (typed !== upTyped);
+  UP = got;
   for (const [k, v] of [['title', UP.title], ['desc', UP.description], ['tags', UP.tags_text]])
     if (!(UP_KEY[k] in upEdits)) $('up-' + k).value = v;      // else typed since
   countUpload();
@@ -1701,10 +1706,10 @@ async function loadUpload() {
   $('upthumbsub').textContent = UP.thumbnail ? `the biggest moment's last kill, from the ${UP_FROM[UP.thumbnail_from]}` : 'No frame for a thumbnail: the clips are missing.';
   if (!UP.thumbnail) return;
   const T = UP.thumbnail_text;
+  for (const k of TH) if (k !== 'font') $('th-' + k).value = T[k];
   if (T.face && !pcFonts[T.font]) pcFonts[T.font] = [T.face];
   await listPcFonts(false);
-  renderFonts(T.font);
-  for (const k of TH) if (k !== 'font') $('th-' + k).value = T[k];
+  renderFonts(UP.thumbnail_text.font);
   const img = new Image();
   img.src = UP.thumbnail;
   try { await img.decode(); } catch (e) { $('upthumbsub').textContent = 'The frame could not be read.'; return; }
@@ -1714,7 +1719,7 @@ async function loadUpload() {
 const UP_KEY = {title: 'title', desc: 'description', tags: 'tags'};
 let upEdits = {}, upTimer = null, upBusy = Promise.resolve();      // edits not sent yet
 function editUpload(k) {
-  upEdits[UP_KEY[k]] = $('up-' + k).value;
+  upEdits[UP_KEY[k]] = $('up-' + k).value; upTyped++;
   if (UP) countUpload();
   clearTimeout(upTimer); upTimer = setTimeout(sendUpload, 400);
 }
@@ -1814,7 +1819,7 @@ function loadFace(family) {
 }
 function editThumb() {
   drawThumb();
-  editThumb.unsent = true;
+  editThumb.unsent = true; upTyped++;
   clearTimeout(editThumb.t); editThumb.t = setTimeout(sendThumb, 400);
 }
 // What was changed here since it was loaded or saved, not the rest: the phone may have changed that meanwhile.

@@ -2018,3 +2018,24 @@ def test_a_short_that_cant_be_read_says_why_and_shows_once_it_can(page: Page, re
         f.write_bytes(was)
         expect(page.locator(".card")).to_have_count(3, timeout=10000)              # by itself
         expect(page.locator("#cant")).to_be_hidden()
+
+
+def test_what_is_typed_while_the_upload_help_loads_stays(page: Page, review):
+    """A build that ends loads it again. The page went back to the texts from before, and Save thumbnail saved those."""
+    with_video(review)
+    page.goto(review.url + "#video")
+    text, title, size = (page.locator(f"#{k}") for k in ("th-text", "up-title", "th-size"))
+    expect(text).to_have_value("demo")
+    page.evaluate("""() => { const real = window.fetch; window.asked = 0; window.fetch = async (u, o) => {
+        const r = await real(u, o); if (String(u) === 'api/upload' && !window.asked++) await new Promise(go => window.answer = go); return r; }; }""")
+    page.evaluate("void loadUpload().then(() => window.loaded = true)")
+    page.wait_for_function("!!window.answer")
+    text.fill("Typed now")
+    size.fill("150")
+    title.fill("My title")
+    page.evaluate("answer()")
+    page.wait_for_function("window.loaded")
+    assert [x.input_value() for x in (text, size, title)] == ["Typed now", "150", "My title"]
+    assert page.evaluate("thumbLook().text") == "Typed now"
+    got = api(review, "api/upload")
+    assert (got["title"], got["thumbnail_text"]["text"], got["thumbnail_text"]["size"]) == ("My title", "Typed now", 150)
