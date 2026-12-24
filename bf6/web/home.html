@@ -450,8 +450,8 @@ async function poll() {
   render();
   const phones = seen.phones !== undefined && seen.phones !== H.phone_changes;      // a new short, or another cut in one
   seen.phones = H.phone_changes;
-  const auto = seen.auto !== undefined && seen.auto !== (H.auto.last || {}).at;         // an automation ran
-  seen.auto = (H.auto.last || {}).at || null;
+  const ran = (H.auto.last || {}).at || null, auto = seen.auto !== undefined && seen.auto !== ran;         // an automation ran
+  seen.auto = ran;
   if (done.analyse || done.build || !L || phones || auto) loadLibrary();
   if (done.analyse || seen.first === undefined) { seen.first = true; suggestNaming(); }
   const busy = Object.values(H.jobs).some(running) || restarting;

@@ -1076,6 +1076,24 @@ def test_sequel_from_the_card_and_the_review_page(page: Page, make_home):
     expect(page.locator('.short[data-name="demo 3"] [data-act=sequel]')).to_have_count(0)
 
 
+def test_the_shorts_are_not_drawn_again_at_every_poll(page: Page, make_home):
+    """Nothing changed, and no automation ever ran: a card stays the same one, so its buttons can be clicked."""
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(1)
+    page.evaluate("poll()")                                # the analysis may have ended since the first one
+    page.wait_for_load_state("networkidle")
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if r.url.endswith("/api/library") else None)
+    page.evaluate("document.querySelector('.short').same = true")
+    for _ in range(3):
+        page.evaluate("poll()")
+    page.wait_for_load_state("networkidle")
+    assert asked == []
+    assert page.evaluate("document.querySelector('.short').same") is True
+
+
 def test_escape_closes_the_naming_dialog(page: Page, make_home):
     home = make_home(unnamed=2)
     wait_analysed(home)
