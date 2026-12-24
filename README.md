@@ -193,6 +193,7 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 - **Pick**: watch a moment (tap it), then *Accept* or *Skip*, or swipe right or left. ☆ stars it, for any
   short, as on the PC. The card says when a moment is part of a longer streak, and which shorts it was posted or used in.
 - **Cuts**: tap a cut to watch it, drag it by ≡ (or use *Move up* and *Move down*), remove it with ✕.
+- The pencil beside a short's name renames it: its folder and video on the PC too, so not while it builds.
 - *Undo* takes back what you did on that phone, one step at a time.
 - **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
   to tap on yours) and copy the title and description. Tap either to change it: that is kept with the short, also
@@ -202,7 +203,7 @@ What you choose on the phone is saved with that short only: your recipes and sty
 intro, an outro and a watermark picture are files on the PC, so they're picked there. If the style has one, the
 phone can switch it off, and on again, for that short.
 
-Renaming or deleting shorts, trimming, changing recipes and styles, backups and updates stay on the PC. A review page
+Deleting shorts, trimming, changing recipes and styles, backups and updates stay on the PC. A review page
 left open there follows what you do on the phone when you go back to it.
 
 Phone access is off until you press *Use my phone*, and stays on until you press *Turn off* there or close

@@ -119,10 +119,11 @@ class Server(ThreadingHTTPServer):
 
 class Phone:
     """Phone access: off until `on`. The functions are what the home page's server does for it:
-    build(name), cancel(name), job(name) -> the short's build as home.Job.view gives it."""
+    build(name), cancel(name), job(name) -> the short's build as home.Job.view gives it, rename(name, new)
+    -> {"name": the new one}."""
 
-    def __init__(self, build, cancel, job):
-        self.build, self.cancel, self.job = build, cancel, job
+    def __init__(self, build, cancel, job, rename):
+        self.build, self.cancel, self.job, self.rename = build, cancel, job, rename
         self.lock = threading.RLock()
         self.server: Server | None = None
         self.signed_in: dict[str, SignedIn] = {}       # by what the cookie holds
@@ -448,6 +449,26 @@ def cancel(ph, who, data) -> dict:
     return build_view(ph, name)
 
 
+def rename(ph, who, data) -> dict:
+    """Gives a short another name (to), as the PC does: its folder and video too. What the phones can undo goes along."""
+    name, to = short_named(data.get("name")), data.get("to")
+    if not isinstance(to, str) or not to.strip():
+        raise Sorry("Give the short a name", 400)
+    if (ph.job(name) or {}).get("state") in ("running", "waiting"):
+        raise Sorry("Wait until the build is done, or cancel it, then rename")
+    try:
+        new = ph.rename(name, to)["name"]       # not holding `changing`: it takes the builds' lock first
+    except LookupError:
+        raise Sorry("That short is gone: renamed or deleted on the PC", 404) from None
+    if new != name:
+        with ph.lock:
+            for s in ph.signed_in.values():
+                s.undo[new] = s.undo.pop(name, [])
+        with RV.changing():
+            RV.changed_by_phone(new)
+    return short_view(ph, who, {"name": new})
+
+
 # ---------------------------------------------------------------- a new short, and how a short looks
 # Both change the short's own folder only: its copy of the recipe (recipe.yaml) and its own changes to the
 # style (style.yaml). recipes/ and styles/ are only read, and only by the names in their lists: the tool's own
@@ -714,7 +735,8 @@ class Handler(Replies):
            "/api/count": count_view, "/api/look": look_view,
            "/api/build": lambda ph, who, q: build_view(ph, short_named(q.get("name")))}
     POST = {"/api/accept": accept, "/api/skip": skip, "/api/star": star, "/api/order": order, "/api/remove": remove, "/api/undo": undo,
-            "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/look": set_look, "/api/text": set_text}
+            "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/look": set_look, "/api/text": set_text,
+            "/api/rename": rename}
     # Its pages' files. The last two are the PC's too: the style form with its preview, and the fonts.
     PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/favicon.ico": "favicon.svg",
              "/style.js": "style.js", "/fonts.css": "fonts.css"}
