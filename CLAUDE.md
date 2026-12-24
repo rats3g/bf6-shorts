@@ -103,7 +103,7 @@ Windows paths and Edge above and below:
   `creationflags=util.program_flags()`, a long step `util.wait_while_paused()`, never while holding `DATA_LOCK`; time it
   with `util.busy_clock`. A setting `BF6_NOTIFY=0` (the tests) keeps Windows' notifications away.
 - The phone page is another server (bf6/phone.py), on a home network address, plain http. It has only the
-  actions in its `Handler.GET` and `Handler.POST` and gets three functions of home.py (`H.PHONE`): never hand it
+  actions in its `Handler.GET` and `Handler.POST` and gets four functions of home.py (`H.PHONE`): never hand it
   home's `Handler` or `/media/`. Everything but the sign-in page needs the cookie; tests/test_phone.py tries every
   address of both servers. No clipboard, share or other https-only functions in `web/phone.js`; no inline
   handlers (CSP). Tests and tries use `dev/phone_here.py` (127.0.0.1): a server on the real address
