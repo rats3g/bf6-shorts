@@ -233,7 +233,8 @@ def test_clips_inside_the_data_folder(lib):
 
 
 @pytest.mark.parametrize("name, ok", [("smg-triples", True), ("v1.2", True), ("A_b", True), ("x.yaml", True),
-                                      ("two words", False), ("../up", False), ("-x", False), ("", False), ("é", False)])
+                                      ("two words", False), ("../up", False), ("-x", False), ("", False), ("é", False),
+                                      ("con", False), ("AUX.yaml", False), ("nul.x", False), ("console", True)])
 def test_names(name, ok):
     if ok:
         assert P.check_name(name) == name.removesuffix(".yaml")

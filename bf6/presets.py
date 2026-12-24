@@ -463,6 +463,8 @@ def check_name(name: str) -> str:
         name = name.rsplit(".", 1)[0]
     if not _NAME.fullmatch(name):
         raise Invalid("A name: letters, digits, '-', '_' and '.', starting with a letter or digit (no spaces)")
+    if R._DEVICE.fullmatch(name):
+        raise Invalid(f"{name!r} can't be a name: Windows keeps it for itself. Add something to it")
     return name
 
 
