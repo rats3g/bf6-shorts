@@ -131,6 +131,26 @@ def test_the_frame_picked_just_before_goes_along(page: Page, signed_in):
     assert v["thumbnail"] == drawn() != before
 
 
+def test_the_panel_goes_with_the_built_video(page: Page, signed_in):
+    """While the quick draft plays there, the page doesn't offer to upload: what goes up is the built video."""
+    video = signed_in.root / "work" / "drafts" / "demo.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(signed_in.short / "demo.mp4", video)
+    st = video.stat()
+    (video.parent / "demo.json").write_text(json.dumps({"video": {"size": st.st_size, "mtime": st.st_mtime}, "made_from": {"cutlist": "x"},
+                                                        "width": 540, "height": 960}))
+    page.reload()
+    expect(page.locator("#yt-upload")).to_be_visible()
+    page.locator("#vp-draft").click()
+    expect(page.locator("#vname")).to_have_text("Quick draft")
+    expect(page.locator("#yt")).to_be_hidden()
+    page.evaluate("refreshBuild()")                                    # nor when the page looks again
+    page.wait_for_timeout(300)
+    expect(page.locator("#yt")).to_be_hidden()
+    page.locator("#vp-built").click()
+    expect(page.locator("#yt-upload")).to_be_visible()
+
+
 def test_a_second_time_only_when_you_say_so(page: Page, signed_in):
     g = signed_in.google
     dlg = ask(page)

@@ -575,6 +575,25 @@ def test_not_while_it_builds(signed_in, slow_builds):  # noqa: F811
     slow_builds.finish("a")
 
 
+def test_a_quick_draft_is_no_reason_to_wait(signed_in, monkeypatch):
+    """It leaves the built video alone, so either can start while the other goes on."""
+    go = threading.Event()
+    monkeypatch.setattr(H.B, "draft_short", lambda name: go.wait(10) and R.draft_video(name))
+    draft = lambda: call(signed_in.url + "short/a/api/draft", {})[1]["draft"]["job"]["state"]  # noqa: E731
+    try:
+        assert draft() == "running"
+        assert signed_in.upload()["state"] == "done"
+        assert call(signed_in.url + "api/delete-short", {"short": "a"})[0] == 409         # (that does have to wait)
+    finally:
+        go.set()
+    H.JOBS.drafts["a"].over.wait(10)
+    signed_in.google.slow = 0.1
+    signed_in.ask(again=True)
+    assert draft() in ("running", "done") and H.JOBS.uploading("a")
+    signed_in.google.slow = 0
+    assert signed_in.ended()["state"] == "done"
+
+
 # ---------------------------------------------------------------- what YouTube says no to
 @pytest.mark.parametrize("status, reason, message, says", [
     (403, "quotaExceeded", "", "Today's uploads are used up"),

@@ -21,7 +21,7 @@ from bf6 import review as RV
 from bf6 import shorts as R
 from bf6 import stars as ST
 from bf6.util import ROOT
-from conftest import free_port
+from conftest import free_port, wait_until
 from test_home import call, data, jobs, server, slow_builds  # noqa: F401  (fixtures)
 
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1"
@@ -152,6 +152,19 @@ def test_closing_the_tool_switches_it_off(data, jobs, monkeypatch):  # noqa: F81
     monkeypatch.setattr(H.Server, "serve_forever", lambda self: (_ for _ in ()).throw(KeyboardInterrupt))
     monkeypatch.setattr(H, "SERVER", None)
     assert H.serve(0, open_browser=False, analyse=False) == 0 and offs == [1]
+
+
+def test_nothing_goes_on_looking_once_the_tool_has_stopped(data, jobs, monkeypatch):  # noqa: F811
+    """The looks for a game and new recordings, and for automations to run: each reads config.yaml, and makes one where
+    there is none."""
+    overs, while_open = [], []
+    monkeypatch.setattr(H, "check_update", lambda: None)
+    for w in (H.WATCH, H.AUTO):
+        monkeypatch.setattr(w, "keep", overs.append)
+    monkeypatch.setattr(H.Server, "serve_forever", lambda self: wait_until(lambda: len(overs) == 2, what="both") and while_open.extend(o() for o in overs))
+    monkeypatch.setattr(H, "SERVER", None)
+    assert H.serve(0, open_browser=False, analyse=False) == 0
+    assert while_open == [False, False] and [o() for o in overs] == [True, True]
 
 
 def test_only_home_network_addresses(monkeypatch):

@@ -474,7 +474,7 @@ function finished() {
     const before = (seen.builds || {})[name];
     if (!running(j) && !waiting(j) && seen.builds && !(before && before.id === j.id && before.state === j.state)) {
       out.build = true;
-      if (document.hidden) news = j.state === 'done' ? `✓ ${name} built` : `✗ ${name} not built`;
+      if (document.hidden && !(before && before.id > j.id)) news = j.state === 'done' ? `✓ ${name} built` : `✗ ${name} not built`;
     }
   }
   seen.builds = Object.fromEntries(Object.entries(H.builds).map(([name, j]) => [name, {id: j.id, state: j.state}]));
@@ -774,6 +774,7 @@ function renderShorts() {
       <div class="actions">
         <a class="b small accept" href="${shortUrl(s.name)}">Review</a>
         <button class="b small" data-act="build" onclick="buildShort(this, event)" ${s.cuts ? '' : 'disabled title="Accept moments on the review page first"'}>${b ? 'Build again' : 'Build'}</button>
+        <button class="b small" data-act="cancel" onclick="cancelBuild(this)" title="Stop building: the video from before stays as it was" hidden>Cancel</button>
         ${s.video ? '<button class="b small" onclick="playShort(this)">Play</button>' : ''}
         ${b ? `<button class="b small" data-act="sequel" onclick="sequel(this)" ${s.candidates ? '' : 'disabled '}title="${s.candidates
           ? `New short with the same recipe and style, from the ${plural(s.candidates, 'moment')} this one left over`
@@ -795,15 +796,22 @@ function renderBuilds() {
     const st = el.querySelector('.st'), bar = el.querySelector('.bar'), btn = el.querySelector('[data-act=build]');
     const j = H && H.builds[s.name], busy = running(j), wait = waiting(j), ex = H && H.exporting[s.name];
     const uj = H && H.jobs.upload, up = running(uj) && uj.short === s.name;       // to YouTube, from its page
-    bar.hidden = !busy;
-    bar.classList.toggle('busy', busy && j.progress == null);
-    bar.querySelector('i').style.width = busy && j.progress != null ? (j.progress * 100).toFixed(0) + '%' : '';
+    const dr = H && !busy && H.drafting[s.name], runs = busy ? j : running(dr) ? dr : null;     // a quick draft, made on its review page
+    bar.hidden = !runs;
+    bar.classList.toggle('busy', !!runs && runs.progress == null);
+    bar.querySelector('i').style.width = runs && runs.progress != null ? (runs.progress * 100).toFixed(0) + '%' : '';
     btn.disabled = busy || up || (!s.cuts && !wait);
     btn.textContent = wait ? "Don't build" : s.built ? 'Build again' : 'Build';
     btn.classList.toggle('wait', !!wait);
     if (s.cuts) btn.title = wait ? 'Take this short out of the line' : '';
-    const hold = busy ? 'Wait until the build has finished' : wait ? "Waiting to be built: press Don't build first"
-      : ex ? 'Wait until it is exported' : up ? 'Wait until it is uploaded to YouTube' : '';
+    const stop = el.querySelector('[data-act=cancel]');
+    const ends = busy ? j : dr;
+    stop.hidden = !ends;
+    stop.title = busy ? 'Stop building: the video from before stays as it was' : 'No draft after all';
+    stop.disabled = !!ends && stopping.has(ends.id);
+    stop.textContent = stop.disabled ? 'Cancelling…' : 'Cancel';
+    const hold = busy ? 'Wait until the build has finished, or cancel it' : wait ? "Waiting to be built: press Don't build first"
+      : dr ? 'Wait until the draft is made, or cancel it' : ex ? 'Wait until it is exported' : up ? 'Wait until it is uploaded to YouTube' : '';
     const del = el.querySelector('[data-act=delete]');
     del.disabled = !!hold;
     del.title = hold || `Move this short's folder to ${L.deletes_to}`;
@@ -812,7 +820,9 @@ function renderBuilds() {
     ren.title = hold || 'Rename this short, its folder and its video';
     st.className = 'sub st';
     if (busy) st.textContent = 'Building… ' + (j.left || '');
+    else if (running(dr)) st.textContent = 'Making a draft… ' + (dr.left || '');
     else if (wait) st.textContent = inLine(j.position);
+    else if (dr) st.textContent = inLine(dr.position) + ' for a draft';
     else if (ex) st.textContent = waiting(ex) ? inLine(ex.position) + ' to export' : 'Exporting… ' + (ex.left || '');
     else if (up) st.textContent = 'Uploading to YouTube…' + (uj.progress != null ? ` ${Math.floor(uj.progress * 100)}%` : '');
     else if (j && j.state === 'failed') {
@@ -831,6 +841,20 @@ async function buildShort(el, e) {
   const name = shortOf(el).name;
   const {ok, res} = await postJSON(shortUrl(name) + (waiting(H.builds[name]) ? 'api/build-cancel' : 'api/build'));
   if (!ok) { alert(res.error || 'Could not start the build'); return; }
+  poll();
+}
+// Stops the build that runs, or the short's draft. The tool answers once it has stopped, or that it's too late.
+const stopping = new Set();       // ids of builds that are asked to
+async function cancelBuild(el) {
+  const name = shortOf(el).name, build = running(H.builds[name]), j = build ? H.builds[name] : H.drafting[name], id = j.id;
+  stopping.add(id); renderBuilds();
+  const {ok, res} = await postJSON(shortUrl(name) + (build ? 'api/build-cancel' : 'api/draft-cancel'));
+  stopping.delete(id);
+  if (!ok) alert(res.error || 'Could not cancel the build');
+  else {
+    const now = build ? res.job : res.draft.job;
+    if (now && now.id === id && now.state === 'done') alert(`Too late to cancel: it was just ${build ? 'built' : 'made'}`);
+  }
   poll();
 }
 async function openFolder(el) { await postJSON('/api/open', {short: shortOf(el).name}); }

@@ -67,7 +67,7 @@ const Tube = (() => {
 
   function show(y) {
     Y = y || null;
-    page.root.hidden = !Y;
+    page.root.hidden = !Y || page.away();         // (a quick draft plays there: what is uploaded is the built video)
     if (!Y) { close(); return; }
     const run = running(), j = Y.job;
     const bad = wrong || Y.problem || (j && j.state === 'failed' ? j.error : '');

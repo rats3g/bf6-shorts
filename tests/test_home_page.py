@@ -590,6 +590,212 @@ def test_builds_wait_in_line(page: Page, make_home):
     assert errors == []
 
 
+def small_style(home, **settings):
+    """vertical-1080p, made small so that it builds quickly (or with other settings)."""
+    f = home.root / "styles" / "vertical-1080p.yaml"
+    small = {"width": 270, "height": 480, "fps": 30, "preset": "ultrafast", **settings}
+    f.write_text(re.sub(r"^( *)(width|height|fps|preset):.*", lambda m: f"{m[1]}{m[2]}: {small[m[2]]}",
+                        f.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8")
+
+
+def accept_all(home, short: str, most: int = 99):
+    state = json.load(urllib.request.urlopen(home.url + f"short/{short}/api/state"))
+    for m in state["candidates"][:most]:
+        post(home, f"short/{short}/api/accept", {"id": m["id"]})
+
+
+def ended(home, short: str) -> dict:
+    """The short's build, once it isn't running or waiting any more."""
+    def job():
+        j = status(home)["builds"].get(short)
+        return j and j["state"] not in ("running", "waiting") and j
+    return wait_until(job, 120, f"the build of {short}")
+
+
+@pytest.mark.media
+def test_cancel_a_build_on_the_home_and_review_page(page: Page, make_home):
+    """What was built before stays as it was, and the next in line starts."""
+    home = make_home()
+    post(home, "api/new", {"name": "two", "recipe": "all"})
+    wait_analysed(home)
+    accept_all(home, "demo")
+    accept_all(home, "two", 1)
+    small_style(home)
+    post(home, "short/demo/api/build", {})
+    assert ended(home, "demo")["state"] == "done"
+    folder = home.root / "shorts" / "demo"
+    before = {f.name: (f.read_bytes(), f.stat().st_mtime_ns) for f in folder.iterdir()}
+    small_style(home, width=1080, height=1920, fps=60, preset="veryslow")         # long enough to cancel
+
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(home.url)
+    card, two = page.locator(".short[data-name=demo]"), page.locator(".short[data-name=two]")
+    cancel = card.get_by_role("button", name="Cancel")
+    expect(card.locator(".st")).to_contain_text("Changed since the last build")
+    expect(cancel).to_be_hidden()
+    card.locator("[data-act=build]").click()
+    expect(cancel).to_be_visible()
+    two.locator("[data-act=build]").click()
+    expect(two.locator(".st")).to_have_text("Next in line")
+    expect(two.get_by_role("button", name="Cancel")).to_be_hidden()               # (it has Don't build)
+    page.evaluate("Object.defineProperty(document, 'hidden', {value: true, configurable: true})")
+    cancel.click()
+    expect(cancel).to_be_hidden()
+    expect(card.locator(".st")).to_contain_text("Changed since the last build")
+    expect(two.locator(".st")).to_contain_text("Building")                        # the next one starts
+    two.get_by_role("button", name="Cancel").click()
+    expect(two.locator(".st")).to_have_text("Not built yet")
+    expect(page).to_have_title("bf6-shorts")                                      # not "demo built": it was, before
+
+    page.goto(home.url + "short/demo/")
+    cancel = page.locator("#bcancel")
+    expect(page.locator("#buildbtn")).to_have_text("Build again")
+    expect(cancel).to_be_hidden()
+    page.locator("#buildbtn").click()
+    expect(page.locator("#buildbtn")).to_have_text("Building…")
+    late = "demo is as good as built: too late to cancel"
+    page.route("**/api/build-cancel", lambda r: r.fulfill(status=409, json={"error": late}))
+    cancel.click()
+    expect(page.locator("#said")).to_have_text(late)
+    expect(cancel).to_be_enabled()
+    page.unroute("**/api/build-cancel")
+    cancel.click()
+    expect(page.locator("#said")).to_have_text("Build cancelled")
+    expect(cancel).to_be_hidden()
+    expect(page.locator("#buildbtn")).to_have_text("Build again")
+    expect(page.locator("#bstat")).to_have_text("Changed since the last build")
+    assert {f.name: (f.read_bytes(), f.stat().st_mtime_ns) for f in folder.iterdir()} == before
+    assert not status(home)["jobs"]["build"] or status(home)["jobs"]["build"]["state"] != "running"
+    left = [f for d in ("cuts", "build") for f in (home.root / "work" / d).rglob("*.part.*")]        # (a thumbnail may be on its way)
+    assert not left and errors == []
+
+
+@pytest.mark.media
+def test_a_quick_draft(page: Page, make_home):
+    """It plays in the Video tab, marked as a draft, and nothing says that the short is built."""
+    home = make_home()
+    wait_analysed(home)
+    accept_all(home, "demo", 2)
+    small_style(home, width=1080, height=1920)
+    folder = home.root / "shorts" / "demo"
+    before = {f.name: f.read_bytes() for f in folder.iterdir()}
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(home.url + "short/demo/#cut/0")
+    button, line, tag, stale = (page.locator(s) for s in ("#draftbtn", "#drline", "#vtag", "#vstale"))
+    expect(line).to_be_hidden()
+    button.click()
+    expect(line).to_contain_text("Making a quick draft")
+    expect(button).to_be_disabled()
+    expect(page.locator("#buildbtn")).to_be_enabled()
+    expect(page.locator("#renbtn")).to_be_disabled()
+    line.get_by_role("button", name="Cancel").click()
+    expect(page.locator("#said")).to_have_text("Draft cancelled")
+    expect(line).to_be_hidden()
+    expect(page.locator("#tab-v")).to_be_hidden()
+
+    button.click()
+    expect(page.locator("#tab-v")).to_have_class("on", timeout=60000)              # it opens by itself
+    expect(line).to_be_hidden()
+    expect(tag).to_have_text("Draft")
+    expect(tag).to_be_visible()
+    above, picture = tag.bounding_box(), page.locator("#bv").bounding_box()
+    assert above["y"] + above["height"] <= picture["y"]          # it hides no text of the video
+    expect(page).to_have_url(home.url + "short/demo/#video/draft")
+    page.wait_for_function("() => document.getElementById('bv').readyState >= 1")
+    assert page.evaluate("[$('bv').videoWidth, $('bv').videoHeight]") == [540, 960]
+    expect(page.locator("#vmeta")).to_contain_text("540 × 960")
+    expect(stale).to_have_text("")
+    for hidden in ("#upload", "#vfolder", "#vpick", "#sequelbtn"):                   # those are about the built video
+        expect(page.locator(hidden)).to_be_hidden()
+    expect(page.locator("#buildbtn")).to_have_text("Build")
+    expect(page.locator("#bstat")).to_have_text("")
+    expect(page).to_have_title("demo")
+    assert {f.name: f.read_bytes() for f in folder.iterdir()} == before
+    other = page.context.new_page()
+    other.goto(home.url)
+    card = other.locator(".short[data-name=demo]")
+    expect(card.locator(".st")).to_have_text("Not built yet")
+    expect(card.locator(".tag")).to_have_count(0)
+    expect(card.get_by_role("button", name="Play")).to_have_count(0)
+    other.close()
+
+    page.get_by_role("button", name="Cut list").click()                            # a change: the draft says so
+    page.locator(".item").first.click(position={"x": 60, "y": 8})
+    page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()
+    page.locator("#tab-v").click()
+    expect(stale).to_contain_text("changed since this draft")
+    page.reload()
+    expect(tag).to_be_visible()
+    expect(stale).to_contain_text("changed since this draft")
+
+    page.locator("#rebuild").click()                                               # the real one, beside the draft
+    expect(page.locator("#vname")).to_have_text("demo.mp4", timeout=60000)
+    expect(tag).to_be_hidden()
+    expect(page.locator("#upload")).to_be_visible()
+    expect(page.locator("#up-title")).not_to_have_value("")
+    page.wait_for_function("() => document.getElementById('bv').videoWidth === 1080")
+    page.locator("#vpick").get_by_role("button", name="Draft").click()
+    expect(tag).to_be_visible()
+    expect(page.locator("#upload")).to_be_hidden()
+    page.locator("#redraft").click()
+    expect(stale).to_have_text("", timeout=60000)
+    page.locator("#vpick").get_by_role("button", name="Built video").click()
+    expect(page.locator("#vname")).to_have_text("demo.mp4")
+    expect(page).to_have_url(home.url + "short/demo/#video")
+    expect(page.locator("#bstat")).to_contain_text("Built ")
+
+    post(home, "disk/api/clean", {})                                               # Clean up took the draft
+    page.locator("#vpick").get_by_role("button", name="Draft").click()
+    page.evaluate("refreshBuild()")
+    expect(page.locator("#vpick")).to_be_hidden()
+    expect(page.locator("#vname")).to_have_text("demo.mp4")
+    assert errors == []
+
+
+@pytest.mark.media
+def test_a_draft_in_line_and_one_that_fails(page: Page, make_home):
+    home = make_home()
+    post(home, "api/new", {"name": "two", "recipe": "all"})
+    wait_analysed(home)
+    accept_all(home, "demo")
+    accept_all(home, "two", 1)
+    small_style(home, width=1080, height=1920, fps=60, preset="veryslow")
+    page.goto(home.url)
+    demo, two = page.locator(".short[data-name=demo]"), page.locator(".short[data-name=two]")
+    demo.locator("[data-act=build]").click()
+    expect(demo.locator(".st")).to_contain_text("Building")
+    review = page.context.new_page()
+    review.goto(home.url + "short/two/")
+    line = review.locator("#drline")
+    review.locator("#draftbtn").click()
+    expect(line).to_contain_text("Next in line: a quick draft")
+    page.evaluate("poll()")
+    expect(two.locator(".st")).to_have_text("Next in line for a draft")
+    expect(two.locator("[data-act=delete]")).to_be_disabled()
+    two.get_by_role("button", name="Cancel").click()
+    expect(two.locator(".st")).to_have_text("Not built yet")
+    expect(line).to_be_hidden()
+
+    clip = json.loads((home.root / "clips.json").read_text(encoding="utf-8"))
+    for c in clip.values():
+        c["path"] = str(home.root / "config.yaml")                               # no video
+    (home.root / "clips.json").write_text(json.dumps(clip), encoding="utf-8")
+    review.locator("#draftbtn").click()
+    demo.get_by_role("button", name="Cancel").click()
+    expect(line).to_contain_text("Draft not made. Cut 1 (", timeout=30000)
+    expect(review.locator("#bfail")).to_be_hidden()                              # that bar is about builds
+    line.get_by_role("button", name="Details").click()
+    expect(review.locator("#drwhy")).to_contain_text("ffmpeg")
+    line.get_by_role("button", name="Go to cut 1").click()
+    expect(review.locator(".item").first).to_have_class("item sel ")
+    line.get_by_role("button", name="Hide this").click()
+    expect(line).to_be_hidden()
+    page.evaluate("poll()")
+    expect(two.locator(".st")).to_have_text("Not built yet")
+
+
 def post(home, path: str, body: dict) -> dict:
     req = urllib.request.Request(home.url + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(req, timeout=10))
