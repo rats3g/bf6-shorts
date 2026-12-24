@@ -199,3 +199,11 @@ def test_the_sketch_follows_the_frame_and_the_places(page: Page, presets):
     page.select_option("#s-size", "1920x1080")
     expect(sketch).to_have_css("width", "300px")
     expect(sketch.locator(".scene")).to_have_count(1)       # as wide as the recording: nothing to frame
+
+
+@pytest.mark.parametrize("hash_", ["#recipe=all", "#style=vertical-1080p"])
+def test_nothing_sticks_out_sideways_in_a_narrow_window(page: Page, presets, hash_):
+    presets.open(hash_)
+    for width in (640, 827, 960):                 # 827: 1240 wide at 150 %
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
