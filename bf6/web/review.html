@@ -1505,9 +1505,10 @@ async function syncMix() {
   if (!vid.paused) ea.play().catch(() => {});
 }
 function followVideo() {
+  // Also before the mix is there: the picture stands still while its sound is held back.
+  if (!vid.paused && actx && actx.state === 'suspended') actx.resume().catch(() => {});
   const ea = $('ea'); if (!ea || !ea.src || ea.hidden) return;
   if (vid.paused) { ea.pause(); return; }
-  if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
   if (Math.abs(ea.currentTime - vid.currentTime) > 0.2) ea.currentTime = vid.currentTime;
   if (ea.paused) ea.play().catch(() => {});
 }
