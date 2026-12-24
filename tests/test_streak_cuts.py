@@ -210,5 +210,19 @@ def test_no_sequel_when_nothing_is_left(library):
     assert not R.short_dir("a 2").exists()
 
 
+def test_a_short_knows_its_sequels_also_renamed(library):
+    a = short("a")
+    RV.post(a, "accept", {"id": "c1_001000"})
+    assert R.sequels() == {}
+    assert [R.sequel(n)[0] for n in ("a", "a", "a 2")] == ["a 2", "a 3", "a 4"]
+    assert R.sequels() == {"a": ["a 2", "a 3"], "a 2": ["a 4"]}
+    R.rename("a", "b.1")
+    R.rename("a 2", "c")
+    assert R.sequels() == {"b.1": ["c", "a 3"], "c": ["a 4"]}
+    assert R.load_short("a 4")["used"] == ["c1_001000"]                      # only its first line changed
+    R.trash(R.short_dir("a 4"))
+    assert R.sequels() == {"b.1": ["c", "a 3"]}
+
+
 def test_a_sequels_name_fits(library):
     assert R.check_name(R.sequel_name("x" * 80, False)) == "x" * 78 + " 2"

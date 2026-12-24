@@ -51,6 +51,7 @@ addEventListener('popstate', () => { const to = landing; landing = ''; if (to) g
 async function route() {
   const at = place(), key = at.name || '';
   problem(null);
+  $('menu').hidden = true;
   sendTexts();
   if (at.tab) tab = at.tab;
   if (key !== shown || !key) {
@@ -113,17 +114,90 @@ function renderList() {
   };
   $('v-list').innerHTML = '<button class="go" id="new">New short</button>' + (listed.shorts.map(s => `
     <button class="short" data-name="${esc(s.name)}">
-      <span class="pic">${s.thumb ? `<img src="${esc(s.thumb)}" alt="">` : 'No cuts'}</span>
+      <span class="pic">${s.thumb ? `<img src="${esc(s.thumb)}" alt="" draggable="false">` : 'No cuts'}</span>
       <span class="meta"><span class="n">${esc(s.name)}</span><br><span class="sub">${plural(s.cuts, 'cut')}${s.length ? ' · ' + len(s.length) : ''} · ${s.left} to pick</span><br>${line(s)}</span>
     </button>`).join('') || '<div class="empty"><b>No shorts yet</b>Start your first one above.</div>')
+    + (listed.shorts.some(s => s.built && s.left) ? '<p class="sub" id="hold">Hold a built short to start its sequel.</p>' : '')
     + (listed.unreadable.length ? `<p class="sub">Can't be read, see the PC: ${esc(listed.unreadable.join(', '))}</p>` : '');
   $('new').onclick = () => go('#/new', true);
-  for (const b of $('v-list').querySelectorAll('.short')) b.onclick = () => {
-    const s = listed.shorts.find(x => x.name === b.dataset.name);
-    const busy = s.job && ['running', 'waiting'].includes(s.job.state);
-    go(`#/s/${encodeURIComponent(s.name)}/${busy || !s.left && s.built ? 'video' : s.left ? 'pick' : 'cuts'}`, true);
-  };
+  for (const b of $('v-list').querySelectorAll('.short')) b.onclick = () => openShort(b.dataset.name);
 }
+function openShort(name) {
+  const s = listed.shorts.find(x => x.name === name), busy = s && isBusy(s);
+  go(`#/s/${encodeURIComponent(name)}/${!s ? 'pick' : busy || !s.left && s.built ? 'video' : s.left ? 'pick' : 'cuts'}`, true);
+}
+
+// ------------------------------------------------------------ a sequel: under the built video, and in the list by holding a short
+let starting = false;          // one is being made: a second tap makes no second one
+// What there is to do about the sequel of `s` {name, left, built, sequels}, into box. Drawn again only when it differs: a tap may be under way.
+function drawSequel(box, s, open) {
+  const is = JSON.stringify([s.name, s.left, !!s.built, s.sequels, starting]);
+  if (box.dataset.is === is) return;
+  box.dataset.is = is;
+  const some = s.sequels.length, may = s.built && s.left;
+  box.innerHTML = `<p class="sub">${!s.built ? 'Build this short first. Then you can start a sequel from the moments it left over.'
+    : some ? `${esc(s.sequels.join(', '))} ${some > 1 ? 'go' : 'goes'} on from this short.`
+    : may ? `${plural(s.left, 'moment')} left over. A sequel is a new short from those, with the same recipe and look.`
+    : 'No moments left for a sequel: this short used or skipped all that match.'}</p>`
+    + s.sequels.map(n => `<button class="go" data-open="${esc(n)}">Open ${esc(n)}</button>`).join('')
+    + (may ? `<button class="${some ? 'plain' : 'go'}" data-start ${starting ? 'disabled' : ''}>${some ? 'Start another from the same moments' : 'Start a sequel'}</button>` : '');
+  for (const b of box.querySelectorAll('[data-open]')) b.onclick = () => open(b.dataset.open);
+  const b = box.querySelector('[data-start]');
+  if (b) b.onclick = () => startSequel(s, box, open);
+}
+async function startSequel(s, box, open) {
+  if (starting) return;
+  const at = shown;
+  starting = true; drawSequel(box, s, open);
+  let got = null, error = null;
+  try { await line; got = await ask('/api/make-sequel', {name: s.name}); } catch (e) { error = e; }
+  starting = false; drawSequel(box, s, open);
+  if (shown !== at) return;
+  if (got) { open(got.name); return; }
+  $('menu').hidden = true;
+  await (at ? loadShort() : loadList());        // what there is now
+  if (shown === at) problem(error);
+}
+// From one short to the next: in its place, so going back is to the list.
+const openSequel = name => { go(`#/s/${encodeURIComponent(name)}/pick`); scrollTo(0, 0); };
+
+// Holding a short in the list. Android says so itself (contextmenu), an iPhone doesn't: there it's counted.
+const HOLD = 500;
+let press = null, swallow = false;       // the finger on a short {name, x, y, timer}; its click, once it was a hold, is none
+function openMenu(name) {
+  const el = [...$('v-list').querySelectorAll('.short')].find(b => b.dataset.name === name), s = listed.shorts.find(x => x.name === name);
+  if (!el || !s || !$('menu').hidden) return;
+  const r = el.getBoundingClientRect(), box = $('menu-box');
+  $('menu-n').textContent = name;
+  drawSequel($('menu-sq'), s, openShort);
+  $('menu').hidden = false;
+  box.style.left = r.left + 'px'; box.style.width = r.width + 'px';
+  const high = box.offsetHeight, below = r.bottom + 6;            // under the short, or over it when there's no room
+  box.style.top = Math.max(8, below + high <= innerHeight - 8 ? below : Math.min(r.top - 6 - high, innerHeight - 8 - high)) + 'px';
+}
+function letPress() { if (press) clearTimeout(press.timer); press = null; }
+$('v-list').addEventListener('pointerdown', e => {
+  const el = e.target.closest('.short');
+  letPress();
+  if (!el || !e.isPrimary || e.button) return;
+  const name = el.dataset.name;
+  press = {name, x: e.clientX, y: e.clientY, timer: setTimeout(() => { swallow = true; openMenu(name); }, HOLD)};
+});
+$('v-list').addEventListener('contextmenu', e => {
+  const el = e.target.closest('.short');
+  if (!el) return;
+  e.preventDefault();
+  if (press) swallow = true;
+  letPress();
+  openMenu(el.dataset.name);
+});
+// On the window: the list may be drawn again under the finger.
+addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) letPress(); });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, letPress);
+addEventListener('pointerdown', () => { swallow = false; }, true);
+addEventListener('click', e => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+$('menu').onclick = e => { if (e.target === $('menu')) $('menu').hidden = true; };
+addEventListener('keydown', e => { if (e.key === 'Escape') $('menu').hidden = true; });
 
 // ------------------------------------------------------------ one short
 async function loadShort() {
@@ -190,7 +264,7 @@ $('ren-go').onclick = async () => {
   try {
     const got = await sent;
     renaming = false; renDlg.close();
-    if (typed[name]) { typed[got.name] = typed[name]; delete typed[name]; }
+    for (const kept of [typed, thEdits]) if (kept[name]) { kept[got.name] = kept[name]; delete kept[name]; }      // not sent yet
     if (listed) { for (const s of listed.shorts) if (s.name === name) s.name = got.name; renderList(); }
     if (shown !== name) return;
     shown = got.name;
@@ -444,6 +518,7 @@ function renderVideo() {
   else if (b) text.textContent = `Built ${when(b.built)} · ${(b.size / 1048576).toFixed(1)} MB`;
   else text.textContent = `${plural(S.cuts.length, 'cut')} · ${len(S.length)}. Not built yet.`;
   $('done').hidden = !b;
+  if (b) drawSequel($('sq'), {name: S.name, left: S.moments.length, built: b, sequels: S.sequels}, openSequel);
   const src = b ? b.video : '';
   if (src !== shownVideo) {
     shownVideo = src;
@@ -473,6 +548,7 @@ function takeTexts(name, got) {
   showTexts();
 }
 function loadText() {
+  loadThumb();             // phone-thumb.js
   const name = shown;
   if (!texts || texts.name !== name) {           // another short's until the PC answers
     texts = null; textSays = {};
@@ -485,6 +561,7 @@ function loadText() {
 }
 function sendTexts() {
   clearTimeout(textTimer);
+  sendThumb();
   for (const name of Object.keys(typed)) {
     const body = {...typed[name]};
     const sent = line.then(() => ask('/api/text', {name, ...body}, {keepalive: true}));     // also when the page is closed
@@ -608,7 +685,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const code = location.hash.match(/^#([\w-]{20,})$/);
-addEventListener('DOMContentLoaded', async () => {        // phone-new.js is there by then
+addEventListener('DOMContentLoaded', async () => {        // phone-new.js and phone-thumb.js are there by then
   if (code) {      // signed in already, and a new code scanned: it counts for this sign-in
     history.replaceState(null, '', '#/');
     await ask('/api/sign-in', {code: code[1]}).catch(() => {});

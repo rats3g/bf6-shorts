@@ -118,11 +118,13 @@ Windows paths and Edge above and below:
   makes Windows ask about its firewall.
 - The review page saves its whole cut list: a change made to it elsewhere (the phone) must call
   `RV.changed_by_phone`, or an open page undoes it. The same goes for its style changes (`api/style_changes`).
-  Titles, descriptions and stars are saved one by one: those only count (`RV.text_by_phone`, `starred_by_phone`).
+  Titles, descriptions, the thumbnail's settings and stars are saved one by one: those only count (`RV.text_by_phone`, `starred_by_phone`).
 - The phone's *New short* and look screens (`web/phone-new.js`, `phone.make` and `phone.set_look`) write only in the
   short's folder. A recipe or style is taken by its listed name (`phone._listed`), never by path, and a setting in
   `presets.FILES` is refused: the phone only switches such a file off, and the short's `switched-off.json` keeps
   which one it was. A new style setting that names a file goes in `presets.FILES`.
+- The first line of a sequel's `used.txt` says whose sequel it is: `shorts.sequels` reads it, `shorts.rename` changes it
+  (`USED_ABOUT`). Changing that text loses the link for sequels that exist.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
   (tests/test_keys_page.py compares them).
 - `web/style.js` (the style form of the presets, review and phone pages: no inline handlers, and no global names
@@ -130,6 +132,8 @@ Windows paths and Edge above and below:
   `framing_filters` and `cut_filters`. Change them together, and compare the preview with a built frame. Fonts, colors and the watermark's picture:
   `bf6/looks.py`, for both. A font is there twice: `.woff2` for the pages, and the same unpacked to
   `.ttf` (fontTools, `flavor = None`) for ffmpeg, whose Windows build crashes on a `.woff2`.
+- `web/thumb.js` draws the thumbnail for the review page and the phone page (`web/phone-thumb.js`): laid out on 1080 wide,
+  shown at that, saved at YouTube's recommended size (`Thumb.size`). No inline handlers and one global name, as style.js.
 - A setting added to the title card, counter or watermark goes in `looks.ADDED` with its default, or every
   cut rendered in a style that has it written out gets another name (tests/test_looks.py pins the names).
 - `web/recipe.js` has the recipe fields that the presets page and the review page's *Change…* panel

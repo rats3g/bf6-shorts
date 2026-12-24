@@ -370,15 +370,19 @@ later on, is still tried again by every analysis.
   one (`phone.set_text`, the same `upload.json` as on the PC). Tags are only on the PC.
   The pencil beside a short's name renames it (`phone.rename`, the PC's own `home.rename_short`).
   The card you pick from also shows and sets the star, and says "streak of 7" and "posted in friday".
+  *Sequel* there too, under the built video and by holding a short in the list (`phone.sequel`). It keeps the short's look,
+  other than on the PC: a look made on a phone is only in that short. `shorts.sequels` finds a short's sequels
+  by the first line of their `used.txt`, so the phone offers *Open friday 2* before starting another.
   Tested in Chrome at common phone sizes; not yet on a real iPhone or Android phone.
   Not done: https (the phone's own share sheet needs it, and it would stop listening in); a review of whole
   streaks, filters (also of stars) and sort on the phone; trimming; *Cancel* for a running
-  build on the PC's pages; the thumbnail (P33). Left out on purpose: deleting shorts, backups, updates, settings.
-- **P33. Make the thumbnail on the phone.** Unknown whether it's worth it. The PC's review page makes one (the
-  biggest moment's last kill with text over it, *Save thumbnail*); the phone page doesn't. To find out first, on
-  a real phone: does the YouTube Studio app let you set a Short's thumbnail straight from an image file? If not,
-  one saved on the phone is of no use there and this goes to *Decided against*. If it does: a panel under the
-  built video with the PC's options, saved with the short (`thumbnail.json`) as on the PC.
+  build on the PC's pages. Left out on purpose: deleting shorts, backups, updates, settings.
+- ~~**P33. Make the thumbnail on the phone.**~~ Done 2026-12-23 (`web/phone-thumb.js`; drawn by `web/thumb.js`, as on
+  the PC): a panel under the built video with the PC's options, saved with the short. The YouTube Studio app takes
+  an image file as a Short's thumbnail, during the upload or later. Both pages now save it in the size YouTube
+  recommends, 2160 x 3840 (3840 x 2160 for a video on its side); it was 1080 wide.
+  Tested in Chrome at common phone sizes; saving it (holding the picture on an iPhone, the download on Android)
+  not yet on a real phone. Not done: the PC's own fonts there; a frame from the recording where that is sharper than the video.
 
 ## Decided against
 

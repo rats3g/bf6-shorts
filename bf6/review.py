@@ -61,8 +61,8 @@ def phone_stars() -> int:
 
 
 def text_by_phone(name: str):
-    """Counts a title or description changed on the phone: an open review page shows it, as with a star. That page
-    saves only what is typed there, so nothing is refused."""
+    """Counts a title, description or thumbnail text or look changed on the phone: an open review page shows it, as
+    with a star. That page saves only what is changed there, so nothing is refused."""
     _phone_texts[name] = phone_texts(name) + 1
 
 
@@ -306,10 +306,10 @@ def not_posted(name: str):
         R.not_posted(name)
 
 
-def sequel(name: str) -> tuple[str, int]:
+def sequel(name: str, keep_look: bool = False) -> tuple[str, int]:
     """shorts.sequel, not while a change to a short is being saved."""
     with _lock:
-        return R.sequel(name)
+        return R.sequel(name, keep_look)
 
 
 def serve(name: str, port: int = 8765, open_browser: bool = True):

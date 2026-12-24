@@ -97,6 +97,12 @@ def rename(old: str, new: str) -> str:
     except PermissionError:
         raise SystemExit(f"Can't rename {old!r}: a file in its folder is open in another program. "
                          "Close it and try again.")
+    for s in sequels().get(old, []):          # they say whose sequel they are
+        f = short_dir(s) / "used.txt"
+        try:
+            atomic_write_text(f, USED_ABOUT.format(new) + f.read_text(encoding="utf-8").partition("\n")[2])
+        except OSError:                       # the short has its new name all the same
+            log(f"Couldn't note the new name in {f}")
     return new
 
 
@@ -451,6 +457,22 @@ def new_short(name: str, template: str, since=None, from_date=None, to_date=None
     return n
 
 
+USED_ABOUT = "# Moments used before this sequel of {}: never candidates here\n"      # the first line of used.txt
+
+
+def sequels() -> dict[str, list[str]]:
+    """The sequels there are, by the short each was started from."""
+    out = {}
+    for f in SHORTS.glob("*/used.txt"):
+        try:
+            m = re.fullmatch(USED_ABOUT.strip().format("(.+)"), f.read_text(encoding="utf-8").partition("\n")[0].strip())
+        except (OSError, ValueError):
+            continue
+        if m and (f.parent / "recipe.yaml").is_file():
+            out.setdefault(m[1], []).append(f.parent.name)
+    return {k: sorted(v, key=lambda n: (len(n), n.lower())) for k, v in out.items()}
+
+
 def sequel_name(name: str, numbered: bool) -> str:
     """The first free name for a sequel: "x 2", "x 3"... numbered: `name` is a sequel itself,
     so "x 2" goes on with "x 3" (another short's own number, "top 10", is part of its name)."""
@@ -465,11 +487,12 @@ def sequel_name(name: str, numbered: bool) -> str:
         n += 1
 
 
-def sequel(name: str) -> tuple[str, int]:
+def sequel(name: str, keep_look: bool = False) -> tuple[str, int]:
     """A new short from the moments short `name` left over: its recipe (time range, weapons and
     base style as they are now, not its own style.yaml), without the moments in its cut list or in those it is itself a sequel
-    of (used.txt). What was skipped stays skipped, and can be restored there. Returns the new
-    short's name and how many candidates it has."""
+    of (used.txt). What was skipped stays skipped, and can be restored there. keep_look: with its own style.yaml
+    after all (the phone page, where that is the only place a look can be). Returns the new short's name and how
+    many candidates it has."""
     s, moments = load_short(name), load_moments()
     by_id = with_streaks(moments)
     n = len(remaining(s, moments, by_id))
@@ -481,8 +504,10 @@ def sequel(name: str) -> tuple[str, int]:
     d.mkdir(parents=True)
     write_csv(d / "cutlist.csv", [], CUT_FIELDS)
     save_skipped(new, s["skipped"])
-    atomic_write_text(d / "used.txt", f"# Moments used before this sequel of {name}: never candidates here\n"
-                      + "".join(f"{i}\n" for i in sorted(used)))
+    atomic_write_text(d / "used.txt", USED_ABOUT.format(name) + "".join(f"{i}\n" for i in sorted(used)))
+    for f, to in ((style_file(name), style_file(new)), (switched_off_file(name), switched_off_file(new))) if keep_look else ():
+        if f.is_file():
+            atomic_write_text(to, f.read_text(encoding="utf-8"))
     atomic_write_text(d / "recipe.yaml", (s["dir"] / "recipe.yaml").read_text(encoding="utf-8"))
     log(f"Created {d}, a sequel of {name}: {n} moment(s) left.")
     return new, n

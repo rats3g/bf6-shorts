@@ -47,6 +47,11 @@
   .short { display: flex; width: 100%; gap: 12px; padding: 10px; margin-bottom: 10px; text-align: left; align-items: center; justify-content: flex-start; background: var(--panel); }
   .pic { flex: none; width: 112px; aspect-ratio: 16/9; border-radius: 6px; background: #000 center/cover; display: grid; place-items: center; color: var(--muted); font-size: 12px; overflow: hidden; }
   .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .short { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }      /* held, it opens #menu */
+  #menu { position: fixed; z-index: 8; inset: 0; background: rgba(0,0,0,.55); touch-action: none; }
+  #menu-box { position: absolute; background: var(--panel2); border: 1px solid #46505e; border-radius: 12px; padding: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.6); }
+  #menu-box p { margin: 0 2px; } #menu-box .n { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+  .sequel button { width: 100%; margin-top: 10px; overflow-wrap: anywhere; } .sequel p { margin: 0; }
   .meta { flex: 1; min-width: 0; }
   .meta .n { font-weight: 600; overflow-wrap: anywhere; }
 
@@ -165,6 +170,17 @@
 
   textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 16px/1.4 system-ui, sans-serif; resize: none; display: block; margin: 8px 0; }
   .plain[id^=t-] { margin-top: 4px; color: var(--accent); }
+
+  /* The thumbnail (phone-thumb.js): the picture stays in view beside what changes it. */
+  #th-stage { display: grid; grid-template-columns: minmax(0, 46%) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .wide #th-stage { grid-template-columns: minmax(0, 1fr); }
+  #th-canvas { display: block; width: 100%; border-radius: 8px; background: #000; }
+  #th-body label { display: block; color: var(--muted); font-size: 14px; margin: 10px 0 2px; } #th-stage label:first-child { margin-top: 0; }
+  #th-text { margin: 0; }
+  #th-body input[type=range] { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); }
+  #th-colors { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 14px; margin-bottom: 12px; }
+  #th-save { width: 100%; } #th-made { scroll-margin-bottom: calc(var(--bar) + 12px); }
+  #th-pic { display: block; max-width: 100%; max-height: 46vh; margin: 12px auto 0; border-radius: 8px; }
 </style>
 </head>
 <body>
@@ -252,10 +268,36 @@
         <button data-copy="t-desc">Copy description</button>
         <button class="plain" id="t-desc-again" hidden>Use the suggested description</button>
       </div>
+      <div class="panel" id="th-panel" hidden>
+        <div class="split"><h2>Thumbnail</h2><span class="sub" id="th-says" role="status"></span></div>
+        <p class="sub" id="th-from"></p>
+        <div id="th-body">
+          <div id="th-stage">
+            <canvas id="th-canvas" width="1080" height="1920" role="img" aria-label="Thumbnail"></canvas>
+            <div>
+              <label for="th-text">Text</label><textarea id="th-text" rows="3" maxlength="200" placeholder="No text"></textarea>
+              <label for="th-font">Font</label><select id="th-font"></select>
+              <label for="th-position">Position</label><select id="th-position">
+                <option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select>
+              <label for="th-size">Size</label><input type="range" id="th-size" min="40" max="320" step="2">
+            </div>
+          </div>
+          <div id="th-colors">
+            <div><label for="th-color">Text color</label><input type="color" id="th-color"></div>
+            <div><label for="th-background">Background</label><input type="color" id="th-background"></div>
+            <div><label for="th-opacity">Opacity</label><input type="range" id="th-opacity" min="0" max="100" step="5"></div>
+          </div>
+          <p class="sub" id="th-note"></p>
+          <button class="btn yes" id="th-save" disabled>Save thumbnail</button>
+          <div id="th-made" hidden><ol id="th-steps"></ol><img id="th-pic" alt="The finished thumbnail"></div>
+        </div>
+      </div>
+      <div class="panel"><h2>Sequel</h2><div class="sequel" id="sq"></div></div>
     </div>
   </section>
 </main>
 <div id="undo" role="status" hidden><span id="u-text"></span><button class="plain" id="u-go">Undo</button></div>
+<div id="menu" hidden><div id="menu-box" role="dialog" aria-labelledby="menu-n"><p class="n" id="menu-n"></p><div class="sequel" id="menu-sq"></div></div></div>
 <div id="bar" hidden>
   <div class="bad" id="bar-err" role="alert" hidden></div>
   <div><span id="bar-text" role="status"></span><button class="go" id="bar-go"></button></div>
@@ -273,7 +315,9 @@
   <button data-tab="video">Video</button>
 </nav>
 <script src="/style.js"></script>
+<script src="/thumb.js"></script>
 <script src="/phone.js"></script>
 <script src="/phone-new.js"></script>
+<script src="/phone-thumb.js"></script>
 </body>
 </html>
