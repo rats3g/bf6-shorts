@@ -200,9 +200,11 @@
   .audio .note { color: var(--muted); font-size: 12px; }
   a.home { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
   a.home:hover { color: var(--text); }
-  #gone { max-width: 520px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn);
+  #gone, #cant { max-width: 520px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn);
           border-radius: 8px; padding: 18px 20px; font-size: 15px; }
-  #gone a { color: var(--accent); }
+  #gone a, #cant a { color: var(--accent); }
+  #cant { overflow-wrap: anywhere; }
+  .blank main > section, .blank header > :not(.home) { display: none; }
   /* Why the last build failed, as a line of its own under the rest of the header */
   #bfail { flex: 1 0 calc(100% + 36px); margin: 4px -18px -10px; padding: 9px 18px; background: #4a2020; border-top: 1px solid var(--bad); font-size: 14px; }
   #bfail[hidden], #bfwhy[hidden] { display: none; }
@@ -351,6 +353,7 @@
 <div id="offline" role="alert" hidden>The tool isn't answering, so changes aren't saved. Is its window still open?</div>
 <main>
   <div id="gone" hidden>This short was deleted or renamed. <a href="/">Back to Home</a></div>
+  <div id="cant" role="alert" hidden>This short can't be shown: <span id="cantwhy"></span>. It shows as soon as that is put right. <a href="/">Back to Home</a></div>
   <section id="view-c">
     <div class="toolbar"><label for="sort">Sort</label><select id="sort" onchange="setSort(this.value)"></select>
       <span class="sep"></span><span class="chips" id="sizes" role="group" aria-label="Size"></span>
@@ -518,7 +521,7 @@ async function load() {
     if (txTimer) saveText();
     await saving;
     n = edits; seq = stSeq;
-    got = await (await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : ''))).json();
+    got = await state(order);
   } while (n !== edits);
   const same = S && sel !== null && S.cutlist[sel] === edCut;
   S = got;
@@ -550,26 +553,40 @@ async function load() {
   if (picks) countPicks();
   if (seq === stSeq) fillStyle();   // not over an edit made meanwhile
 }
+// The short's data. While it can't be read (a mistake in a file edited by hand) the page says why and asks
+// again: what is done with an old cut list could undo what was just saved.
+async function state(order) {
+  for (;;) {
+    const r = await req('api/state' + (order ? '?order=' + encodeURIComponent(order) : '')), got = await r.json().catch(() => ({}));
+    $('cant').hidden = r.ok;
+    document.body.classList.toggle('blank', !r.ok && !S);
+    if (r.ok) return got;
+    $('cantwhy').textContent = got.error || 'something went wrong';
+    await new Promise(go => setTimeout(go, 1500));
+  }
+}
 // An edit made just before the page goes is sent as it closes. After a reload the page could ask for
 // its data before that save arrives, and the next change would then undo it: so the tab remembers it,
 // and a page opened within a few seconds sends it again first.
 const LEFT_KEY = 'bf6-left:' + location.pathname;
 function leaveWith(url, body) {
-  try { sessionStorage.setItem(LEFT_KEY, JSON.stringify([...JSON.parse(sessionStorage.getItem(LEFT_KEY) || '[]'), {at: Date.now(), url, body}])); }
+  try { sessionStorage.setItem(LEFT_KEY, JSON.stringify([...JSON.parse(sessionStorage.getItem(LEFT_KEY) || '[]'), {at: Date.now(), url, body, page: PAGE}])); }
   catch (e) { /* not kept: it's still sent */ }
 }
 async function sendLeft() {
   let left = [];
   try { left = JSON.parse(sessionStorage.getItem(LEFT_KEY) || '[]'); sessionStorage.removeItem(LEFT_KEY); } catch (e) { /* none */ }
-  for (const {at, url, body} of left)
+  for (const {at, url, body, page} of left)
     if (Date.now() - at < 5000)
-      await req(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).catch(() => {});
+      await req(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Page': page}, body: JSON.stringify(body)}).catch(() => {});
 }
 // Every request: a short deleted or renamed meanwhile (the home page, perhaps in another tab) answers
 // no_short; then the page says so, and the request never returns (nothing half-done follows).
+// Each says which page asks: the tool tells this one's changes from those made in another tab (review.changed).
+const PAGE = Math.random().toString(36).slice(2) + Date.now().toString(36);
 async function req(url, opts) {
   let r;
-  try { r = await fetch(url, opts); } catch (e) { setOffline(true); throw e; }
+  try { r = await fetch(url, {...opts, headers: {'X-Page': PAGE, ...(opts || {}).headers}}); } catch (e) { setOffline(true); throw e; }
   setOffline(false);
   if (r.status === 404 && (await r.clone().json().catch(() => ({}))).no_short) { gone(); return new Promise(() => {}); }
   return r;
@@ -686,28 +703,28 @@ async function savePicks() {
   finally { savePicks.busy = false; }
 }
 // Back to this tab: is the short still there?
-// And did the phone page change it?
+// And did the phone page, another tab or going back to a backup change it?
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !deleted) refreshBuild(); });
 window.addEventListener('focus', () => { if (S && !deleted) refreshBuild(); });
-const PHONE_WAS_FIRST = 'Not saved: you changed this short on your phone meanwhile. This is how it is now.';
-async function takePhones(text) {
-  if (takePhones.busy) return;
-  takePhones.busy = true;
-  try { offerUndo(null); sel = null; await load(); status(text, 8000); } finally { takePhones.busy = false; }
+async function takeChanges(text) {      // how it is now, after a change that this page didn't make
+  if (takeChanges.busy) return;
+  takeChanges.busy = true;
+  try { offerUndo(null); sel = null; await load(); status(text, 8000); } finally { takeChanges.busy = false; }
 }
+const notSaved = res => takeChanges(res.error + '. This is how it is now.');
 function status(t, ms = 1500) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', ms); }
 // Changes are sent one at a time, in order: each cut list save is the whole list, so one that
 // overtook a newer one would undo it.
 let saving = Promise.resolve();
 async function post(url, body) {
-  if (url === 'api/cutlist') body = {...body, phone_changes: S.phone_changes};     // refused when the phone changed it since
+  if (url === 'api/cutlist') body = {...body, seen: S.changes};     // refused when it was changed elsewhere since
   const opts = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
   const sent = saving.then(() => req(url, opts));
   saving = sent.catch(() => {});       // one that fails doesn't hold up the next
   if (url === 'api/cutlist') cutUnsaved = true;
   const r = await sent;
   if (url === 'api/cutlist') cutUnsaved = false;
-  if (r.status === 409) { takePhones(PHONE_WAS_FIRST); return false; }
+  if (r.status === 409) { notSaved(await r.json()); return false; }
   if (url !== 'api/star') offerUndo(null);   // any other change ends the undo
   status(r.ok ? 'Saved' : 'Save failed');
   if (r.ok && S.built) refreshBuild();   // "changed since the last build"
@@ -1136,9 +1153,9 @@ function editText(i, el) {
 function saveText() { clearTimeout(txTimer); txTimer = null; return saveCut(); }
 window.addEventListener('pagehide', () => {
   if (!txTimer || deleted) return;
-  const body = {items: itemsForSave(), phone_changes: S.phone_changes};
+  const body = {items: itemsForSave(), seen: S.changes};
   leaveWith('api/cutlist', body);
-  fetch('api/cutlist', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), keepalive: true});
+  fetch('api/cutlist', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Page': PAGE}, body: JSON.stringify(body), keepalive: true});
 });
 function move(i, d) { const j = i + d; [S.cutlist[i], S.cutlist[j]] = [S.cutlist[j], S.cutlist[i]]; if (sel === i) sel = j; else if (sel === j) sel = i; saveCut(); renderCut(); }
 async function removeCut(i) {
@@ -1204,8 +1221,9 @@ function renderEditor() {
   renderAudio();
   const v = vid;
   v.addEventListener('loadedmetadata', () => { if (vid !== v) return; toIn(edCut); drawTimeline(); });
-  ['play', 'pause', 'seeked', 'ratechange'].forEach(ev => vid.addEventListener(ev, () => multi(S.cutlist[sel]) && followVideo()));
-  vid.addEventListener('timeupdate', () => {
+  ['play', 'pause', 'seeked', 'ratechange'].forEach(ev => v.addEventListener(ev, () => vid === v && multi(S.cutlist[sel]) && followVideo()));
+  v.addEventListener('timeupdate', () => {
+    if (vid !== v) return;
     drawHead();
     const cc = S.cutlist[sel];
     if (vid.dataset.loop && cc && abs() >= cc.out) { vid.pause(); delete vid.dataset.loop; }
@@ -1505,8 +1523,10 @@ const exporting = () => Object.values(S.exports).some(x => x.job && ['running', 
 const busy = () => building() || exporting();
 function applyBuild(b) { S.job = b.job; S.built = b.built; S.video = b.video; S.exports = b.exports; renderBuild();
   if (UP && b.phone_texts > UP.phone_texts) loadUpload();       // a title, description or thumbnail changed on the phone
-  if ((b.phone_changes > S.phone_changes || b.phone_stars > S.phone_stars) && !cutUnsaved && !txTimer) takePhones('Up to date with what you did on your phone'); }
-async function refreshBuild() { applyBuild(await (await req('api/build')).json()); }
+  const starred = b.phone_stars > S.phone_stars;
+  if ((b.changed > S.changes || starred) && !cutUnsaved && !txTimer && !stTimer)
+    takeChanges('Up to date: ' + (b.changed > S.changes ? b.changed_how : 'you starred moments on your phone')); }
+async function refreshBuild() { const r = await req('api/build'), b = await r.json(); if (r.ok) applyBuild(b); }
 async function build(e) {
   if (e.detail > 1) return;      // a double-click must not take it out of the line again
   if (!S) { early = () => build(e); return; }
@@ -1535,7 +1555,7 @@ async function sequel() {
 async function pollBuild() {
   clearTimeout(pollBuild.t);
   const was = building() && S.job.id;
-  await refreshBuild();
+  await refreshBuild().catch(() => {});        // no answer: again until there is one
   clearTimeout(pollBuild.t);
   if (busy()) pollBuild.t = setTimeout(pollBuild, 700);
   if (was && !building() && S.job && S.job.id === was && S.job.state === 'done') show('v');
@@ -1669,11 +1689,16 @@ function renderBuild() {
 }
 // Upload help: a title, description, tags and thumbnail frame suggested for YouTube (api/upload).
 // A changed one is kept with the short (api/upload-text), also after a new build, until Suggest again.
-let UP = null, thumbImg = null;
+let UP = null, thumbImg = null, upTyped = 0;       // upTyped: goes up with every change made here
 const UP_FROM = {video: 'built video', clip: 'recording', preview: 'preview'};
 async function loadUpload() {
-  await sendThumb(); await sendUpload();   // edits not sent yet
-  UP = await (await fetch('api/upload')).json();
+  let got, typed;
+  do {      // once more when something was typed meanwhile: a build can end at any moment
+    typed = upTyped;
+    await sendThumb(); await sendUpload();   // edits not sent yet
+    got = await (await fetch('api/upload')).json();
+  } while (typed !== upTyped);
+  UP = got;
   for (const [k, v] of [['title', UP.title], ['desc', UP.description], ['tags', UP.tags_text]])
     if (!(UP_KEY[k] in upEdits)) $('up-' + k).value = v;      // else typed since
   countUpload();
@@ -1681,10 +1706,10 @@ async function loadUpload() {
   $('upthumb').hidden = $('upsave').hidden = $('thopts').hidden = !UP.thumbnail;
   if (!UP.thumbnail) { thumbSays(); thStrip.show(null); return; }
   const T = UP.thumbnail_text;
-  if (T.face && !pcFonts[T.font]) pcFonts[T.font] = [T.face];
-  await listPcFonts(false);
-  renderFonts(T.font);
   for (const k of TH) if (k !== 'font') $('th-' + k).value = T[k];
+  if (T.face && !pcFonts[T.font]) pcFonts[T.font] = [T.face];
+  renderFonts(UP.thumbnail_text.font);
+  listPcFonts(false).then(ok => ok && fontsListed());      // not waited for: the browser can take seconds
   await loadFrame();
 }
 function thumbSays() {
@@ -1703,7 +1728,7 @@ async function loadFrame() {
 const UP_KEY = {title: 'title', desc: 'description', tags: 'tags'};
 let upEdits = {}, upTimer = null, upBusy = Promise.resolve();      // edits not sent yet
 function editUpload(k) {
-  upEdits[UP_KEY[k]] = $('up-' + k).value;
+  upEdits[UP_KEY[k]] = $('up-' + k).value; upTyped++;
   if (UP) countUpload();
   clearTimeout(upTimer); upTimer = setTimeout(sendUpload, 400);
 }
@@ -1776,9 +1801,13 @@ async function listPcFonts(ask) {
   }
   return pcListed = true;
 }
+async function fontsListed() {
+  renderFonts(fontNow);
+  if (await faces[fontNow] === null && pcFonts[fontNow]) { delete faces[fontNow]; drawThumb(); }       // another of its faces may be there
+}
 async function moreFonts() {
-  thNote('');
-  if (await listPcFonts(true)) { renderFonts(fontNow); status('Your fonts are in the Font list'); }
+  thNote("Listing this PC's fonts…");
+  if (await listPcFonts(true)) { thNote(''); await fontsListed(); status('Your fonts are in the Font list'); }
 }
 async function pickFont() {
   const f = $('th-font').value;
@@ -1803,7 +1832,7 @@ function loadFace(family) {
 }
 function editThumb(wait = 400) {
   drawThumb();
-  editThumb.unsent = true;
+  editThumb.unsent = true; upTyped++;
   clearTimeout(editThumb.t); editThumb.t = setTimeout(sendThumb, wait);
 }
 let framePick;                    // picked on the strip and not sent yet: {moment, t}, or null for the suggested frame
@@ -1989,9 +2018,9 @@ function saveStyle() {      // one at a time, in order
   return stBusy = stBusy.then(async () => {
     let r, res;
     try {
-      r = await req('api/style_changes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({changes, phone_changes: S.phone_changes}), keepalive: true});
+      r = await req('api/style_changes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({seen: S.changes, changes}), keepalive: true});
       res = await r.json();
-      if (res.phone) { stTimer = null; takePhones(PHONE_WAS_FIRST); return; }
+      if (r.status === 409 && res.changed) { stTimer = null; notSaved(res); return; }
     } catch (e) { r = {ok: false}; res = {error: 'Could not save: is bf6-shorts still running?'}; }
     if (seq !== stSeq) return;      // a newer edit is on its way
     stErr = r.ok ? '' : res.error || 'Could not save the style';
@@ -2007,7 +2036,7 @@ function saveStyle() {      // one at a time, in order
 }
 window.addEventListener('pagehide', () => {
   if (deleted) return;
-  if (stTimer) leaveWith('api/style_changes', {changes: own.changes, phone_changes: S.phone_changes});
+  if (stTimer) leaveWith('api/style_changes', {seen: S.changes, changes: own.changes});
   flushStyle();
 });
 function resetSettings(paths) {

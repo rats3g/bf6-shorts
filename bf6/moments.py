@@ -12,7 +12,7 @@ from bisect import bisect_right
 
 from . import kills as K
 from .inventory import load_clips
-from .util import KILLS_CSV, MOMENTS_CSV, WORK, locked, log, read_csv, write_csv
+from .util import MOMENTS_CSV, WORK, locked, log, read_csv, write_csv
 
 FIELDS = ["id", "clip", "recorded_at", "start", "end", "kills", "label", "weapons", "min_confidence",
           "thumbnail", "preview", "kill_times", "preview_start", "preview_end", "clip_name", "streak", "streak_id"]
@@ -129,9 +129,13 @@ def run_moments(cfg: dict):
 
 
 def used_weapons() -> list[str]:
-    """The weapons in kills.csv, the most used first."""
+    """The weapons in kills.csv, the most used first. None from one that can't be read: only a list to pick from."""
     seen: dict[str, int] = {}
-    for r in read_csv(KILLS_CSV):
+    try:
+        rows = K.read()
+    except SystemExit:
+        rows = []
+    for r in rows:
         w = (r.get("weapon") or "").strip()
         if w and w.lower() not in NOT_KILLS and w != "unknown":
             seen[w] = seen.get(w, 0) + 1

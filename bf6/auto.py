@@ -39,7 +39,7 @@ from .backup import SHORT_HAND
 from .inventory import load_clips
 from .presets import Invalid
 from .util import (AUTOMATIONS_JSON, CLIPS_JSON, DATA_LOCK, KILLS_CSV, MOMENTS_CSV, RECIPES, ROOT, SHORTS, WORK, atomic_write_json,
-                   load_config, log, parse_dt, read_csv, read_json)
+                   load_config, log, parse_dt, read_json)
 
 STATE_JSON = WORK / "automations.json"
 SHORT_JSON = "auto.json"         # in the folder of a short an automation made
@@ -52,6 +52,7 @@ ORDERS = {"best_last": "Best last", "best_first": "Best first", "hook": "Second 
           "time": "As they happened"}
 FEW = {"nothing": "Make nothing", "save": "Save them up for the next session, until there is enough"}
 LIMITS = {"length": (5, 180), "clips": (1, 20)}      # what "at least" and "at most" can be
+LEAST_MAX = {"length": 170, "clips": 20}             # "at least": whole clips never fill the last seconds up to LONGEST
 DEFAULTS = {"on": True, "recipe": "", "style": "", "by": "length", "length": [30, 180], "clips": [1, 1],
             "order": "best_last", "few": "nothing", "reuse": False}
 # What the list holds, switched off, until you change something in it: automations.json is made then.
@@ -106,7 +107,7 @@ def check(data: dict) -> dict:
             raise Invalid("At least and at most must be whole numbers") from None
         if not lo <= least <= most <= hi:
             raise Invalid(f"At least and at most must be from {lo} to {hi}, and at most not less than at least")
-        a[key] = [least, most]
+        a[key] = [min(least, LEAST_MAX[key]), most]
     return {"name": name, **a, "on": a["on"] is True, "reuse": a["reuse"] is True}
 
 
@@ -174,7 +175,7 @@ class Library:
     def __init__(self):
         with DATA_LOCK:          # of one moment, also while an analysis writes them
             self.moments, self.clips = M.load(), load_clips()
-            self.deaths, self.kills = DT.by_clip(), read_csv(KILLS_CSV)
+            self.deaths, self.kills = DT.by_clip(), K.read()
         self.by_id = M.with_streaks(self.moments)
         self.sessions = sessions(self.moments, self.clips)
         self._extras: dict[str, float] = {}
@@ -346,6 +347,7 @@ def pick(auto: dict, moments: list[dict], used: set[str], lib: Library) -> dict:
     more = f" ({taken} more {'is' if taken == 1 else 'are'} in another short)" if taken else ""
     extra, clips = lib.extras(style), auto["by"] == "clips"
     least, most = auto[auto["by"]]
+    least = min(least, LEAST_MAX[auto["by"]])        # (one saved before there was a limit)
     longest = LONGEST if clips else min(most, LONGEST)
     ends = {m["id"]: R.default_in_out(recipe, m, lib.clips, lib.deaths) for u in free for m in u}
 
@@ -729,6 +731,6 @@ def listing() -> dict:
     except SystemExit as e:
         problem = str(e.code)
     own_dates = [r["name"] for r in R.recipes() if r["recorded"]]
-    return {"automations": autos, "problem": problem, "defaults": DEFAULTS, "orders": ORDERS, "few": FEW, "limits": LIMITS,
+    return {"automations": autos, "problem": problem, "defaults": DEFAULTS, "orders": ORDERS, "few": FEW, "limits": LIMITS, "least_max": LEAST_MAX,
             "recipes": [{k: r[k] for k in ("name", "about", "style", "kills_min", "streak_min", "weapons")} for r in R.recipes()],
             "styles": R.styles(), "own_dates": own_dates, "name_max": NAME_MAX}

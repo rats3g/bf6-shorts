@@ -34,7 +34,7 @@ from pathlib import Path
 
 import yaml
 
-from .util import APP, CMD, CONFIG, FROZEN, atomic_write_json, log, read_json
+from .util import APP, CMD, CONFIG, FROZEN, atomic_write_json, log, read_json, read_made
 
 REPO = "rats3g/bf6-shorts"
 # BF6_UPDATE_API points the updater at another "latest release" JSON (for testing updates).
@@ -124,7 +124,7 @@ def _checks_enabled() -> bool:
 
 def cached_latest() -> dict | None:
     """The newest release, asking GitHub at most once a day; None when that fails."""
-    saved = read_json(CHECK_FILE, {}) or {}
+    saved = read_made(CHECK_FILE, {}) or {}
     if time.time() - saved.get("checked", 0) < CHECK_EVERY:
         return saved if saved.get("tag") else None
     try:
@@ -140,7 +140,7 @@ def cached_latest() -> dict | None:
 def check_now() -> dict:
     """The newest release, asking GitHub however recent the last check was. Raises when that fails."""
     info = latest()
-    atomic_write_json(CHECK_FILE, {**(read_json(CHECK_FILE, {}) or {}), **info, "checked": time.time()})
+    atomic_write_json(CHECK_FILE, {**(read_made(CHECK_FILE, {}) or {}), **info, "checked": time.time()})
     return info
 
 
@@ -174,7 +174,7 @@ def startup(argv: list[str], ask: bool) -> int | None:
     if not info or not newer(info["tag"], current()):
         return None
     log(f"bf6-shorts {info['tag']} is available (you have {current()}).")
-    saved = read_json(CHECK_FILE, {}) or {}
+    saved = read_made(CHECK_FILE, {}) or {}
     if not ask or (saved.get("declined") == info["tag"] and time.time() - saved.get("declined_at", 0) < CHECK_EVERY):
         log(f"Run  {CMD} update  to install it. Your data is kept.\n")
         return None

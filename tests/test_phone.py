@@ -64,7 +64,7 @@ def access(server, monkeypatch):  # noqa: F811
     monkeypatch.setattr(PH, "addresses", lambda: ["127.0.0.1"])
     monkeypatch.setattr(PH, "HOME_NETS", [ipaddress.ip_network("127.0.0.0/8")])
     monkeypatch.setattr(PH, "PORT", free_port())
-    monkeypatch.setattr(RV, "_phone_changes", {})
+    monkeypatch.setattr(RV, "_changes", {})
     ph = PH.Phone(build=H.start_build, cancel=lambda n: H.JOBS.stop_build(n), job=H._build_of, rename=H.rename_short)
     monkeypatch.setattr(H, "PHONE", ph)
     (ROOT / "work" / "thumbs").mkdir(parents=True, exist_ok=True)
@@ -395,7 +395,7 @@ def test_a_star_is_the_pcs(access, phone):
     assert ST.load() == ["c1_4000"]
     now = call(access + "short/a/api/build")[1]
     assert now["phone_stars"] > page["phone_stars"]                                    # an open review page shows it,
-    assert call(access + "short/a/api/cutlist", {"items": [], "phone_changes": page["phone_changes"]})[0] == 200      # and can go on
+    assert call(access + "short/a/api/cutlist", {"items": [], "seen": page["changes"]})[0] == 200      # and can go on
     phone.json("/api/skip", {"name": "a", "id": "c1_4000"})
     assert ST.load() == ["c1_4000"]
     assert phone.json("/api/star", {"name": "a", "id": "c1_4000", "on": False})[0] == 200 and ST.load() == []
@@ -464,12 +464,12 @@ def test_what_the_pc_changed_meanwhile_stays(access, phone):
 def test_a_review_page_left_open_does_not_undo_what_the_phone_did(access, phone):
     page = call(access + "short/a/api/state")[1]
     phone.json("/api/accept", {"name": "a", "id": "c1_1000"})
-    old = {"items": [], "phone_changes": page["phone_changes"]}
+    old = {"items": [], "seen": page["changes"]}
     st, got = call(access + "short/a/api/cutlist", old)
     assert st == 409 and "phone" in got["error"] and ids() == ["c1_1000"]
-    now = call(access + "short/a/api/build")[1]["phone_changes"]
-    assert now > page["phone_changes"]
-    assert call(access + "short/a/api/cutlist", {"items": [], "phone_changes": now})[0] == 200 and ids() == []
+    now = call(access + "short/a/api/build")[1]["changed"]
+    assert now > page["changes"]
+    assert call(access + "short/a/api/cutlist", {"items": [], "seen": now})[0] == 200 and ids() == []
 
 
 def test_the_text_and_the_video_to_save(phone):
@@ -496,7 +496,7 @@ def test_changing_the_title_and_description(access, phone):
     assert call(access + "short/a/api/upload")[1]["title"] == "My title"
     now = call(access + "short/a/api/build")[1]
     assert now["phone_texts"] > page["phone_texts"]                          # an open review page shows it,
-    assert call(access + "short/a/api/cutlist", {"items": [], "phone_changes": 0})[0] == 200         # and can go on
+    assert call(access + "short/a/api/cutlist", {"items": [], "seen": 0})[0] == 200         # and can go on
     R.save_cutlist("a", [cut("c2_1000")])
     phone.json("/api/text", {"name": "a", "description": ""})                # emptied is a change too
     got = phone.json("/api/text", {"name": "a", "again": "title"})[1]

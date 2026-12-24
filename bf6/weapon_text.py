@@ -23,7 +23,7 @@ from rapidfuzz import fuzz
 from . import kills as K
 from .moments import NOT_KILLS
 from .ocr import ocr_line, prep_text
-from .util import KILLS_CSV, read_csv
+from .util import KILLS_CSV
 
 # "[...]" as Tesseract reads it: brackets sometimes come out as ( ) or { }, and an opening
 # bracket at the very start sometimes as E, I, l or |.
@@ -115,7 +115,7 @@ def known() -> Known:
     sig = (st.st_mtime_ns, st.st_size, st.st_ino)
     got = _known
     if got[0] != sig:
-        got = _known = (sig, Known(read_csv(KILLS_CSV)))
+        got = _known = (sig, Known(K.read()))
     return got[1]
 
 

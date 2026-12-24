@@ -26,7 +26,7 @@ import numpy as np
 from rapidfuzz import fuzz
 
 from .ocr import ocr_words, prep_text
-from .util import ASSETS, CMD, WORK, Stopped, atomic_imwrite, atomic_write_json, imread, log, read_json, working
+from .util import ASSETS, CMD, WORK, Stopped, atomic_imwrite, atomic_write_json, imread, log, read_made, working
 
 BUILT = WORK / "names"
 BUILT_JSON = BUILT / "names.json"
@@ -408,7 +408,7 @@ def ensure(cfg: dict, clips: dict, todo: list[str], rebuild: bool = False) -> bo
     player = cfg.get("player_name") or ""
     if not player:
         raise SystemExit("Set player_name in config.yaml (your name as shown in the kill feed), or on the home page.")
-    status = read_json(BUILT_JSON, {}) or {}
+    status = read_made(BUILT_JSON, {}) or {}
     have = available(player)
     keys = sorted({_key(clips[c]) for c in todo if _key(clips[c])})
     for key in keys:

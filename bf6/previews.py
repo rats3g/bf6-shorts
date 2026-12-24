@@ -14,7 +14,7 @@ from .detect import snapshot
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
-from .util import ROOT, SHORTS, Progress, as_here, atomic_write_text, find_tool, log, read_csv, run, wait_while_paused
+from .util import ROOT, SHORTS, Progress, as_here, atomic_write_text, find_tool, log, making, read_csv, run, wait_while_paused
 
 PREVIEW_HEIGHT = 360
 
@@ -22,18 +22,17 @@ PREVIEW_HEIGHT = 360
 def make_preview(src: str, a: float, b: float, out, hwaccel: str = "auto", tracks: list[int] | None = None):
     """`tracks`: audio tracks (1-based) to mix, for a recording with several; default: the first."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.stem + ".part.mp4")
     base = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin"]
     amap = ["-filter_complex", A.mix_filter(tracks), "-map", "0:v:0", "-map", "[a]"] if tracks and tracks != [1] else []
     tail = ["-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", src, *amap,
             "-vf", f"scale=-2:{PREVIEW_HEIGHT}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30",
-            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", tmp]
+            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart"]
     modes = ["cuda", None] if hwaccel in ("auto", "cuda") else [None]
     last = None
     for mode in modes:
         try:
-            run(base + (["-hwaccel", mode] if mode else []) + tail)
-            tmp.replace(out)
+            with making(out) as tmp:
+                run([*base, *(["-hwaccel", mode] if mode else []), *tail, tmp])
             return
         except RuntimeError as e:
             last = e
@@ -89,8 +88,14 @@ def ensure(m: dict, cfg: dict, clips: dict | None = None):
 
 
 def in_cut_lists() -> set[str]:
-    """Moment ids that some short's cut list uses."""
-    return {r["moment_id"] for f in SHORTS.glob("*/cutlist.csv") for r in read_csv(f)} if SHORTS.exists() else set()
+    """Moment ids that some short's cut list uses (those that can be read)."""
+    out: set[str] = set()
+    for f in SHORTS.glob("*/cutlist.csv") if SHORTS.exists() else []:
+        try:
+            out |= {r["moment_id"] for r in read_csv(f, "moment_id")}
+        except (OSError, ValueError) as e:
+            log(f"  {f.parent.name}'s cut list can't be read: {e}")
+    return out
 
 
 def run_previews(cfg: dict, workers: int = 3):

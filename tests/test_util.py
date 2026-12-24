@@ -2,11 +2,13 @@ import os
 import sys
 import threading
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from bf6 import util
 from bf6.util import Progress, fmt_duration, fmt_time, parse_dt, parse_since
+from conftest import delete
 
 
 def test_parse_since():
@@ -164,3 +166,117 @@ def test_a_missing_tool_is_named(monkeypatch, tmp_path):
     (tmp_path / "ffmpeg").mkdir()
     (tmp_path / "ffmpeg" / "ffprobe.exe").write_text("")
     assert util.find_tool("ffprobe") == str(tmp_path / "ffmpeg" / "ffprobe.exe")            # the release's own first
+
+
+@pytest.mark.parametrize("read, text, got", [(util.read_json, '{"a": 1}', {"a": 1}), (util.read_csv, "a,b\n1,2\n", [{"a": "1", "b": "2"}])])
+def test_a_file_windows_refuses_for_a_moment_is_read_all_the_same(tmp_path, monkeypatch, read, text, got):
+    """It does just while the file is replaced: the page that asked for it then got an error."""
+    f = tmp_path / "data"
+    f.write_text(text, encoding="utf-8")
+    refusals = [PermissionError(13, "Permission denied")] * 2
+    real = open
+
+    def busy(*args, **kw):
+        if refusals:
+            raise refusals.pop()
+        return real(*args, **kw)
+    monkeypatch.setattr("builtins.open", busy)
+    monkeypatch.setattr("io.open", busy)            # (pathlib's)
+    assert read(f) == got
+
+
+def test_a_json_file_saved_by_notepad_is_read(tmp_path):
+    f = tmp_path / "data.json"
+    f.write_bytes(b"\xef\xbb\xbf" + b'{"a": 1}')
+    assert util.read_json(f) == {"a": 1}
+
+
+def test_a_file_can_be_read_while_it_is_replaced(tmp_path):
+    f, stop, wrong = tmp_path / "data.json", threading.Event(), []
+    util.atomic_write_json(f, {"n": 0})
+
+    def write():
+        n = 0
+        while not stop.is_set():
+            n += 1
+            util.atomic_write_json(f, {"n": n})
+    writer = threading.Thread(target=write)
+    writer.start()
+    try:
+        for _ in range(1500):
+            try:
+                assert util.read_json(f)["n"] >= 0
+            except Exception as e:
+                wrong.append(e)
+    finally:
+        stop.set()
+        writer.join()
+    assert wrong == []
+
+
+@pytest.mark.parametrize("value, low", [(0.6, 0.6), ("0.5", 0.5), ("high", 0.7), ([1], 0.7)])
+def test_low_confidence_that_is_no_number_is_the_usual_one(value, low):
+    assert util.low_confidence({"low_confidence": value}) == low
+
+
+def test_two_that_make_one_file_dont_write_in_each_others(tmp_path):
+    """The one that was left behind (the tool was stopped dead, its ffmpeg goes on) and the one that makes it again."""
+    f = tmp_path / "cut.mp4"
+    left = util.part_file(f)
+    with open(left, "wb") as old:
+        old.write(b"half")
+        with util.making(f) as tmp:
+            assert tmp != left and tmp.suffix == ".mp4" and tmp.name.startswith("cut.part.")
+            tmp.write_bytes(b"whole")
+        old.write(b" and the rest, written later")
+    assert f.read_bytes() == b"whole"
+    with pytest.raises(ValueError), util.making(f) as tmp:
+        tmp.write_bytes(b"not finished")
+        raise ValueError
+    assert f.read_bytes() == b"whole" and sorted(p.name for p in tmp_path.iterdir()) == sorted([left.name, "cut.mp4"])
+
+
+@pytest.mark.parametrize("damage", [b"\0" * 20, b"\xff\xfe\xfd", b'{"half": [1, 2', b""])
+def test_a_damaged_file_the_tool_made_counts_as_none(tmp_path, damage):
+    f = tmp_path / "home.json"
+    assert util.read_made(f, {}) == {}
+    f.write_bytes(damage)
+    assert util.read_made(f, {}) == {} and util.read_made(f) is None
+    with pytest.raises(ValueError):
+        util.read_json(f)
+    f.write_text('{"a": 1}', encoding="utf-8")
+    assert util.read_made(f, {}) == {"a": 1}
+
+
+def test_a_file_that_is_open_is_only_kept_when_its_name_says_whats_in_it(tmp_path, monkeypatch):
+    """A preview made again, which the browser has open (Windows): not to be taken for the new one."""
+    f = tmp_path / "x.mp4"
+    f.write_bytes(b"old")
+
+    def is_open(src, dst, wait=3.0):
+        raise PermissionError(13, "in use")
+    monkeypatch.setattr(util, "replace_file", is_open)
+    with util.making(f, by_content=True) as tmp:
+        tmp.write_bytes(b"old")
+    with pytest.raises(PermissionError), util.making(f) as tmp:
+        tmp.write_bytes(b"new")
+    assert [p.name for p in tmp_path.iterdir()] == ["x.mp4"]
+    f.unlink()
+    with pytest.raises(PermissionError), util.making(f, by_content=True) as tmp:
+        tmp.write_bytes(b"new")
+
+
+def test_the_tests_wait_to_delete_a_file_that_is_open(tmp_path, monkeypatch):
+    """Windows' virus scanner had a file open that a test had just written: its cleanup failed."""
+    f, real, tries = tmp_path / "config.yaml", Path.unlink, []
+    f.write_text("x", encoding="utf-8")
+
+    def unlink(self, missing_ok=False):
+        tries.append(self)
+        if len(tries) < 3:
+            raise PermissionError(13, "in use")
+        real(self, missing_ok)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    delete(f)
+    delete(f)                     # gone already
+    assert len(tries) == 4 and not f.exists()

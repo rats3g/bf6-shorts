@@ -13,6 +13,7 @@ import pytest
 
 from bf6 import weapons as W
 from bf6.util import ROOT
+from conftest import delete
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -64,7 +65,7 @@ def library():
     def clean():
         for p in ("work", "icons"):
             shutil.rmtree(ROOT / p, ignore_errors=True)
-        (ROOT / "kills.csv").unlink(missing_ok=True)
+        delete(ROOT / "kills.csv")
     clean()
     yield ROOT
     clean()

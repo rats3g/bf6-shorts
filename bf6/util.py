@@ -8,11 +8,13 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -31,6 +33,7 @@ CLIPS_JSON = ROOT / "clips.json"
 KILLS_CSV = ROOT / "kills.csv"
 DEATHS_CSV = ROOT / "deaths.csv"
 MOMENTS_CSV = ROOT / "moments.csv"
+MEND = "Correct it, or go back to a backup on the Disk use page."      # what to do about a damaged one of these
 STARS_TXT = ROOT / "stars.txt"
 AUTOMATIONS_JSON = ROOT / "automations.json"
 ICONS = ROOT / "icons"
@@ -105,6 +108,8 @@ def load_config() -> dict:
             log(f"Created {CONFIG.name} with clip_sources: [clips/]")
     text = CONFIG.read_text(encoding="utf-8")
     data = yaml.safe_load(text) or {}
+    if not isinstance(data, dict):
+        raise ValueError("not a list of settings")
     cfg = dict(DEFAULTS)
     cfg.update({k: v for k, v in data.items() if v is not None})
     if not isinstance(cfg["player_name"], str):     # 12345 is a number to YAML, 007 is 7 and No is false
@@ -113,6 +118,14 @@ def load_config() -> dict:
         if isinstance(cfg.get(k), str):
             cfg[k] = [cfg[k]]
     return cfg
+
+
+def low_confidence(cfg: dict) -> float:
+    """Below this a weapon name is worth a look; the usual one when config.yaml has no number there."""
+    try:
+        return float(cfg.get("low_confidence", DEFAULTS["low_confidence"]))
+    except (TypeError, ValueError):
+        return DEFAULTS["low_confidence"]
 
 
 # ---------------------------------------------------------------- atomic IO
@@ -127,6 +140,31 @@ def replace_file(src: Path, dst: Path, wait: float = 3.0):
             if time.monotonic() >= end:
                 raise
             time.sleep(0.05)
+
+
+def part_file(path: Path) -> Path:
+    """What a program writes that is `path` once it's done. Each time another name: ffmpeg goes on when the tool was
+    stopped dead (or `build` runs next to the home page), and two of them in one file leave a damaged one."""
+    return path.with_name(f"{path.stem}.part.{secrets.token_hex(4)}{path.suffix}")
+
+
+@contextmanager
+def making(path: Path, by_content: bool = False):
+    """The part_file to write `path` to (`with`): it becomes `path` at the end, or is deleted after an error.
+    by_content: the name says what's in it, so one that someone else made meanwhile, and has open, will do."""
+    tmp = part_file(path)
+    try:
+        yield tmp
+        try:
+            replace_file(tmp, path)
+        except PermissionError:
+            if not (by_content and path.exists()):
+                raise
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:                  # (Windows: still open) Disk use offers to clean it up
+            pass
 
 
 def atomic_write_bytes(path: Path, data: bytes):
@@ -169,19 +207,56 @@ def recycle(path: Path):
         raise OSError(f"Couldn't move {path.name} to the Recycle Bin (error {err:#x}); is a file in it open?")
 
 
+def read_file(path: Path, encoding: str = "utf-8", wait: float = 2.0) -> str:
+    """A text file, trying for a moment: Windows refuses to open one just while it is replaced (replace_file)."""
+    return _read_bytes(path, wait).decode(encoding)
+
+
+def _read_bytes(path: Path, wait: float = 2.0) -> bytes:
+    end = time.monotonic() + wait
+    while True:
+        try:
+            with open(path, "rb") as f:
+                return f.read()
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.02)
+
+
 def read_json(path: Path, default=None):
     path = Path(path)
     if not path.exists():
         return default
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(read_file(path, "utf-8-sig"))         # (Notepad may have put a mark in front)
 
 
-def read_csv(path: Path) -> list[dict]:
+def read_made(path: Path, default=None):
+    """read_json for a file that the tool made and can do without: a damaged one counts as none, and is made again."""
+    try:
+        return read_json(path, default)
+    except ValueError:         # (no JSON, no UTF-8)
+        return default
+
+
+def read_csv(path: Path, needs: str = "") -> list[dict]:
+    """The rows of a CSV file, also as Excel saves one: with ; or tabs, as "Unicode text" (UTF-16) or in
+    Windows' own code page, and with empty rows (left out). A ValueError when it has no column `needs`: a
+    damaged file isn't an empty one."""
     path = Path(path)
     if not path.exists():
         return []
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        return list(csv.DictReader(f))
+    data = _read_bytes(path)
+    try:
+        text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("mbcs" if sys.platform == "win32" else "cp1252", errors="replace")
+    head = text.partition("\n")[0]
+    sep = next((c for c in ",;\t" if c in head), ",")
+    rows = csv.DictReader(io.StringIO(text, newline=""), delimiter=sep)
+    if needs and needs not in (rows.fieldnames or []):
+        raise ValueError(f"it has no {needs} column")
+    return [r for r in rows if any(any(v) if isinstance(v, list) else v for v in r.values())]      # (a list: cells beyond the header)
 
 
 def write_csv(path: Path, rows: list[dict], fields: list[str]):
@@ -414,6 +489,12 @@ def parse_dt(s) -> datetime:
         except ValueError:
             pass
     return _local(datetime.fromisoformat(s))
+
+
+def parse_end(s) -> datetime:
+    """parse_dt for the end of a range: a day without a time is all of that day."""
+    t = parse_dt(s)
+    return t.replace(hour=23, minute=59, second=59) if re.fullmatch(r"\d+[-/]\d+[-/]\d+", str(s).strip()) else t
 
 
 def _local(t: datetime) -> datetime:

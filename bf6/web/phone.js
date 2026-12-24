@@ -350,7 +350,7 @@ $('star').onclick = e => {
 
 function decide(yes) {
   const m = now;
-  if (!m || onTheirWay.has(m.id)) return;
+  if (!m || card.className === 'away' || onTheirWay.has(m.id)) return;       // the card still shows the one just decided
   onTheirWay.add(m.id);
   // The next one shows at once; the PC hears of it meanwhile.
   S.moments = S.moments.filter(x => x.id !== m.id);
