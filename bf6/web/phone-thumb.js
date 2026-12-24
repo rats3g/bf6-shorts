@@ -8,6 +8,7 @@ let T = null, thImg = null, thTimer = null;       // T: what the PC said last, o
 const thValue = k => ['size', 'opacity'].includes(k) ? +TH[k].value : TH[k].value;
 const thLook = () => ({...T.look, ...thEdits[T.name]});
 const thHas = f => T.fonts.includes(f);
+const thPicked = name => !!thEdits[name] && 'frame' in thEdits[name];      // a frame that the PC doesn't have yet
 
 const noFrame = () => { thImg = null; $('th-save').disabled = true; };        // until it's here: nothing to save
 function loadThumb() {
@@ -28,7 +29,8 @@ async function takeThumb(name, got) {
   if (menu !== takeThumb.menu) $('th-font').innerHTML = takeThumb.menu = menu;         // not under an open list
   for (const k in TH) if (String(TH[k].value) !== String(look[k])) TH[k].value = look[k];
   $('th-body').hidden = !T.frame;
-  $('th-from').textContent = T.frame ? "The biggest moment's last kill" : 'No frame for a thumbnail: the clips are missing.';
+  $('th-from').textContent = T.frame ? (T.frames && T.frames.own ? 'The frame you picked' : "The biggest moment's last kill") : 'No frame for a thumbnail: the clips are missing.';
+  if (!thPicked(name)) thStrip.show(T.frames, T.strip);               // else it's being dragged
   if (T.frame && (T.frame !== frame || !thImg)) {
     const img = new Image(), at = T.frame;
     noFrame(); thChanged();
@@ -42,7 +44,7 @@ async function takeThumb(name, got) {
 const thFace = () => Thumb.included(thHas(thLook().font) ? thLook().font : T.fonts[0]);
 async function drawThumb() {
   const t = T, img = thImg;
-  $('th-save').disabled = !img;
+  $('th-save').disabled = !img || !t || thPicked(t.name);
   if (!t || !img) return;
   const font = thLook().font;
   $('th-note').textContent = thHas(font) ? '' : `${font} is a font of your PC. Here the thumbnail is made in ${t.fonts[0]}.`;
@@ -53,13 +55,15 @@ async function drawThumb() {
 }
 // A picture made before is an old one now.
 function thChanged() { $('th-made').hidden = true; $('th-pic').removeAttribute('src'); }
-for (const k in TH) TH[k].oninput = () => {
+function thEdit(k, value, wait) {
   if (!T) return;
-  (thEdits[T.name] = thEdits[T.name] || {})[k] = thValue(k);
+  (thEdits[T.name] = thEdits[T.name] || {})[k] = value;
   $('th-says').textContent = '';
   thChanged(); drawThumb();
-  clearTimeout(thTimer); thTimer = setTimeout(sendThumb, 600);
-};
+  clearTimeout(thTimer); thTimer = setTimeout(sendThumb, wait);
+}
+for (const k in TH) TH[k].oninput = () => thEdit(k, thValue(k), 600);
+const thStrip = Thumb.strip($('th-frames'), f => thEdit('frame', f, 200));
 // phone.js' sendTexts calls it too: on the way to another page or short, and once the PC answers again.
 function sendThumb() {
   clearTimeout(thTimer);
@@ -72,7 +76,7 @@ function sendThumb() {
       if (thEdits[name] && !Object.keys(thEdits[name]).length) delete thEdits[name];
     };
     sent.then(t => { kept(); if (shown === name) { $('th-says').textContent = 'Saved'; takeThumb(name, t); } }, e => {
-      if (e.said) kept();                    // the PC refused it: sending it again changes nothing
+      if (e.said) { kept(); if ('frame' in body && shown === name) loadThumb(); }       // the PC refused it: sending it again changes nothing
       if (shown === name) $('th-says').textContent = 'Not saved yet';
       problem(e); again();
     });
@@ -104,5 +108,5 @@ $('th-save').onclick = async () => {
     $('th-made').hidden = false;
     $('th-made').scrollIntoView({behavior: 'smooth', block: 'nearest'});
   } catch (e) { problem({said: true, message: 'The thumbnail could not be made on this phone. The PC can make it too.'}); }
-  finally { b.disabled = !thImg; }
+  finally { b.disabled = !thImg || !T || thPicked(T.name); }
 };

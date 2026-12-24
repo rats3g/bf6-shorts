@@ -390,8 +390,8 @@ later on, is still tried again by every analysis.
 
 ## Picked (2026-12-24)
 
-The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). None is built yet. Size, complexity and
-risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
+The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). P36 was asked for later that day, and is
+the only one built so far. Size, complexity and risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
 are the 24 regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Times were measured on a 4-core cloud machine, on test patterns.
 
 **P34. Leave out the quiet parts.** A button in the cut editor takes out what is more than 1 s after a kill and 1.5 s before the
@@ -516,11 +516,18 @@ footage need none. So no cloning of other people's voices, and a line about it i
 (only when a cut has a voice), `presets.py`, `web/style.js`, `review.html`, `disk.py`. **Size** L; M once P45 is there. **Complexity** medium.
 **Risk** low: an option, off by default. **Value** medium: to tell a story without speaking, or without a microphone.
 
+- ~~**P36. Pick the thumbnail's frame.**~~ Done 2026-12-24 (`upload.own_frame`, `frames_view` and `strip`; `Thumb.strip` in
+  `web/thumb.js`, for the PC and the phone): a strip of the short under the thumbnail, the kills marked, to drag along. It was always
+  0.3 s after the biggest moment's last kill. Kept in `thumbnail.json` as a moment and a time in its clip, so moving, trimming and
+  building again keep the frame. Tested in Chrome, also at phone sizes; not yet on a real phone. Not done: frames of an intro or outro.
+
+  ![The strip on the PC and on the phone](docs/ideas/pick-the-thumbnail-frame.jpg)
+
 ### Left out for now
 
 Proposed with the ones above and not picked, but not turned down either. What was measured for each, and the pictures: `git show e958b30`.
 
-- **P35** Make it fit: trim all cuts at once to 3:00 or 1:00. **P36** Pick the thumbnail's frame. **P37** Undo every change to the cut list.
+- **P35** Make it fit: trim all cuts at once to 3:00 or 1:00. **P37** Undo every change to the cut list.
 - **P38** A short from the last session. **P39** Music: where it starts, and hear it before building. **P40** Your own lines under every description.
 - **P43** Slow motion on the last kill. **P44** Save one moment to share. **P46** A moment without a kill. **P47** Put the cut list in order.
 - **P50** HDR recordings in the right colors.
