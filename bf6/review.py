@@ -306,10 +306,10 @@ def not_posted(name: str):
         R.not_posted(name)
 
 
-def sequel(name: str) -> tuple[str, int]:
+def sequel(name: str, keep_look: bool = False) -> tuple[str, int]:
     """shorts.sequel, not while a change to a short is being saved."""
     with _lock:
-        return R.sequel(name)
+        return R.sequel(name, keep_look)
 
 
 def serve(name: str, port: int = 8765, open_browser: bool = True):

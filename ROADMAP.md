@@ -366,6 +366,9 @@ later on, is still tried again by every analysis.
   The title and description under the built video can be changed there too, one at a time back to the suggested
   one (`phone.set_text`, the same `upload.json` as on the PC). Tags are only on the PC.
   The card you pick from also shows and sets the star, and says "streak of 7" and "posted in friday".
+  *Sequel* there too, under the built video and by holding a short in the list (`phone.sequel`). It keeps the short's look,
+  other than on the PC: a look made on a phone is only in that short. `shorts.sequels` finds a short's sequels
+  by the first line of their `used.txt`, so the phone offers *Open friday 2* before starting another.
   Tested in Chrome at common phone sizes; not yet on a real iPhone or Android phone.
   Not done: https (the phone's own share sheet needs it, and it would stop listening in); a review of whole
   streaks, filters (also of stars) and sort on the phone; trimming; *Cancel* for a running

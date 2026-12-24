@@ -195,6 +195,8 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 - **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
   to tap on yours) and copy the title and description. Tap either to change it: that is kept with the short, also
   after a new build, and *Use the suggested title* (or *description*) goes back. *Change how it looks* opens the look of this short again.
+- **Sequel**, under the built video: a new short from the moments this one left over, as [on the PC](#sequels), but it
+  keeps this short's look. Once there is one, it's *Open friday 2* there. In the list, hold a short for the same.
 
 What you choose on the phone is saved with that short only: your recipes and styles stay as they are. Music, an
 intro, an outro and a watermark picture are files on the PC, so they're picked there. If the style has one, the
@@ -624,7 +626,8 @@ changes on top of it.
 A recipe often matches many more moments than fit in one short. **Sequel**, on a built short's
 home page card and beside *Build* on its review page, starts another short from the rest: the
 same recipe (time range and weapons too) and the style the short has now, with an empty cut
-list. The short's own *Customize* changes stay with it: the sequel starts from the plain style.
+list. The short's own *Customize* changes stay with it: the sequel starts from the plain style (one
+started on the phone keeps them).
 It's named after the short (`friday 2`, then `friday 3`; *Rename* changes it).
 
 Moments in the first short's cut list are not offered again, nor are those of the shorts before

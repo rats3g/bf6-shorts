@@ -115,6 +115,8 @@ Windows paths and Edge above and below:
   short's folder. A recipe or style is taken by its listed name (`phone._listed`), never by path, and a setting in
   `presets.FILES` is refused: the phone only switches such a file off, and the short's `switched-off.json` keeps
   which one it was. A new style setting that names a file goes in `presets.FILES`.
+- The first line of a sequel's `used.txt` says whose sequel it is: `shorts.sequels` reads it, `shorts.rename` changes it
+  (`USED_ABOUT`). Changing that text loses the link for sequels that exist.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
   (tests/test_keys_page.py compares them).
 - `web/style.js` (the style form of the presets, review and phone pages: no inline handlers, and no global names

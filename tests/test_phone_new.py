@@ -339,3 +339,37 @@ def test_what_was_switched_off_is_in_a_backup():
 def test_settings_one_by_one():
     s = PR.defaults("style")
     assert PR.nested(PR.flat(s)) == s and yaml.safe_dump(s) and PR.flat({"a": {"margin": {"x": 1}}, "b": {}}) == {"a.margin": {"x": 1}, "b": {}}
+
+
+# ---------------------------------------------------------------- a sequel
+def test_a_sequel_keeps_the_look(phone, mine):  # noqa: F811
+    got = look(phone)
+    assert save(phone, got, style="my-style", changes={"title_cards": {"size": 70}})[0] == 200
+    R.save_cutlist("a", [cut("c1_1000")])
+    phone.json("/api/skip", {"name": "a", "id": "c1_4000"})
+    before = files()
+    assert phone.json("/api/make-sequel", {"name": "a"}) == (409, {"error": "Build this short first, then start its sequel"})
+    assert files() == before
+    assert phone.json("/api/short?name=a")[1]["sequels"] == []
+
+    R.video("a").write_bytes(b"mp4")
+    # The short's own music, switched off there: it can be switched on again in the sequel too.
+    R.switched_off_file("a").write_text('{"audio.music": "own.mp3"}', encoding="utf-8")
+    kept = {k: v for k, v in files().items()}
+    assert phone.json("/api/make-sequel", {"name": "a"}) == (200, {"name": "a 2"})
+    assert {k: v for k, v in files().items() if k in kept} == kept                    # the first one stays as it was
+    for f in (R.style_file, R.switched_off_file):
+        assert f("a 2").read_text(encoding="utf-8") == f("a").read_text(encoding="utf-8")
+    now = look(phone, "a%202")
+    assert (now["style"], now["changes"]["title_cards"]["size"]) == ("my-style", 70)
+    s = phone.json("/api/short?name=a%202")[1]
+    assert ([m["id"] for m in s["moments"]], s["cuts"], s["skipped"], s["built"]) == (["c2_1000"], [], 1, None)
+    assert phone.json("/api/short?name=a")[1]["sequels"] == ["a 2"]
+    assert {x["name"]: x["sequels"] for x in phone.json("/api/shorts")[1]["shorts"]} == {"a": ["a 2"], "a 2": []}
+
+
+def test_no_sequel_without_moments_left(phone):  # noqa: F811
+    R.save_cutlist("a", [cut(i) for i in ("c1_1000", "c1_4000", "c2_1000")])
+    R.video("a").write_bytes(b"mp4")
+    st, got = phone.json("/api/make-sequel", {"name": "a"})
+    assert st == 409 and "No moments left" in got["error"] and not R.short_dir("a 2").exists()
