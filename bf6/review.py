@@ -192,7 +192,7 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
     with _mix_lock:
         if not out.exists():
             MIXES.mkdir(parents=True, exist_ok=True)
-            with making(out) as tmp:
+            with making(out, by_content=True) as tmp:
                 run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{a:.3f}", "-to", f"{b:.3f}",
                      "-i", path, "-filter_complex", A.mix_filter(picked), "-map", "[a]", "-vn",
                      "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", tmp])

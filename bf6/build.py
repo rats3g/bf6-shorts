@@ -415,7 +415,7 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
             "-c:v", "libx264", "-preset", str(out.get("preset", "medium")), "-crf", str(out.get("crf", 18)),
             "-pix_fmt", "yuv420p", "-r", str(fps), "-video_track_timescale", str(fps * 1000),
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart"]
-    with making(dst) as tmp:
+    with making(dst, by_content=True) as tmp:
         p = run([*cmd, tmp], cwd=str(ROOT))
         if not has_picture(tmp):        # the recording has nothing there: no error for ffmpeg
             raise CommandFailed([str(c) for c in [*cmd, tmp]], p.returncode, p.stderr.decode("utf-8", "replace") + NO_PICTURE)

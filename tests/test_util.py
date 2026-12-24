@@ -244,3 +244,21 @@ def test_a_damaged_file_the_tool_made_counts_as_none(tmp_path, damage):
         util.read_json(f)
     f.write_text('{"a": 1}', encoding="utf-8")
     assert util.read_made(f, {}) == {"a": 1}
+
+
+def test_a_file_that_is_open_is_only_kept_when_its_name_says_whats_in_it(tmp_path, monkeypatch):
+    """A preview made again, which the browser has open (Windows): not to be taken for the new one."""
+    f = tmp_path / "x.mp4"
+    f.write_bytes(b"old")
+
+    def is_open(src, dst, wait=3.0):
+        raise PermissionError(13, "in use")
+    monkeypatch.setattr(util, "replace_file", is_open)
+    with util.making(f, by_content=True) as tmp:
+        tmp.write_bytes(b"old")
+    with pytest.raises(PermissionError), util.making(f) as tmp:
+        tmp.write_bytes(b"new")
+    assert [p.name for p in tmp_path.iterdir()] == ["x.mp4"]
+    f.unlink()
+    with pytest.raises(PermissionError), util.making(f, by_content=True) as tmp:
+        tmp.write_bytes(b"new")

@@ -149,15 +149,16 @@ def part_file(path: Path) -> Path:
 
 
 @contextmanager
-def making(path: Path):
-    """The part_file to write `path` to (`with`): it becomes `path` at the end, or is deleted after an error."""
+def making(path: Path, by_content: bool = False):
+    """The part_file to write `path` to (`with`): it becomes `path` at the end, or is deleted after an error.
+    by_content: the name says what's in it, so one that someone else made meanwhile, and has open, will do."""
     tmp = part_file(path)
     try:
         yield tmp
         try:
             replace_file(tmp, path)
         except PermissionError:
-            if not path.exists():        # else someone made it meanwhile, and has it open: the same
+            if not (by_content and path.exists()):
                 raise
     finally:
         try:
