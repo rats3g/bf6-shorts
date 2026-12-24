@@ -1158,7 +1158,7 @@ def test_thumbnail_fonts_of_this_pc(page: Page, review):
     expect(font).to_have_value("Roboto")
     expect(font.locator("optgroup")).to_have_count(1)
     font.select_option(label="More fonts from this PC…")
-    expect(font.locator("optgroup")).to_have_count(2)
+    expect(font.locator("optgroup")).to_have_count(2, timeout=30000)      # the browser's own time: seconds on a busy Windows PC
     expect(font).to_have_value("Roboto")                     # nothing picked yet
     # A long font name doesn't push the menu out of the panel.
     font.evaluate("s => s.add(new Option('A font with a very long name '.repeat(5)))")
@@ -1177,7 +1177,7 @@ def test_thumbnail_fonts_of_this_pc(page: Page, review):
     page.evaluate("sessionStorage.asked = 1")
     page.reload()
     expect(font).to_have_value(family)
-    expect(font.locator("optgroup")).to_have_count(2)
+    expect(font.locator("optgroup")).to_have_count(2, timeout=30000)
     expect(note).to_be_hidden()
 
     # A font this PC doesn't have: says so, and stays the short's.
@@ -1185,6 +1185,31 @@ def test_thumbnail_fonts_of_this_pc(page: Page, review):
     page.reload()
     expect(note).to_have_text("Nope Sans isn't on this PC: shown in Roboto.")
     expect(font).to_have_value("Nope Sans")
+
+
+def test_a_browser_that_takes_long_to_list_the_fonts(page: Page, review):
+    """Seconds, on a busy PC: the page says so, and doesn't wait for it with the thumbnail."""
+    with_video(review)
+    page.add_init_script("""
+        window.queryLocalFonts = () => new Promise(go => window.listed = () => go([{family: 'My Own', postscriptName: 'MyOwn-Bold', style: 'Bold'}]));
+        navigator.permissions.query = d => Promise.resolve({state: sessionStorage.asked ? 'granted' : 'prompt'});""")
+    page.goto(review.url + "#video")
+    font, note = page.locator("#thopts").get_by_label("Font"), page.locator("#th-note")
+    expect(font).to_have_value("Roboto")
+    font.select_option(label="More fonts from this PC…")
+    expect(note).to_have_text("Listing this PC's fonts…")
+    page.evaluate("listed()")
+    expect(font.locator("optgroup")).to_have_count(2)
+    expect(note).to_be_hidden()
+
+    page.evaluate("sessionStorage.asked = 1")
+    page.reload()
+    page.wait_for_function("!!window.listed && !!thumbImg")      # the frame is there, the list isn't
+    expect(font).to_have_value("Roboto")
+    expect(font.locator("optgroup")).to_have_count(1)
+    page.evaluate("listed()")
+    expect(font.locator("optgroup")).to_have_count(2)
+    expect(font).to_have_value("Roboto")
 
 
 def test_thumbnail_fonts_refused_or_not_supported(page: Page, review):

@@ -1708,8 +1708,8 @@ async function loadUpload() {
   const T = UP.thumbnail_text;
   for (const k of TH) if (k !== 'font') $('th-' + k).value = T[k];
   if (T.face && !pcFonts[T.font]) pcFonts[T.font] = [T.face];
-  await listPcFonts(false);
   renderFonts(UP.thumbnail_text.font);
+  listPcFonts(false).then(ok => ok && fontsListed());      // not waited for: the browser can take seconds
   const img = new Image();
   img.src = UP.thumbnail;
   try { await img.decode(); } catch (e) { $('upthumbsub').textContent = 'The frame could not be read.'; return; }
@@ -1792,9 +1792,13 @@ async function listPcFonts(ask) {
   }
   return pcListed = true;
 }
+async function fontsListed() {
+  renderFonts(fontNow);
+  if (await faces[fontNow] === null && pcFonts[fontNow]) { delete faces[fontNow]; drawThumb(); }       // another of its faces may be there
+}
 async function moreFonts() {
-  thNote('');
-  if (await listPcFonts(true)) { renderFonts(fontNow); status('Your fonts are in the Font list'); }
+  thNote("Listing this PC's fonts…");
+  if (await listPcFonts(true)) { thNote(''); await fontsListed(); status('Your fonts are in the Font list'); }
 }
 async function pickFont() {
   const f = $('th-font').value;
