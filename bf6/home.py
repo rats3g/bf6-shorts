@@ -827,10 +827,10 @@ def clean_disk() -> dict:
 
 def recycle_recordings(clips) -> dict:
     """Moves recordings to the Recycle Bin, by their clip ids (recordings.move). Not while analysis or a build runs,
-    and with the shorts and data files as they are: nothing can start to need one meanwhile."""
+    and with the shorts, automations and data files held: nothing can start to need one meanwhile."""
     if not isinstance(clips, list) or not clips or not all(isinstance(c, str) for c in clips):
         raise Refused("Send a list of clips")
-    with JOBS.lock:
+    with AU.resting(), JOBS.lock:
         if JOBS.running():
             raise Refused("Wait until analysis and builds have finished")
         with RV.changing():

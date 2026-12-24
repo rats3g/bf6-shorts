@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -317,6 +318,18 @@ def test_not_while_an_analysis_or_a_build_runs(server, jobs, data):  # noqa: F81
         assert call(server + "disk/api/recordings")[1]["busy"] is True and file("none").is_file()
         job.state = "done"
     assert call(server + "disk/api/recycle", {"clips": ["none"]})[1]["moved"][0]["id"] == "none"
+
+
+def test_not_while_an_automation_picks_its_clips(data):
+    """It could take one that is just being moved: it has no job of its own."""
+    f, got = file("none"), []
+    with H.AU.resting():
+        t = threading.Thread(target=lambda: got.append(H.recycle_recordings(["none"])))
+        t.start()
+        t.join(0.5)
+        assert t.is_alive() and f.is_file()
+    t.join(10)
+    assert got[0]["moved"] and not f.exists()
 
 
 def test_put_back_it_is_looked_at_without_starting_the_tool_again(data, monkeypatch):

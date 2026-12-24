@@ -111,6 +111,11 @@ def check(data: dict) -> dict:
     return {"name": name, **a, "on": a["on"] is True, "reuse": a["reuse"] is True}
 
 
+def resting():
+    """Held (`with`) while no automation may run or pick clips. Taken before the jobs' lock: a run takes that one too."""
+    return _lock
+
+
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
