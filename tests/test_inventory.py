@@ -18,6 +18,7 @@ from bf6 import stats as ST
 from bf6.moments import load as load_moments
 from bf6.util import ROOT, WORK, atomic_write_json
 from dev.synthetic import make_clip
+from conftest import delete
 
 
 def names(*sources) -> list[str]:
@@ -44,11 +45,11 @@ def test_patterns_still_work(tmp_path):
 # ---------------------------------------------------------------- clips that can't be read
 @pytest.fixture
 def folder(tmp_path):
-    (ROOT / "clips.json").unlink(missing_ok=True)
+    delete(ROOT / "clips.json")
     d = tmp_path / "clips"
     d.mkdir()
     yield d
-    (ROOT / "clips.json").unlink(missing_ok=True)
+    delete(ROOT / "clips.json")
 
 
 def look(folder) -> dict:

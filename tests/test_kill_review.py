@@ -13,6 +13,7 @@ from bf6 import kills as K
 from bf6 import kill_review as KR
 from bf6 import weapons as W
 from bf6.util import DEFAULTS, ROOT, atomic_imwrite, atomic_write_json
+from conftest import delete
 
 CLIP = "c1"
 
@@ -66,7 +67,7 @@ def lib():
         for p in ("work", "icons"):
             shutil.rmtree(ROOT / p, ignore_errors=True)
         for p in ("kills.csv", "moments.csv", "clips.json", "config.yaml"):
-            (ROOT / p).unlink(missing_ok=True)
+            delete(ROOT / p)
     clean()
     make_lib(ROOT)
     yield key

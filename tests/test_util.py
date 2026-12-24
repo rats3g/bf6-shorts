@@ -2,11 +2,13 @@ import os
 import sys
 import threading
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from bf6 import util
 from bf6.util import Progress, fmt_duration, fmt_time, parse_dt, parse_since
+from conftest import delete
 
 
 def test_parse_since():
@@ -262,3 +264,19 @@ def test_a_file_that_is_open_is_only_kept_when_its_name_says_whats_in_it(tmp_pat
     f.unlink()
     with pytest.raises(PermissionError), util.making(f, by_content=True) as tmp:
         tmp.write_bytes(b"new")
+
+
+def test_the_tests_wait_to_delete_a_file_that_is_open(tmp_path, monkeypatch):
+    """Windows' virus scanner had a file open that a test had just written: its cleanup failed."""
+    f, real, tries = tmp_path / "config.yaml", Path.unlink, []
+    f.write_text("x", encoding="utf-8")
+
+    def unlink(self, missing_ok=False):
+        tries.append(self)
+        if len(tries) < 3:
+            raise PermissionError(13, "in use")
+        real(self, missing_ok)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    delete(f)
+    delete(f)                     # gone already
+    assert len(tries) == 4 and not f.exists()

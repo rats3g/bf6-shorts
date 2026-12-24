@@ -27,7 +27,7 @@ from bf6 import util
 from bf6 import weapons as W
 from bf6.moments import FIELDS as MOMENT_FIELDS
 from bf6.util import DATA_LOCK, Progress, ROOT, atomic_write_json, log, write_csv
-from conftest import REPO, wait_until
+from conftest import REPO, delete, wait_until
 
 DATA = ("shorts", "recipes", "styles", "work", "icons")
 FILES = ("kills.csv", "moments.csv", "clips.json", "config.yaml", "automations.json")
@@ -37,7 +37,7 @@ def clean():
     for p in DATA:
         shutil.rmtree(ROOT / p, ignore_errors=True)
     for p in FILES:
-        (ROOT / p).unlink(missing_ok=True)
+        delete(ROOT / p)
 
 
 def moment(mid: str, clip: str, when: str, kills: int, weapons: str = "M4A1") -> dict:

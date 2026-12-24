@@ -4,6 +4,7 @@ import pytest
 
 from bf6 import shorts as R
 from bf6.util import write_csv
+from conftest import delete
 
 M = {"recorded_at": "2026-12-15T21:00:00", "kills": "3", "min_confidence": "0.80", "weapons": "M4A1; M67",
      "kill_times": "10.00;12.00;15.00", "clip": "c1", "start": "7.00"}
@@ -87,7 +88,7 @@ def test_the_deaths_come_from_deaths_csv():
         DT.save([{"clip": "c1", "timestamp": "16.00"}, {"clip": "c1", "timestamp": "40.00"}, {"clip": "c2", "timestamp": "15.50"}])
         assert R.default_in_out({"end_before_death": True}, M, {}) == (7.0, 15.8)
     finally:
-        DEATHS_CSV.unlink(missing_ok=True)
+        delete(DEATHS_CSV)
 
 
 def test_end_before_death_written_as_text_is_refused():

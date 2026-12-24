@@ -52,6 +52,12 @@ def wait_until(check, timeout: float = 15.0, what: str = "condition"):
         time.sleep(0.1)
 
 
+def delete(path: Path):
+    """Deletes a file, if it's there. Windows refuses while anything has it open, such as its virus scanner just after
+    it was written: then a moment later."""
+    wait_until(lambda: path.unlink(missing_ok=True) is None, what=f"{path.name} to be let go of")
+
+
 def made_once(tmp_path_factory, name: str, make) -> Path:
     """The library make(folder) makes: with pytest -n, the first worker to need it makes it and the
     others wait for that one."""

@@ -19,7 +19,7 @@ from bf6 import util
 from bf6.kills import FIELDS as KILL_FIELDS
 from bf6.moments import FIELDS as MOMENT_FIELDS
 from bf6.util import ROOT, WORK, atomic_write_json, write_csv
-from conftest import REPO
+from conftest import REPO, delete
 
 DATA = ("shorts", "recipes", "styles", "work", "clips")
 FILES = ("kills.csv", "moments.csv", "clips.json", "config.yaml")
@@ -29,7 +29,7 @@ def clean():
     for p in DATA:
         shutil.rmtree(ROOT / p, ignore_errors=True)
     for p in FILES:
-        (ROOT / p).unlink(missing_ok=True)
+        delete(ROOT / p)
 
 
 def moment(mid: str, clip: str, kills: int = 1, streak_id: str = "") -> dict:
