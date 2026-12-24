@@ -497,3 +497,11 @@ def test_play_shows_the_kill_in_the_moments_preview(page: Page, review):
     page.wait_for_function("() => document.querySelector('#media video')?.currentTime > 0", timeout=15000)
     start, at = page.evaluate("() => [D.kills[cur].preview_start, document.querySelector('#media video').currentTime]")
     assert 38 <= start + at < 40                              # from two seconds before it
+
+
+def test_kills_that_cant_be_shown_say_why(page: Page, kills_page, tmp_path):
+    page.goto(kills_page)
+    expect(page.locator(".q")).to_have_count(6)
+    (tmp_path / "config.yaml").write_text("player_name: [\n", encoding="utf-8")
+    page.reload()
+    expect(page.locator("#main")).to_contain_text("The kills can't be shown: config.yaml can't be read: line 2")

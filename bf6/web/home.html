@@ -421,27 +421,36 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const running = j => j && j.state === 'running';
 const waiting = j => j && j.state === 'waiting';
 const inLine = n => n === 1 ? 'Next in line' : `Waiting (${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'} in line)`;
-async function postJSON(url, body) {
-  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
-  let res = {};
+async function postJSON(url, body) {       // gone: no answer
+  let r, res = {};
+  try { r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}); }
+  catch (e) { return {ok: false, gone: true, res: {error: "The tool isn't answering. Is its window still open?"}}; }
   try { res = await r.json(); } catch (e) {}
   return {ok: r.ok, res};
 }
 
 // ------------------------------------------------------------ polling
+poll.failed = 0;        // answers in a row that said something went wrong
 async function poll() {
   clearTimeout(pollT);
   const was = H && H.version;
+  let got = null, why = '';
   try {
-    H = await (await fetch('/api/home?reloads=1&log=' + logSeq)).json();
-  } catch (e) {
+    const r = await fetch('/api/home?reloads=1&log=' + logSeq);
+    got = await r.json();
+    if (!r.ok) { why = got.error || 'something went wrong'; got = null; }
+  } catch (e) { got = null; }
+  if (!got) {
     // The tool stops as soon as an update is installed: often before this page has seen it done.
-    if (H && running(H.jobs.update)) restarting = true;
-    $('offline').classList.add('on');
-    $('offline').textContent = restarting ? 'Restarting with the new version…' : "The tool isn't answering. Is its window still open?";
+    if (!why && H && running(H.jobs.update)) restarting = true;
+    // It answers, but can't say how it is doing (a file it can't read): said when that lasts.
+    $('offline').classList.toggle('on', !why || ++poll.failed > 1);
+    $('offline').textContent = why ? `The tool can't show how things are: ${why}. It keeps trying.`
+      : restarting ? 'Restarting with the new version…' : "The tool isn't answering. Is its window still open?";
     pollT = setTimeout(poll, 1500);
     return;
   }
+  H = got; poll.failed = 0;
   $('offline').classList.remove('on');
   if (was && H.version !== was) { location.reload(); return; }      // updated: this page is the old version's
   restarting = !!H.jobs.update && H.jobs.update.state === 'done';
@@ -452,7 +461,7 @@ async function poll() {
   seen.phones = H.phone_changes;
   const ran = (H.auto.last || {}).at || null, auto = seen.auto !== undefined && seen.auto !== ran;         // an automation ran
   seen.auto = ran;
-  if (done.analyse || done.build || !L || phones || auto) loadLibrary();
+  if (done.analyse || done.build || !L || libraryLate || phones || auto) loadLibrary().catch(() => {});
   if (done.analyse || seen.first === undefined) { seen.first = true; suggestNaming(); }
   const busy = Object.values(H.jobs).some(running) || restarting;
   pollT = setTimeout(poll, busy ? 800 : 4000);
@@ -660,8 +669,12 @@ function laterNaming() { localStorage.setItem('bf6.namingLater', H.counts.unname
 function byWeapon() { const w = $('kweapon').value.trim(); if (w) location.href = '/kills/?weapon=' + encodeURIComponent(w); }
 
 // ------------------------------------------------------------ shorts
+let libraryLate = false;      // it couldn't be read: again at the next poll
 async function loadLibrary() {
-  L = await (await fetch('/api/library')).json();
+  libraryLate = true;
+  const r = await fetch('/api/library'), got = await r.json();
+  if (!r.ok) return;
+  L = got; libraryLate = false;
   $('wlist').innerHTML = L.weapons.map(w => `<option value="${esc(w)}">`).join('');
   $('psum').textContent = `${plural(L.recipes.length, 'recipe')} (which moments a short gets) · ${plural(L.styles.length, 'style')} (how it looks and sounds)`;
   renderBroken();
@@ -1052,15 +1065,18 @@ function formData() {
   return {recipe: $('nrecipe').value, range: $('nrange').value, from: $('nfrom').value, to: to ? to + 'T23:59:59' : '',
           weapons: wm === 'pick' ? [...picked] : wm, style: $('nstyle').value, name: $('nname').value.trim()};
 }
+countMatches.n = 0;
 async function countMatches() {
   const d = formData();
   if (Array.isArray(d.weapons) && !d.weapons.length) {
-    $('nmatch').className = 'sub warn'; $('nmatch').textContent = 'Pick at least one weapon'; return;
+    countMatches.n++; $('nmatch').className = 'sub warn'; $('nmatch').textContent = 'Pick at least one weapon'; return;
   }
   const q = new URLSearchParams({recipe: d.recipe, range: d.range, from: d.from, to: d.to, style: d.style,
                                  weapons: [].concat(d.weapons).join(';')});
-  const r = await fetch('/api/match?' + q);
-  const res = await r.json();
+  const me = ++countMatches.n;
+  let r, res = {error: "The tool isn't answering"};
+  try { r = await fetch('/api/match?' + q); res = await r.json(); } catch (e) { r = {ok: false}; }
+  if (me !== countMatches.n) return;       // of what was picked before: this answer was slower
   $('nmatch').className = r.ok && res.moments ? 'sub' : 'sub warn';
   $('nmatch').textContent = r.ok ? (res.moments ? `${plural(res.moments, 'moment matches', 'moments match')}` : 'No moments match (yet)') : (res.error || '');
 }
@@ -1078,14 +1094,12 @@ async function checkUpdate() {
   btn.textContent = 'Checking…';
   checked = null;
   let mine;
-  try {
-    const {ok, res} = await postJSON('/api/check-update');
-    if (!ok) mine = {bad: true, text: res.error || 'Could not check for updates'};
-    else {
-      H.update = res;
-      if (!res.available) mine = {text: `You have the latest version (${res.current})`};
-    }
-  } catch (e) { mine = {bad: true, text: "Could not check for updates: the tool isn't answering"}; }
+  const {ok, res} = await postJSON('/api/check-update');
+  if (!ok) mine = {bad: true, text: res.error || 'Could not check for updates'};
+  else {
+    H.update = res;
+    if (!res.available) mine = {text: `You have the latest version (${res.current})`};
+  }
   btn.disabled = false;
   btn.textContent = 'Check for updates';
   checked = mine || null;

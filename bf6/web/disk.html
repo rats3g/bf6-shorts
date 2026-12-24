@@ -119,12 +119,14 @@ function size(n) {
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 
-async function post(url, body) {
-  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+async function send(url, opts) {
+  let r;
+  try { r = await fetch(url, opts); } catch (e) { throw new Error("The tool isn't answering. Is its window still open?"); }
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
+const post = (url, body) => send(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
 
 function showError(msg) {
   const e = document.getElementById('err');
@@ -133,11 +135,8 @@ function showError(msg) {
 }
 
 async function load() {
-  try {
-    U = await (await fetch('api/usage')).json();
-  } catch (e) {
-    return showError("The tool isn't answering. Is its window still open?");
-  }
+  try { U = await send('api/usage'); } catch (e) { return showError(e.message); }
+  if (U.problem) { showError(U.problem); document.getElementById('total').textContent = 'Not measured'; return renderBackups(); }
   render();
 }
 

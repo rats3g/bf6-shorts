@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import xml.etree.ElementTree as ET
 from collections import Counter
 from contextlib import contextmanager
@@ -37,7 +36,7 @@ from .inventory import ffprobe, load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .util import (WORK, CommandFailed, Progress, atomic_write_bytes, atomic_write_json, find_tool, load_config, log,
-                   read_json, replace_file, run)
+                   part_file, read_json, replace_file, run)
 
 KINDS = ("resolve", "cuts")
 CRF = "16"          # finer than a short's own cuts (18): these are rendered again by the editor
@@ -369,8 +368,8 @@ def _videos(name: str, cuts: list[dict]) -> list[Path]:
     """Renders them all, then puts them in place: one that fails leaves the export before as it was."""
     log(f"Exporting {name}: {len(cuts)} cuts")
     prog = Progress(sum(c["out"] - c["in"] for c in cuts))
-    tmpdir = WORK / "build" / name              # the build's own: they take turns, and disk clean-up knows it
-    shutil.rmtree(tmpdir, ignore_errors=True)
+    B.clear_unfinished(name)                    # in the build's folder: they take turns, and disk clean-up knows it
+    tmpdir = part_file(WORK / "build" / name / "cuts")
     tmpdir.mkdir(parents=True, exist_ok=True)
     try:
         done = []
@@ -389,4 +388,4 @@ def _videos(name: str, cuts: list[dict]) -> list[Path]:
             put(tmpdir / file, folder / file)
         return [folder / file for file in done]
     finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        B.clear_unfinished(name)

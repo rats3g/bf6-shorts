@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .util import CLIPS_JSON, ROOT, atomic_write_json, find_tool, locked, log, read_json, run
+from .util import CLIPS_JSON, MEND, ROOT, atomic_write_json, find_tool, locked, log, read_json, run
 
 FINGERPRINT_BYTES = 4 * 1024 * 1024
 HEADER_BYTES = 64 * 1024     # a finished recording's header is filled in; what follows stays as it was
@@ -208,7 +208,10 @@ def probe_info(path: Path) -> dict:
 
 
 def load_clips() -> dict:
-    return read_json(CLIPS_JSON, {}) or {}
+    try:
+        return read_json(CLIPS_JSON, {}) or {}
+    except ValueError as e:
+        raise SystemExit(f"clips.json can't be read: {e}. {MEND}") from None
 
 
 def matching(clips: dict, what: str) -> list[str]:
@@ -227,8 +230,9 @@ def save_clips(clips: dict):
 def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
     """Stage 1. Returns {"clips": dict, "active": [ids found this run], "new": [ids],
     "unreadable": [ids], "writing": [names]}. Clips that can't be read are only in "unreadable":
-    they're left alone until their file's size or time changes. Files still being written are only in
-    "writing": they're left for the next run, and what an earlier one found in them stays."""
+    they're left alone until their file's size or time changes. Files still being written, or in use by
+    another program, are only in "writing": they're left for the next run, and what an earlier one found
+    in them stays."""
     srcs = sources or cfg["clip_sources"]
     log(f"Stage 1: inventory ({len(srcs)} source{'s' if len(srcs) != 1 else ''})")
     clips = load_clips()
@@ -240,7 +244,9 @@ def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
     found = discover(srcs, cfg.get("exclude", []), cfg.get("extensions", []))
     active, new, unreadable, writing, longer, dupes = [], [], [], [], [], 0
     seen: set[str] = set()
-    for path, src in found:
+
+    def look(path: Path, src: str):
+        nonlocal dupes
         st = path.stat()
         known, info = by_path.get(str(path)), None
         # Re-hash unless the cached entry for this path has the same size and mtime.
@@ -250,26 +256,26 @@ def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
             writing.append(path.name)
             if known:
                 seen.add(known)
-            continue
+            return
         else:
             now = fingerprint(path)
             cid = by_print.get(now, now)
             if cid == now and clips.get(cid, {}).get("fingerprint", cid) != cid:
                 dupes += 1             # a copy of a clip from before it grew
-                continue
+                return
             if cid not in clips and known and known not in seen:
                 info = probe_info(path)
                 if grown(path, st.st_size, clips[known], info):
                     if not info["codec"]:
                         log(f"  {path.name} has grown but can't be read now: left for the next run")
                         seen.add(known)
-                        continue
+                        return
                     cid = known
                     clips[cid].update({**info, "fingerprint": now, "sample": sample(path, st.st_size), "stages": {}})
                     longer.append(path.name)
         if cid in seen:
             dupes += 1
-            continue
+            return
         seen.add(cid)
         if known and known not in seen and clips[known].get("unreadable"):
             del clips[known]       # what the file was before the recording was finished, say
@@ -290,6 +296,18 @@ def run_inventory(cfg: dict, sources: list[str] | None = None) -> dict:
                       "size": st.st_size, "mtime": int(st.st_mtime)})
         clips[cid] = entry
         (unreadable if entry.get("unreadable") else active).append(cid)
+
+    for path, src in found:
+        try:
+            look(path, src)
+        except OSError as e:           # not what the other clips have to wait for
+            if not path.exists():      # deleted or moved since the folder was listed
+                log(f"  {path.name} is gone meanwhile")
+                continue
+            log(f"  {path.name} can't be opened now ({e.strerror or e}): left for the next run")
+            writing.append(path.name)
+            if str(path) in by_path:
+                seen.add(by_path[str(path)])
     if sources is None:
         # Only a full-config run can say a clip has gone missing.
         for cid, e in list(clips.items()):

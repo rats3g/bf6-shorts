@@ -388,6 +388,143 @@ later on, is still tried again by every analysis.
   Tested in Chrome at common phone sizes; saving it (holding the picture on an iPhone, the download on Android)
   not yet on a real phone. Not done: the PC's own fonts there; a frame from the recording where that is sharper than the video.
 
+## Picked (2026-12-24)
+
+The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). None is built yet. Size, complexity and
+risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
+are the 24 regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Times were measured on a 4-core cloud machine, on test patterns.
+
+**P34. Leave out the quiet parts.** A button in the cut editor takes out what is more than 1 s after a kill and 1.5 s before the
+next, and puts it back. A switch in a recipe does it for every cut you accept, and so for automatic shorts. Today that is *Split
+here*, move, `I`, for every gap.
+**Checked:** 27% of the seconds of the real clips' multi-kills are such quiet time, in 28 of the 46. Without it a multi-kill goes
+from 13.1 to 9.5 s on average, one of 5 kills or more from 24.6 to 15.4 s, and 19 fit in 3:00 instead of 14.
+**How:** the parts are a split cut's, which already build, preview and count as one. They should show as one row in the cut list: a
+penta in five parts would be five cards, and four fit on the screen.
+**Where:** `shorts.default_in_out` (gives one In and Out now), `review.post` (accept), `auto._cuts` and `auto.pick` (lengths),
+`review.html` (`splitCut`, `renderCut`, `drawTimeline`), `web/recipe.js`, the phone's cuts. **Size** M. **Complexity** medium.
+**Risk** medium: everything that takes a cut for one row with a moment's id. **Value** high.
+
+![Five kills in 25 seconds, and in 15](docs/ideas/leave-out-quiet-parts.jpg)
+
+**P41. Recordings you're done with.** On the *Disk use* page: how much the recordings take, and which have no kill in them, or only
+moments that are posted or skipped, to look at and move to the Recycle Bin.
+**Checked:** the page only counts the tool's own files (4.7 MB in the test copy), while 24 real recordings are 25 GB. Stats keep the
+kills of recordings that are gone (all 111, with 17 of 19 files deleted).
+**Where:** `disk.py`, `disk.html`, `util.recycle`. A recording that a short not yet built needs never shows up. **Size** M.
+**Complexity** medium. **Risk** high: it is the only thing here that deletes what can't be made again; so only by hand, after a list,
+only to the Recycle Bin, and never on a drive that has none. **Value** high once the drive fills up.
+
+![Recordings by whether they can go](docs/ideas/recordings-you-are-done-with.jpg)
+
+**P42. Quick draft, and cancel a build.** *Quick draft* builds at 540 x 960 to check transitions, music, intro and outro; it never
+counts as the built video. And a build that runs can be cancelled on the PC's pages, as on the phone.
+**Checked:** a draft took 0.3 s per second of video, `vertical-1080p` 2.9 s and `vertical-4k` 16 s: for a 3:00 short about 1, 9 and
+48 minutes. While one builds, the review page and the short's card offer no way to stop it; `Jobs.stop_build` is there.
+**Where:** `build.build_short` (smaller output, a file in `work/`), `disk.py` (a draft's cuts are unused), `home.py`, `home.html`,
+`review.html`. **Size** M. **Complexity** medium. **Risk** low to medium: a draft must never be taken for the short. **Value** medium;
+high with the 4K style.
+
+![Quick draft beside Build](docs/ideas/quick-draft.jpg)
+
+**P45. Subtitles from what is said, a color per track.** Speech to text for one or more of a recording's audio tracks, drawn on the video:
+your microphone in yellow, the voice chat in blue, say. All on the PC: nothing is sent anywhere.
+
+- **Tracks.** Tick which tracks get subtitles, by their name as `audio_tracks` does ("Mic", "Discord"), each with a color and a place of its
+  own, so two people talking at once are two lines that don't jump. The owner will record the voice on a track of its own, so a mixed
+  track isn't a goal. Everyone in a voice chat is on one track and gets one color: telling them apart isn't part of this.
+- **Correcting.** *Make subtitles* on the review page, for a cut or the whole short; then a list beside the cut with time, color and text, to
+  correct, move or remove. Corrections are kept with the short, also after a new build. A switch in the style makes them in automatic shorts.
+- **Look.** Font, size and position in the style's form, above what YouTube puts at the bottom, live in the preview. Long lines wrap.
+
+**Which model.** Suggested: Parakeet Ultra, Moondream's further training of an NVIDIA Parakeet. The owner knows Parakeet Unified and Whisper Turbo.
+Both users have a 16 GB NVIDIA card; without a card the Parakeets are still quick. Measured on 325 s of real people talking in meetings on
+headsets (AMI, 890 words), on 4 processor cores and no graphics card, all in the same program (8-bit models):
+
+| | Download | Wrong words | 25 s of talk took | Languages |
+|---|---|---|---|---|
+| Whisper base (60 MB in ffmpeg's format) | 85 MB | 17.0% | 1.5 s | 99 |
+| Whisper Turbo | 886 MB | 12.8% | 16.9 s | 99 |
+| Parakeet Unified | 731 MB | 11.1% | 2.9 s | English |
+| **[Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)** (CC BY 4.0: name its makers) | 740 MB | **9.3%** | **2.6 s** | 25, European |
+
+With 890 words, a point or two between models can be chance. For all the talk in a 3:00 short that is about 20 s with a Parakeet and 2 minutes
+with Whisper Turbo, without a graphics card.
+
+The [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard) has them in the same order: on average
+Whisper Turbo 7.8% and Parakeet Ultra 5.3%, and NVIDIA [gives 5.9%](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) for Parakeet
+Unified on its tests. Not measured: a graphics card, and real voice chat with game words. A short list of game words given to Whisper base
+turned "God him" into "Got him": worth trying with the weapon names. ffmpeg's filter has no option for one; transcribe.cpp has, not tried with Parakeet.
+
+**When a line is said** matters as much. On made-up squad talk with silence in between, Parakeet Ultra began each line 0.1 to 0.4 s early
+and Unified 0.3 to 0.6 s late; both Whisper models put lines up to 5 s early or let them stand
+for 11 s too long. So take the start from the sound's level, or cut the track into its spoken pieces first, whichever model it is.
+
+**How:** ffmpeg's own [`whisper` filter](https://ffmpeg.org/ffmpeg-filters.html#whisper-1) runs any Whisper model, Turbo too, and the build
+that ships can use the graphics card for it (Vulkan), but it can't run Parakeet. [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)
+(MIT) runs both: its Windows library is 18 MB, with Vulkan, and gives a time for every word. Try it first, on the owner's PC. The model is
+downloaded at first use, with its checksum. Whisper Turbo stays the choice for a language Parakeet lacks.
+Draw with `drawtext`, as the other texts: fonts, colors and the preview are there (P27). ffmpeg's subtitle filter (`ass`) could light up each
+word as it's said, but it takes another font without a word when the name is off (our Montserrat calls
+itself "Montserrat Thin"), and reads every file in a font folder, the `.woff2` ones that crash the Windows ffmpeg too: it needs a folder with
+only the font used. Drawing added about 0.1 s per second of video.
+YouTube [asks no AI label](https://support.google.com/youtube/answer/14328491) for making captions. What friends say in a voice chat ends up in a
+public video: the page should say so once.
+**Where:** a new `bf6/speech.py` (tracks from `audio.py`, results in `work/`; never while the game runs), a file in the short's folder
+(`backup.SHORT_HAND`, `auto.untouched`), `build.cut_filters` and `cut_file` (only when there are subtitles), `web/style.js`, `review.html`,
+`disk.py`. **Size** L. **Complexity** high. **Risk** low: an option, off by default. **Value** high with a voice on a track of its own, else little.
+
+![Two subtitles at once, a color per track](docs/ideas/subtitles-by-track.jpg)
+
+**P48. Build with the graphics card.** A setting that makes the video with the card's own encoder where there is one. **Checked:**
+the shipped ffmpeg has those of NVIDIA, AMD and Intel. The gain and the picture quality can't be measured without a card: try both on
+the owner's PC first. **Where:** `build.render_segment`, `join_batch`; never while the game runs. **Size** M. **Complexity** medium. **Risk**
+medium: cuts from both kinds are joined without rendering again. **Value** high with the 4K style, else low once P42 is there.
+
+**P49. Start with Windows.** A tick on the home page: the tool starts minimized, without opening the browser. **Checked:** automatic
+shorts and analysis only run while the window is open, and after it was closed for longer only the last session gets its short.
+Can't be tried here, only on Windows. **Where:** a shortcut in the Startup folder, `home.html`, `update.py` (its restart). **Size** S.
+**Complexity** medium. **Risk** low. **Value** high with automatic shorts.
+
+**P51. Text to speech.** A generated voice reads a text you type on a cut ("wait for the grenade"), over the game, which goes down while it
+speaks. *Read aloud* beside the cut's own text (P8), or a text that is only heard; voice and speed in the style, and a button to listen
+before building. Made on the PC, and only again when the text or the voice changes.
+
+**Still open: which voice.** The owner found Kokoro too robotic, so it is out, and has a clip with the same lines by Qwen3-TTS and Chatterbox
+Turbo to choose from. Both users have a 16 GB NVIDIA card:
+
+| | Good at | Graphics memory | License | |
+|---|---|---|---|---|
+| [Qwen3-TTS 1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) | told in words how to say it ("excited, shouting to friends") | about 6 GB, others say | Apache 2.0 | **suggested**; 9 voices |
+| [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) | `[laugh]`, `[chuckle]` in the text | less | MIT | quickest here; marks its sound as generated, not audibly |
+| [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) | a voice made from a description | about 8 GB | Apache 2.0 | not tried |
+| [Higgs TTS 3](https://huggingface.co/bosonai/higgs-tts-3-4b) | many emotions | not looked up | free for creators who credit it, not in a product | not tried |
+| [Fish Audio Drama 3](https://huggingface.co/fishaudio/drama-3) | first in blind listening tests | about 24 GB at its smallest | its own | doesn't fit the cards |
+
+**Checked:** on 4 processor cores without a graphics card, Qwen3-TTS took 6 to 7 s per second of speech (20 s for a line of 3 s) and
+Chatterbox Turbo 2 to 3 s once warm (7 s). A graphics card wasn't tried. ffmpeg lowered the game while a voice spoke (`sidechaincompress`), by 16
+dB with the first settings tried; less will sound better.
+Blind tests ([Artificial Analysis](https://artificialanalysis.ai/text-to-speech/leaderboard/provider-voice/open-weights))
+put the older Chatterbox below Kokoro and don't list Qwen3-TTS: go by ear.
+**How:** both come as Python packages of 1.5 GB: far too much to ship. [audio.cpp](https://github.com/0xShug0/audio.cpp) (Apache 2.0) runs both on
+Windows, with NVIDIA cards, from a 2.8 GB file for Qwen3-TTS. Not tried yet. It runs Whisper Turbo and an older Parakeet too, so it could serve P45.
+**To watch:** a text that takes longer to say than the cut lasts: say so while typing. The voice goes in before the loudness is
+set. YouTube [wants a label](https://support.google.com/youtube/answer/14328491) for realistic AI content, such as a real person appearing to
+say what they didn't; it names neither game videos with a generated voice nor general voices, except that your own cloned voice and game
+footage need none. So no cloning of other people's voices, and a line about it in the upload help.
+**Where:** a new `bf6/voice.py` (the download and the separate program shared with P45), `shorts.CUT_FIELDS`, `build.render_segment` and `cut_file`
+(only when a cut has a voice), `presets.py`, `web/style.js`, `review.html`, `disk.py`. **Size** L; M once P45 is there. **Complexity** medium.
+**Risk** low: an option, off by default. **Value** medium: to tell a story without speaking, or without a microphone.
+
+### Left out for now
+
+Proposed with the ones above and not picked, but not turned down either. What was measured for each, and the pictures: `git show e958b30`.
+
+- **P35** Make it fit: trim all cuts at once to 3:00 or 1:00. **P36** Pick the thumbnail's frame. **P37** Undo every change to the cut list.
+- **P38** A short from the last session. **P39** Music: where it starts, and hear it before building. **P40** Your own lines under every description.
+- **P43** Slow motion on the last kill. **P44** Save one moment to share. **P46** A moment without a kill. **P47** Put the cut list in order.
+- **P50** HDR recordings in the right colors.
+
 ## Decided against
 
 - **Blur names** (P31, 2026-12-23), the kill feed and chat areas blurred as a style option: not needed.
@@ -415,3 +552,9 @@ later on, is still tried again by every analysis.
 - The v0.3.0 updater doesn't notice another running copy when the tool was started from a
   short 8.3 path (fixed in v0.4.1; v0.3.0 users updating should close other bf6-shorts
   windows first).
+- An automation with little room between *at least* and *at most* (1:00 to 1:00, say) may find no clips that fit it
+  exactly, and with *Save them up* waits for good. Its preview shows it ("0:54 of the 1:00 it needs").
+- A cut whose Out is exactly on a kill (to 0.01 s) counts it, while the counter doesn't show it: the next part of
+  a split cut, or the next cut when it counts across the short, goes from x1 to x3. *Split here* avoids it. Counting it
+  right (`t < out` in `build.plan_short` and the review page's `offset`) gives such cuts another file name, so one
+  whose recording is gone needs its old name looked up too.

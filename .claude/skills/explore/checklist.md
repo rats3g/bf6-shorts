@@ -13,6 +13,11 @@ not the one place where it was.
 - Hand-written YAML: one value instead of a list, a wrong type, a misspelled key, an empty file. One bad file must not
   take the others with it [one bad recipe emptied the home page]
 - A damaged or half-written file in `work/`: made again, never an error that comes back each run
+- Every data file damaged (zeros, cut in half, empty) and as another program saves it (Excel's `;`, UTF-16, dates; Notepad's
+  mark in front): does every page say what is wrong, is the file left alone, can a backup be gone back to, and does
+  it all go on once it's mended? [kills.csv saved by Excel stopped every page]
+- A name typed at every place that takes one (page, command line, phone, a YAML file): the same rules everywhere, also
+  for upper and lower case and the names Windows keeps for itself [a weapon that was there twice, `con.yaml`]
 
 ## Mouse and keys
 - Double-click every button, and click again while the first click is being handled [moment added twice]
@@ -20,6 +25,7 @@ not the one place where it was.
 - The keys with Ctrl, Alt and Shift; while typing in a field, while a dialog is open, while the video has focus
 - Esc in every dialog; Enter in every field; Back and Reload on every page and tab: is what you were doing still there?
 - Drag things where they don't belong: files, links, pictures, a row onto itself
+- Type on while what you typed is being saved, or while the page loads something again [a title went back]
 - The whole way with the keyboard only; the page at 640, 960 and 1240 px wide, and zoomed to 150%
 
 ## One change, seen everywhere
@@ -31,15 +37,21 @@ not the one place where it was.
 
 ## Two things at once
 - Change, rename or delete a short while it builds, waits in line or exports; build again while its video plays
-- The same short open in two tabs, and on the PC and the phone
-- Close the tool while a page is open, then change something there: does it say so? Start it again: does it go on?
+- The same short open in two tabs, and on the PC and the phone; and restored, deleted or made again under an open page
+- Pick one thing, then another, with the first answer coming in last (delay `fetch`): which one shows?
+- Slow down what the browser or the PC does for a page (fonts, a folder dialog): does the page say so, and go on meanwhile?
+- Close the tool while a page is open, then press every button there: does each say so? Start it again: does it go on?
+- Kill the tool in the middle of a build or an analysis: ffmpeg goes on by itself. Do the same again at once [a damaged
+  cut, kept for good]
+- Clips deleted, moved or locked by another program while the folders are looked through
 - Analysis running while kills are named, a weapon renamed, or a backup restored
 - A file held open by another program while the tool saves it (Windows)
 - Stop a build, an analysis or an export halfway: is a half-written file ever taken for a finished one?
 
 ## Numbers, dates and words
 - 0, 1 and many: "1 kill", "no moments"; just under a minute, an hour, a day [0:60.0]
-- Ranges include both ends; sessions past midnight; clips from another year; a clip dated in the future
+- Limits at their very ends: can what they ask for be reached? [an automation of at least 3:00]
+- Ranges include both ends, a day all of its hours; sessions past midnight; clips from another year; a clip dated in the future
 - Splits, trims and removed cuts: do counts, lengths and times still add up? [the kill counter counted trimmed kills]
 - Long names and texts: do they push buttons out of view?
 - Error messages: do they say what to do, without code words?

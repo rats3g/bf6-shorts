@@ -233,7 +233,8 @@ def test_clips_inside_the_data_folder(lib):
 
 
 @pytest.mark.parametrize("name, ok", [("smg-triples", True), ("v1.2", True), ("A_b", True), ("x.yaml", True),
-                                      ("two words", False), ("../up", False), ("-x", False), ("", False), ("é", False)])
+                                      ("two words", False), ("../up", False), ("-x", False), ("", False), ("é", False),
+                                      ("con", False), ("AUX.yaml", False), ("nul.x", False), ("console", True)])
 def test_names(name, ok):
     if ok:
         assert P.check_name(name) == name.removesuffix(".yaml")
@@ -336,6 +337,18 @@ def test_a_shorts_changes_go_on_top_of_its_style(short):
 
     assert P.save_for_short(short, recipe(short), {}) == {}
     assert R.short_style(short, recipe(short)) == R.find_style("vertical-4k")
+
+
+def test_an_empty_style_in_a_recipe_is_the_usual_one(short, monkeypatch):
+    """`style:` with nothing after it: the page showed the usual style, but the build said "No style None"."""
+    (R.short_dir(short) / "recipe.yaml").write_text("style:\n", encoding="utf-8")
+    (RECIPES / "plain.yaml").write_text("style:   # none\n", encoding="utf-8")
+    monkeypatch.setattr(B, "load_moments", lambda: [])
+    assert B.plan_short(short)["style"] == R.find_style(R.DEFAULT_STYLE)
+    assert P.for_short(short, recipe(short))["problem"] == ""
+    assert next(r["style"] for r in R.recipes() if r["name"] == "plain") == R.DEFAULT_STYLE
+    used = P.users(R.DEFAULT_STYLE)
+    assert short in used["shorts"] and "plain" in used["recipes"]
 
 
 def test_the_build_plans_with_the_shorts_changes(short, monkeypatch):

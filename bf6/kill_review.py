@@ -19,13 +19,13 @@ from . import weapon_text as WT
 from . import weapons as W
 from .inventory import load_clips
 from .moments import FIELDS as MOMENT_FIELDS, NOT_KILLS, build as build_moments
-from .util import MOMENTS_CSV, ROOT, imread, locked, read_json, write_csv
+from .util import MOMENTS_CSV, ROOT, imread, locked, low_confidence, read_made, write_csv
 
 
 class State:
     def __init__(self, cfg: dict, weapon: str | None, clip: str | None):
         self.cfg, self.weapon, self.clip = cfg, weapon, clip
-        self.low = float(cfg.get("low_confidence", 0.7))
+        self.low = low_confidence(cfg)
         self.templates = W.load_templates()
         self.reviewed: dict[str, str] = {}      # key -> decision made in this session
         self.added_icon: dict[str, object] = {} # key -> icon file saved for that decision
@@ -51,7 +51,7 @@ class State:
                     and (not (r.get("weapon") or "").strip() or float(r.get("confidence") or 0) < self.low)
                     and (r.get("weapon") or "").lower() not in NOT_KILLS]
             # Unnamed kills first, look-alike icons together, so a run of them is Enter, Enter, ...
-            groups = read_json(W.GROUPS_JSON, []) or []
+            groups = read_made(W.GROUPS_JSON, []) or []
             order = {k: i for i, g in enumerate(groups) for k in g["members"]}
             self.group = {k: g["id"] for g in groups for k in g["members"]}
             unnamed = lambda r: not (r.get("weapon") or "").strip()
@@ -158,7 +158,7 @@ def kill_view(st: State, r: dict, clips: dict, moments: list[dict]) -> dict:
         "weapon_text": r.get("weapon_text") or "",
         "preview": f"/media/{m['preview']}" if m else None,
         "preview_start": float(m["preview_start"]) if m else 0.0,
-        "moment": f"{m['label']} ({m['kills']} kills)" if m else "",
+        "moment": f"{m['label']} ({m['kills']} kill{'' if int(m['kills']) == 1 else 's'})" if m else "",
     }
 
 
@@ -179,12 +179,19 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
     r = next((r for r in rows if K.key(r) == key), None)
     if r is None:
         return {"error": "unknown kill"}
-    weapon = "not a kill" if not_a_kill else (weapon or "").strip()
-    if not weapon:
-        return {"error": "no weapon given"}
+    if not not_a_kill:
+        if not (weapon or "").strip():
+            return {"error": "no weapon given"}
+        try:
+            weapon = W.weapon_name(weapon, W.names_there(rows))
+        except SystemExit as e:
+            return {"error": str(e)}
+        not_a_kill = weapon.lower() in NOT_KILLS      # typed
+    if not_a_kill:
+        weapon = "not a kill"
     # As it was, for undo().
     before = {K.key(x): dict(x) for x in rows}
-    groups = read_json(W.GROUPS_JSON, []) or []
+    groups = read_made(W.GROUPS_JSON, []) or []
     session = [(d, d.get(key)) for d in (st.reviewed, st.added_icon, st.auto, st.texts)]
     old_bytes = None
     was_named = {r.get("weapon") or ""}

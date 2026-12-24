@@ -63,7 +63,7 @@ from .moments import NOT_KILLS, load as load_moments, tally, used_weapons
 from .serving import Refused, Replies
 from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS_CSV, LOG_SINKS, MOMENTS_CSV,
                    PROGRESS_SINKS, ROOT, SHORTS, WORK, Pause, Stop, Stopped, atomic_write_json, atomic_write_text, give_way,
-                   load_config, log, read_csv, read_json, working)
+                   load_config, log, low_confidence, read_made, working)
 
 WEB = RV.WEB
 PORT = 8765
@@ -532,7 +532,7 @@ def analyse(mode: str) -> dict:
     writing = P.run_all(cfg, redo="all" if mode == "redetect" else None, hint=hint)
     unnamed = P.unnamed_kills()
     new = {cid for cid, done in analyzed().items() if before.get(cid) != done} if mode == "new" else set()
-    found = what_was_found(new, unnamed) if new else (read_json(STATE_JSON, None) or {}).get("found")
+    found = what_was_found(new, unnamed) if new else (read_made(STATE_JSON, None) or {}).get("found")
     atomic_write_json(STATE_JSON, {"finished": datetime.now().isoformat(timespec="seconds"), "mode": mode, "found": found})
     if new:
         log(f"{found['title']}{': ' if found['text'] else ''}{found['text']}")
@@ -547,21 +547,21 @@ _counts: dict = {"key": None, "value": {}}
 def counts() -> dict:
     """Numbers for the home page, recomputed only when a data file or the previews changed."""
     try:
-        low = float(load_config().get("low_confidence", 0.7))
+        low = low_confidence(load_config())
     except Exception:
-        low = 0.7
+        low = low_confidence({})
     files = (KILLS_CSV, MOMENTS_CSV, CLIPS_JSON, KR.W.GROUPS_JSON, ROOT / "work" / "previews")
     key = tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in files) + (low,)
     if key == _counts["key"]:
         return _counts["value"]
-    rows = read_csv(KILLS_CSV)   # written atomically: always a whole file
+    rows = K.read()
     name = lambda r: (r.get("weapon") or "").strip()
     unnamed = {K.key(r) for r in rows if not name(r) and not K.is_true(r.get("manual"))}
     lowconf = sum(1 for r in rows if name(r) and not K.is_true(r.get("manual")) and name(r).lower() not in NOT_KILLS
                   and float(r.get("confidence") or 0) < low)
-    groups = [g for g in (read_json(KR.W.GROUPS_JSON, []) or []) if unnamed & set(g.get("members", []))]
+    groups = [g for g in (read_made(KR.W.GROUPS_JSON, []) or []) if unnamed & set(g.get("members", []))]
     moments = load_moments()
-    clips = read_json(CLIPS_JSON, {}) or {}
+    clips = load_clips()
     unreadable = [{"id": cid, "name": c.get("name", ""), "why": c["unreadable"]}
                   for cid, c in clips.items() if c.get("unreadable")]
     clips = {cid: c for cid, c in clips.items() if not c.get("unreadable")}
@@ -672,10 +672,12 @@ def video_url(name: str) -> str | None:
     return f"/media/shorts/{quote(name)}/{quote(R.video(name).name)}?v={int(b['mtime'])}" if b else None
 
 
-def build_status(name: str) -> dict:
+def build_status(name: str, page: str = "") -> dict:
+    """Of a short's build and exports, for its review page (`page`: the id that one gave itself), and whether it
+    was changed by anyone else."""
     job, exports, made = JOBS.builds.get(name), JOBS.exports.get(name, {}), EX.made(name)
-    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), "phone_changes": RV.phone_changes(name), "phone_stars": RV.phone_stars(),
-            "phone_texts": RV.phone_texts(name),
+    return {"job": job.view() if job else None, "built": R.built(name), "video": video_url(name), **dict(zip(("changed", "changed_how"), RV.changes(name, page))),
+            "phone_stars": RV.phone_stars(), "phone_texts": RV.phone_texts(name),
             "exports": {k: {"job": exports[k].view() if k in exports else None, "made": made[k]} for k in EX.KINDS}}
 
 
@@ -703,8 +705,6 @@ def replace_short(name: str):
     if short_known(name):
         JOBS.stop_build(name)
         delete_short(name)
-        with RV.changing():      # a review page still open for it would save its cuts over the new one's
-            RV.changed_by_phone(name)
 
 
 AUTO = AU.Runner(WATCH, busy=lambda: bool(analysis_running()), ready=lambda: WATCH.ready(), build=start_build,
@@ -765,6 +765,12 @@ def not_building(name: str) -> Job | None:
     return job
 
 
+def another_short(name: str):
+    """A short's name is free: a review page still open for it may not save its cuts over those of the next short of that name."""
+    with RV.changing():
+        RV.changed(name, "new")
+
+
 def delete_short(name) -> dict:
     """Moves a short's folder to the Recycle Bin (shorts.trash). Its clips, kills and moments
     stay: a new short can pick the moments again. Only a short the home page lists, by its
@@ -780,6 +786,7 @@ def delete_short(name) -> dict:
         where = R.trash(folder)
         JOBS.builds.pop(name, None)    # a new short of this name hasn't been built
         JOBS.exports.pop(name, None)
+        another_short(name)
     log(f"Deleted short {name} (in {where})")
     return {"ok": True, "name": name, "where": where}
 
@@ -798,6 +805,7 @@ def rename_short(name, new) -> dict:
             if job:
                 job.short = new
                 JOBS.builds[new] = job
+            another_short(name)
             log(f"Renamed short {name} to {new}")
     return {"ok": True, "name": new, "url": f"/short/{quote(new)}/"}
 
@@ -851,10 +859,14 @@ def restore_backup(name) -> dict:
     with JOBS.lock:
         if JOBS.running():
             raise Refused("Wait until analysis and builds have finished")
-        try:
-            got = BK.restore(name if isinstance(name, str) else "")
-        except BK.Unreadable as e:
-            raise Refused(str(e))
+        with RV.changing():       # the shorts' files
+            try:
+                got = BK.restore(name if isinstance(name, str) else "")
+            except BK.Unreadable as e:
+                raise Refused(str(e))
+            finally:
+                for d in SHORTS.iterdir() if SHORTS.exists() else []:
+                    RV.changed(d.name, "backup")
         _kill_states.clear()      # the kill page's lists are of the kills as they were
         RN.forget()
         return got
@@ -900,7 +912,7 @@ def match_count(q: dict) -> dict:
     since, frm, to = range_args(q.get("range", "all"), q.get("from", ""), q.get("to", ""))
     _, _, recipe = R.make_recipe(q.get("recipe", ""), since, frm, to, q.get("style") or None,
                                  weapons_param(q.get("weapons")))
-    return {"moments": len(R.select(recipe)), "style": recipe.get("style", R.DEFAULT_STYLE)}
+    return {"moments": len(R.select(recipe)), "style": recipe.get("style") or R.DEFAULT_STYLE}
 
 
 def new_short(data: dict) -> dict:
@@ -926,7 +938,7 @@ def open_folder(folder: Path, select: Path | None = None):
 
 def show_clip(cid) -> dict:
     """Shows a clip's file in its folder (the home page's list of clips that can't be read)."""
-    info = (read_json(CLIPS_JSON, {}) or {}).get(cid) if isinstance(cid, str) else None
+    info = load_clips().get(cid) if isinstance(cid, str) else None
     f = Path((info or {}).get("path") or "")
     if not info or not f.parent.is_dir():
         raise LookupError("The clip's folder is gone")
@@ -943,13 +955,22 @@ def library() -> dict:
             "weapons": used_weapons(), "deletes_to": R.deletes_to()}
 
 
+NOTHING = {"clips": 0, "unreadable": [], "missing": 0, "kills": 0, "moments": 0, "unnamed": 0, "groups": 0, "lowconf": 0, "no_preview": 0}
+
+
 def status(since: int = 0) -> dict:
+    config = config_status()
+    try:
+        numbers = counts()
+    except SystemExit as e:        # a damaged data file: said where config.yaml's mistakes are
+        numbers = NOTHING
+        config["problem"] = config["problem"] or str(e.code)
     return {"app": APP_ID, "version": U.current(), "frozen": FROZEN, "cmd": CMD, "root": str(ROOT),
-            "url": base_url(), "update": update_status(), "config": config_status(),
+            "url": base_url(), "update": update_status(), "config": config,
             "jobs": {lane: JOBS.view(lane) for lane in LANES}, "watch": {"on": WATCH.on, "game": WATCH.game}, "auto": AUTO.view(),      # (jobs: not "names": the form follows that one)
             "builds": {name: j.view() for name, j in list(JOBS.builds.items())},
-            "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_json(STATE_JSON, None),
-            "counts": counts(), "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
+            "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_made(STATE_JSON, None),
+            "counts": numbers, "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
 
 
 _old_page_asks = itertools.count(1)
@@ -1037,6 +1058,10 @@ class Handler(Replies):
             except (ConnectionError, BrokenPipeError):
                 raise
             except Exception as e:
+                try:
+                    load_config()
+                except Exception as c:         # nearly every page reads it: that's what to correct
+                    return self._json({"error": f"config.yaml can't be read: {R.why_unreadable(c)}"}, 500)
                 log(traceback.format_exc().rstrip())
                 self._json({"error": str(e) or type(e).__name__}, 500)
         except (ConnectionError, BrokenPipeError):
@@ -1181,13 +1206,14 @@ class Handler(Replies):
 
     # -- one short: review and build
     def _short(self, method, name, rest, q, data):
+        page = self.headers.get("X-Page") or ""
         if method == "GET":
             if rest in ("/", "/index.html"):
                 return self._file(WEB / "review.html")
             if rest == "/api/state":
-                return self._json({**RV.state(name, q.get("order")), **build_status(name)})
+                return self._json({**RV.state(name, q.get("order")), **build_status(name, page)})
             if rest == "/api/build":
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/picks":
                 return self._json({**RV.picks(name), "weapons": used_weapons()})
             if rest == "/api/upload":
@@ -1205,16 +1231,16 @@ class Handler(Replies):
         else:
             if rest == "/api/build":
                 start_build(name)
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/build-cancel":
                 JOBS.leave_line(name)
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/export":
                 start_export(name, export_kind(data))
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/export-cancel":
                 JOBS.leave_line(name, export_kind(data))
-                return self._json(build_status(name))
+                return self._json(build_status(name, page))
             if rest == "/api/rename":
                 return self._json(rename_short(name, data.get("name")))
             if rest == "/api/sequel":
@@ -1233,8 +1259,8 @@ class Handler(Replies):
                     open_folder(d, d / f"{name}.xml" if data.get("export") else R.video(name))
                 return self._json({"ok": True})
             if rest.startswith("/api/"):
-                res = RV.post(name, rest[len("/api/"):], data)
-                return self._json(res, 409 if res.get("phone") else 404 if "error" in res else 200)
+                res = RV.post(name, rest[len("/api/"):], {**data, "page": page})
+                return self._json(res, 409 if res.get("changed") else 404 if "error" in res else 200)
         self._json({"error": "not found"}, 404)
 
     # -- kill review
@@ -1277,7 +1303,10 @@ class Handler(Replies):
             if rest in ("/", "/index.html"):
                 return self._file(WEB / "disk.html")
             if rest == "/api/usage":
-                got = D.scan()
+                try:
+                    got = D.scan()
+                except SystemExit as e:       # a damaged data file: the backups are what's needed then
+                    got = {"problem": str(e.code)}
                 got["busy"] = JOBS.running()
                 got["backups"] = [{k: v for k, v in b.items() if k != "content"} for b in BK.listing()]
                 return self._json(got)

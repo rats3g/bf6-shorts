@@ -120,6 +120,16 @@ def test_one_that_doesnt_fit_is_passed_over(lib):
     assert (kills(got["short"]), got["seconds"]) == ([5, 9], 78)
 
 
+def test_at_least_as_long_as_a_short_may_be_can_be_reached(lib):
+    """"At least 3:00" was never reached (2:57 of the 3:00 it needs): it saved up forever."""
+    lib(*[(f"c{i}", at(10 * i), 60, burst(20, 5)) for i in range(12)])         # 17 s each: 10 of them are 170 s
+    auto = add(length=[180, 180], few="save")
+    assert auto["length"] == [170, 180]
+    A._save([{**auto, "length": [180, 180]}])                                  # saved by an older release
+    got = hand(auto)
+    assert (got["clips"], got["seconds"], got["why"]) == (10, 170, "")
+
+
 def test_never_longer_than_a_short_may_be(lib):
     lib(*[(f"c{i}", at(10 * i), 120, burst(20, 9, 7.5)) for i in range(5)])
     got = hand(add(by="clips", clips=[1, 9]))

@@ -68,6 +68,8 @@ def test_skip_names_a_group_unknown_and_saves_no_icon(tool):
     (["name", "group_01=", "M4A1"], "No weapon name"),           # a space too many: "group_01= M4A1"
     (["name", "group_01", " "], "No weapon name"),
     (["fix", "Night", "10", "--weapon", ""], "No weapon name"),
+    (["name", "group_01=a/b"], "can't hold"),
+    (["fix", "Night", "10", "--weapon", "A; B"], "can't hold"),
     (["fix", "Day", "10", "--weapon", "M4A1"], "No clip matches 'Day'"),
     (["fix", "Night", "15", "--not-a-kill"], "No kill within 0.6 s of 15.0"),
     (["new", "x", "--from", "nothing"], "No recipe 'nothing'"),
@@ -79,6 +81,41 @@ def test_a_command_that_cant_be_done_says_why_and_changes_nothing(tool, args, wh
         tool(*args)
     assert why in str(e.value)
     assert everything() == before
+
+
+@pytest.mark.parametrize("text, why", [
+    ("- a\n- b\n", "not a list of settings"),
+    ("kills_min: two\n", "kills_min must be a whole number, not 'two'"),
+    ("weapons: [P90\n", "line"),
+])
+def test_a_new_short_from_a_damaged_recipe_says_what_is_wrong(tool, text, why):
+    """It ended in a traceback, and the home page said "'list' object has no attribute 'update'"."""
+    shutil.copytree(REPO / "styles", ROOT / "styles")
+    (ROOT / "recipes").mkdir()
+    (ROOT / "recipes" / "typo.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        tool("new", "mine", "--from", "typo")
+    assert str(e.value.code).startswith("The recipe typo.yaml can't be read: ") and why in e.value.code
+    assert not R.short_dir("mine").exists()
+
+
+@pytest.mark.parametrize("args, why", [
+    (["--since", "5"], "'5' isn't a length of time, such as 18h"), (["--since", "99999999999d"], "isn't a length of time"),
+    (["--from-date", "2026-13-01"], "'2026-13-01' isn't a date, such as"), (["--to-date", "1 December"], "isn't a date"),
+])
+def test_a_new_short_with_a_mistyped_time(tool, args, why):
+    """It ended in a Python error, and left no short."""
+    shutil.copytree(REPO / "recipes", ROOT / "recipes")
+    with pytest.raises(SystemExit) as e:
+        tool("new", "x", "--from", "all", *args)
+    assert why in str(e.value) and not (ROOT / "shorts" / "x").exists()
+
+
+def test_a_short_with_a_mistake_in_its_recipe_says_so(tool):
+    R.short_dir("mine").mkdir(parents=True)
+    (R.short_dir("mine") / "recipe.yaml").write_text("weapons: [P90\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="recipe.yaml can't be read: line"):
+        tool("build", "mine")
 
 
 def test_not_a_kill_leaves_no_moment(tool):

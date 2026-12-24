@@ -87,6 +87,9 @@ def test_making_naming_and_renaming_one(page: Page, tool):
     expect(page.locator("#least-t")).to_have_text("0:30")
     slide(page, "#most", 20)
     expect(page.locator("#least-t")).to_have_text("0:20")
+    slide(page, "#least", 180)                                                  # (whole clips never fill it to the last second)
+    expect(page.locator("#least-t")).to_have_text("2:50")
+    expect(page.locator("#most-t")).to_have_text("2:50")
     page.click("#by-clips")
     expect(page.locator("#most-t")).to_have_text("1 clip")
     expect(rows.nth(0).locator("i")).to_have_text(["7"])
@@ -112,6 +115,31 @@ def test_making_naming_and_renaming_one(page: Page, tool):
     page.click("#bdel")
     expect(page.locator("#list li")).to_have_count(0)
     assert tool.autos() == []
+
+
+@pytest.mark.parametrize("new", [True, False])
+def test_what_is_typed_while_it_saves_stays(page: Page, tool, new):
+    write(tool.root, *([] if new else [{"name": "One", "recipe": "marauders"}]))
+    page.goto(tool("--no-analyze").url + "auto/")
+    page.fill("#name", "Night")
+
+    def slow(route):
+        answer = route.fetch()
+        page.wait_for_timeout(300)
+        route.fulfill(response=answer)
+    page.route("**/api/save", slow)
+    page.keyboard.press("Control+s")
+    page.keyboard.type(" shift", delay=30)
+    slide(page, "#most", 3 if not new else 100)
+    page.wait_for_timeout(500)
+    expect(page.locator("#name")).to_have_value("Night shift")
+    expect(page.locator("#stat")).to_have_text("Not saved yet")
+    assert [a["name"] for a in tool.autos()] == ["Night"]
+    page.unroute("**/api/save")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#stat")).to_have_text("Saved")
+    got = tool.autos()
+    assert [a["name"] for a in got] == ["Night shift"] and got[0]["length" if new else "clips"][1] == (100 if new else 3)
 
 
 def test_the_examples_to_start_with(page: Page, tool):

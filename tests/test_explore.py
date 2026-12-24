@@ -47,7 +47,7 @@ def test_prove_wants_a_test_that_fails_without_the_fix(small_repo, capsys):
 @pytest.mark.browser
 def test_a_copy_serves_the_tool_and_leaves_the_library_alone(library, tmp_path, page):
     kills = (library / "kills.csv").read_bytes()
-    with copy("x", setup=lambda root: (root / "kills.csv").write_text("", encoding="utf-8"), library=library, home=tmp_path) as c:
+    with copy("x", setup=lambda root: (root / "kills.csv").write_text("clip,timestamp\n", encoding="utf-8"), library=library, home=tmp_path) as c:
         assert json.load(urllib.request.urlopen(c.url + "short/demo/api/state"))["candidates"]
         seen = watch(page)
         page.goto(c.url + "stats/")

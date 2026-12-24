@@ -27,7 +27,7 @@ from bf6 import util
 from bf6 import weapons as W
 from bf6.moments import FIELDS as MOMENT_FIELDS
 from bf6.util import DATA_LOCK, Progress, ROOT, atomic_write_json, log, write_csv
-from conftest import REPO, wait_until
+from conftest import REPO, delete, wait_until
 
 DATA = ("shorts", "recipes", "styles", "work", "icons")
 FILES = ("kills.csv", "moments.csv", "clips.json", "config.yaml", "automations.json")
@@ -37,7 +37,7 @@ def clean():
     for p in DATA:
         shutil.rmtree(ROOT / p, ignore_errors=True)
     for p in FILES:
-        (ROOT / p).unlink(missing_ok=True)
+        delete(ROOT / p)
 
 
 def moment(mid: str, clip: str, when: str, kills: int, weapons: str = "M4A1") -> dict:
@@ -960,6 +960,20 @@ def test_a_post_that_is_no_json_object_gets_an_answer(server, body):
     assert H.JOBS.current == {}
 
 
+@pytest.mark.parametrize("gone", ["deleted", "renamed"])
+def test_a_page_left_open_for_a_short_cannot_change_the_next_one_of_that_name(data, jobs, server, monkeypatch, gone):
+    R.new_short("night", "all", hint=False)
+    seen = call(server + "short/night/api/state")[1].get("changes", 0)
+    if gone == "deleted":
+        monkeypatch.setattr(R, "trash", lambda d: (shutil.rmtree(d), "the bin")[1])
+        H.delete_short("night")
+    else:
+        H.rename_short("night", "evening")
+    R.new_short("night", "all", hint=False)
+    st, got = call(server + "short/night/api/cutlist", {"items": [], "seen": seen})
+    assert st == 409 and got["error"] == "Not saved: another short got this name meanwhile"
+
+
 def test_an_automation_replaces_a_short_that_is_being_built(data, jobs, monkeypatch):
     """Its build stops, and a review page that is open can't save its old cuts over the new short's."""
     from bf6 import review as RV
@@ -972,9 +986,9 @@ def test_an_automation_replaces_a_short_that_is_being_built(data, jobs, monkeypa
     monkeypatch.setattr(H.B, "build_short", build)
     job = H.start_build("night")
     wait_until(lambda: job.state == "running", what="the build")
-    changes = RV.phone_changes("night")
+    changes = RV.changes("night")[0]
     H.replace_short("night")
-    assert job.state == "stopped" and not R.short_dir("night").exists() and RV.phone_changes("night") > changes
+    assert job.state == "stopped" and not R.short_dir("night").exists() and RV.changes("night")[0] > changes
     H.replace_short("night")                      # gone already
 
 
@@ -1237,6 +1251,20 @@ def test_a_file_that_cant_be_read_says_why(data, text, why):
     listed = next(r for r in H.PR.listing()["recipes"] if r["name"] == "typo")      # to open and correct
     assert listed["why"] == recipe["why"]
     assert "typo.yaml can't be " in H.PR.read("recipe", "typo")["problem"]
+
+
+def test_a_damaged_file_of_the_tools_own_stops_nothing(data, jobs):
+    """In work/, and a short's timeline.json: made again, and until then as if it weren't there. The home page
+    or every analysis failed on one, each time again."""
+    from bf6 import disk, kills, upload, weapons
+    R.new_short("s", "all", hint=False)
+    R.video("s").write_bytes(b"0" * 10)
+    for f in (H.STATE_JSON, weapons.GROUPS_JSON, kills.AUTO_JSON, R.short_dir("s") / "timeline.json"):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"\0" * 50)            # as a power cut leaves a file
+    assert H.status()["last_analysis"] is None and kills.load() == []
+    assert R.built("s")["size"] == 10 and upload.for_short("s")["from_video"] is False
+    assert disk.scan() and H.KR.State(H.load_config(), None, None).queue == []
 
 
 def test_a_style_with_a_mistake_is_named_and_so_are_the_shorts_that_use_it(data):

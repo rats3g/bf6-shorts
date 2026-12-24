@@ -75,6 +75,38 @@ def test_the_tables_view_counts_one_of_something_right(page: Page, home):
     expect(page.locator(".summary div").filter(has_text="session")).to_have_text("1session")     # (a margin between)
 
 
+def test_one_kill_is_not_one_kills(page: Page, home, tmp_path):
+    f = tmp_path / "lib" / "kills.csv"
+    lines = f.read_text(encoding="utf-8").splitlines(keepends=True)
+    f.write_text("".join(lines[:2]), encoding="utf-8")                   # one kill in all
+    subprocess.run([sys.executable, "-c", "from bf6 import moments, util; moments.run_moments(util.load_config())"], cwd=REPO, check=True,
+                   env={**os.environ, "BF6_ROOT": str(tmp_path / "lib")}, capture_output=True)
+    page.goto(home + "stats/#v=a")
+    expect(page.locator(".tile").filter(has_text="Biggest moment")).to_contain_text("1 kill")
+    for view in "abc":
+        page.goto(home + f"stats/#v={view}")
+        page.reload()
+        expect(page.locator(".note").first).to_be_visible()
+        said = page.evaluate("document.querySelector('#main').textContent + [...document.querySelectorAll('[data-tip]')].map(e => e.dataset.tip).join(' ')")
+        assert not re.search(r"\b1 ?(kills|others|moments|multi-kills)\b", said), said
+
+
+def test_the_days_shown_are_those_picked_last(page: Page, home):
+    """A slower answer about the days picked before came in last, and stayed."""
+    page.add_init_script("""const ask = window.fetch; window.fetch = async (u, o) => {
+        const r = await ask(u, o);
+        if (!String(u).includes('days=30')) return r;
+        await new Promise(go => setTimeout(go, 600));
+        const got = await r.json(); got.totals.kills = 3;
+        return new Response(JSON.stringify(got)); }""")
+    page.goto(home + "stats/#v=a")
+    expect(page.locator(".tile").first).to_contain_text("8")
+    page.get_by_role("button", name="30 days").click()
+    page.get_by_role("button", name="All time").click()
+    page.wait_for_timeout(900)
+    expect(page.locator(".tile").first).to_contain_text("8")
+
+
 def test_a_new_short_from_a_weapon_or_a_session(page: Page, home):
     page.goto(home + "stats/#v=b")
     row = page.locator("tbody tr").filter(has_text="SCW-10")

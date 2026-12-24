@@ -38,7 +38,7 @@ const RecipeForm = {
   mount(root, changed) { this.root = root; this.changed = changed; },
   $: id => document.getElementById(id),
   fields() { return this.root.querySelectorAll('[data-k]'); },
-  shown: v => { v = String(v || ''); return v.length === 10 ? v + 'T00:00' : v.slice(0, 16); },    // a date in its field
+  shown: (end, v) => { v = String(v || ''); return v.length === 10 ? v + (end === 'to' ? 'T23:59' : 'T00:00') : v.slice(0, 16); },    // a date in its field; a day is all of it
   offer(weapons) {
     this.weapons = weapons;
     this.$('r-wlist').innerHTML = weapons.map(w => `<option value="${esc(w)}">`).join('');
@@ -55,8 +55,8 @@ const RecipeForm = {
     this.chips();
     this.$('r-rmode').value = rec.since ? 'since' : (rec.from || rec.to ? 'between' : 'any');
     this.$('r-since').value = rec.since || '';
-    this.$('r-from').value = this.shown(rec.from);
-    this.$('r-to').value = this.shown(rec.to);
+    this.$('r-from').value = this.shown('from', rec.from);
+    this.$('r-to').value = this.shown('to', rec.to);
     this.refresh();
   },
   // The form's settings on a copy of d (which may have settings the form doesn't show).
@@ -69,7 +69,7 @@ const RecipeForm = {
     if (mode === 'since') rec.since = this.$('r-since').value.trim();
     if (mode === 'between') for (const k of ['from', 'to']) {
       const v = this.$('r-' + k).value;       // not touched: as it was, its seconds too
-      if (v) rec[k] = was[k] && v === this.shown(was[k]) ? was[k] : v;
+      if (v) rec[k] = was[k] && v === this.shown(k, was[k]) ? was[k] : v;
     }
     d.recorded = rec;
     return d;

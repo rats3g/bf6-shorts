@@ -15,7 +15,7 @@ from bf6 import upload as U
 from bf6.moments import FIELDS as MOMENT_FIELDS
 from bf6.moments import with_streaks
 from bf6.util import ROOT, atomic_write_json, find_tool, write_csv
-from conftest import REPO
+from conftest import REPO, delete
 
 LABELS = {1: "single", 2: "double", 3: "triple", 4: "quad", 5: "penta", 6: "hexa"}
 
@@ -210,7 +210,7 @@ def short():
     for p in ("shorts", "recipes", "styles", "work", "clips"):
         shutil.rmtree(ROOT / p, ignore_errors=True)
     for f in ("config.yaml", "clips.json", "moments.csv"):
-        (ROOT / f).unlink(missing_ok=True)
+        delete(ROOT / f)
 
 
 def test_for_short_suggests_from_the_cut_list(short):

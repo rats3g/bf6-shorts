@@ -44,7 +44,7 @@
   .b.small { padding: 2px 8px; font-size: 12px; }
   .b:disabled { opacity: .4; cursor: default; }
   select, input[type=text], input[type=number], input[type=datetime-local] { background: var(--bg); color: var(--text); border: 1px solid var(--line);
-          border-radius: 6px; padding: 5px 8px; font: inherit; }
+          border-radius: 6px; padding: 5px 8px; font: inherit; max-width: 100%; }
   input[type=number] { width: 90px; }
   input[type=color] { width: 48px; height: 28px; padding: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
   input.wide { width: 100%; max-width: 560px; }
@@ -54,6 +54,7 @@
   .note { border-left: 3px solid var(--accent); background: #17233a; padding: 8px 12px; border-radius: 6px; margin-top: 10px; font-size: 13px; }
   .note.warn { border-color: var(--warn); background: #2a2416; color: var(--text); }
   .inl { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  @media (max-width: 760px) { .wrap { grid-template-columns: minmax(0, 1fr); } aside { position: static; } }
   .wchip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
            padding: 2px 4px 2px 10px; font-size: 13px; }
   .wchip button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 15px; line-height: 1; padding: 0 4px; }
@@ -166,9 +167,10 @@ const get = getPath;   // style.js
 const hashArgs = () => new URLSearchParams(location.hash.slice(1));
 const fromNew = () => hashArgs().get('back') === 'new';
 const kindWord = k => k === 'recipe' ? 'recipe' : 'style';
-async function postJSON(url, body) {
-  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
-  let res = {};
+async function postJSON(url, body) {       // gone: no answer
+  let r, res = {};
+  try { r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}); }
+  catch (e) { return {ok: false, gone: true, res: {error: "The tool isn't answering. Is its window still open?"}}; }
   try { res = await r.json(); } catch (e) {}
   return {ok: r.ok, res};
 }
@@ -182,7 +184,9 @@ async function loadList() {
     RecipeForm.mount($('f-recipe'), changed);
   }
   RecipeForm.offer(LIST.weapons);
+  const order = $('r-order').value;
   $('r-order').innerHTML = Object.entries(LIST.orders).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  if (order) $('r-order').value = order;
   if (!StyleForm.root) StyleForm.mount($('f-style'), LIST, LIST.defaults.watermark);
   renderList();
 }
@@ -224,12 +228,14 @@ function backLink() {
 }
 
 // ------------------------------------------------------------ opening
-async function openItem(kind, name) {
+// sent: the form as it was just saved. What was typed since then stays, as not saved yet.
+async function openItem(kind, name, sent) {
   const r = await fetch(`api/item?kind=${kind}&name=${encodeURIComponent(name)}`);
   const res = await r.json();
   if (!r.ok) { showError(res.error || 'Could not open it'); return; }
+  const keep = sent && state() !== sent;
   cur = {kind, name: res.name, isNew: false, base: null, data: res.data, about: res.about, problem: res.problem};
-  show();
+  show(keep ? sent : '');
 }
 async function openNew(kind, base) {
   let data = clone(LIST.defaults[kind]), about = '';
@@ -251,7 +257,7 @@ async function rebase() {
 }
 function showError(msg) { $('loading').hidden = false; $('loading').innerHTML = `<span class="bad">${esc(msg)}</span>`; $('form').hidden = true; }
 
-function show() {
+function show(keep) {       // keep: leave the fields as they are; the state that is saved
   const k = cur.kind, d = cur.data;
   $('loading').hidden = true;
   $('form').hidden = false;
@@ -270,15 +276,17 @@ function show() {
   $('ename').value = cur.name;
   $('ename').readOnly = !cur.isNew;
   $('ename-h').textContent = cur.isNew ? 'letters, digits, - and _; no spaces' : `${k === 'recipe' ? 'recipes' : 'styles'}/${cur.name}.yaml`;
-  $('edesc').value = cur.about;
   $('bcopy').hidden = $('bdel').hidden = cur.isNew;
-  if (k === 'style') StyleForm.fill(d);
-  else {
-    showStyles(d);
-    RecipeForm.fill(d);
+  if (!keep) {
+    $('edesc').value = cur.about;
+    if (k === 'style') StyleForm.fill(d);
+    else {
+      showStyles(d);
+      RecipeForm.fill(d);
+    }
   }
   $('estat').textContent = '';
-  snap = state();
+  snap = keep || state();
   renderList();
   backLink();
   changed();
@@ -370,24 +378,24 @@ async function send(name, isNew, base) {
 async function save() {
   const name = cur.isNew ? $('ename').value.trim() : cur.name;
   if (!name) { say('Give it a name first', 'bad'); $('ename').focus(); return; }
-  const saved = await send(name, cur.isNew, cur.isNew ? cur.base : null);
+  const sent = state(), saved = await send(name, cur.isNew, cur.isNew ? cur.base : null);
   if (!saved) return;
-  await reopen(cur.kind, saved, cur.isNew ? `Saved as ${saved}` : 'Saved');
+  await reopen(cur.kind, saved, sent, cur.isNew ? `Saved as ${saved}` : 'Saved');
 }
 async function saveAs() {
   const name = (prompt(`A name for the new ${kindWord(cur.kind)} (letters, digits, - and _):`, cur.name + '-2') || '').trim();
   if (!name) return;
-  const saved = await send(name, true, cur.name);
+  const sent = state(), saved = await send(name, true, cur.name);
   if (!saved) return;
-  await reopen(cur.kind, saved, `Saved as ${saved}; ${cur.name} is unchanged`);
+  await reopen(cur.kind, saved, sent, `Saved as ${saved}; ${cur.name} is unchanged`);
 }
-async function reopen(kind, name, msg) {
+async function reopen(kind, name, sent, msg) {
   await loadList();
-  snap = state();   // saved: leaving isn't losing anything
+  snap = sent;      // saved: leaving isn't losing anything
   history.replaceState(null, '', `#${kind}=${encodeURIComponent(name)}${fromNew() ? '&back=new' : ''}`);
   lastHash = location.hash;
-  await openItem(kind, name);
-  say(msg, 'ok');
+  await openItem(kind, name, sent);
+  if (!dirty()) say(msg, 'ok');
 }
 function revert() { if (cur.isNew) openNew(cur.kind, cur.base || ''); else openItem(cur.kind, cur.name); }
 async function del() {
