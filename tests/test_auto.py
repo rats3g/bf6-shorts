@@ -50,6 +50,7 @@ def library(*clips):
 @pytest.fixture
 def lib(data):  # noqa: F811
     (ROOT / "moments.csv").unlink()
+    atomic_write_json(A.AUTOMATIONS_JSON, [])        # not the examples
     return library
 
 
@@ -237,6 +238,65 @@ def test_move_changes_the_order(lib):
     A.move(a, 1)
     A.move(b, 1)
     assert [x["name"] for x in A.load()] == ["c", "a", "b"]
+
+
+# ---------------------------------------------------------------- the examples
+@pytest.fixture
+def examples(lib):
+    A.AUTOMATIONS_JSON.unlink()
+    return A.load()
+
+
+def test_two_examples_switched_off(examples, lib):
+    streak, marauders = examples
+    pick = ("name", "recipe", "by", "clips", "few", "reuse", "order", "on")
+    assert [streak[k] for k in pick] == ["Streak of the night", "kill-streaks-10", "clips", [1, 1], "nothing", False, "best_last", False]
+    assert [marauders[k] for k in pick] == ["Marauders", "marauders", "length", [1, 1], "save", False, "best_last", False]
+    assert marauders["length"] == [45, 180]
+    assert [a["problem"] for a in A.listing()["automations"]] == ["", ""]
+    lib(*FIVE)
+    assert A.due(A.Library())[1] == [] and not A.AUTOMATIONS_JSON.exists()
+    A.save({**marauders, "on": True})                    # from now on, not for what was played before
+    assert [(a["name"], a["on"]) for a in A.load()] == [("Streak of the night", False), ("Marauders", True)]
+    assert A.due(A.Library())[1] == []
+    for a in A.load():
+        A.delete(a["id"])
+    assert A.load() == []                                # deleted for good
+
+
+def test_an_example_keeps_no_recipe_from_being_deleted(examples):
+    assert A.users("recipe", "marauders") == []
+    PR.delete("recipe", "marauders")
+    assert [a["name"] for a in A.load()] == ["Streak of the night"]
+    A.save({**A.load()[0], "on": True})
+    with pytest.raises(PR.Invalid, match="automation Streak of the night"):
+        PR.delete("recipe", "kill-streaks-10")
+
+
+def test_the_streak_example_takes_the_longest_without_its_quiet_time(examples, lib):
+    ten, twelve = burst(5, 5) + burst(60, 5), burst(5, 4) + burst(50, 4) + burst(100, 4)
+    lib(("a", at(0), 120, ten), ("b", at(10), 150, twelve), ("c", at(20), 60, burst(5, 9)))
+    got = hand(examples[0])
+    assert (kills(got["short"]), got["clips"], got["seconds"]) == ([4, 4, 4], 1, 3 * 14)     # 3 s before, 9 of kills, 2 after
+    assert [i[0] for i in cuts(got["short"])] == ["b"] * 3
+
+
+def test_making_one_from_the_page_takes_what_it_shows(examples, lib):
+    """Saved up before it was ever switched on: the sessions that the row counts."""
+    lib(*days(1, 2, 3, 4, 5))
+    saving = examples[1]
+    rows = {r["day"][-2:]: r for r in A.preview(saving)}
+    assert {d: (r["made"], r["from"][8:10]) for d, r in rows.items()} == {
+        "11": (False, "11"), "12": (False, "11"), "13": (True, "11"), "14": (False, "14"), "15": (False, "14")}
+    assert hand(saving, rows["13"]["first"])["short"] is None                    # that session alone has too little
+    got = A.run_by_hand(saving["id"], rows["13"]["first"], remove, rows["13"]["from"])
+    assert (got["clips"], got["seconds"]) == (rows["13"]["clips"], rows["13"]["seconds"]) == (3, 51)
+    got = A.run_by_hand(saving["id"], None, remove, rows["11"]["from"])         # after that short: not what came before it
+    assert (got["short"], got["why"]) == (None, "0:34 of the 0:45 it needs")
+    remove("Marauders 2026-12-13")
+    A._save([{**saving, "length": [15, 180], "since": "2026-12-01T00:00:00"}])
+    got = A.run_by_hand(saving["id"], rows["12"]["first"], remove, rows["12"]["first"])         # an earlier session
+    assert [i[:2] for i in cuts(got["short"])] == ["d2"]
 
 
 # ---------------------------------------------------------------- saving up

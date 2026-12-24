@@ -6,7 +6,8 @@ list, once a session is over (Runner), or when asked for (run_by_hand).
 
 What one picks from a session (pick):
   a clip      a moment that matches the recipe; for a recipe of streaks (streak_min) a whole life, all its
-              matching moments together, in order: a 12-kill streak is one clip, not one of its kills
+              matching moments together, in order: a 12-kill streak is one clip, not one of its kills. Each
+              moment is a cut, so the quiet time between them is left out
   the best    most kills, then the fastest, then the longest streak. One that doesn't fit is passed over for
               the next best, and the same fight in a second recording counts once
   no reuse    unless its "reuse" is on, a clip in another short's cut list isn't taken. So the order counts:
@@ -37,7 +38,7 @@ from . import stats as ST
 from .backup import SHORT_HAND
 from .inventory import load_clips
 from .presets import Invalid
-from .util import (AUTOMATIONS_JSON, CLIPS_JSON, DATA_LOCK, KILLS_CSV, MOMENTS_CSV, ROOT, SHORTS, WORK, atomic_write_json,
+from .util import (AUTOMATIONS_JSON, CLIPS_JSON, DATA_LOCK, KILLS_CSV, MOMENTS_CSV, RECIPES, ROOT, SHORTS, WORK, atomic_write_json,
                    load_config, log, parse_dt, read_csv, read_json)
 
 STATE_JSON = WORK / "automations.json"
@@ -53,6 +54,9 @@ FEW = {"nothing": "Make nothing", "save": "Save them up for the next session, un
 LIMITS = {"length": (5, 180), "clips": (1, 20)}      # what "at least" and "at most" can be
 DEFAULTS = {"on": True, "recipe": "", "style": "", "by": "length", "length": [30, 180], "clips": [1, 1],
             "order": "best_last", "few": "nothing", "reuse": False}
+# What the list holds, switched off, until you change something in it: automations.json is made then.
+EXAMPLES = [{"id": "streak", "name": "Streak of the night", "recipe": "kill-streaks-10", "by": "clips", "clips": [1, 1]},
+            {"id": "marauders", "name": "Marauders", "recipe": "marauders", "length": [45, 180], "few": "save"}]
 
 _lock = threading.RLock()        # one run, or change to the list, at a time
 
@@ -60,6 +64,8 @@ _lock = threading.RLock()        # one run, or change to the list, at a time
 # ---------------------------------------------------------------- the list
 def load() -> list[dict]:
     """The automations, in the order they run."""
+    if not AUTOMATIONS_JSON.exists():
+        return [{**DEFAULTS, **a, "on": False, "since": _now()} for a in EXAMPLES if (RECIPES / f"{a['recipe']}.yaml").is_file()]
     try:
         got = read_json(AUTOMATIONS_JSON, []) or []
         return [{**DEFAULTS, **a, "id": str(a["id"]), "name": str(a["name"])} for a in got]
@@ -152,7 +158,9 @@ def move(aid: str, by: int):
 
 
 def users(kind: str, name: str) -> list[str]:
-    """The automations that use a recipe or style."""
+    """The automations that use a recipe or style. Not the examples: a recipe of theirs can be deleted."""
+    if not AUTOMATIONS_JSON.exists():
+        return []
     try:
         return [a["name"] for a in load() if str(a[kind]).lower() == name.lower()]
     except SystemExit:
@@ -403,7 +411,7 @@ def preview(data: dict, count: int = PREVIEWED) -> list[dict]:
             if got["made"]:
                 used |= _takes(got)
                 kept[a["id"]] = i + 1
-        rows.append({"first": sess["first"], "day": _day(sess), "made": got["made"], "why": got["why"], "seconds": got["seconds"],
+        rows.append({"first": sess["first"], "from": pool[0]["first"], "day": _day(sess), "made": got["made"], "why": got["why"], "seconds": got["seconds"],
                      "clips": got["clips"], "unnamed": waits(auto, sess, lib),
                      "cuts": [_block(u, got) for u in got["units"]],
                      "short": next((n for n, s in own.items() if auto["id"] and _made_from(s, auto, sess)), None)})
@@ -491,17 +499,23 @@ def _keep(st: dict):
     atomic_write_json(STATE_JSON, st)
 
 
-def _pool(auto: dict, sess: dict, lib: Library, done: dict, old: dict | None) -> list[dict]:
+def _pool(auto: dict, sess: dict, lib: Library, done: dict, old: dict | None, begin: str | None = None) -> list[dict]:
     """The sessions it picks from: this one, and when it saves up those before it, from the last short it made (or from
-    when it was switched on). old: the short this one may take the place of; what that had saved up counts again."""
+    when it was switched on). old: the short this one may take the place of; what that had saved up counts again.
+    begin: the first session to pick from as the page showed it, from before it was switched on perhaps."""
     if auto["few"] != "save":
         return [sess]
-    since = max(parse_dt(auto["since"]), parse_dt(done.get("upto") or auto["since"]))
-    begun = (old or {}).get("from") or sess["first"]
-    return [s for s in lib.sessions if s is sess or (s["first"] < sess["first"] and (s["over"] > since or s["first"] >= begun))]
+    since, last = parse_dt(auto["since"]), done.get("upto") and parse_dt(done["upto"])
+    if last and sess["over"] <= last:        # an earlier session: as the page showed it, or that one alone
+        since, last = last, None
+    again, begin = (old or {}).get("from") or sess["first"], begin or sess["first"]
+
+    def saved(s: dict) -> bool:
+        return s["first"] >= again or ((s["over"] > since or s["first"] >= begin) and not (last and s["over"] <= last))
+    return [s for s in lib.sessions if s is sess or (s["first"] < sess["first"] and saved(s))]
 
 
-def _run(autos: list[dict], sess: dict, lib: Library, remove, by_hand: bool) -> list[dict]:
+def _run(autos: list[dict], sess: dict, lib: Library, remove, by_hand: bool, begin: str | None = None) -> list[dict]:
     """Runs automations, in this order, on a session. remove(name) deletes a short. Holding _lock. Returns for each {"id",
     "name", "short" (made now, or there already), "new", "why" (nothing was made), "seconds", "clips"}."""
     st, own = state(), made_shorts()
@@ -516,7 +530,7 @@ def _run(autos: list[dict], sess: dict, lib: Library, remove, by_hand: bool) -> 
         res = {"id": a["id"], "name": a["name"], "short": None, "new": False, "why": "", "seconds": 0, "clips": 0}
         mine = {i for i, names in elsewhere.items() if set(names) & (set(before[a["id"]]) - fresh)}
         old = next((n for n in before[a["id"]] if n in fresh), None)
-        pool, took = _pool(a, sess, lib, st["done"].get(a["id"]) or {}, own.get(old)), set()
+        pool, took = _pool(a, sess, lib, st["done"].get(a["id"]) or {}, own.get(old), begin), set()
         try:
             got = pick(a, lib.of(pool), mine if a["reuse"] else used | mine, lib)
             res.update(seconds=got["seconds"], clips=got["clips"])
@@ -559,14 +573,15 @@ def _note(st: dict, sess: dict, res: dict):
         st["build"] = [n for n in st["build"] if n != res["short"]] + [res["short"]]
 
 
-def run_by_hand(aid: str, first: str | None, remove) -> dict:
-    """One automation, now, on the session that began at `first` (default: the last)."""
+def run_by_hand(aid: str, first: str | None, remove, begin: str | None = None) -> dict:
+    """One automation, now, on the session that began at `first` (default: the last); one that saves up picks from the
+    sessions since the one that began at `begin` (preview's "from")."""
     with _lock:
         auto, lib = _of(load(), aid), Library()
         sess = next((s for s in lib.sessions if s["first"] == first), None) if first else (lib.sessions or [None])[-1]
         if sess is None:
             raise Invalid("That session is gone" if first else "There is no session with kills in it yet")
-        return {**_run([auto], sess, lib, remove, by_hand=True)[0], "day": _day(sess), "unnamed": waits(auto, sess, lib)}
+        return {**_run([auto], sess, lib, remove, True, begin if isinstance(begin, str) else None)[0], "day": _day(sess), "unnamed": waits(auto, sess, lib)}
 
 
 def due(lib: Library) -> tuple[dict | None, list[dict]]:

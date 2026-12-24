@@ -83,7 +83,7 @@ Ideas under *Proposed* are not agreed yet.
    you allow it, so automations run in the order of their list, and a streak that one took is used with everything in it; when
    there isn't enough, nothing is made (saving up for the next session is a choice); shorts are called after the automation and
    the session's day. The page tries an automation on the last 8 sessions while you change it. Playing on in the same session
-   makes a short again only if you haven't touched it.
+   makes a short again only if you haven't touched it. Two examples come with it, switched off (`auto.EXAMPLES`).
    Not done: only the last session runs by itself after the tool was closed for longer (the page makes the others with a click);
    a length for *New short* (the picker, `auto.pick`, could fill in its cut list too); titles that say it's a series.
 6. **Upload help.** ~~A suggested title, description and tags from the short (kill counts,

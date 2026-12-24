@@ -185,7 +185,13 @@ This is for the home page: `python run.py` in a terminal analyzes right away.
 
 An automation makes a short from a play session's best clips and builds it, ready to upload. To change something,
 open the short like any other and build it again. Make automations on the *Automatic shorts* page (top of the
-home page); there are none at first.
+home page). Two examples are there to start with, switched off: tick *Run after each session* and save to use one, change
+it, or delete it.
+
+| Example | What it makes |
+|---|---|
+| Streak of the night | The longest kill streak of the session, if it has 10 kills or more |
+| Marauders | The multi-kills of 5 or more, 0:45 to 3:00 of them. Saves them up for the next session until there are 45 seconds |
 
 - **Name**: its shorts are called after it, with the day the session began: "Marauder montage 2026-12-23" (and "… 2"
   when there is one already). A new name is for the next shorts; those already made keep theirs.
@@ -194,7 +200,8 @@ home page); there are none at first.
   and outro included.
 - **What it picks**: the best that match, up to "at most". The best has the most kills, then the fastest, then the
   longest streak. One that doesn't fit is passed over for the next. With a recipe for kill streaks (`streak_min`), a
-  whole streak is one clip: its moments, one after the other. A fight that is in two recordings counts once.
+  whole streak is one clip: its moments, one after the other, without the quiet time between them (more than
+  `moment_gap`, 8 s, from one kill to the next). A fight that is in two recordings counts once.
 - **Order**: the best last, unless you pick another.
 - **Not enough** clips for "at least": it makes nothing. Or it saves them up for the next session, until there is enough.
 - **Used before**: it leaves out clips that are in another short, also one you made yourself. Untick it to allow them.
@@ -893,7 +900,7 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `deaths.csv` | One row per death: `clip, timestamp, recorded_at, respawn, detect_conf`; `respawn` is when you spawned after it, empty when you were revived (or the clip ended first) |
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `stars.txt` | The moments you starred, by id, one a line |
-| `automations.json` | Your [automations](#automatic-shorts), in the order they run |
+| `automations.json` | Your [automations](#automatic-shorts), in the order they run; not there while you have only the examples |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon> (2).png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
 | `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from); once exported, `<name>.xml`, `cuts/` and `export.json` (what was exported last) |

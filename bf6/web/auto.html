@@ -103,7 +103,7 @@
           <label for="most">At most</label>
           <div class="r"><input type="range" id="most" oninput="slid('most')"><b id="most-t"></b></div>
           <label for="order">Order</label>
-          <div><select id="order"></select><span class="hint">the best has the most kills, then the fastest</span></div>
+          <div><select id="order"></select><span class="hint" id="best"></span></div>
         </div>
       </fieldset>
       <fieldset>
@@ -159,7 +159,8 @@ function take(res) {
   $('problem').textContent = L.problem;
   $('bnew').hidden = !!L.problem;
   const n = L.automations.length;
-  $('about').textContent = n > 1 ? 'They run from top to bottom: a clip that one has used is not used again by those below it.'
+  $('about').textContent = n && !L.automations.some(a => a.on) ? `${n > 1 ? 'These are' : 'This is'} switched off. To use one, tick “Run after each session” in it and save.`
+    : n > 1 ? 'They run from top to bottom: a clip that one has used is not used again by those below it.'
     : 'Once a session is over and its clips are analyzed, each makes a short and builds it.';
   $('list').innerHTML = L.automations.map((a, i) => `<li class="${cur && cur.id === a.id ? 'on' : ''} ${a.on ? '' : 'off'}" data-id="${a.id}">
     <a href="#${a.id}" ${cur && cur.id === a.id ? 'aria-current="true"' : ''}>${esc(a.name)}<span class="sub">${a.problem ? '<span class="warn">Can’t run</span>'
@@ -188,9 +189,9 @@ function route() {
 function open(a) {
   if (L.problem) { $('form').hidden = true; return; }
   const first = L.recipes.find(r => r.name === 'marauders') || L.recipes[0];
-  cur = JSON.parse(JSON.stringify(a || {...L.defaults, id: '', name: first ? title(first.name) : '', recipe: first ? first.name : ''}));
-  named = !!a;
   $('form').hidden = false;
+  cur = JSON.parse(JSON.stringify(a || {...L.defaults, id: '', name: first ? free(first.name) : '', recipe: first ? first.name : ''}));
+  named = !!a;
   take(L);
   const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`, gone = (list, v) => v && !list.some(x => x.name === v) ? opt(v, `${v} (gone)`) : '';
   $('recipe').innerHTML = gone(L.recipes, cur.recipe) + L.recipes.map(r => opt(r.name, r.name)).join('');
@@ -208,6 +209,12 @@ function open(a) {
   changed();
 }
 const title = r => (r = r.replace(/[_-]+/g, ' ').trim(), r.charAt(0).toUpperCase() + r.slice(1));
+function free(recipe) {       // a name after the recipe, with a number when there is one called that
+  const base = title(recipe), taken = n => L.automations.some(a => a.name.toLowerCase() === n.toLowerCase());
+  let name = base;
+  for (let i = 2; taken(name); i++) name = `${base} ${i}`;
+  return name;
+}
 
 // ------------------------------------------------------------ the form
 function setBy(by) { cur.by = by; showBy(); changed(); }
@@ -229,15 +236,16 @@ function slid(id) {      // one can't pass the other: it takes it along
 const collect = () => ({id: cur.id, name: $('name').value.trim(), on: $('on').checked, recipe: $('recipe').value, style: $('style').value, by: cur.by,
   length: cur.length, clips: cur.clips, order: $('order').value, few: $('few').value, reuse: !$('noreuse').checked});
 const state = () => JSON.stringify(collect());
-let tried = '', lastDay = new Date().toLocaleDateString('sv');       // (as 2026-12-24)
+let tried = '', lastFrom, lastDay = new Date().toLocaleDateString('sv');       // (as 2026-12-24)
 function changed() {
   if (!cur) return;
   const r = L.recipes.find(x => x.name === $('recipe').value), was = L.automations.find(a => a.id === cur.id);
-  if (!named && r) $('name').value = title(r.name);
+  if (!named && r) $('name').value = free(r.name);
   $('recipe-about').textContent = r ? r.about : '';
   $('recipe-edit').href = '/presets/#recipe=' + encodeURIComponent($('recipe').value);
   $('style').options[0].textContent = `the recipe’s (${r ? r.style : 'none'})`;
   $('called').textContent = $('name').value.trim() ? `Its shorts are called “${$('name').value.trim()} ${lastDay}”, with the session’s day` : '';
+  $('best').textContent = r && r.streak_min > 1 ? 'the best is the longest streak. The quiet time in it is left out' : 'the best has the most kills, then the fastest';
   const own = L.own_dates.includes($('recipe').value);
   $('note').hidden = !(was && was.problem && was.recipe === $('recipe').value && was.style === $('style').value) && !own;
   $('note').textContent = own ? 'This recipe has dates of its own. They don’t count here: only the session does.' : was ? was.problem : '';
@@ -262,6 +270,7 @@ async function tryIt() {
   if (!ok) { $('try-t').textContent = res.error || 'Could not try it'; $('try-s').textContent = ''; $('rows').innerHTML = ''; return; }
   const rows = res.sessions, made = rows.filter(s => s.made).length;
   $('brun').disabled = !rows.length;
+  lastFrom = rows.length ? rows[0].from : undefined;
   if (rows.length && rows[0].day !== lastDay) { lastDay = rows[0].day; changed(); }
   $('try-t').textContent = rows.length ? `Your last ${rows.length === 1 ? 'session' : rows.length + ' sessions'}: ${made ? many(made, 'short') : 'no shorts'}` : 'No sessions yet: analyze some clips first';
   const at = L.automations.findIndex(x => x.id === cur.id), above = L.automations.slice(0, at < 0 ? undefined : at).some(x => x.on);
@@ -269,8 +278,8 @@ async function tryIt() {
   $('rows').innerHTML = rows.map(s => `<div class="s ${s.made ? 'made' : ''}">
     <span class="d">${day(s.day)}</span>
     <div class="c">${s.cuts.map(c => `<i style="width:calc(${Math.min(100, c.seconds / 1.8)}% - 2px)" title="${many(c.kills, 'kill')}${c.moments > 1 ? ' in one life' : ''}, ${esc(c.weapons)}, ${clock(c.seconds)}">${c.kills}</i>`).join('')}</div>
-    <span class="t">${s.made ? `${clock(s.seconds)}, ${many(s.clips, 'clip')}` : esc(s.why)}${s.unnamed ? `. ${many(s.unnamed, 'kill')} without a weapon name` : ''}</span>
-    <span class="g">${s.short ? `<a href="/short/${encodeURIComponent(s.short)}/" title="${esc(s.short)}">Open</a>` : s.made ? `<button class="b small" onclick="run('${s.first}')" title="Make this short now, and build it">Make</button>` : ''}</span></div>`).join('');
+    <span class="t">${s.made ? `${clock(s.seconds)}, ${many(s.clips, 'clip')}` : esc(s.why) + (a.few === 'save' && s.cuts.length ? ', saved up' : '')}${s.unnamed ? `. ${many(s.unnamed, 'kill')} without a weapon name` : ''}</span>
+    <span class="g">${s.short ? `<a href="/short/${encodeURIComponent(s.short)}/" title="${esc(s.short)}">Open</a>` : s.made ? `<button class="b small" onclick="run('${s.first}', '${s.from}')" title="Make this short now, and build it">Make</button>` : ''}</span></div>`).join('');
 }
 
 // ------------------------------------------------------------ saving, running, deleting
@@ -285,11 +294,11 @@ async function save() {
   say('Saved', 'ok');
   return true;
 }
-async function run(session) {
+async function run(session, from) {
   if ((dirty() || !cur.id) && !await save()) return;
   $('brun').disabled = true;
   say('Making it…');
-  const {ok, res} = await postJSON('api/run', {id: cur.id, session});
+  const {ok, res} = await postJSON('api/run', {id: cur.id, session, from: session ? from : lastFrom});
   $('brun').disabled = false;
   if (!ok) { say(esc(res.error || 'Could not run it'), 'bad'); return; }
   const link = res.short ? ` <a href="${res.url}">Open it</a>` : '';

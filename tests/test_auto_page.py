@@ -69,6 +69,7 @@ def slide(page: Page, id_: str, to: int):
 
 
 def test_making_naming_and_renaming_one(page: Page, tool):
+    write(tool.root)
     page.goto(tool("--no-analyze").url)
     page.get_by_role("link", name="Automatic shorts").click()
     expect(page.locator("#name")).to_have_value("Marauders")                    # after its recipe, until you name it
@@ -111,6 +112,35 @@ def test_making_naming_and_renaming_one(page: Page, tool):
     page.click("#bdel")
     expect(page.locator("#list li")).to_have_count(0)
     assert tool.autos() == []
+
+
+def test_the_examples_to_start_with(page: Page, tool):
+    page.goto(tool("--no-analyze").url + "auto/")
+    items, rows, title = page.locator("#list li a"), page.locator(".s"), page.locator("#try-t")
+    expect(items).to_have_text(["Streak of the nightOff · kill-streaks-10, the best clip", "MaraudersOff · marauders, 0:45 to 3:00"])
+    expect(page.locator("#about")).to_contain_text("These are switched off. To use one, tick “Run after each session”")
+    expect(page.locator("#name")).to_have_value("Streak of the night")
+    expect(page.locator("#on")).not_to_be_checked()
+    expect(page.locator("#best")).to_contain_text("The quiet time in it is left out")
+    expect(title).to_have_text("Your last 8 sessions: 1 short")
+    expect(rows.nth(5).locator("i")).to_have_text(["11"])
+    expect(rows.nth(5).locator(".t")).to_have_text("0:31, 1 clip")              # of the 44 s from its first kill to its last
+    items.nth(1).click()
+    expect(page.locator("#few")).to_have_value("save")
+    expect(page.locator("#least-t")).to_have_text("0:45")
+    expect(page.locator("#best")).to_contain_text("most kills")
+    expect(rows.nth(3).locator(".t")).to_have_text("0:25 of the 0:45 it needs, saved up")
+    expect(rows.nth(2).locator(".t")).to_have_text("0:55, 3 clips")             # with those of Dec 9
+    rows.nth(2).get_by_role("button", name="Make").click()                      # those too
+    expect(page.locator("#stat")).to_contain_text("Made “Marauders 2026-12-12” (0:55)")
+    assert len(tool.cuts("Marauders 2026-12-12")) == 3
+    page.check("#on")
+    page.click("#bsave")
+    expect(items.nth(1)).to_have_text("Maraudersmarauders, 0:45 to 3:00")
+    expect(page.locator("#about")).to_contain_text("from top to bottom")
+    assert [(a["name"], a["on"]) for a in tool.autos()] == [("Streak of the night", False), ("Marauders", True)]
+    page.click("#bnew")
+    expect(page.locator("#name")).to_have_value("Marauders 2")                  # there is one called that
 
 
 def test_the_order_they_run_in(page: Page, tool):

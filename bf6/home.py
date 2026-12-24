@@ -716,7 +716,7 @@ def run_automation(data: dict) -> dict:
     """Runs one automation on a session (default: the last), and builds the short right away."""
     if JOBS.running("update") or JOBS.blocked:       # before it is made
         raise Refused(JOBS.blocked or "Updating; wait until it's done")
-    got = AU.run_by_hand(data.get("id"), data.get("session"), replace_short)
+    got = AU.run_by_hand(data.get("id"), data.get("session"), replace_short, data.get("from"))
     if got["new"]:
         start_build(got["short"])
     return {**got, "url": f"/short/{quote(got['short'])}/" if got["short"] else None}
