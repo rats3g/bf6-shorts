@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bf6-shorts: YouTube Shorts from your Battlefield 6 clips</title>
+<meta name="description" content="A free Windows program that finds your kills in Battlefield 6 clips, builds YouTube Shorts from the ones you pick and uploads them to your channel.">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="name" href="./"><img src="favicon.svg" alt="">bf6-shorts</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a><a href="https://github.com/rats3g/bf6-shorts">GitHub</a></header>
+<main>
+<h1>Turn your Battlefield 6 clips into Shorts</h1>
+<p class="lead">bf6-shorts is a free program for your Windows PC. It finds your kills in the clips you recorded, names the weapons, and builds a vertical video from the moments you pick.</p>
+<p><a class="get" href="https://github.com/rats3g/bf6-shorts/releases">Download for Windows</a> <a class="nobr" href="https://github.com/rats3g/bf6-shorts#readme">How it works, in detail</a></p>
+
+<figure><img src="img/review.jpg" width="1600" height="1000" alt="The review page: the list of cuts on the left, one of them being trimmed on the right">
+<figcaption>Trimming one of a short's moments, here with test clips.</figcaption></figure>
+
+<h2>What it does</h2>
+<ul>
+<li><b>Finds your kills.</b> It reads the kill feed in your recordings, on your own PC, and groups kills into doubles, triples and streaks.</li>
+<li><b>Lets you choose.</b> Its pages open in your browser: watch the moments, pick, trim and reorder them.</li>
+<li><b>Builds the short.</b> Vertical, with your sound, titles, a kill counter, transitions and a thumbnail.</li>
+<li><b>Helps with the upload.</b> It suggests a title, description and tags, which you can change.</li>
+</ul>
+
+<h2 id="youtube">Uploading to YouTube</h2>
+<a class="yt" href="https://www.youtube.com"><img src="img/youtube-logo.png" width="135" height="30" alt="YouTube"></a>
+<p>bf6-shorts can send a finished short to your own YouTube channel, with YouTube API Services. You don't have to use it: you can always upload the video file yourself.</p>
+<ol>
+<li><b>You sign in once</b>, on Google's page in your own browser. bf6-shorts never sees your password.</li>
+<li><b>You press <i>Upload to YouTube</i></b> on a short. It shows your channel, the title and who will be able to see the video (private, unless you choose otherwise), and asks whether it is made for kids.</li>
+<li><b>You confirm</b>, and the video goes from your PC to YouTube, then its thumbnail. Nothing is ever uploaded without that click.</li>
+</ol>
+<figure class="narrow"><img src="img/upload.png" width="1040" height="1032" alt="The dialog before an upload: channel, title, who can see it, made for kids">
+<figcaption>What you see before each upload. The channel is an example.</figcaption></figure>
+<h3>What it asks Google for</h3>
+<ul>
+<li><b>Manage your YouTube videos</b> (<code>youtube.upload</code>): to upload the short you chose and set its thumbnail.</li>
+<li><b>View your YouTube account</b> (<code>youtube.readonly</code>): to show which channel the video goes to, and to see when YouTube has processed it.</li>
+</ul>
+<p>It uses them for nothing else. <i>Sign out</i> withdraws the access and deletes it from your PC. There is no bf6-shorts server: what it knows stays with you. The <a href="privacy.html">privacy policy</a> says exactly what that is.</p>
+<!-- Take this note out in the release that has the feature (google-review/README.md, the last step). -->
+<p class="note">Uploading is being tested, and isn't part of the downloads yet.</p>
+
+<h2>Questions</h2>
+<p>Ask on <a href="https://github.com/rats3g/bf6-shorts/issues">GitHub</a>. The source code is there too, under the MIT license.</p>
+</main>
+<footer>
+<p>bf6-shorts is a free, open-source program by <a href="https://github.com/rats3g">rats3g</a>. <a href="privacy.html">Privacy policy</a> ·
+<a href="terms.html">Terms</a> · <a href="https://www.youtube.com/t/terms">YouTube's Terms of Service</a> · <a href="https://www.google.com/policies/privacy">Google's privacy policy</a></p>
+<p>It isn't made, endorsed or sponsored by Electronic Arts, DICE, Google or YouTube. Battlefield is a trademark of Electronic Arts; YouTube is a trademark of Google LLC.</p>
+</footer>
+</body>
+</html>
