@@ -1303,9 +1303,11 @@ def test_the_page_goes_on_after_the_tool_could_not_read_its_files(page: Page, ma
     expect(page.locator(".short")).to_have_count(1)
     clips = home.root / "clips.json"
     was = clips.read_bytes()
-    clips.write_text("{half a file", encoding="utf-8")
+    clips.unlink()
+    clips.mkdir()                 # something there that can't be opened
     expect(page.locator("#offline")).to_be_visible(timeout=15000)
     expect(page.locator("#offline")).to_contain_text("The tool can't show how things are: ")
+    clips.rmdir()
     clips.write_bytes(was)
     expect(page.locator("#offline")).to_be_hidden(timeout=10000)
     with page.expect_request("**/api/home*", timeout=10000):

@@ -70,7 +70,8 @@ def test_naming_a_kill_names_the_others_with_its_text():
 def test_known_follows_kills_csv(monkeypatch, tmp_path):
     from bf6 import kills as K
     from bf6.util import write_csv
-    monkeypatch.setattr(T, "KILLS_CSV", tmp_path / "kills.csv")
+    for module in (T, K):
+        monkeypatch.setattr(module, "KILLS_CSV", tmp_path / "kills.csv")
     assert T.snap("VECTOR")[1] == 0.5                           # no file yet
     write_csv(T.KILLS_CSV, [row(1, "VECTOR", "VECTOR", True)], K.FIELDS)
     assert T.snap("VECTOR")[1] == 1.0
