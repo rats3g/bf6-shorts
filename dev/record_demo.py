@@ -249,7 +249,7 @@ def kill_undo(d: Demo):
 
 
 def automations(d: Demo):
-    """Making two automations, their order, and a run on the last session"""
+    """The example automations, one of your own, their order, and a run on the last session"""
     def slide(selector: str, values):
         el = d.point(selector)
         for v in values:
@@ -264,21 +264,28 @@ def automations(d: Demo):
     d.page.goto(home + "/auto/")
     d.page.wait_for_selector(".s")
     d.start()
-    d.caption("An automation: a name, a recipe and a cutoff", 2)
-    d.type("#name", "Marauder montage")
-    d.caption("At least and at most, as a length. Below: what it makes of your last sessions", 2)
-    slide("#least", range(30, 56, 5))
-    slide("#least", range(55, 29, -5))
+    d.caption("Automatic shorts: two examples to start with, switched off", 2.5)
+    d.caption("Streak of the night: the longest streak, if it has 10 kills or more")
+    d.page.mouse.wheel(0, 400)
+    d.wait(1)
+    d.point(".s.made i")
+    d.wait(2)
+    d.caption("Marauders: at least 45 seconds, or saved up for the next session")
+    d.click('#list a:has-text("Marauders")', 2)
+    d.caption("Below: what it makes of your last sessions, as you change it")
+    slide("#least", range(45, 91, 5))
+    slide("#least", range(90, 44, -5))
+    d.caption("Switch it on, and save")
+    d.click("#on")
     d.click("#bsave", 0)
     saved()
-    d.caption("A second one: only the best clip")
+    d.caption("One of your own: only the best clip")
     d.click("#bnew")
-    d.choose("#recipe", "marauders", 0.8)
     d.type("#name", "Marauder of the night")
     d.click("#by-clips", 1.2)
     d.click("#bsave", 0)
     saved()
-    d.caption("It runs second, so its clips are in the montage already", 2.5)
+    d.caption("It runs last, so Marauders takes clips first", 2.5)
     d.caption("Moved up: it picks first")
     d.click('[aria-label="Move Marauder of the night up"]', 2.5)
     d.caption("Run on the last session: the short is made and built")
