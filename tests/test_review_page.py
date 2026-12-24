@@ -1000,7 +1000,7 @@ def test_upload_help_on_the_video_tab(page: Page, review):
     expect(page.locator("#upthumb")).to_have_js_property("width", 1080)
     with page.expect_download() as d:
         page.get_by_role("link", name="Save thumbnail").click()
-    assert d.value.suggested_filename == "demo-thumbnail.jpg"
+    assert d.value.suggested_filename == "demo-thumbnail.jpg" and d.value.path().stat().st_size < 50 * 1024 * 1024
     studio = page.get_by_role("link", name="Open YouTube Studio")
     expect(studio).to_have_attribute("href", "https://studio.youtube.com")
     expect(studio).to_have_attribute("target", "_blank")
@@ -1058,7 +1058,8 @@ def test_thumbnail_text(page: Page, review):
         with page.expect_download() as d:
             page.get_by_role("link", name="Save thumbnail").click()
         img = cv2.imread(str(d.value.path()))
-        assert img.shape == (1925, 1080, 3)                  # the 404x720 frame, at 1080 wide
+        assert img.shape == (3840, 2160, 3)                  # what YouTube recommends, from the 404x720 frame
+        img = cv2.resize(img, (1080, 1920), interpolation=cv2.INTER_AREA)
         want = [int(color[i:i + 2], 16) for i in (5, 3, 1)]
         return [y for y, n in enumerate((abs(img.astype(int) - want).max(axis=2) < 12).sum(axis=1)) if n > 250]
 
@@ -1091,6 +1092,47 @@ def test_thumbnail_text(page: Page, review):
     expect(text).to_have_value("M44 is\nINSANE")
     expect(page.locator("#thopts").get_by_label("Font")).to_have_value("Anton")
     page.wait_for_function("() => document.fonts.check('40px \"T Anton\"')")
+
+
+@pytest.mark.parametrize("frame, size", [((404, 720), [2160, 3840]), ((606, 1080), [2160, 3840]), ((1080, 1920), [2160, 3840]),
+                                         ((2160, 3840), [2160, 3840]), ((1920, 1080), [3840, 2160]), ((1280, 720), [3840, 2160]),
+                                         ((1080, 1080), [2160, 2160]), ((1080, 1350), [2160, 2700])])
+def test_thumbnail_size(page: Page, review, frame, size):
+    """YouTube's recommended size, for a Short and for a video on its side; another shape isn't cropped."""
+    page.goto(review.url)
+    assert page.evaluate("([w, h]) => Thumb.size(w, h)", frame) == size
+
+
+def test_a_saved_thumbnail_is_what_the_page_shows(page: Page, review):
+    """The same picture at another size: the text no bigger, smaller or elsewhere."""
+    page.goto(review.url)
+    off = page.evaluate("""async () => {
+        const src = Object.assign(document.createElement('canvas'), {width: 1080, height: 1920}), g = src.getContext('2d');
+        g.fillStyle = '#356'; g.fillRect(0, 0, 1080, 1920); g.fillStyle = '#a42'; g.fillRect(100, 1300, 500, 300);
+        const img = new Image(); img.src = src.toDataURL(); await img.decode();
+        const look = {text: 'M44 is INSANE and it wraps', size: 170, color: '#000000', background: '#ffd92e', opacity: 80, position: 'middle'};
+        const face = await Thumb.included('Anton'), small = document.createElement('canvas');
+        Thumb.draw(small, img, look, face);
+        const file = new Image(); file.src = URL.createObjectURL(await Thumb.file(img, look, face)); await file.decode();
+        const again = Object.assign(document.createElement('canvas'), {width: 1080, height: 1920}), c = again.getContext('2d');
+        c.imageSmoothingQuality = 'high'; c.drawImage(file, 0, 0, 1080, 1920);
+        const a = small.getContext('2d').getImageData(0, 0, 1080, 1920).data, b = c.getImageData(0, 0, 1080, 1920).data;
+        let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 60) n++;
+        return [file.naturalWidth, file.naturalHeight, n / (1080 * 1920)]; }""")
+    assert off[:2] == [2160, 3840] and off[2] < 0.002
+
+
+def test_the_thumbnail_sends_only_what_changed(page: Page, review):
+    """What the phone changed meanwhile stays."""
+    with_video(review)
+    page.goto(review.url + "#video")
+    expect(page.locator("#th-text")).to_have_value("demo")
+    api(review, "api/thumbnail-text", {"text": "From the phone", "position": "bottom"})
+    page.locator("#th-size").fill("200")
+    f = review.short / "thumbnail.json"
+    wait_until(lambda: json.loads(f.read_text(encoding="utf-8")).get("size") == 200, 5, "the size")
+    kept = json.loads(f.read_text(encoding="utf-8"))
+    assert (kept["text"], kept["position"]) == ("From the phone", "bottom")
 
 
 def with_video(review):
