@@ -747,7 +747,8 @@ def test_a_sequel_that_cannot_be_says_why(tool, phone: Page):
     m.reload()
     open_short(m, "video")
     expect(m.locator("#sq").get_by_text("Start a sequel")).to_be_visible()
-    (tool.short / "demo.mp4").unlink()                      # meanwhile, on the PC
+    # Meanwhile, on the PC (Windows refuses while the page is reading it).
+    wait_until(lambda: [(tool.short / "demo.mp4").unlink()], what="the video to be free")
     m.locator("#sq").get_by_text("Start a sequel").tap()
     expect(m.locator("#problem")).to_contain_text("Build this short first")
     expect(m.locator("#done")).to_be_hidden()
