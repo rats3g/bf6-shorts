@@ -249,10 +249,10 @@ def build_view(ph: Phone, name: str) -> dict:
 
 
 def shorts_view(ph: Phone, who, q) -> dict:
-    good, bad = R.read_shorts()
+    (good, bad), sequels = R.read_shorts(), R.sequels()
     return {"shorts": [{"name": s["name"], "cuts": s["cuts"], "left": s["candidates"], "length": s["length"],
                         "thumb": f"/thumb/{quote(s['thumb'].rsplit('/', 1)[1])}" if s["thumb"] else None,
-                        "posted": bool(s["posted"]), **build_view(ph, s["name"])} for s in good],
+                        "posted": bool(s["posted"]), "sequels": sequels.get(s["name"], []), **build_view(ph, s["name"])} for s in good],
             "unreadable": [s["name"] for s in bad]}
 
 
@@ -286,7 +286,7 @@ def short_view(ph: Phone, who: SignedIn, q: dict) -> dict:
                          "posted_in": [n for n in c["used_in"] if n in s["posted"]],
                          "used_in": [n for n in c["used_in"] if n not in s["posted"]]} for c in s["candidates"]],
             "cuts": cuts, "undo": {"id": undo["id"], "text": undo["text"], "what": undo["what"]} if undo else None,
-            **build_view(ph, name)}
+            "sequels": R.sequels().get(name, []), **build_view(ph, name)}
 
 
 TEXTS = ("title", "description")        # the PC's page has the tags too
@@ -725,6 +725,18 @@ def make(ph, who, data) -> dict:
     return {"name": name}
 
 
+def sequel(ph, who, data) -> dict:
+    """A new short from the moments this one left over, as on the PC, but one that keeps this one's look: what was
+    changed of it on a phone is nowhere else, as a phone can't make a style."""
+    name = short_named(data.get("name"))
+    with RV.changing():
+        if not R.built(name):               # as on the PC
+            raise Sorry("Build this short first, then start its sequel")
+        new, _ = RV.sequel(name, keep_look=True)
+        RV.changed_by_phone(new)
+    return {"name": new}
+
+
 def set_look(ph, who, data) -> dict:
     """Changes how a short looks: its style, and its own changes to that."""
     name = short_named(data.get("name"))
@@ -758,7 +770,7 @@ class Handler(Replies):
            "/api/count": count_view, "/api/look": look_view,
            "/api/build": lambda ph, who, q: build_view(ph, short_named(q.get("name")))}
     POST = {"/api/accept": accept, "/api/skip": skip, "/api/star": star, "/api/order": order, "/api/remove": remove, "/api/undo": undo,
-            "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/look": set_look, "/api/text": set_text,
+            "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/make-sequel": sequel, "/api/look": set_look, "/api/text": set_text,
             "/api/thumbnail": set_thumbnail, "/api/rename": rename}
     # Its pages' files. The last three are the PC's too: the style form with its preview, the thumbnail, and the fonts.
     PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/phone-thumb.js": "phone-thumb.js",

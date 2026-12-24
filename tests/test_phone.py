@@ -298,7 +298,7 @@ def test_a_phone_has_its_own_actions_only():
     """Adding one is a decision: no deleting, trimming, backups, updates or settings here. (make and look: tests/test_phone_new.py.)"""
     assert set(PH.Handler.GET) == {"/api/shorts", "/api/short", "/api/text", "/api/build", "/api/start", "/api/count", "/api/look", "/api/thumbnail"}
     assert set(PH.Handler.POST) == {"/api/accept", "/api/skip", "/api/star", "/api/order", "/api/remove", "/api/undo", "/api/build", "/api/cancel",
-                                     "/api/make", "/api/look", "/api/text", "/api/thumbnail", "/api/rename"}
+                                     "/api/make", "/api/make-sequel", "/api/look", "/api/text", "/api/thumbnail", "/api/rename"}
 
 
 SHARED = {"/style.js", "/thumb.js", "/fonts.css"}        # the style form, the thumbnail and the fonts: the program's own files, the same for both

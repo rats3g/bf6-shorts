@@ -676,6 +676,98 @@ def test_it_fits_common_phones(tool, phones, size):
     assert m.evaluate(fits)
 
 
+# ---------------------------------------------------------------- a sequel
+def hold(m: Page, el, ms: int = 700, move: int = 0):
+    """A finger that stays on el, or moves up a little first."""
+    b, s = wait_until(el.bounding_box, what="the short"), m.context.new_cdp_session(m)      # (the list may just be drawn again)
+    x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+    s.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    if move:
+        s.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y - move}]})
+    m.wait_for_timeout(ms)
+    s.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    m.wait_for_timeout(100)
+
+
+def test_a_sequel_under_the_built_video(tool, phone: Page):
+    m = phone
+    with_video(tool)
+    m.reload()
+    open_short(m, "video")
+    expect(m.locator("#sq")).to_contain_text("2 moments left over")
+    m.locator("#sq").get_by_text("Start a sequel").tap()
+    expect(m.locator("#title")).to_have_text("demo 2")
+    expect(m.locator("#accept")).to_be_in_viewport()
+    expect(m.locator("#n-pick")).to_have_text("2")
+    m.locator("#back").tap()                                # the list, not the short before
+    expect(m.locator(".short")).to_have_count(2)
+    # The first one leads to it now.
+    m.locator('.short[data-name="demo"]').tap()
+    m.locator("[data-tab=video]").tap()
+    expect(m.locator("#sq")).to_contain_text("demo 2 goes on from this short")
+    expect(m.locator("#sq").get_by_text("Start another")).to_be_visible()
+    m.locator("#sq").get_by_text("Open demo 2").tap()
+    expect(m.locator("#title")).to_have_text("demo 2")
+    assert sorted(p.name for p in (tool.root / "shorts").iterdir() if p.is_dir()) == ["demo", "demo 2"]
+
+
+def test_holding_a_short_in_the_list(tool, phone: Page):
+    m, menu = phone, phone.locator("#menu-box")
+    hold(m, m.locator(".short"))                            # not built: it says so, and the finger that lets go opens nothing
+    expect(menu).to_contain_text("Build this short first")
+    expect(m.locator("#title")).to_have_text("Shorts")
+    m.touchscreen.tap(200, m.viewport_size["height"] - 20)              # beside it: closed
+    expect(menu).to_be_hidden()
+    expect(m.locator("#hold")).to_have_count(0)
+
+    with_video(tool)
+    m.reload()
+    expect(m.locator("#hold")).to_be_visible()
+    hold(m, m.locator(".short"), move=40)                   # scrolling
+    expect(menu).to_be_hidden()
+    hold(m, m.locator(".short"), ms=100)                    # a tap
+    expect(m.locator("#tabs")).to_be_visible()
+    m.locator("#back").tap()
+    hold(m, m.locator(".short"))
+    box, short = menu.bounding_box(), m.locator(".short").bounding_box()
+    assert box["y"] >= short["y"] + short["height"] and box["x"] == short["x"]
+    menu.get_by_text("Start a sequel").tap()
+    expect(m.locator("#title")).to_have_text("demo 2")
+    expect(menu).to_be_hidden()
+    m.locator("#back").tap()
+    expect(m.locator(".short")).to_have_count(2)
+    hold(m, m.locator('.short[data-name="demo"]'))
+    menu.get_by_text("Open demo 2").tap()
+    expect(m.locator("#title")).to_have_text("demo 2")
+
+
+def test_a_sequel_that_cannot_be_says_why(tool, phone: Page):
+    m = phone
+    with_video(tool)
+    m.reload()
+    open_short(m, "video")
+    expect(m.locator("#sq").get_by_text("Start a sequel")).to_be_visible()
+    (tool.short / "demo.mp4").unlink()                      # meanwhile, on the PC
+    m.locator("#sq").get_by_text("Start a sequel").tap()
+    expect(m.locator("#problem")).to_contain_text("Build this short first")
+    expect(m.locator("#done")).to_be_hidden()
+    assert not (tool.root / "shorts" / "demo 2").exists()
+
+
+def test_the_menu_fits_a_small_phone(tool, phones):
+    m = phones(IPHONE)
+    with_video(tool)
+    for i in range(6):
+        shutil.copytree(tool.short, tool.root / "shorts" / f"demo with a rather long name for a short {i}")
+    m.set_viewport_size({"width": 320, "height": 454})
+    m.reload()
+    last = m.locator(".short").last
+    last.scroll_into_view_if_needed()
+    hold(m, last)
+    b = m.locator("#menu-box").bounding_box()
+    assert b["x"] >= 0 and b["x"] + b["width"] <= 320 and b["y"] >= 0 and b["y"] + b["height"] <= 454
+
+
 # ---------------------------------------------------------------- a new short, and how a short looks
 def own_presets(tool):
     """The owner's own recipe and style, with music from the PC."""
