@@ -26,6 +26,12 @@ The corresponding FFmpeg source code is available from the links above.
 | Fonts for thumbnails and the texts on a short: Anton, Bangers, Bebas Neue, Montserrat, Open Sans, Oswald, Roboto | SIL Open Font License 1.1; license texts in `_internal/bf6/web/fonts/` | https://fontsource.org |
 | PyInstaller bootloader | GPL 2.0 with an exception that allows distribution with any program | https://pyinstaller.org |
 
+## YouTube's logo
+
+`_internal/bf6/web/youtube-logo.png` is YouTube's own logo, made smaller, used under YouTube's
+[branding guidelines](https://developers.google.com/youtube/terms/branding-guidelines). YouTube is a
+trademark of Google LLC, which doesn't endorse bf6-shorts.
+
 ## Game images
 
 bf6-shorts is an unofficial fan tool, not affiliated with or endorsed by Electronic Arts

@@ -9,7 +9,8 @@ const Tube = (() => {
     .yt .bad { color: var(--bad); font-size: 13px; } .yt .warn { color: var(--warn); font-size: 12px; }
     .yt .bar { width: 100%; height: 8px; }
     .yt ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; } .yt li { font-size: 13px; }
-    .yt .lnk { font-size: 12px; }
+    .yt .lnk { font-size: 12px; } .yt .foot a { color: var(--muted); }
+    .yt .logo { display: block; margin-right: 6px; } .yt .logo img { display: block; }        /* as large and as free as YouTube wants its logo */
     .ytd { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; width: min(520px, 94vw); max-height: 92vh;
            overflow: auto; box-sizing: border-box; }
     .ytd h3 { margin: 0 0 12px; font-size: 17px; } .ytd p { margin: 0 0 12px; } .ytd .say { color: var(--muted); font-size: 12px; }
@@ -33,10 +34,10 @@ const Tube = (() => {
     document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
     page.root.classList.add('yt');
     page.root.innerHTML = `
-      <div class="row"><b class="grow">Upload to YouTube</b><button class="lnk" id="yt-out" data-do="sign-out" title="Withdraws bf6-shorts' access to your account and deletes it from this PC">Sign out</button></div>
+      <div class="row"><a href="https://www.youtube.com" target="_blank" rel="noopener" class="logo"><img src="/youtube-logo.png" alt="YouTube" width="99" height="22"></a><b class="grow">Upload to YouTube</b><button class="lnk" id="yt-out" data-do="sign-out" title="Withdraws bf6-shorts' access to your account and deletes it from this PC">Sign out</button></div>
       <div class="bad" id="yt-bad" role="alert" hidden></div><div class="say" id="yt-said" role="status" hidden></div>
       <div id="yt-in" hidden><p class="say" style="margin:0 0 10px">Sign in once, in your browser, and this short goes to your channel from here. bf6-shorts asks for two things
-        only: to upload videos, and to see which channel is yours. By signing in you agree to its <a id="yt-privacy" target="_blank" rel="noopener">privacy policy</a> and to ${TERMS}.</p>
+        only: to upload videos, and to see which channel is yours. By signing in you agree to its privacy policy and to YouTube's Terms of Service (below).</p>
         <button class="b accept" data-do="sign-in">Sign in to YouTube</button></div>
       <div id="yt-wait" hidden><p class="say" style="margin:0 0 10px">Go on in the tab that opened: Google asks which account, and whether bf6-shorts may use it. Leave both boxes ticked.</p>
         <div class="row"><button class="b" id="yt-again" data-do="sign-in">Open that page again</button><button class="b" data-do="not-now">Cancel</button></div></div>
@@ -44,7 +45,8 @@ const Tube = (() => {
         <div class="bar" style="margin-top:8px"><i></i></div></div>
       <div id="yt-go" hidden><button class="b accept" id="yt-upload" data-do="look">Upload to YouTube…</button>
         <span class="say" id="yt-first" style="margin-left:8px">Asks a few things first.</span></div>
-      <ul id="yt-list" hidden></ul>`;
+      <ul id="yt-list" hidden></ul>
+      <div class="say foot"><a id="yt-privacy" target="_blank" rel="noopener">Privacy policy</a> · ${TERMS} · <a href="https://www.google.com/policies/privacy" target="_blank" rel="noopener">Google's privacy policy</a></div>`;
     page.root.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && e.detail < 2) act(b.dataset.do); });
     const d = document.createElement('div');
     d.className = 'modal'; d.id = 'ytdlg';

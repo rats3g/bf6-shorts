@@ -79,6 +79,7 @@ def test_nothing_shows_without_a_client_file(page: Page, tube):
 def test_sign_in_and_upload(page: Page, signed_in):
     g, errors = signed_in.google, []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    assert page.locator("#yt .logo img").evaluate("i => i.complete && i.naturalWidth > 0")
     page.locator("#up-title").fill("Three in a row")                   # not saved yet when Upload is pressed
     expect(page.locator("#upthumb")).to_be_visible(timeout=15000)
     dlg = ask(page)
