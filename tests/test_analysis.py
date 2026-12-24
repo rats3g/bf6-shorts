@@ -108,4 +108,4 @@ def test_an_analysis_without_the_players_name_stops_there(clips, monkeypatch):
     before = weapons(), crops()
     with pytest.raises(SystemExit) as e:
         P.run_all(CFG, redo="all")
-    assert e.value.code == 1 and (weapons(), crops()) == before
+    assert "Could not find 'Tester'" in e.value.code and (weapons(), crops()) == before

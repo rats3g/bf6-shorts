@@ -18,10 +18,12 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
+import yaml
 from playwright.sync_api import Page, expect
 
 from bf6.util import find_tool, write_csv
 from conftest import REPO, free_port, wait_until
+from dev.synthetic import feed_clip, make_clip
 
 pytestmark = pytest.mark.browser
 
@@ -915,7 +917,7 @@ def test_the_shorts_come_before_checking_for_clips(page: Page, make_home):
     page.goto(home.url)
     expect(page.locator("#a-new")).to_have_text("Check for new clips")
     expect(page.locator("#a-new")).not_to_have_class("b accept")       # green is for working on a short
-    assert page.locator("main > section").evaluate_all("s => s.map(x => x.id)") == ["shorts", "analysis", "kills", "presets"]
+    assert page.locator("main > section:not([hidden])").evaluate_all("s => s.map(x => x.id)") == ["shorts", "analysis", "kills", "presets"]
     expect(page.locator("#achip")).to_be_hidden()
 
 
@@ -1087,25 +1089,132 @@ def test_escape_closes_the_naming_dialog(page: Page, make_home):
     expect(dialog).to_be_hidden()
 
 
-def test_the_first_start_says_what_to_set_before_analyzing(page: Page, tmp_path):
-    """An empty folder: config.yaml is made, and the page says what goes in it until it's there."""
-    shutil.copy(REPO / "config.example.yaml", tmp_path / "config.example.yaml")
-    proc, url = start_home(tmp_path)
-    try:
-        page.goto(url)
-        expect(page.locator("#config")).to_contain_text("Before the first analysis: Set player_name")
-        expect(page.locator("#a-new")).to_be_disabled()
-        expect(page.locator("#astate")).to_have_text("No clips analyzed yet")
-        expect(page.locator("#grid")).to_contain_text("No shorts yet")
-        config = tmp_path / "config.yaml"
-        config.write_text(config.read_text(encoding="utf-8").replace('player_name: ""', "player_name: Tester"), encoding="utf-8")
-        expect(page.locator("#config")).to_be_hidden(timeout=10000)        # noticed without a reload
-        expect(page.locator("#a-new")).to_be_enabled()
-        page.goto(url + "stats/")
-        expect(page.locator(".empty")).to_contain_text("No kills yet")
-    finally:
-        proc.terminate()
-        proc.wait(10)
+@pytest.fixture
+def first_start(tmp_path, monkeypatch):
+    """A home server in an empty folder, on a PC with clips of NightOwl77 in Videos/Battlefield 6, and
+    a folder of other videos."""
+    root, videos = tmp_path / "tool", tmp_path / "Videos"
+    root.mkdir()
+    shutil.copy(REPO / "config.example.yaml", root / "config.example.yaml")
+    for d in ("assets", "icons"):
+        shutil.copytree(REPO / d, root / d)
+    (videos / "Battlefield 6").mkdir(parents=True)
+    (videos / "Holiday").mkdir()
+    lines = [(1 + 2 * i, "kill", "M4A1" if i % 2 else "M60", who) for i, who in enumerate(("Waspinator", "Colinw", "Hopper", "Jorgen", "MAleman77"))]
+    for n in (1, 2):             # one shows the name too seldom to learn how it looks
+        feed_clip(videos / "Battlefield 6" / f"Night {n}.mp4", 14 + n, lines, "NightOwl77")
+    make_clip(videos / "Holiday" / "beach.mp4", 2, [None])
+    monkeypatch.setenv("BF6_VIDEOS", str(videos))
+    proc, url = start_home(root)
+    yield SimpleNamespace(url=url, root=root, videos=videos)
+    proc.terminate()
+    proc.wait(10)
+
+
+def saved(home) -> dict:
+    return yaml.safe_load((home.root / "config.yaml").read_text(encoding="utf-8"))
+
+
+def test_the_first_start_suggests_the_folder_and_the_name(page: Page, first_start):
+    page.goto(first_start.url)
+    expect(page.locator("#st-t")).to_have_text("Before the first analysis")
+    expect(page.locator(".fold")).to_have_count(1)
+    expect(page.locator(".fold")).to_contain_text("Videos/Battlefield 6")
+    expect(page.locator("#st-suggest button")).to_contain_text("Videos/Holiday")
+    expect(page.locator("#a-new")).to_be_disabled()
+    expect(page.locator("#config")).to_be_hidden()
+    name = page.locator("#st-name")
+    expect(name).to_have_value("NightOwl77", timeout=30000)
+    expect(page.locator(".nm")).to_have_attribute("aria-pressed", "true")
+    assert page.locator(".nm img").evaluate("async i => { await i.decode(); return i.naturalWidth; }") > 100
+    name.fill("SomebodyElse")                                       # typed over it: the page says what the clips show
+    expect(page.locator("#st-hint")).to_contain_text("Your clips show NightOwl77")
+    page.click(".nm")
+    expect(name).to_have_value("NightOwl77")
+    page.click("#st-save")
+    expect(page.locator("#setup")).to_be_hidden()
+    expect(page.locator("#cfgtext")).to_contain_text("Your name: NightOwl77 · Clip folder: ")
+    expect(page.locator("#asub")).to_contain_text("2 clips · 10 kills", timeout=60000)
+    got = saved(first_start)
+    assert got["player_name"] == "NightOwl77" and got["clip_sources"] == [(first_start.videos / "Battlefield 6").as_posix()]
+
+
+def test_a_folder_picked_and_a_name_typed(page: Page, first_start):
+    page.goto(first_start.url)
+    page.click("[data-drop='0']")
+    expect(page.locator("#st-save")).to_be_disabled()
+    page.click("#st-add")
+    page.click("#pk-list button:has-text('Holiday')")
+    expect(page.locator("#pk-n")).to_have_text("1 clip in this folder")
+    page.click("#pk-up")
+    expect(page.locator("#pk-list button")).to_have_count(2)
+    page.fill("#pk-path", str(first_start.videos / "nope"))
+    page.press("#pk-path", "Enter")
+    expect(page.locator("#pk-err")).to_contain_text("There is no folder")
+    page.keyboard.press("Escape")
+    expect(page.locator("#pickdlg")).to_be_hidden()
+    page.click("#st-add")
+    page.fill("#pk-path", str(first_start.videos / "Holiday"))
+    page.press("#pk-path", "Enter")
+    expect(page.locator("#pk-n")).to_have_text("1 clip in this folder")
+    page.click("#pk-use")
+    expect(page.locator(".fold")).to_contain_text("Videos/Holiday")
+    expect(page.locator("#st-hint")).to_contain_text("No name found in your clip", timeout=30000)
+    page.fill("#st-name", "MyOwnName")
+    page.press("#st-name", "Enter")
+    expect(page.locator("#setup")).to_be_hidden()
+    assert saved(first_start)["player_name"] == "MyOwnName"
+    expect(page.locator("#astate")).to_contain_text("Could not find 'MyOwnName' often enough", timeout=30000)
+    page.click("#cfgedit")                                             # and it can be put right there
+    expect(page.locator("#st-name")).to_have_value("MyOwnName")
+
+
+def test_a_path_pasted_into_the_picker_takes_the_place_of_the_one_there(page: Page, first_start):
+    page.goto(first_start.url)
+    page.click("#st-add")
+    expect(page.locator("#pk-list button")).to_have_count(2)            # loaded, with the Videos folder's path in the field
+    page.keyboard.insert_text(str(first_start.videos / "Holiday"))
+    page.keyboard.press("Enter")
+    expect(page.locator("#pk-n")).to_have_text("1 clip in this folder")
+    page.fill("#pk-path", str(first_start.videos / "nope"))
+    page.press("#pk-path", "Enter")
+    expect(page.locator("#pk-err")).to_contain_text("There is no folder")
+    expect(page.locator("#pk-n")).to_have_text("")                      # that was of the folder before
+
+
+def test_the_form_goes_when_config_yaml_is_filled_in_by_hand(page: Page, first_start):
+    page.goto(first_start.url)
+    expect(page.locator("#setup")).to_be_visible()
+    config = first_start.root / "config.yaml"
+    config.write_text(config.read_text(encoding="utf-8").replace('player_name: ""', "player_name: Tester"), encoding="utf-8")
+    expect(page.locator("#setup")).to_be_hidden(timeout=10000)        # noticed without a reload
+    expect(page.locator("#a-new")).to_be_enabled()
+    page.goto(first_start.url + "stats/")
+    expect(page.locator(".empty")).to_contain_text("No kills yet")
+
+
+def test_changing_the_name_later(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    expect(page.locator("#setup")).to_be_hidden()
+    expect(page.locator("#cfgtext")).to_have_text("Your name: Tester · Clip folder: clips/")
+    page.click("#cfgedit")
+    expect(page.locator("#st-name")).to_have_value("Tester")
+    expect(page.locator(".fold")).to_contain_text("2 clips")
+    page.fill("#st-name", "Nobody")
+    page.click("#st-cancel")
+    expect(page.locator("#setup")).to_be_hidden()
+    assert saved(home)["player_name"] == "Tester"
+    page.click("#cfgedit")
+    expect(page.locator("#st-name")).to_have_value("Tester")
+    page.fill("#st-name", "Tester2")
+    page.click("#st-save")
+    expect(page.locator("#st-note")).to_contain_text("Clips analyzed before keep the kills found for Tester")
+    expect(page.locator("#cfgtext")).to_contain_text("Your name: Tester2")
+    got = saved(home)
+    assert got == {"clip_sources": ["clips/"], "player_name": "Tester2", "audio_tracks": ["Battlefield"]}
+    assert status(home)["counts"]["kills"] == 8
 
 
 @pytest.mark.parametrize("sees_done", [True, False])
