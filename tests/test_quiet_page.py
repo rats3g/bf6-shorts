@@ -62,6 +62,7 @@ def test_take_them_out_and_put_them_back(page: Page, slow_review):
     button.click()
     expect(items.nth(0).locator(".sub").first).to_have_text("0:07.0 → 0:32.0 (25.0 s)")
     wait_until(lambda: file(review) == was, what="the cut as it was")
+    expect(page.locator("#toastt")).to_have_text("Put 4 quiet parts of penta · M4A1 back")       # offered once the tool has answered
     page.keyboard.press("u")                                              # and that is undone too
     expect(button).to_have_text(BACK)
     wait_until(lambda: spans(review)[:5] == PARTS, what="the parts again")
