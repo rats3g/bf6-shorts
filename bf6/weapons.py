@@ -247,6 +247,32 @@ def safe_file(name: str) -> str:
     return re.sub(r" \((\d+)\)$", r" _\1_", s) or "unnamed"
 
 
+NAME_MAX = 40
+
+
+def names_there(rows: list[dict]) -> set[str]:
+    """The weapons that have kills or icons."""
+    return {(r.get("weapon") or "").strip() for r in rows} - {""} | {icon_name(p.stem)[0] for p in _icon_paths()}
+
+
+def weapon_name(typed: str, there, known: bool = True) -> str:
+    """The name for a weapon that someone typed: as it is spelled already (among `there`, those with kills or icons,
+    and the tool's list), whatever the case (known). SystemExit: it can't be one. Icons are files named after their
+    weapon, and moments.csv separates weapons with ";": a name that one of them can't hold would become two weapons."""
+    name = " ".join(str(typed or "").split())
+    if name in there:
+        return name
+    if known:
+        name = next((w for w in ["unknown", "not a kill", *there, *weapon_list()] if w.lower() == name.lower()), name)
+    if name.lower() == "any":           # what a recipe calls all of them
+        raise SystemExit(f"{name!r} isn't a weapon's name")
+    if len(name) > NAME_MAX:
+        raise SystemExit(f"That name is too long ({NAME_MAX} characters at most)")
+    if name not in there and (safe_file(name) != name or ";" in name or not name.isprintable()):
+        raise SystemExit(r"A weapon's name can't hold \ / : * ? " + '" < > | ~ ; or end in a number in brackets')
+    return name
+
+
 # ---------------------------------------------------------------- templates
 def load_templates() -> list[tuple[str, np.ndarray, float, Path]]:
     """Saved icons. Any named `unknown` are ignored: matching one names nothing."""
@@ -571,10 +597,12 @@ def apply_group_name(group_id: str, name: str) -> int:
     g = next((g for g in groups if g["id"] == group_id), None)
     if not g:
         raise SystemExit(f"No group {group_id}. Run `{CMD} name --list`.")
-    name = name.strip()          # names you give are used exactly as typed
-    if not name:                 # "group_01= M4A1": the space makes two of it
+    if not name.strip():         # "group_01= M4A1": the space makes two of it
         raise SystemExit(f'No weapon name for {group_id}. Run e.g. `{CMD} name "{group_id}=M250"`.')
     rows = K.load()
+    if name.strip().lower() != "skip":
+        name = weapon_name(name, names_there(rows))
+    name = name.strip()
     by_key = {K.key(r): r for r in rows}
     # A kill corrected since (`fix` leaves the groups) shows another weapon: no icon of it for this one.
     members = [r for k in g["members"] if (r := by_key.get(k)) and not K.is_true(r["manual"])]

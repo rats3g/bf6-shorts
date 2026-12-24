@@ -113,6 +113,32 @@ def test_confirming_one_kill_names_its_look_alikes_and_changing_it_unnames_them(
     assert sorted(p.stem for p in (ROOT / "icons").glob("*.png")) == ["M4A1", "Mk 24"]   # M4A1: from kill 40
 
 
+@pytest.mark.parametrize("typed, why", [("a/b", "can't hold"), ("A; B", "can't hold"), ("M67~2", "can't hold"), ("any", "isn't a weapon's name"),
+                                        ("x" * 41, "too long")])
+def test_a_name_that_a_weapon_cant_have_is_refused(lib, typed, why):
+    """The kill got it, its icon (and so its look-alikes) another: two weapons."""
+    st, was = KR.State(dict(DEFAULTS), None, None), weapons()
+    assert why in KR.decide(st, lib(10), typed, False)["error"]
+    assert weapons() == was and not list((ROOT / "icons").glob("*.png"))
+
+
+@pytest.mark.parametrize("typed, name", [("scw-10", "SCW-10"), ("  mk  24 ", "Mk 24"), ("my own gun", "my own gun"), ("Unknown", "unknown"),
+                                         ("Not a kill", "not a kill"), ("not-a-kill", "not a kill")])
+def test_a_typed_name_is_the_weapon_that_is_there(lib, typed, name):
+    KR.decide(KR.State(dict(DEFAULTS), None, None), lib(40), "SCW-10", False)
+    KR.decide(KR.State(dict(DEFAULTS), None, None), lib(30), "Mk 24", False)
+    st = KR.State(dict(DEFAULTS), None, None)
+    assert KR.decide(st, lib(5), typed, False)["weapon"] == name and weapons()[lib(5)] == (name, "manual")
+    assert {p.stem.partition(" (")[0] for p in (ROOT / "icons").glob("*.png")} <= {"SCW-10", "Mk 24", "my own gun"}
+
+
+def test_a_name_from_before_these_rules_can_still_be_given(lib):
+    rows = K.load()
+    rows[0].update(weapon="a/b", manual="true")
+    K.save(rows)
+    assert KR.decide(KR.State(dict(DEFAULTS), None, None), lib(30), "a/b", False)["weapon"] == "a/b"
+
+
 def test_correcting_a_wrong_match_saves_the_icon_even_unlike_the_weapons_icons(lib):
     # Saved icons call this rifle SCW-10; its real weapon's only icon looks nothing like it.
     W.save_template("SCW-10", icon("rifle", seed=99))

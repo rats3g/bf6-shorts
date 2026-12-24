@@ -68,6 +68,8 @@ def test_skip_names_a_group_unknown_and_saves_no_icon(tool):
     (["name", "group_01=", "M4A1"], "No weapon name"),           # a space too many: "group_01= M4A1"
     (["name", "group_01", " "], "No weapon name"),
     (["fix", "Night", "10", "--weapon", ""], "No weapon name"),
+    (["name", "group_01=a/b"], "can't hold"),
+    (["fix", "Night", "10", "--weapon", "A; B"], "can't hold"),
     (["fix", "Day", "10", "--weapon", "M4A1"], "No clip matches 'Day'"),
     (["fix", "Night", "15", "--not-a-kill"], "No kill within 0.6 s of 15.0"),
     (["new", "x", "--from", "nothing"], "No recipe 'nothing'"),

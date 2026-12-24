@@ -179,9 +179,16 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
     r = next((r for r in rows if K.key(r) == key), None)
     if r is None:
         return {"error": "unknown kill"}
-    weapon = "not a kill" if not_a_kill else (weapon or "").strip()
-    if not weapon:
-        return {"error": "no weapon given"}
+    if not not_a_kill:
+        if not (weapon or "").strip():
+            return {"error": "no weapon given"}
+        try:
+            weapon = W.weapon_name(weapon, W.names_there(rows))
+        except SystemExit as e:
+            return {"error": str(e)}
+        not_a_kill = weapon.lower() in NOT_KILLS      # typed
+    if not_a_kill:
+        weapon = "not a kill"
     # As it was, for undo().
     before = {K.key(x): dict(x) for x in rows}
     groups = read_json(W.GROUPS_JSON, []) or []

@@ -28,7 +28,6 @@ from .util import (ICONS, RECIPES, ROOT, SHORTS, WORK, atomic_write_json, atomic
 
 LAST = WORK / "weapon_rename.json"      # the last rename, for undo
 NO_WEAPON = {*NOT_KILLS, "unknown", "any"}
-NAME_MAX = 40
 SAMPLES = 4         # kills shown for a weapon without icons
 
 
@@ -73,15 +72,7 @@ def _new_name(old: str, new: str, there: dict[str, dict]) -> str:
         raise SystemExit(f"It's called {old} already")
     if new.lower() in NO_WEAPON:
         raise SystemExit(f"{new!r} isn't a weapon's name")
-    if len(new) > NAME_MAX:
-        raise SystemExit(f"That name is too long ({NAME_MAX} characters at most)")
-    if new not in there and new.lower() != old.lower():
-        known = [w for w in [*there, *W.weapon_list()] if w.lower() == new.lower()]
-        new = known[0] if known else new
-    # Icons are files named after their weapon, and moments.csv separates weapons with ";".
-    if new not in there and (W.safe_file(new) != new or ";" in new or not new.isprintable()):
-        raise SystemExit(r"A weapon's name can't hold \ / : * ? " + '" < > | ~ ; or end in a number in brackets')
-    return new
+    return W.weapon_name(new, there, known=new.lower() != old.lower())
 
 
 # ---------------------------------------------------------------- the recipes that pick one

@@ -37,14 +37,15 @@ def run_lowconf(cfg: dict):
 
 
 def fix_kill(clip: str, t: float, weapon: str | None, not_a_kill: bool):
-    weapon = "not a kill" if not_a_kill else (weapon or "").strip()
-    if not weapon:
+    if not not_a_kill and not (weapon or "").strip():
         raise SystemExit("No weapon name given")
     clips = load_clips()
     ids = matching(clips, clip)
     if not ids:
         raise SystemExit(f"No clip matches {clip!r}")
     rows = K.load()
+    from .weapons import mark_weapon_stage, names_there, weapon_name
+    weapon = "not a kill" if not_a_kill else weapon_name(weapon, names_there(rows))
     cands = [r for r in rows if r["clip"] in ids and abs(float(r["timestamp"]) - t) <= 0.6]
     if not cands:
         raise SystemExit(f"No kill within 0.6 s of {t} in {clip!r}")
@@ -56,5 +57,4 @@ def fix_kill(clip: str, t: float, weapon: str | None, not_a_kill: bool):
     log(f"{clips[r['clip']]['name']} @ {r['timestamp']}: {r['weapon']} (manual)")
     if same:
         log(f"  {len(same)} more kill(s) with that weapon text named {r['weapon']} too")
-    from .weapons import mark_weapon_stage
     mark_weapon_stage(clips, sorted({r["clip"], *(k.rsplit("@", 1)[0] for k in same)}))
