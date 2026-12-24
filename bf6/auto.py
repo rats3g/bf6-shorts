@@ -445,10 +445,10 @@ def _files(name: str) -> dict[str, str]:
 
 
 def untouched(name: str) -> bool:
-    """Is a short still as an automation made it: not changed, renamed, posted, exported or given a file?"""
+    """Is a short still as an automation made it: not changed, renamed, posted, exported or given a file, and no sequel to it?"""
     got = of_short(name)
     ours = {*SHORT_HAND, SHORT_JSON, "timeline.json", f"{name}.mp4"}
-    return bool(got) and got.get("short") == name and got.get("files") == _files(name) \
+    return bool(got) and got.get("short") == name and got.get("files") == _files(name) and not R.sequels().get(name) \
         and all(p.name in ours or p.name.startswith(f"{name}.part.") for p in R.short_dir(name).iterdir())
 
 

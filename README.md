@@ -213,7 +213,8 @@ apart, as on the *Stats* page. *Run after each session* switches one off. A reci
 session's kills have their weapon names; those below it don't wait for it.
 
 **When you play on** in the same session, they run again, and a short is made again if there is something better. The one
-it replaces goes to the Recycle Bin. One that you changed, renamed, exported or marked as posted stays, and you may get a second.
+it replaces goes to the Recycle Bin. One that you changed, renamed, exported, marked as posted or
+started a sequel from stays, and you may get a second.
 
 ## On your phone
 

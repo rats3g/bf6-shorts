@@ -399,6 +399,19 @@ def test_one_you_touched_stays(lib, touch):
     assert {p: p.read_bytes() for p in stays} == stays
 
 
+def test_one_with_a_sequel_stays(lib):
+    auto, two = add(by="clips", reuse=True), ("a", at(0), 60, burst(5, 5) + burst(40, 6))
+    lib(two)
+    first = run([auto])["Marauder montage"]["short"]
+    assert kills(first) == [6]
+    sequel, left = R.sequel(first)
+    assert left == 1
+    lib(two, ("b", at(10), 60, burst(20, 7)))
+    got = run([auto])["Marauder montage"]
+    assert kills(got["short"]) == [7] and got["short"] != first
+    assert kills(first) == [6] and R.sequels() == {first: [sequel]}
+
+
 def test_by_hand_twice_makes_one(lib):
     lib(*FIVE)
     auto = add(by="clips", reuse=True)
