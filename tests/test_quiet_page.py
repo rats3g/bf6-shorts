@@ -233,8 +233,8 @@ def test_the_recipes_switch_and_a_whole_streak(page: Page, slow_review):
     expect(page.locator("#picks")).to_be_hidden()
     assert "leave_out_quiet: true " in (review.short / "recipe.yaml").read_text(encoding="utf-8")
     assert spans(review) == [("7.00", "32.00")]
+    expect(page.locator(".card .menu")).to_contain_text("First kill to last, without the quiet parts")      # drawn again, as saved
     page.locator(".card .caret").click()
-    expect(page.locator(".card .menu")).to_contain_text("First kill to last, without the quiet parts")
     page.get_by_role("button", name="As one cut").click()
     wait_until(lambda: spans(review) == [*PARTS[:4], ("28.50", "31.00"), ("43.50", "47.00")], what="the streak")
     expect(page.locator("#nl")).to_have_text("(1)")                       # in the place of its first moment
