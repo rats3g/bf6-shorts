@@ -5,12 +5,13 @@ Victim names are rough OCR and never used. The suggestions follow the built vide
 the build left a timeline (shorts/<name>/timeline.json), else the cut list. The frame is the
 biggest moment's last kill, a moment later: from the built video (its overlays and framing,
 what viewers see) when the timeline says where that is, else from the recording, cropped to
-9:16 (sharper than the 360p preview, which is the last resort).
+9:16 (sharper than the 360p preview, which is the last resort). Another one can be picked on
+a strip of the short's frames (frames_view, strip).
 
 A title, description or tags you changed are kept in shorts/<name>/upload.json, and used in place
 of the suggestion, also after a new build, until you ask for the suggestions again.
 
-The thumbnail's text (the short's name until it's edited) and its look are kept in
+The thumbnail's text (the short's name until it's edited), its look and a frame you picked are kept in
 shorts/<name>/thumbnail.json; the review and phone pages draw it over the frame (web/thumb.js). Not in recipe.yaml: it
 isn't in the video, so changing it doesn't make a build out of date. A short without its own
 look starts with the last one chosen (work/thumbnail-look.json).
@@ -27,7 +28,7 @@ from . import shorts as R
 from .inventory import load_clips
 from .looks import FONTS
 from .moments import LABELS, NOT_KILLS, with_streaks
-from .util import ROOT, WORK, atomic_write_json, find_tool, log, parse_dt, part_file, read_json, replace_file, run
+from .util import ROOT, WORK, atomic_write_json, find_tool, log, making, parse_dt, part_file, read_json, replace_file, run
 
 TITLE_MAX = 100          # YouTube's limits
 DESCRIPTION_MAX = 5000
@@ -42,7 +43,12 @@ NO_WEAPON = {"", "?", "unknown"} | NOT_KILLS
 AFTER_KILL = 0.3         # the frame: this long after the kill (the kill feed and counter show it)
 THUMBS = WORK / "upload"
 LAST_LOOK = WORK / "thumbnail-look.json"
+STRIPS = THUMBS / "strip"         # a folder of its own: a short may be called anything
+TILES, TILE = 10, (108, 192)
+# To 9:16 in the middle when wider (a recording); a vertical short stays whole.
+CROP = r"crop=w=min(iw\,trunc(ih*9/16/2)*2):h=ih"
 _making = threading.Lock()       # a frame: the PC's page and a phone may ask at once
+_stripping = threading.Lock()    # a strip, which takes longer: a frame doesn't wait for it
 POSITIONS = ["top", "middle", "bottom"]
 TEXT_MAX = 200
 SIZES = (40, 320)        # pixels on a 1080 wide thumbnail, whatever size the saved one is (web/thumb.js)
@@ -289,27 +295,59 @@ def _rows(name: str) -> tuple[list[dict], bool]:
     return (tl["cuts"], True) if tl else (R.load_short(name)["cutlist"], False)
 
 
+def _spans(rows: list[dict], from_video: bool, name: str) -> list[dict]:
+    """The cuts as they follow each other, each with what its frames are taken from: "start" is where it is in the
+    short (seconds), "path" the file, and `shift` + a time in the clip is the time in that file. A cut with nothing
+    to take a frame from is left out."""
+    by_id, clips = with_streaks(), load_clips()
+    out, end = [], 0.0
+    for r in rows:
+        a, b, m = float(r["in"]), float(r["out"]), by_id.get(r.get("moment_id"))
+        if from_video:
+            got = ("video", R.video(name), float(r["start"]) - a)
+        else:
+            got = _recording(m, clips) if m else None
+        if got:
+            start = float(r["start"]) if from_video else end
+            out.append({"row": r, "moment": m, "start": start, "in": a, "out": b, "from": got[0], "path": got[1], "shift": got[2]})
+            end = start + b - a
+    return out
+
+
+def _recording(m: dict, clips: dict) -> tuple[str, Path, float] | None:
+    clip = Path(clips.get(m["clip"], {}).get("path") or "")
+    if str(clip) not in ("", ".") and clip.is_file():
+        return "clip", clip, 0.0
+    prev = ROOT / m.get("preview", "")
+    if m.get("preview") and prev.is_file():
+        return "preview", prev, -float(m["preview_start"])
+    return None
+
+
+def _frame_in(span: dict, t: float) -> dict:
+    """The frame at a time in the clip, kept inside the cut; "at" is where that is in the short."""
+    t = max(span["in"], min(t, span["out"] - 0.05))
+    return {"from": span["from"], "path": span["path"], "t": max(0.0, span["shift"] + t), "at": span["start"] + t - span["in"]}
+
+
 def thumbnail_source(name: str) -> dict | None:
-    """Where the thumbnail frame comes from: {"from": video|clip|preview, "path", "t"}, or None."""
+    """Where the thumbnail frame comes from: {"from": video|clip|preview, "path", "t", "at" (its time in the
+    short), "own": it was picked}, or None. One that was picked in a cut that's gone since: the suggested one."""
     rows, from_video = _rows(name)
+    spans = _spans(rows, from_video, name)
+    own = own_frame(name)
+    if own:
+        span = next((s for s in spans if s["row"].get("moment_id") == own["moment"] and _shows(s["row"], own["t"])), None)
+        if span:
+            return {**_frame_in(span, own["t"]), "own": True}
     cuts, _ = _cuts(rows, with_streaks())
     if not cuts:
         return None
     c = max(cuts, key=lambda c: (c["kills"], -cuts.index(c)))
     last = (c["shown"] or c["times"])[-1]
     row = next((r for r in c["rows"] if _shows(r, last)), c["rows"][-1])      # of a split cut: the part with it
-    a, b = float(row["in"]), float(row["out"])
-    t = max(a, min(max(last, a) + AFTER_KILL, b - 0.05))
-    if from_video:
-        return {"from": "video", "path": R.video(name), "t": float(row["start"]) + t - a}
-    m = c["moment"]
-    clip = Path(load_clips().get(m["clip"], {}).get("path") or "")
-    if str(clip) not in ("", ".") and clip.is_file():
-        return {"from": "clip", "path": clip, "t": t}
-    prev = ROOT / m.get("preview", "")
-    if m.get("preview") and prev.is_file():
-        return {"from": "preview", "path": prev, "t": max(0.0, t - float(m["preview_start"]))}
-    return None
+    span = next((s for s in spans if s["row"] is row), None)
+    return {**_frame_in(span, max(last, span["in"]) + AFTER_KILL), "own": False} if span else None
 
 
 def thumbnail_time(name: str) -> tuple[str, float] | None:
@@ -340,9 +378,8 @@ def _thumbnail(name: str) -> tuple[Path, str] | None:
     THUMBS.mkdir(parents=True, exist_ok=True)
     tmp = part_file(out)
     try:
-        # Cropped to 9:16 in the middle when wider (a recording); a vertical short stays whole.
         run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{src['t']:.3f}", "-i", src["path"],
-             "-frames:v", "1", "-vf", r"crop=w=min(iw\,trunc(ih*9/16/2)*2):h=ih", "-q:v", "2", tmp])
+             "-frames:v", "1", "-vf", CROP, "-q:v", "2", tmp])
         if not tmp.is_file() or not tmp.stat().st_size:
             return None
         replace_file(tmp, out)
@@ -355,6 +392,95 @@ def _thumbnail(name: str) -> tuple[Path, str] | None:
     return out, src["from"]
 
 
+# ---------------------------------------------------------------- picking the frame
+def own_frame(name: str) -> dict | None:
+    """The frame that was picked: {"moment", "t" (seconds in its clip)}, so it stays the same one when the cuts are
+    moved, trimmed or built again. None: the suggested one."""
+    return checked_frame(_read(R.short_dir(name) / "thumbnail.json").get("frame"))
+
+
+def checked_frame(d) -> dict | None:
+    if not isinstance(d, dict) or not isinstance(d.get("moment"), str) or not re.fullmatch(r"[\w-]{1,100}", d["moment"]):
+        return None
+    t = d.get("t")
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not 0 <= t < 1e6:       # (not NaN either)
+        return None
+    return {"moment": d["moment"], "t": round(float(t), 3)}
+
+
+def in_short(name: str, frame: dict) -> bool:
+    """Whether the short still shows it."""
+    return any(r.get("moment_id") == frame["moment"] and _shows(r, frame["t"]) for r in _rows(name)[0])
+
+
+def _tiles(spans: list[dict]) -> list[dict]:
+    """The frames on the strip: the middle of each of TILES equal parts of the short."""
+    first, end = spans[0]["start"], _end(spans)
+    out = []
+    for i in range(TILES):
+        at = first + (end - first) * (i + 0.5) / TILES
+        s = [s for s in spans if s["start"] <= at][-1]
+        out.append(_frame_in(s, s["in"] + at - s["start"]))
+    return out
+
+
+def _end(spans: list[dict]) -> float:
+    return max(s["start"] + s["out"] - s["in"] for s in spans)
+
+
+def _strip_key(spans: list[dict]) -> str:
+    return json.dumps([_key(t) for t in _tiles(spans)])
+
+
+def frames_view(name: str) -> dict | None:
+    """What the pages need to pick a frame (web/thumb.js, Thumb.strip): the short from "start" to "end", where the
+    frame is now ("at") and whether it was picked ("own"), its cuts, where its kills are, and the strip's version.
+    An intro and an outro aren't on it: they are no moment's."""
+    rows, from_video = _rows(name)
+    spans, src = _spans(rows, from_video, name), thumbnail_source(name)
+    if not spans or not src:
+        return None
+    kills = []
+    for s in spans:
+        times = [float(t) for t in str((s["moment"] or {}).get("kill_times") or "").split(";") if t.strip()]
+        kills += [round(s["start"] + t - s["in"], 3) for t in times if s["in"] <= t <= s["out"]]
+    return {"start": spans[0]["start"], "end": _end(spans), "at": src.get("at", spans[0]["start"]), "own": bool(src.get("own")), "kills": kills,
+            "cuts": [{"moment": s["row"]["moment_id"], "start": s["start"], "in": s["in"], "out": s["out"]} for s in spans],
+            "v": hashlib.sha1(_strip_key(spans).encode()).hexdigest()[:10]}
+
+
+def strip(name: str) -> Path | None:
+    """work/upload/strip/<name>.jpg: small frames of the whole short side by side, made when what they come from
+    changed."""
+    rows, from_video = _rows(name)
+    spans = _spans(rows, from_video, name)
+    if not spans:
+        return None
+    out = STRIPS / f"{name}.jpg"
+    meta, key = out.with_suffix(".json"), _strip_key(spans)
+    with _stripping:
+        if out.is_file() and meta.is_file() and meta.read_text(encoding="utf-8") == key:
+            return out
+        STRIPS.mkdir(parents=True, exist_ok=True)
+        cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin"]
+        for t in _tiles(spans):          # one thread each: ten 4K decoders with one per core take gigabytes
+            cmd += ["-threads", "1", "-ss", f"{t['t']:.3f}", "-i", t["path"]]
+        w, h = TILE
+        small = "".join(f"[{i}:v:0]trim=end_frame=1,{CROP},scale={w}:{h},setsar=1,format=yuv420p[t{i}];" for i in range(TILES))
+        try:
+            with making(out) as tmp:
+                run([*cmd, "-filter_complex", small + "".join(f"[t{i}]" for i in range(TILES)) + f"hstack={TILES}[all]",
+                     "-map", "[all]", "-frames:v", "1", "-q:v", "4", tmp])
+                if not tmp.is_file() or not tmp.stat().st_size:
+                    raise RuntimeError("no picture")
+        except RuntimeError as e:
+            log(f"  strip of frames of {name} failed: {e}")
+            return None
+        meta.write_text(key, encoding="utf-8")
+    return out
+
+
+# ---------------------------------------------------------------- its text and look
 def checked_look(d) -> dict:
     """The valid settings of a look, others left out."""
     out = {}
@@ -392,12 +518,18 @@ def thumbnail_text(name: str) -> dict:
 
 
 def save_thumbnail_text(name: str, data: dict, for_new: bool = True) -> dict:
-    """Keeps the thumbnail's text and look for the short, and (for_new) the look for new ones. Text that is
-    the short's name isn't written down, so it follows a rename."""
+    """Keeps the thumbnail's text, look and frame ("frame": as own_frame, None for the suggested one) for the short,
+    and (for_new) the look for new ones. Text that is the short's name isn't written down, so it follows a rename.
+    A frame that the short doesn't show (any more) changes nothing."""
     look = {**thumbnail_text(name), **checked_look(data)}
     if isinstance(data.get("text"), str):
         look["text"] = data["text"][:TEXT_MAX]
-    atomic_write_json(R.short_dir(name) / "thumbnail.json", {k: v for k, v in look.items() if k != "text" or v != name})
+    frame = own_frame(name)
+    if "frame" in data:
+        new = checked_frame(data["frame"])
+        frame = None if data["frame"] is None else new if new and in_short(name, new) else frame
+    atomic_write_json(R.short_dir(name) / "thumbnail.json", {**{k: v for k, v in look.items() if k != "text" or v != name},
+                                                             **({"frame": frame} if frame else {})})
     if for_new:
         atomic_write_json(LAST_LOOK, {k: look[k] for k in LOOK})
     return look
@@ -426,15 +558,20 @@ def save_text(name: str, data: dict) -> dict:
     return own
 
 
+def thumbnail_view(name: str) -> dict:
+    """The thumbnail's address and source, and what there is to pick another frame from."""
+    src = thumbnail_source(name)
+    v = hashlib.sha1(_key(src).encode()).hexdigest()[:10] if src else ""
+    return {"thumbnail": f"api/thumbnail.jpg?v={v}" if src else None, "thumbnail_from": src["from"] if src else None,
+            "frames": frames_view(name)}
+
+
 def for_short(name: str) -> dict:
     """The review page's upload help: suggestions or what you made of them, and the thumbnail's
     address and source."""
     rows, from_video = _rows(name)
     out = suggest(rows, with_streaks())
     out.update({TEXTS[k]: v for k, v in own_text(name).items()})
-    src = thumbnail_source(name)
-    v = hashlib.sha1(_key(src).encode()).hexdigest()[:10] if src else ""
-    return {**out, "from_video": from_video, "thumbnail": f"api/thumbnail.jpg?v={v}" if src else None,
-            "thumbnail_from": src["from"] if src else None, "thumbnail_name": f"{name}-thumbnail.jpg",
+    return {**out, "from_video": from_video, **thumbnail_view(name), "thumbnail_name": f"{name}-thumbnail.jpg",
             "thumbnail_text": thumbnail_text(name), "fonts": FONTS,
             "limits": {"title": TITLE_MAX, "description": DESCRIPTION_MAX, "tags": TAGS_MAX}}

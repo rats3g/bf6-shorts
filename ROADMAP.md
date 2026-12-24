@@ -84,6 +84,10 @@ Ideas under *Proposed* are not agreed yet.
    there isn't enough, nothing is made (saving up for the next session is a choice); shorts are called after the automation and
    the session's day. The page tries an automation on the last 8 sessions while you change it. Playing on in the same session
    makes a short again only if you haven't touched it. Two examples come with it, switched off (`auto.EXAMPLES`).
+   More than one short from a session, up to a number you set, while there are enough clips left (`auto.pick_all`): done the same day, asked
+   for by the owner for evenings with several great streaks. Its shorts never share a clip, so it doesn't need "used before".
+   *Run on all sessions…* (`auto.run_all`), asked for by the owner for those who start with the tool: every session the automation has
+   made nothing from yet, after saying how many shorts that makes.
    Not done: only the last session runs by itself after the tool was closed for longer (the page makes the others with a click);
    a length for *New short* (the picker, `auto.pick`, could fill in its cut list too); titles that say it's a series.
 6. **Upload help.** ~~A suggested title, description and tags from the short (kill counts,
@@ -386,8 +390,8 @@ later on, is still tried again by every analysis.
 
 ## Picked (2026-12-24)
 
-The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). Built so far: P42. Size, complexity and
-risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
+The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). P36 was asked for later that day.
+What is crossed out is done. Size, complexity and risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
 are the 24 regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Times were measured on a 4-core cloud machine, on test patterns.
 
 **P34. Leave out the quiet parts.** A button in the cut editor takes out what is more than 1 s after a kill and 1.5 s before the
@@ -403,15 +407,13 @@ penta in five parts would be five cards, and four fit on the screen.
 
 ![Five kills in 25 seconds, and in 15](docs/ideas/leave-out-quiet-parts.jpg)
 
-**P41. Recordings you're done with.** On the *Disk use* page: how much the recordings take, and which have no kill in them, or only
-moments that are posted or skipped, to look at and move to the Recycle Bin.
-**Checked:** the page only counts the tool's own files (4.7 MB in the test copy), while 24 real recordings are 25 GB. Stats keep the
-kills of recordings that are gone (all 111, with 17 of 19 files deleted).
-**Where:** `disk.py`, `disk.html`, `util.recycle`. A recording that a short not yet built needs never shows up. **Size** M.
-**Complexity** medium. **Risk** high: it is the only thing here that deletes what can't be made again; so only by hand, after a list,
-only to the Recycle Bin, and never on a drive that has none. **Value** high once the drive fills up.
-
-![Recordings by whether they can go](docs/ideas/recordings-you-are-done-with.jpg)
+~~**P41. Recordings you're done with.**~~ Done 2026-12-24 (`bf6/recordings.py`, `bf6/recycle.py`): the *Disk use* page says what the
+recordings take and lists those without kills, and those with only moments that are posted or skipped, to watch, tick and move to the
+Recycle Bin. What keeps one off the list is `recordings.KEPT`; all of it is checked again just before each file.
+**Found on Windows:** asked to recycle, it deletes for good, without a word, what is too big for the bin, on a network drive, or with the bin
+switched off; and a bin that is too full drops its oldest files later. All four are refused. Should Windows delete a file all the same,
+a hard link made just before brings it back. A short's folder that the bin can't take now goes to `shorts/.deleted/`: it was lost too.
+Not done: emptying the bin (the space is only free then); drives without hard links (exFAT) are refused; copies of a recording aren't counted.
 
 ~~**P42. Quick draft, and cancel a build.**~~ Done 2026-12-24. *Cancel* on the home page's card and the review page stops a build
 that runs (`Jobs.stop_build`, as the phone does), or says that it's too late. *Quick draft* (`build.draft_short`; beside *Build* on the review
@@ -513,11 +515,18 @@ footage need none. So no cloning of other people's voices, and a line about it i
 (only when a cut has a voice), `presets.py`, `web/style.js`, `review.html`, `disk.py`. **Size** L; M once P45 is there. **Complexity** medium.
 **Risk** low: an option, off by default. **Value** medium: to tell a story without speaking, or without a microphone.
 
+- ~~**P36. Pick the thumbnail's frame.**~~ Done 2026-12-24 (`upload.own_frame`, `frames_view` and `strip`; `Thumb.strip` in
+  `web/thumb.js`, for the PC and the phone): a strip of the short under the thumbnail, the kills marked, to drag along. It was always
+  0.3 s after the biggest moment's last kill. Kept in `thumbnail.json` as a moment and a time in its clip, so moving, trimming and
+  building again keep the frame. Tested in Chrome, also at phone sizes; not yet on a real phone. Not done: frames of an intro or outro.
+
+  ![The strip on the PC and on the phone](docs/ideas/pick-the-thumbnail-frame.jpg)
+
 ### Left out for now
 
 Proposed with the ones above and not picked, but not turned down either. What was measured for each, and the pictures: `git show e958b30`.
 
-- **P35** Make it fit: trim all cuts at once to 3:00 or 1:00. **P36** Pick the thumbnail's frame. **P37** Undo every change to the cut list.
+- **P35** Make it fit: trim all cuts at once to 3:00 or 1:00. **P37** Undo every change to the cut list.
 - **P38** A short from the last session. **P39** Music: where it starts, and hear it before building. **P40** Your own lines under every description.
 - **P43** Slow motion on the last kill. **P44** Save one moment to share. **P46** A moment without a kill. **P47** Put the cut list in order.
 - **P50** HDR recordings in the right colors.

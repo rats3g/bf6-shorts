@@ -19,8 +19,9 @@ from . import deaths as DT
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
+from .recycle import NoBin, recycle
 from .util import (CMD, RECIPES, SHORTS, STYLES, WORK, atomic_write_text, log, parse_dt, parse_end, parse_since, read_csv,
-                   read_made, recycle, replace_file, write_csv)
+                   read_made, replace_file, write_csv)
 
 # audio: "" = config default; text: shown at the start of the cut, in place of its title card.
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
@@ -36,8 +37,9 @@ def short_dir(name: str) -> Path:
 
 
 # Deleting a short (the home page): its folder goes to the Recycle Bin. Elsewhere than Windows,
-# and with BF6_RECYCLE=0 (the tests, sandboxes), to shorts/.deleted/<name>-<time>/ instead: no
-# recipe.yaml directly in it, so never listed as a short, and its name can't be a short's.
+# with BF6_RECYCLE=0 (the tests, sandboxes), and when the bin can't take it (recycle.NoBin: a network
+# drive, or no room), to shorts/.deleted/<name>-<time>/ instead: no recipe.yaml directly in it, so never
+# listed as a short, and its name can't be a short's.
 DELETED = SHORTS / ".deleted"
 
 
@@ -49,8 +51,11 @@ def deletes_to() -> str:
 def trash(folder: Path) -> str:
     """Moves a short's folder away (see DELETED); returns where it went."""
     if deletes_to() == "the Recycle Bin":
-        recycle(folder)
-        return "the Recycle Bin"
+        try:
+            recycle(folder)
+            return "the Recycle Bin"
+        except NoBin as e:
+            log(f"{folder.name} is kept in shorts/.deleted. {e}")
     stamp = f"{folder.name}-{datetime.now():%Y%m%d-%H%M%S}"
     dest, n = DELETED / stamp, 2
     while dest.exists():
@@ -537,8 +542,9 @@ def resolve_recorded(rec: dict) -> tuple[datetime | None, datetime | None]:
     return lo, hi
 
 
-def matches(recipe: dict, m: dict) -> bool:
-    lo, hi = resolve_recorded(recipe.get("recorded"))
+def matches(recipe: dict, m: dict, recorded: tuple | None = None) -> bool:
+    """recorded: the recipe's dates, already read (resolve_recorded)."""
+    lo, hi = recorded or resolve_recorded(recipe.get("recorded"))
     if lo or hi:
         try:
             t = datetime.fromisoformat(m["recorded_at"])
@@ -594,11 +600,12 @@ def order_of(recipe: dict) -> str:
     return o if o in ORDERS else "chronological"
 
 
-def select(recipe: dict, moments: list[dict] | None = None, order: str | None = None) -> list[dict]:
-    """The moments that match the recipe, in `order` (default: the recipe's)."""
+def select(recipe: dict, moments: list[dict] | None = None, order: str | None = None, clips: dict | None = None) -> list[dict]:
+    """The moments that match the recipe, in `order` (default: the recipe's). moments, clips: read when not given."""
     moments = load_moments() if moments is None else moments
-    clips = load_clips()
-    out = [m for m in moments if matches(recipe, m) and not clips.get(m["clip"], {}).get("missing")]
+    clips = load_clips() if clips is None else clips
+    recorded = resolve_recorded(recipe.get("recorded")) if moments else None         # once: thousands of moments
+    out = [m for m in moments if matches(recipe, m, recorded) and not clips.get(m["clip"], {}).get("missing")]
     _, key, rev = ORDERS[order if order in ORDERS else order_of(recipe)]
     out.sort(key=key or _streak_key(out), reverse=rev)
     return out
