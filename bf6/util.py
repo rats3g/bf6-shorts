@@ -196,7 +196,7 @@ def read_json(path: Path, default=None):
     path = Path(path)
     if not path.exists():
         return default
-    return json.loads(read_file(path))
+    return json.loads(read_file(path, "utf-8-sig"))         # (Notepad may have put a mark in front)
 
 
 def read_csv(path: Path) -> list[dict]:

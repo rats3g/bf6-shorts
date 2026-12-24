@@ -183,6 +183,12 @@ def test_a_file_windows_refuses_for_a_moment_is_read_all_the_same(tmp_path, monk
     assert read(f) == got
 
 
+def test_a_json_file_saved_by_notepad_is_read(tmp_path):
+    f = tmp_path / "data.json"
+    f.write_bytes(b"\xef\xbb\xbf" + b'{"a": 1}')
+    assert util.read_json(f) == {"a": 1}
+
+
 def test_a_file_can_be_read_while_it_is_replaced(tmp_path):
     f, stop, wrong = tmp_path / "data.json", threading.Event(), []
     util.atomic_write_json(f, {"n": 0})
