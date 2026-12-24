@@ -743,7 +743,7 @@ For example, `python run.py new week --from marauders --since 7d`.
 *Recipes and styles* page, or edit the files:
 
 ```yaml
-recorded: {since: 18h}          # or {from: 2026-12-01T18:00, to: 2026-12-02}
+recorded: {since: 18h}          # or {from: 2026-12-01T18:00, to: 2026-12-02} (a day as "to": all of it)
 kills_min: 3                    # kills in the moment (the multi-kill)
 streak_min: 0                   # kills in the same life (the kill streak); 0 = any
 weapons: any                    # or [P90, M250]

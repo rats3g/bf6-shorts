@@ -18,6 +18,10 @@ M = {"recorded_at": "2026-12-15T21:00:00", "kills": "3", "min_confidence": "0.80
     ({"weapons": "SCW-10"}, False),
     ({"recorded": {"from": "2026-12-15", "to": "2026-12-16"}}, True),
     ({"recorded": {"from": "2026-12-16"}}, False),
+    ({"recorded": {"to": "2026-12-15"}}, True),            # a day: all of it, as in New short
+    ({"recorded": {"from": "2026/12/15", "to": "2026/12/15"}}, True),
+    ({"recorded": {"to": "2026-12-14"}}, False),
+    ({"recorded": {"to": "2026-12-15T00:00"}}, False),
 ])
 def test_matches(recipe, ok):
     assert R.matches(recipe, M) is ok

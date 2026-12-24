@@ -19,7 +19,7 @@ from . import deaths as DT
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
-from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
+from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_end, parse_since, read_csv,
                    read_json, recycle, write_csv)
 
 # audio: "" = config default; text: shown at the start of the cut, in place of its title card.
@@ -415,10 +415,7 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
     if from_date:
         rec["from"] = parse_dt(from_date).isoformat()
     if to_date:
-        to = parse_dt(to_date)
-        if re.fullmatch(r"\d+[-/]\d+[-/]\d+", str(to_date).strip()):    # a day: all of it
-            to = to.replace(hour=23, minute=59, second=59)
-        rec["to"] = to.isoformat()
+        rec["to"] = parse_end(to_date).isoformat()
     if from_date or to_date:
         lo, hi = resolve_recorded(rec)
         if lo and hi and lo > hi:
@@ -521,7 +518,7 @@ def resolve_recorded(rec: dict) -> tuple[datetime | None, datetime | None]:
     if rec.get("from"):
         lo = parse_dt(rec["from"])
     if rec.get("to"):
-        hi = parse_dt(rec["to"])
+        hi = parse_end(rec["to"])
     return lo, hi
 
 

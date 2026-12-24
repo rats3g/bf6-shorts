@@ -416,6 +416,12 @@ def parse_dt(s) -> datetime:
     return _local(datetime.fromisoformat(s))
 
 
+def parse_end(s) -> datetime:
+    """parse_dt for the end of a range: a day without a time is all of that day."""
+    t = parse_dt(s)
+    return t.replace(hour=23, minute=59, second=59) if re.fullmatch(r"\d+[-/]\d+[-/]\d+", str(s).strip()) else t
+
+
 def _local(t: datetime) -> datetime:
     """t in local time without a zone, as the clips' times are: Python compares no others with those."""
     return t.astimezone().replace(tzinfo=None) if t.tzinfo else t
