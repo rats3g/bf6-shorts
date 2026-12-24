@@ -390,8 +390,8 @@ later on, is still tried again by every analysis.
 
 ## Picked (2026-12-24)
 
-The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). P36 was asked for later that day, and is
-the only one built so far. Size, complexity and risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
+The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). P36 was asked for later that day.
+What is crossed out is done. Size, complexity and risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
 are the 24 regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Times were measured on a 4-core cloud machine, on test patterns.
 
 **P34. Leave out the quiet parts.** A button in the cut editor takes out what is more than 1 s after a kill and 1.5 s before the
@@ -407,15 +407,13 @@ penta in five parts would be five cards, and four fit on the screen.
 
 ![Five kills in 25 seconds, and in 15](docs/ideas/leave-out-quiet-parts.jpg)
 
-**P41. Recordings you're done with.** On the *Disk use* page: how much the recordings take, and which have no kill in them, or only
-moments that are posted or skipped, to look at and move to the Recycle Bin.
-**Checked:** the page only counts the tool's own files (4.7 MB in the test copy), while 24 real recordings are 25 GB. Stats keep the
-kills of recordings that are gone (all 111, with 17 of 19 files deleted).
-**Where:** `disk.py`, `disk.html`, `util.recycle`. A recording that a short not yet built needs never shows up. **Size** M.
-**Complexity** medium. **Risk** high: it is the only thing here that deletes what can't be made again; so only by hand, after a list,
-only to the Recycle Bin, and never on a drive that has none. **Value** high once the drive fills up.
-
-![Recordings by whether they can go](docs/ideas/recordings-you-are-done-with.jpg)
+~~**P41. Recordings you're done with.**~~ Done 2026-12-24 (`bf6/recordings.py`, `bf6/recycle.py`): the *Disk use* page says what the
+recordings take and lists those without kills, and those with only moments that are posted or skipped, to watch, tick and move to the
+Recycle Bin. What keeps one off the list is `recordings.KEPT`; all of it is checked again just before each file.
+**Found on Windows:** asked to recycle, it deletes for good, without a word, what is too big for the bin, on a network drive, or with the bin
+switched off; and a bin that is too full drops its oldest files later. All four are refused. Should Windows delete a file all the same,
+a hard link made just before brings it back. A short's folder that the bin can't take now goes to `shorts/.deleted/`: it was lost too.
+Not done: emptying the bin (the space is only free then); drives without hard links (exFAT) are refused; copies of a recording aren't counted.
 
 **P42. Quick draft, and cancel a build.** *Quick draft* builds at 540 x 960 to check transitions, music, intro and outro; it never
 counts as the built video. And a build that runs can be cancelled on the PC's pages, as on the phone.

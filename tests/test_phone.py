@@ -119,7 +119,8 @@ def pc_routes() -> set[str]:
     return out
 
 
-PC_ONLY = ["/api/delete-short", "/api/rename-short", "/api/update", "/api/phone", "/api/open", "/disk/api/restore", "/disk/api/clean",
+PC_ONLY = ["/api/delete-short", "/api/rename-short", "/api/update", "/api/phone", "/api/open", "/disk/api/restore", "/disk/api/clean", "/disk/api/recycle",
+           "/disk/api/recordings", "/disk/api/recording",
            "/short/a/api/cutlist", "/short/a/api/style", "/short/a/api/export", "/weapons/api/rename", "/kills/api/decide", "/presets/api/save"]
 OTHERS = ["/media/kills.csv", "/media/shorts/a/recipe.yaml", "/media/work/previews/c1_1000.mp4", "/config.yaml", "/../config.yaml", "/%2e%2e/config.yaml",
           "/thumb/..%2f..%2fconfig.jpg", "/preview/..%5c..%5cx.mp4", "/video/..%2fa.mp4", "/video/...mp4", "/save/nope.mp4", "/thumb/nope.jpg", "/frame/nope.jpg", "/frame/..%2fa.jpg", "/strip/nope.jpg", "/strip/..%2fa.jpg",

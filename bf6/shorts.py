@@ -19,8 +19,9 @@ from . import deaths as DT
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
+from .recycle import NoBin, recycle
 from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_end, parse_since, read_csv,
-                   read_made, recycle, write_csv)
+                   read_made, write_csv)
 
 # audio: "" = config default; text: shown at the start of the cut, in place of its title card.
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
@@ -36,8 +37,9 @@ def short_dir(name: str) -> Path:
 
 
 # Deleting a short (the home page): its folder goes to the Recycle Bin. Elsewhere than Windows,
-# and with BF6_RECYCLE=0 (the tests, sandboxes), to shorts/.deleted/<name>-<time>/ instead: no
-# recipe.yaml directly in it, so never listed as a short, and its name can't be a short's.
+# with BF6_RECYCLE=0 (the tests, sandboxes), and when the bin can't take it (recycle.NoBin: a network
+# drive, or no room), to shorts/.deleted/<name>-<time>/ instead: no recipe.yaml directly in it, so never
+# listed as a short, and its name can't be a short's.
 DELETED = SHORTS / ".deleted"
 
 
@@ -49,8 +51,11 @@ def deletes_to() -> str:
 def trash(folder: Path) -> str:
     """Moves a short's folder away (see DELETED); returns where it went."""
     if deletes_to() == "the Recycle Bin":
-        recycle(folder)
-        return "the Recycle Bin"
+        try:
+            recycle(folder)
+            return "the Recycle Bin"
+        except NoBin as e:
+            log(f"{folder.name} is kept in shorts/.deleted. {e}")
     stamp = f"{folder.name}-{datetime.now():%Y%m%d-%H%M%S}"
     dest, n = DELETED / stamp, 2
     while dest.exists():
