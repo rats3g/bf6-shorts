@@ -19,7 +19,7 @@ from . import weapon_text as WT
 from . import weapons as W
 from .inventory import load_clips
 from .moments import FIELDS as MOMENT_FIELDS, NOT_KILLS, build as build_moments
-from .util import MOMENTS_CSV, ROOT, imread, locked, low_confidence, read_json, write_csv
+from .util import MOMENTS_CSV, ROOT, imread, locked, low_confidence, read_made, write_csv
 
 
 class State:
@@ -51,7 +51,7 @@ class State:
                     and (not (r.get("weapon") or "").strip() or float(r.get("confidence") or 0) < self.low)
                     and (r.get("weapon") or "").lower() not in NOT_KILLS]
             # Unnamed kills first, look-alike icons together, so a run of them is Enter, Enter, ...
-            groups = read_json(W.GROUPS_JSON, []) or []
+            groups = read_made(W.GROUPS_JSON, []) or []
             order = {k: i for i, g in enumerate(groups) for k in g["members"]}
             self.group = {k: g["id"] for g in groups for k in g["members"]}
             unnamed = lambda r: not (r.get("weapon") or "").strip()
@@ -191,7 +191,7 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
         weapon = "not a kill"
     # As it was, for undo().
     before = {K.key(x): dict(x) for x in rows}
-    groups = read_json(W.GROUPS_JSON, []) or []
+    groups = read_made(W.GROUPS_JSON, []) or []
     session = [(d, d.get(key)) for d in (st.reviewed, st.added_icon, st.auto, st.texts)]
     old_bytes = None
     was_named = {r.get("weapon") or ""}

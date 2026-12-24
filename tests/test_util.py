@@ -232,3 +232,15 @@ def test_two_that_make_one_file_dont_write_in_each_others(tmp_path):
         tmp.write_bytes(b"not finished")
         raise ValueError
     assert f.read_bytes() == b"whole" and sorted(p.name for p in tmp_path.iterdir()) == sorted([left.name, "cut.mp4"])
+
+
+@pytest.mark.parametrize("damage", [b"\0" * 20, b"\xff\xfe\xfd", b'{"half": [1, 2', b""])
+def test_a_damaged_file_the_tool_made_counts_as_none(tmp_path, damage):
+    f = tmp_path / "home.json"
+    assert util.read_made(f, {}) == {}
+    f.write_bytes(damage)
+    assert util.read_made(f, {}) == {} and util.read_made(f) is None
+    with pytest.raises(ValueError):
+        util.read_json(f)
+    f.write_text('{"a": 1}', encoding="utf-8")
+    assert util.read_made(f, {}) == {"a": 1}

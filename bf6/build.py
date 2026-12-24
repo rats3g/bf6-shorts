@@ -28,7 +28,7 @@ from .moments import load as load_moments
 from .moments import with_streaks
 from .shorts import parse_transition, timeline
 from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_imwrite, atomic_write_bytes, atomic_write_json, find_tool,
-                   finishing, fmt_time, load_config, log, making, part_file, read_json, replace_file, run)
+                   finishing, fmt_time, load_config, log, making, part_file, read_made, replace_file, run)
 
 CUTS = WORK / "cuts"
 RENDER_VERSION = 4          # bump to invalidate cached cuts when rendering changes
@@ -506,7 +506,7 @@ def write_timeline(name: str, cuts: list[dict], starts: list[float], made_from: 
 def last_build(name: str) -> dict:
     """What each cut of the short's last build was rendered with (audio tracks, AS_RENDERED), by
     (moment, in, out): a cut whose clip is gone since is found in work/cuts by them (plan_short)."""
-    tl = read_json(R.short_dir(name) / "timeline.json", {}) or {}
+    tl = read_made(R.short_dir(name) / "timeline.json", {}) or {}
     return {(c.get("moment_id"), round(float(c.get("in", 0)), 2), round(float(c.get("out", 0)), 2)): c
             for c in tl.get("cuts", []) if isinstance(c, dict)}
 

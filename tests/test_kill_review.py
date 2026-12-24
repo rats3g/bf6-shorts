@@ -82,7 +82,7 @@ def test_match_saved_icons_names_look_alikes_and_tidies_groups(lib):
     got = dict(W.match_saved_icons())
     assert got == {lib(10): "SCW-10", lib(20): "SCW-10", lib(40): "SCW-10"}
     assert weapons()[lib(30)] == ("", "")
-    groups = W.read_json(W.GROUPS_JSON, [])
+    groups = W.read_made(W.GROUPS_JSON, [])
     assert [(g["id"], g["members"]) for g in groups] == [("group_02", [lib(30), lib(50)])]
 
 
@@ -323,7 +323,7 @@ def st(lib):
     K.save(rows)
     st = KR.State(dict(DEFAULTS), None, None)
     KR.refresh(st, [lib(10)])
-    W.restore_groups(W.read_json(W.GROUPS_JSON, []))       # written as the tool writes it
+    W.restore_groups(W.read_made(W.GROUPS_JSON, []))       # written as the tool writes it
     return st
 
 
@@ -365,7 +365,7 @@ def test_undo_leaves_kills_decided_by_hand_since(lib, st):
     w = weapons()
     assert w[lib(20)] == ("SCW-10", "manual") and w[lib(40)] == ("M4A1", "manual")
     assert w[lib(10)] == ("", "template") and not (ROOT / "icons" / "SCW-10.png").exists()
-    assert W.read_json(W.GROUPS_JSON, [])[0]["members"] == [lib(10)]
+    assert W.read_made(W.GROUPS_JSON, [])[0]["members"] == [lib(10)]
     assert {k["key"]: k["weapon"] for k in res["kills"]} == {lib(10): "", lib(20): "SCW-10", lib(40): "M4A1"}
 
 

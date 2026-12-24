@@ -1,7 +1,7 @@
 """kills.csv access, plus detection of hand edits (which set manual=true)."""
 from __future__ import annotations
 
-from .util import KILLS_CSV, WORK, atomic_write_json, read_csv, read_json, write_csv
+from .util import KILLS_CSV, WORK, atomic_write_json, read_csv, read_made, write_csv
 
 FIELDS = ["clip", "timestamp", "recorded_at", "weapon", "method", "confidence", "manual",
           "victim", "detect_conf", "weapon_text"]
@@ -37,7 +37,7 @@ def is_true(v) -> bool:
 
 def load() -> list[dict]:
     rows = read_csv(KILLS_CSV)
-    auto = read_json(AUTO_JSON, {}) or {}
+    auto = read_made(AUTO_JSON, {}) or {}
     changed = False
     for r in rows:
         r["manual"] = "true" if is_true(r.get("manual")) else "false"

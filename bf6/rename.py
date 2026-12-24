@@ -9,7 +9,6 @@ left them. What was done since stays done; going back to the backup would undo t
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 from collections import Counter
@@ -24,7 +23,7 @@ from . import weapons as W
 from .inventory import load_clips
 from .moments import NOT_KILLS, run_moments, with_streaks
 from .util import (ICONS, RECIPES, ROOT, SHORTS, WORK, atomic_write_json, atomic_write_text, imread, load_config,
-                   locked, log, read_csv, read_json)
+                   locked, log, read_csv, read_json, read_made)
 
 LAST = WORK / "weapon_rename.json"      # the last rename, for undo
 NO_WEAPON = {*NOT_KILLS, "unknown", "any"}
@@ -130,7 +129,7 @@ def _write_recipe(rel: str, text: str):
     os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
     timeline = f.parent / "timeline.json"
     if f.name == "recipe.yaml" and timeline.is_file():
-        tl = read_json(timeline) or {}
+        tl = read_made(timeline) or {}
         made = tl.get("made_from") or {}
         if made.get(f.name) == was:
             made[f.name] = hashlib.sha1(f.read_bytes()).hexdigest()
@@ -254,10 +253,10 @@ def _sha(p: Path) -> str:
 def last() -> dict | None:
     """The rename that can be undone: {"at", "old", "new", "merge", "kills", "icons"}."""
     try:
-        got = read_json(LAST)
+        got = read_made(LAST)
         return got and {**{k: got[k] for k in ("at", "old", "new", "merge")},
                         "kills": len(got["kills"]), "icons": len(got["icons"])}
-    except (json.JSONDecodeError, KeyError, TypeError):
+    except (KeyError, TypeError):
         return None
 
 

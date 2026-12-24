@@ -1253,6 +1253,20 @@ def test_a_file_that_cant_be_read_says_why(data, text, why):
     assert "typo.yaml can't be " in H.PR.read("recipe", "typo")["problem"]
 
 
+def test_a_damaged_file_of_the_tools_own_stops_nothing(data, jobs):
+    """In work/, and a short's timeline.json: made again, and until then as if it weren't there. The home page
+    or every analysis failed on one, each time again."""
+    from bf6 import disk, kills, upload, weapons
+    R.new_short("s", "all", hint=False)
+    R.video("s").write_bytes(b"0" * 10)
+    for f in (H.STATE_JSON, weapons.GROUPS_JSON, kills.AUTO_JSON, R.short_dir("s") / "timeline.json"):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"\0" * 50)            # as a power cut leaves a file
+    assert H.status()["last_analysis"] is None and kills.load() == []
+    assert R.built("s")["size"] == 10 and upload.for_short("s")["from_video"] is False
+    assert disk.scan() and H.KR.State(H.load_config(), None, None).queue == []
+
+
 def test_a_style_with_a_mistake_is_named_and_so_are_the_shorts_that_use_it(data):
     R.new_short("mine", "all", style="vertical-4k", hint=False)
     f = ROOT / "styles" / "vertical-4k.yaml"

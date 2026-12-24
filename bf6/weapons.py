@@ -25,7 +25,7 @@ from rapidfuzz import fuzz, process
 from . import kills as K
 from .detect import light_mask
 from .util import (ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_bytes, atomic_write_json, imread, locked, log,
-                   read_json)
+                   read_made)
 
 STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
 MATCH_OK = 0.945         # similarity to accept a saved icon (PW7A2 and SGX reach 0.943)
@@ -447,7 +447,7 @@ def run_weapons(clips: dict, todo: list[str], hint: str | None = None) -> dict:
             where = f"at {hint}" if hint else f"with {CMD} review-kills"
             log(f"  name them {where} (naming one names the look-alikes)")
     else:            # the groups of an earlier run may hold kills named since
-        _save_groups(read_json(GROUPS_JSON, []) or [], {K.key(r): r for r in rows})
+        _save_groups(read_made(GROUPS_JSON, []) or [], {K.key(r): r for r in rows})
     mark_weapon_stage(clips, todo)
     return {"matched": matched, "pending": len(pending)}
 
@@ -593,7 +593,7 @@ def propose(group: list[dict], clips: dict) -> tuple[str | None, str]:
 
 
 def apply_group_name(group_id: str, name: str) -> int:
-    groups = read_json(GROUPS_JSON, []) or []
+    groups = read_made(GROUPS_JSON, []) or []
     g = next((g for g in groups if g["id"] == group_id), None)
     if not g:
         raise SystemExit(f"No group {group_id}. Run `{CMD} name --list`.")
@@ -642,7 +642,7 @@ def label_leftovers(force: bool = False) -> int:
     (stage 5) covers them instead of a question per tiny group."""
     templates = load_templates()
     rows = K.load()
-    groups = read_json(GROUPS_JSON, []) or []
+    groups = read_made(GROUPS_JSON, []) or []
     if not groups or (not force and any(g["size"] > LEFTOVER_MAX for g in groups)):
         return 0
     keys = {k for g in groups for k in g["members"]}
@@ -759,7 +759,7 @@ def match_saved_icons(keys=None, templates=None) -> list[tuple[str, str]]:
     templates = load_templates() if templates is None else templates
     rows = K.load()
     by_key = {K.key(r): r for r in rows}
-    groups = read_json(GROUPS_JSON, []) or []
+    groups = read_made(GROUPS_JSON, []) or []
     if keys is None:
         keys = [k for g in groups for k in g["members"]]
     matched: dict[str, str] = {}
@@ -793,7 +793,7 @@ def restore_groups(groups: list[dict]):
     """The icon groups as they were (`groups`), for kills that lost their name again. Not when
     stage 3 has grouped kills anew since: those groups are others with the same ids."""
     had = {g["id"]: set(g["members"]) for g in groups}
-    now = read_json(GROUPS_JSON, []) or []
+    now = read_made(GROUPS_JSON, []) or []
     if groups and all(set(g["members"]) <= had.get(g["id"], set()) for g in now):
         _save_groups(groups, {K.key(r): r for r in K.load()})
 
@@ -804,7 +804,7 @@ def rematch_pending():
     from .inventory import load_clips
 
     matched = len(match_saved_icons())
-    groups = read_json(GROUPS_JSON, []) or []
+    groups = read_made(GROUPS_JSON, []) or []
     mark_weapon_stage(load_clips(), sorted({r["clip"] for r in K.load()}))
     log(f"{matched} more kill(s) matched the saved icons; {sum(g['size'] for g in groups)} kill(s) "
         f"in {len(groups)} group(s) still unnamed")

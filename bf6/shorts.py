@@ -20,7 +20,7 @@ from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_end, parse_since, read_csv,
-                   read_json, recycle, write_csv)
+                   read_made, recycle, write_csv)
 
 # audio: "" = config default; text: shown at the start of the cut, in place of its title card.
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
@@ -791,7 +791,7 @@ def fingerprint(name: str) -> dict:
 def built_timeline(name: str) -> dict | None:
     """The built video's timeline.json (build.write_timeline), if it belongs to the video there now."""
     v = video(name)
-    tl = read_json(short_dir(name) / "timeline.json") if v.is_file() else None
+    tl = read_made(short_dir(name) / "timeline.json") if v.is_file() else None
     if not tl:
         return None
     st = v.stat()

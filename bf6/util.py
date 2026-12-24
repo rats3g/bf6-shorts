@@ -225,6 +225,14 @@ def read_json(path: Path, default=None):
     return json.loads(read_file(path, "utf-8-sig"))         # (Notepad may have put a mark in front)
 
 
+def read_made(path: Path, default=None):
+    """read_json for a file that the tool made and can do without: a damaged one counts as none, and is made again."""
+    try:
+        return read_json(path, default)
+    except ValueError:         # (no JSON, no UTF-8)
+        return default
+
+
 def read_csv(path: Path) -> list[dict]:
     path = Path(path)
     if not path.exists():
