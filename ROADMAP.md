@@ -411,3 +411,7 @@ later on, is still tried again by every analysis.
 - The v0.3.0 updater doesn't notice another running copy when the tool was started from a
   short 8.3 path (fixed in v0.4.1; v0.3.0 users updating should close other bf6-shorts
   windows first).
+- A cut whose Out is exactly on a kill (to 0.01 s) counts it, while the counter doesn't show it: the next part of
+  a split cut, or the next cut when it counts across the short, goes from x1 to x3. *Split here* avoids it. Counting it
+  right (`t < out` in `build.plan_short` and the review page's `offset`) gives such cuts another file name, so one
+  whose recording is gone needs its old name looked up too.
