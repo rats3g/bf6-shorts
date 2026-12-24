@@ -30,28 +30,33 @@ def _expand(entry: str) -> str:
     return os.path.expandvars(os.path.expanduser(str(entry)))
 
 
+def in_source(src: str, exclude: list[str], extensions: list[str]) -> list[Path] | None:
+    """The clips of one source (a folder, file or glob); None when it doesn't exist."""
+    exts = {"." + e.lower().lstrip(".") for e in extensions}
+    raw = _expand(src)
+    p = Path(raw)
+    if not p.is_absolute():
+        p = ROOT / p
+    if GLOB_CHARS & set(raw) and not ("[" in raw and os.path.exists(p)):   # a real "Clips [BF6]" is no pattern
+        found = [Path(f) for f in glob.glob(str(p), recursive=True) if Path(f).is_file()]
+    elif p.is_dir():
+        found = [c for c in p.iterdir() if c.is_file() and c.suffix.lower() in exts]
+    elif p.is_file():
+        found = [p]
+    else:
+        return None
+    return [f for f in found if not _excluded(f, exclude)]
+
+
 def discover(sources: list[str], exclude: list[str], extensions: list[str], quiet: bool = False) -> list[tuple[Path, str]]:
     """Return (path, source) pairs in source order. Warn on empty or missing sources, unless `quiet`."""
     warn = (lambda text: None) if quiet else log
-    exts = {"." + e.lower().lstrip(".") for e in extensions}
     out: list[tuple[Path, str]] = []
     for src in sources:
-        raw = _expand(src)
-        found: list[Path] = []
-        p = Path(raw)
-        if not p.is_absolute():
-            p = ROOT / p
-        if GLOB_CHARS & set(raw) and not ("[" in raw and os.path.exists(p)):   # a real "Clips [BF6]" is no pattern
-            found = [Path(f) for f in glob.glob(str(p), recursive=True) if Path(f).is_file()]
-        else:
-            if p.is_dir():
-                found = [c for c in p.iterdir() if c.is_file() and c.suffix.lower() in exts]
-            elif p.is_file():
-                found = [p]
-            else:
-                warn(f"  warning: source {src!r} does not exist")
-                continue
-        found = [f for f in found if not _excluded(f, exclude)]
+        found = in_source(src, exclude, extensions)
+        if found is None:
+            warn(f"  warning: source {src!r} does not exist")
+            continue
         if not found:
             warn(f"  warning: source {src!r} matched no clips")
         out += [(f.resolve(), src) for f in sorted(found)]

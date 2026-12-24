@@ -9,18 +9,24 @@ so a new player's template is built from their own clips:
   3. line up the matching crops and take their median.
 
 One template is built per video height (1080p, 720p, ...) and saved in work/names/.
+
+Before there is a `player_name`, suggest() reads whatever stands after the marker in the newest clips,
+for the home page to propose (bf6/settings.py).
 """
 from __future__ import annotations
 
 import re
+from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 import cv2
 import numpy as np
 from rapidfuzz import fuzz
 
 from .ocr import ocr_words, prep_text
-from .util import ASSETS, CMD, WORK, atomic_imwrite, atomic_write_json, imread, log, read_json
+from .util import ASSETS, CMD, WORK, Stopped, atomic_imwrite, atomic_write_json, imread, log, read_json, working
 
 BUILT = WORK / "names"
 BUILT_JSON = BUILT / "names.json"
@@ -43,6 +49,19 @@ OCR_PER_CLIP = 40       # when there are only a few clips to learn from
 WANT = 24               # stop after this many samples ...
 MIN_SAMPLES = 8         # ... and give up below this many
 
+# Reading a name that isn't known yet (measured by dev/eval_names.py). The weapon starts about 13 px
+# after the name; a space in a name is about 7.
+NAME_GAP = 9            # px without ink that end the name
+NAME_MIN_W = 8          # px; less is no name
+SAME_NAME = 75          # fuzzy ratio between two reads of one name ("fats3g", "rats3qg")
+ENOUGH = 8.0            # stop once a name has this much (the sum of its reads' confidences, 0-1 each) ...
+ENOUGH_CLIPS = 3        # ... in this many clips
+PER_CLIP_ENOUGH = 4.0   # and go to the next clip at this much in one
+NAME_OK = 1.0           # a name with less is only suggested when there is no other
+NAME_SURE = 2.0         # less: perhaps misspelled (a name drawn green, as before mid-2026, gives 1.3)
+NAMES_MAX = 3
+NOT_IN_NAMES = str.maketrans("!|", "ll")      # what the OCR takes an l for
+
 
 def slug(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", name.strip()) or "player"
@@ -50,6 +69,11 @@ def slug(name: str) -> str:
 
 def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def readable(name: str) -> bool:
+    """Can the kill feed's text be compared with this name? (_norm keeps only what the OCR knows.)"""
+    return bool(_norm(name))
 
 
 def _scaled(img: np.ndarray, ref: int, height: int) -> np.ndarray:
@@ -128,63 +152,178 @@ def _read_name(crop: np.ndarray, th: np.ndarray, y: int, x: int, s: float, playe
     return best[0], x + end
 
 
+def _spots(crop: np.ndarray, th: np.ndarray, mk: np.ndarray, s: float) -> list[tuple[int, int]]:
+    """Where the marker stands in a kill feed (th: its top-hat), best match first."""
+    mh, mw = mk.shape
+    on = mk > 60
+    ink_w = max(3, int(12 * s))
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    r = cv2.matchTemplate(th, mk, cv2.TM_CCOEFF_NORMED)
+    ys, xs = np.where(r >= MARKER_MIN)
+    spots = []
+    for y, x in sorted(zip(ys.tolist(), xs.tolist()), key=lambda p: -r[p[0], p[1]]):
+        if any(abs(y - sy) < mh and abs(x - sx) < mw for sy, sx in spots):
+            continue
+        if x + mw + ink_w > crop.shape[1]:
+            continue
+        px = hsv[y:y + mh, x:x + mw][on]
+        if np.median(px[:, 2]) < MARKER_V or np.median(px[:, 1]) > MARKER_S:
+            continue
+        if (th[y:y + mh, x + mw:x + mw + ink_w] > 60).any(axis=0).mean() < NAME_INK:
+            continue
+        spots.append((y, x))
+    return spots
+
+
+@dataclass
+class _Line:
+    """A kill-feed line with the marker, in one sample of a clip."""
+    crop: np.ndarray        # the whole feed, and its top-hat
+    th: np.ndarray
+    y: int                  # the marker's place in it
+    x: int
+    tries: int = 0          # how often it has been read
+    used: bool = False      # set by the reader: seen enough of it
+
+
+def _lines(path: str, entry: dict, mk: np.ndarray, hwaccel: str):
+    """Yields the lines with the marker in one clip, to be read. Feed lines stay put for seconds: one that
+    is `used` is skipped while it stays where it is; others come up to three times (the background
+    behind them changes)."""
+    from .detect import iter_feed, tophat, tophat_kernel
+
+    w, h = entry["width"], entry["height"]
+    kern = tophat_kernel(h)
+    seen: list[_Line] = []
+    for _, crop in iter_feed(path, w, h, SAMPLE_FPS, hwaccel):
+        th = tophat(crop, kern)
+        now = []
+        for y, x in _spots(crop, th, mk, h / 1080)[:6]:
+            was = next((q for q in seen if abs(y - q.y) <= 2 and abs(x - q.x) <= 2), None)
+            line = _Line(crop, th, y, x, was.tries, was.used) if was else _Line(crop, th, y, x)
+            now.append(line)
+            if line.used or line.tries >= 3:
+                continue
+            line.tries += 1
+            yield line
+        seen = now
+        stop = getattr(working, "stop", None)
+        if stop and stop.asked:
+            raise Stopped
+
+
 def _scan_clip(path: str, entry: dict, player: str, hwaccel: str, budget: int, per_clip: int = PER_CLIP):
     """Yield (top-hat crop, colour crop) samples of "▸ <player>" from one clip."""
-    from .detect import feed_rect, iter_feed, tophat, tophat_kernel
+    from .detect import feed_rect
 
     w, h = entry["width"], entry["height"]
     s = h / 1080
     mk = marker_template(h)
-    mh, mw = mk.shape
-    on = mk > 60
-    ink_w = max(3, int(12 * s))
-    kern = tophat_kernel(h)
+    mh = mk.shape[0]
     x_feed = feed_rect(w, h)[0]
-    # Feed lines stay put for seconds. A line already used is skipped while it stays where
-    # it is; a failed read is retried a few times (the background behind it changes).
-    seen: list[list] = []          # [y, x, tries, used]
     found = 0
-    for t, crop in iter_feed(path, w, h, SAMPLE_FPS, hwaccel):
-        th = tophat(crop, kern)
-        hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-        r = cv2.matchTemplate(th, mk, cv2.TM_CCOEFF_NORMED)
-        ys, xs = np.where(r >= MARKER_MIN)
-        spots = []
-        for y, x in sorted(zip(ys.tolist(), xs.tolist()), key=lambda p: -r[p[0], p[1]]):
-            if any(abs(y - sy) < mh and abs(x - sx) < mw for sy, sx in spots):
-                continue
-            if x + mw + ink_w > crop.shape[1]:
-                continue
-            px = hsv[y:y + mh, x:x + mw][on]
-            if np.median(px[:, 2]) < MARKER_V or np.median(px[:, 1]) > MARKER_S:
-                continue
-            if (th[y:y + mh, x + mw:x + mw + ink_w] > 60).any(axis=0).mean() < NAME_INK:
-                continue
-            spots.append((y, x))
-        now = []
-        for y, x in spots[:6]:
-            rec = next((r_ for r_ in seen if abs(y - r_[0]) <= 2 and abs(x - r_[1]) <= 2), None)
-            rec = [y, x, rec[2], rec[3]] if rec else [y, x, 0, False]
-            now.append(rec)
-            if rec[3] or rec[2] >= 3:
-                continue
-            if budget <= 0:
-                return
-            budget -= 1
-            rec[2] += 1
-            got = _read_name(crop, th, y, x, s, player, mh)
-            if not got:
-                continue
-            rec[3] = True
-            _, end = got
-            y1, x1 = y + mh, min(crop.shape[1], end + int(round(MARGIN * s)))
-            if y1 > crop.shape[0] or (x_feed + end) / w > 0.995:
-                continue
-            yield th[y:y1, x:x1].copy(), crop[y:y1, x:x1].copy()
-            found += 1
-            if found >= per_clip:
-                return
-        seen = now
+    for line in _lines(path, entry, mk, hwaccel):
+        if budget <= 0:
+            return
+        budget -= 1
+        crop, th, y, x = line.crop, line.th, line.y, line.x
+        got = _read_name(crop, th, y, x, s, player, mh)
+        if not got:
+            continue
+        line.used = True
+        _, end = got
+        y1, x1 = y + mh, min(crop.shape[1], end + int(round(MARGIN * s)))
+        if y1 > crop.shape[0] or (x_feed + end) / w > 0.995:
+            continue
+        yield th[y:y1, x:x1].copy(), crop[y:y1, x:x1].copy()
+        found += 1
+        if found >= per_clip:
+            return
+
+
+# ---------------------------------------------------------------- a name that isn't known yet
+@dataclass
+class Read:
+    text: str
+    conf: float             # 0-1
+    clip: str
+    picture: np.ndarray     # the line it was read from, in color
+
+
+def _read_any(line: _Line, s: float, mh: int, clip: str) -> Read | None:
+    """What stands after the marker, up to the first gap wider than a space."""
+    crop, th, y, x = line.crop, line.th, line.y, line.x
+    x0 = x + int(round((NAME_X - MARGIN) * s))
+    cols = np.flatnonzero((th[y:y + mh, x0:] > 70).any(axis=0))
+    if not len(cols):
+        return None
+    gaps = np.flatnonzero(np.diff(cols) > NAME_GAP * s)
+    end = int(cols[gaps[0]] if len(gaps) else cols[-1]) + 1
+    if end < NAME_MIN_W * s:
+        return None
+    pad = int(2 * s)
+    region = th[max(0, y - pad):y + mh + pad, x0:x0 + end + int(3 * s)]
+    words = ocr_words(prep_text(cv2.normalize(region, None, 0, 255, cv2.NORM_MINMAX), float(np.clip(3 / s, 3, 5))))
+    text = re.sub(r"^[^\w-]+|[^\w-]+$", "", " ".join(w[0] for w in words)).translate(NOT_IN_NAMES)
+    if len(_norm(text)) < 2:
+        return None
+    m = int(8 * s)
+    picture = crop[max(0, y - m):y + mh + m, max(0, x - m):x0 + end + int(170 * s)].copy()
+    return Read(text, max(0.0, min(w[5] for w in words)) / 100, clip, picture)
+
+
+def _same_names(reads: list[Read]) -> list[dict]:
+    """The names in these reads, the surest first: {"name", "sure", "weight", "reads", "clips", "picture"}.
+    The OCR reads one name in several ways; the spelling is the one it was surest of in all."""
+    weight, n = Counter(), Counter()
+    for r in reads:
+        weight[r.text] += r.conf
+        n[r.text] += 1
+    groups: list[list[str]] = []
+    for text in sorted(weight, key=lambda t: (-weight[t], -n[t], t)):
+        for g in groups:
+            if fuzz.ratio(_norm(text), _norm(g[0])) >= SAME_NAME:
+                g.append(text)
+                break
+        else:
+            groups.append([text])
+    out = []
+    for g in groups:
+        mine = [r for r in reads if r.text in g]
+        best = max((r for r in mine if r.text == g[0]), key=lambda r: r.conf)
+        total = sum(r.conf for r in mine)
+        out.append({"name": g[0], "sure": total >= NAME_SURE, "weight": total, "reads": len(mine),
+                    "clips": len({r.clip for r in mine}), "picture": best.picture})
+    return sorted(out, key=lambda o: -o["weight"])
+
+
+def suggest(clips: list[tuple[str, dict]], hwaccel: str = "auto", progress=lambda done, total: None) -> list[dict]:
+    """The names after the marker in these clips ((path, entry with name, width and height), looked at in
+    this order until one is sure), the likeliest first; see _same_names."""
+    reads: list[Read] = []
+    for i, (path, entry) in enumerate(clips):
+        progress(i, len(clips))
+        s = entry["height"] / 1080
+        mk = marker_template(entry["height"])
+        tried, sure = 0, 0.0
+        try:
+            for line in _lines(path, entry, mk, hwaccel):
+                if tried >= OCR_PER_CLIP or sure >= PER_CLIP_ENOUGH:
+                    break
+                tried += 1
+                got = _read_any(line, s, mk.shape[0], path)
+                if got:
+                    reads.append(got)
+                    sure += got.conf
+        except RuntimeError as e:       # a clip that can't be decoded
+            log(f"  {entry['name']}: {e}")
+        top = _same_names(reads)[:1]
+        log(f"  {entry['name']}: " + (f"{tried} line{'s' if tried != 1 else ''} with the marker" if tried else "no line with the marker"))
+        if top and top[0]["weight"] >= ENOUGH and top[0]["clips"] >= ENOUGH_CLIPS:
+            break
+    names = _same_names(reads)
+    good = [n for n in names if n["reads"] >= 2 and n["weight"] >= max(NAME_OK, names[0]["weight"] / 10)]
+    return (good or [n for n in names[:1] if n["weight"] >= NAME_OK / 2])[:NAMES_MAX]
 
 
 def _combine(samples: list[np.ndarray]) -> np.ndarray:
@@ -257,12 +396,18 @@ def _check_sheet(player: str, key: int, tpl: np.ndarray, colour: list[np.ndarray
     atomic_imwrite(BUILT / f"{slug(player)}_{key}_check.png", np.vstack(tiles))
 
 
+def not_found(player: str) -> str:
+    return (f"Could not find '{player}' often enough in the kill feed of your clips. It must be your name as the kill feed"
+            f" shows it, next to the arrow marker, and the clips must show several of your kills. To change the name: the home"
+            f" page, or player_name in config.yaml.")
+
+
 def ensure(cfg: dict, clips: dict, todo: list[str], rebuild: bool = False) -> bool:
     """Make sure every clip in `todo` has a name template. Builds missing ones from the
-    clips of that height. Returns False if there is none at all for the player."""
+    clips of that height. Returns False if there is none at all for the player (say `not_found`)."""
     player = cfg.get("player_name") or ""
     if not player:
-        raise SystemExit("Set player_name in config.yaml (your name as shown in the kill feed).")
+        raise SystemExit("Set player_name in config.yaml (your name as shown in the kill feed), or on the home page.")
     status = read_json(BUILT_JSON, {}) or {}
     have = available(player)
     keys = sorted({_key(clips[c]) for c in todo if _key(clips[c])})
@@ -291,9 +436,6 @@ def ensure(cfg: dict, clips: dict, todo: list[str], rebuild: bool = False) -> bo
             log(f"  found '{player}' only {rec['samples']} time(s) in {key}p clips (need {MIN_SAMPLES})")
         have = available(player)
     if not have:
-        log(f"Could not find '{player}' in the kill feed. Check player_name in config.yaml matches the"
-            f" name shown next to the arrow marker in your kill-feed lines, and that the clips include\n"
-            f"some of your kills.")
         return False
     for key in keys:
         if key not in have:
