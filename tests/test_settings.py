@@ -239,7 +239,8 @@ def test_a_search_is_followed_and_another_takes_its_place(server, config, search
     assert "names" not in call(server + "api/home")[1]["jobs"]
     first = H._found["job"]
     call(api + "/find-name", {"folders": ["b"]})
-    assert first.state == "stopped" and search.asked == [["a"], ["b"]]
+    assert first.state == "stopped"
+    wait_until(lambda: search.asked == [["a"], ["b"]], what="the second search")       # it's answered before that begins
     search.go.set()
     got = wait_until(lambda: (g := call(api + "/found", {})[1])["state"] == "done" and g, what="the search")
     assert (got["folders"], got["looked"], got["names"]) == (["b"], 4, [{"name": "rats3g"}])
