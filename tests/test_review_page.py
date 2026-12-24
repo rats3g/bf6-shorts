@@ -653,6 +653,19 @@ def test_solo_plays_one_track_and_saves_nothing(page: Page, review):
     assert cutlist(review)[0]["audio"] == ""
 
 
+def test_play_before_the_audio_mix_is_there(page: Page, review):
+    """Right after the page opens on a cut: the video stood still at its In until Play was pressed again."""
+    accept_all(review)
+    held = []
+    page.route("**/api/mix?*", held.append)
+    open_cut(page, review, 0)
+    assert page.evaluate("document.getElementById('ea').src") == ""
+    page.keyboard.press("p")
+    page.wait_for_function("() => abs() > 7.5", timeout=5000)
+    held[0].continue_()
+    page.wait_for_function("() => document.getElementById('ea').src !== ''")
+
+
 def test_an_in_after_the_out_moves_the_out_along(page: Page, review):
     first = accept_all(review)[0]                     # 7.00 to 17.00, the preview from 0.00 to 27.00
     open_cut(page, review, 0)

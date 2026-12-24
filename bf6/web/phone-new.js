@@ -319,7 +319,7 @@ function drawLook() {
   if (!L || $('v-look').hidden) return;
   const s = L.sample || {label: 'triple', kills: 3, weapons: 'M4A1', text: ''};
   const cut = {in: s.from, out: s.to, kill_times: s.kill_times, label: s.label, kills: s.kills, weapons: s.weapons, text: s.text, offset: 0, continues: false};
-  if (L.sample && hasPlayed) { drawStyled($('lc'), lv, L.data, cut, lv.currentTime); return; }
+  if (L.sample && hasPlayed) { drawStyled($('lc'), lv, L.data, Quiet.piece(cut, s.parts, lv.currentTime), lv.currentTime); return; }
   drawStyled($('lc'), still.naturalWidth ? still : plain, L.data, {...cut, in: 0, out: 4, kill_times: [0.05]}, 0.1);
 }
 loops(lv, () => $('film'));

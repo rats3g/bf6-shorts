@@ -137,7 +137,7 @@ def _write_recipe(rel: str, text: str):
 
 
 # ---------------------------------------------------------------- cuts whose clip is gone
-def _lone_cuts() -> dict[tuple[str, int], tuple[dict, dict]]:
+def _lone_cuts() -> dict[tuple[str, int, float], tuple[dict, dict]]:
     """The rendered cuts that can't be made again, their clip being gone: (short, cut) -> (segment,
     style). A cut's file is found by a name made of its weapons too (build.cut_file)."""
     clips = load_clips()
@@ -153,7 +153,7 @@ def _lone_cuts() -> dict[tuple[str, int], tuple[dict, dict]]:
                 plan = B.plan_short(d.name, quiet=True)
             except (Exception, SystemExit):      # a short that can't be read or built as it is
                 continue
-            out.update({(d.name, s["n"]): (s, plan["style"]) for s in plan["segs"] if s["clip_gone"]})
+            out.update({(d.name, s["n"], s["in"]): (s, plan["style"]) for s in plan["segs"] if s["clip_gone"]})
     return out
 
 

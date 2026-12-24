@@ -9,4 +9,5 @@ padding:
   before: 3             # seconds before the first kill
   after: 2              # seconds after the last kill
 end_before_death: false # true: a cut ends just before I die, when that is in those seconds
+leave_out_quiet: false  # true: cuts leave out what is over 1 s after a kill and over 1.5 s before the next
 style: vertical-1080p   # a style in styles/

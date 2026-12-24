@@ -31,7 +31,9 @@ const RecipeForm = {
 <label for="r-after">Seconds after</label>
 <div><input type="number" id="r-after" data-k="padding.after" min="0" max="60" step="0.5"><span class="hint">after the last kill</span></div>
 <label for="r-death">When I die</label>
-<div><label><input type="checkbox" id="r-death" data-k="end_before_death"> End the cut just before it</label><span class="hint">if that is in the seconds after; the last kill always shows</span></div>`,
+<div><label><input type="checkbox" id="r-death" data-k="end_before_death"> End the cut just before it</label><span class="hint">if that is in the seconds after; the last kill always shows</span></div>
+<label for="r-quiet">Between kills</label>
+<div><label><input type="checkbox" id="r-quiet" data-k="leave_out_quiet"> Leave out quiet parts</label><span class="hint">what is over 1 s after a kill and over 1.5 s before the next</span></div>`,
   root: null, weapons: [], picked: [], changed: null,
   // root: the element holding the rows (and any other data-k fields of a recipe); changed: called
   // when a weapon is added or taken out, which no input event tells.

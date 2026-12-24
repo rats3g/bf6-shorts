@@ -158,6 +158,11 @@ Windows paths and Edge above and below:
 - A split cut is several cut list rows with one moment id (the review page's *Split here*): never
   look a cut up by moment id alone, and count its kills once (`upload._cuts`). In `review.html`
   `edCut` tells the parts apart, which share a player.
+- A cut whose quiet parts are left out is several rows too, but one *card*: rows that go on from the one above have `left out` in the
+  column `quiet`. `shorts.cards` makes cards of the rows, `rows_of` rows of cards, `numbered` gives each row its card's number: the
+  pages, orders, counts and messages go by card, builds and lengths by row. `save_cutlist` writes that column only when a row has
+  it: an extra column in the others would make every built short count as changed. Which parts are quiet is in `shorts.without_quiet` and, for the
+  pages, in `web/quiet.js`: change them together (tests/test_quiet_page.py compares them).
 - Moving recordings to the Recycle Bin (`bf6/recordings.py`) is the only thing that deletes what can't be made again. When in
   doubt a recording stays off the list: a new way to need one (a list of moments, a setting that names a file) goes in
   `recordings.Facts`, with a test in tests/test_recordings.py. Only by clip id, and never on the phone page.

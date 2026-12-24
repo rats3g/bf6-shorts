@@ -151,6 +151,25 @@ def play_sessions(root: Path):
     (root / "clips.json").write_text(text, encoding="utf-8")       # again: the tool has marked them as gone
 
 
+def slow_kills(root: Path):
+    """For leaving out the quiet parts of a cut: five kills 5 s apart and one later in that life in the first clip; the
+    second has its four, 2 s apart."""
+    sys.path.insert(0, str(REPO))
+    from bf6.kills import FIELDS
+    with open(root / "kills.csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    first = rows[0]["clip"]
+    rows = [{**rows[0], "timestamp": f"{t:.2f}", "weapon": w} for t, w in [*((10 + 5 * i, "M4A1") for i in range(5)), (45, "SCW-10")]] \
+        + [r for r in rows if r["clip"] != first]
+    with open(root / "kills.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    (root / "work" / "kills_auto.json").unlink(missing_ok=True)      # not hand edits
+    tool(root, "--stage", "4")
+    tool(root, "--stage", "6")
+
+
 # ---------------------------------------------------------------- a kill feed that detection reads
 WHITE, RED, BLUE = (245, 245, 245), (60, 80, 240), (235, 170, 60)      # BGR: my name, enemies, teammates
 FEED_LIFE = 9.5         # s a line stays; a new one enters at the bottom and pushes the others up
