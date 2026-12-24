@@ -124,7 +124,7 @@ def test_what_clean_up_deletes_and_keeps(lib):
         put("previews/gone_1000.mp4"),            # in a cut list, clip missing: the only copy
         put(f"cuts/{used_cut}", 100), put(f"cuts/{only_cut}", 100),
         put("mix/here_1000_abcdef1234.m4a"),
-        put("upload/s.jpg"), put("upload/s.json"),
+        put("upload/s.jpg"), put("upload/s.json"), put("upload/strip/s.jpg"), put("upload/strip/s.json"),
         put("crops/here/00010.00.png"), put("snaps/gone/00010.00.jpg"),
         put("names/Tester_1080.png"), put("backup-2026-12-18/kills.csv"), put("home.json"), put("update/x.zip"),
     }
@@ -135,7 +135,7 @@ def test_what_clean_up_deletes_and_keeps(lib):
         put("previews/here_1000.part.mp4"),
         put("cuts/0123456789abcdef.mp4", 1000), put("cuts/text/abc.txt"),  # an old cut, drawtext text
         put("mix/here_3000_abcdef1234.m4a"),                             # not in a cut list
-        put("upload/deleted.jpg"),
+        put("upload/deleted.jpg"), put("upload/strip/deleted.jpg"), put("upload/strip/s.part.jpg"),
         put("build/s/joined.mp4", 500),
         put("crops/nokills/00010.00.png"), put("lines/nokills/00010.00.png"),
     }

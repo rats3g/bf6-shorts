@@ -74,4 +74,85 @@ const Thumb = {
     if (!blob) throw new Error('The picture could not be made');
     return blob;
   },
+  // The strip in `box` to pick the frame on: the short's frames, its kills marked. Calls pick({moment, t}) as it is
+  // dragged (a cut's moment and the time in its clip: upload.own_frame), pick(null) for the suggested frame.
+  // show(frames, src): upload.frames_view and the strip's picture; no frames, no strip.
+  strip(box, pick) {
+    const BAR = 6;                      // the slider's thumb: its middle goes from BAR/2 to the width less BAR/2
+    if (!document.getElementById('thumb-strip-css')) document.head.insertAdjacentHTML('beforeend', `<style id="thumb-strip-css">
+      .fstrip-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+      .fstrip-h span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+      .fstrip { position: relative; aspect-ratio: 90 / 16; background: var(--panel2); border-radius: 6px; cursor: ew-resize;
+                touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      .fstrip img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; pointer-events: none; }
+      .fstrip i { position: absolute; bottom: 0; width: 2px; height: 24%; margin-left: -1px; background: var(--bad); box-shadow: 0 0 0 1px #0008; pointer-events: none; }
+      .fstrip input { position: absolute; inset: -4px 0; width: 100%; height: calc(100% + 8px); margin: 0; padding: 0; appearance: none; -webkit-appearance: none;
+                      background: none; pointer-events: none; }
+      .fstrip input::-webkit-slider-runnable-track { height: 100%; background: none; }
+      .fstrip input::-moz-range-track { height: 100%; background: none; }
+      .fstrip input::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: ${BAR}px; height: 100%; border: 0; border-radius: 3px; background: var(--accent); box-shadow: 0 0 0 2px #000b; }
+      .fstrip input::-moz-range-thumb { width: ${BAR}px; height: 100%; border: 0; border-radius: 3px; background: var(--accent); box-shadow: 0 0 0 2px #000b; }
+      .fstrip input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+      .fstrip-b { display: flex; gap: 8px; margin-top: 8px; }
+      .fstrip-b .again { margin-left: auto; }</style>`);
+    box.innerHTML = `<div class="fstrip-h"><b>Frame</b><span></span></div>
+      <div class="fstrip"><img alt="" hidden><input type="range" step="0.05" aria-label="Frame"></div>
+      <div class="fstrip-b"><button type="button" class="b small" aria-label="A little earlier" title="A little earlier (&larr; on the strip)">&#9664;</button>
+        <button type="button" class="b small" aria-label="A little later" title="A little later (&rarr; on the strip)">&#9654;</button>
+        <button type="button" class="b small again" title="Go back to the biggest moment's last kill">Suggested frame</button></div>`;
+    const at = box.querySelector('input'), img = box.querySelector('img'), says = box.querySelector('span'), strip = box.querySelector('.fstrip');
+    const [back, on, again] = box.querySelectorAll('button');
+    let F = null;
+    const time = s => `${Math.floor(s / 60)}:${(Math.floor(s * 10) / 10 % 60).toFixed(1).padStart(4, '0')}`;
+    const says_ = () => { says.textContent = time(+at.value); at.setAttribute('aria-valuetext', time(+at.value)); };
+    const picked = () => {
+      const p = +at.value, c = F.cuts.filter(c => c.start <= p + 0.001).pop() || F.cuts[0];
+      again.hidden = false;
+      says_();
+      pick({moment: c.moment, t: Math.round((c.in + Math.max(0, p - c.start)) * 1000) / 1000});
+    };
+    at.oninput = picked;                 // by key
+    const go = to => { const was = at.value; at.value = to; if (at.value !== was) picked(); };
+    const step = by => go(+at.value + by);
+    // By hand anywhere on the strip: an iPhone's own slider moves only when its thumb is held, which is thin here. A
+    // finger that scrolls the page over the strip picks nothing (touch-action: the browser cancels the pointer).
+    let from = null;                     // where a drag began; true once it moves the frame
+    const goTo = e => { const b = strip.getBoundingClientRect(); go(+at.min + (at.max - at.min) * (e.clientX - b.left - BAR / 2) / (b.width - BAR)); };
+    strip.onpointerdown = e => {
+      if (!F || e.button || !e.isPrimary) return;
+      e.preventDefault();
+      at.focus({preventScroll: true});
+      strip.setPointerCapture(e.pointerId);
+      from = e.pointerType === 'mouse' || e.clientX;
+      if (from === true) goTo(e);
+    };
+    strip.onpointermove = e => {
+      if (from === null) return;
+      if (from !== true && Math.abs(e.clientX - from) > 4) from = true;
+      if (from === true) goTo(e);
+    };
+    strip.onpointerup = e => { if (from !== null) goTo(e); from = null; };
+    strip.onpointercancel = () => { from = null; };
+    back.onclick = () => step(-0.05);
+    on.onclick = () => step(0.05);
+    again.onclick = () => { again.hidden = true; pick(null); };
+    img.onload = () => { img.hidden = false; };
+    img.onerror = () => { img.hidden = true; };
+    return {show(frames, src) {
+      F = frames;
+      box.hidden = !F;
+      if (!F) return;
+      at.min = F.start; at.max = Math.max(F.start, F.end - 0.05);
+      if (from !== true) at.value = F.at;             // else it's under a finger
+      again.hidden = !F.own;
+      says_();
+      strip.querySelectorAll('i').forEach(i => i.remove());
+      for (const k of F.kills) {
+        const part = Math.min(1, Math.max(0, (k - F.start) / ((at.max - F.start) || 1))), i = document.createElement('i');
+        i.style.left = `calc(${BAR / 2}px + ${part} * (100% - ${BAR}px))`;
+        strip.append(i);
+      }
+      if (img.getAttribute('src') !== src) img.src = src;
+    }};
+  },
 };

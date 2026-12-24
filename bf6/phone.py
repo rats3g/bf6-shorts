@@ -309,11 +309,13 @@ def text_view(ph: Phone, who, q) -> dict:
 
 
 def thumbnail_view(ph: Phone, who, q) -> dict:
-    """The thumbnail: its frame, and the text and look that the page draws over it (web/thumb.js)."""
+    """The thumbnail: its frame, the text and look that the page draws over it, and the strip to pick another
+    frame on (web/thumb.js)."""
     name = short_named(q.get("name"))
     t = UP.for_short(name)
     return {"frame": f"/frame/{quote(name)}.jpg?{t['thumbnail'].partition('?')[2]}" if t["thumbnail"] else None, "from": t["thumbnail_from"],
-            "file": t["thumbnail_name"], "look": {k: t["thumbnail_text"][k] for k in THUMBNAIL}, "fonts": t["fonts"]}
+            "file": t["thumbnail_name"], "look": {k: t["thumbnail_text"][k] for k in THUMBNAIL}, "fonts": t["fonts"], "frames": t["frames"],
+            "strip": f"/strip/{quote(name)}.jpg?v={t['frames']['v']}" if t["frames"] else None}
 
 
 # ---------------------------------------------------------------- what the phone changes
@@ -423,14 +425,20 @@ def set_text(ph, who, data) -> dict:
 
 
 def set_thumbnail(ph, who, data) -> dict:
-    """Keeps the changed ones of the thumbnail's text and look with the short only: new shorts start with the
+    """Keeps the changed ones of the thumbnail's text, look and frame with the short only: new shorts start with the
     look last used on the PC. Only the included fonts: a phone doesn't have the PC's own."""
     name = short_named(data.get("name"))
     got = {k: data[k] for k in THUMBNAIL if k in data}
     good = UP.checked_look({k: v for k, v in got.items() if k != "text"})
     if not isinstance(got.get("text", ""), str) or any(k not in good for k in got if k != "text") or got.get("font", UP.FONTS[0]) not in UP.FONTS:
         raise Sorry("Unknown setting", 400)
+    if data.get("frame") is not None and not UP.checked_frame(data["frame"]):
+        raise Sorry("Unknown setting", 400)
     with RV.changing():
+        if "frame" in data:
+            got["frame"] = UP.checked_frame(data["frame"])
+            if got["frame"] and not UP.in_short(name, got["frame"]):
+                raise Sorry("The short has changed: that frame isn't in it any more.")
         UP.save_thumbnail_text(name, got, for_new=False)
         RV.text_by_phone(name)
         return thumbnail_view(ph, who, data)
@@ -785,7 +793,7 @@ class Handler(Replies):
              "/favicon.ico": "favicon.svg", "/style.js": "style.js", "/thumb.js": "thumb.js", "/quiet.js": "quiet.js",
              "/fonts.css": "fonts.css"}
     FONT = re.compile(r"/fonts/([a-z-]+\.woff2)")
-    MEDIA = re.compile(r"/(thumb|preview|frame|video|save)/([^/]+)\.(jpg|mp4)")
+    MEDIA = re.compile(r"/(thumb|preview|frame|strip|video|save)/([^/]+)\.(jpg|mp4)")
     PICTURE = re.compile(r"/picture/([^/]+)\.png")          # the watermark's of a style (?short=: with that short's changes)
 
     def do_GET(self):
@@ -913,7 +921,8 @@ class Handler(Replies):
         self._bytes(png, "image/png")
 
     def _media(self, kind: str, name: str):
-        """A moment's thumbnail or preview by the moment's id, a short's built video or its thumbnail's frame by its name."""
+        """A moment's thumbnail or preview by the moment's id, a short's built video or its thumbnail's frame
+        or strip of frames by its name."""
         headers = {}
         if kind in ("thumb", "preview"):
             m = with_streaks().get(name) or {}
@@ -922,6 +931,8 @@ class Handler(Replies):
                 raise Sorry("Not found", 404)
         elif kind == "frame":
             f = (UP.thumbnail(short_named(name)) or [Path("-")])[0]
+        elif kind == "strip":
+            f = UP.strip(short_named(name)) or Path("-")
         else:
             f = R.video(short_named(name))
             if kind == "save":
@@ -932,6 +943,6 @@ class Handler(Replies):
         # A phone reads on as it plays, however long that is paused.
         self.connection.settimeout(None)
         try:
-            self._file(Path(f), "image/jpeg" if kind in ("thumb", "frame") else "video/mp4", headers)
+            self._file(Path(f), "image/jpeg" if kind in ("thumb", "frame", "strip") else "video/mp4", headers)
         finally:
             self.connection.settimeout(self.timeout)

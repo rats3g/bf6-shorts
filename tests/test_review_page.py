@@ -1150,6 +1150,57 @@ def test_the_thumbnail_sends_only_what_changed(page: Page, review):
     assert (kept["text"], kept["position"]) == ("From the phone", "bottom")
 
 
+def test_picking_the_thumbnails_frame(page: Page, review):
+    with_video(review)
+    page.goto(review.url + "#video")
+    at, f = page.get_by_role("slider", name="Frame"), review.short / "thumbnail.json"
+    again, says = page.get_by_role("button", name="Suggested frame"), page.locator("#upthumbsub")
+    expect(at).to_be_visible()
+    expect(page.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080)
+    kept = lambda: json.loads(f.read_text(encoding="utf-8")).get("frame") if f.exists() else None  # noqa: E731
+    F = api(review, "api/upload")["frames"]
+    expect(page.locator(".fstrip i")).to_have_count(len(F["kills"]))
+    expect(says).to_contain_text("the biggest moment's last kill")
+    expect(again).to_be_hidden()
+    drawn = lambda: page.evaluate("$('upthumb').toDataURL()")  # noqa: E731
+    first, start = drawn(), float(at.input_value())
+    assert start == pytest.approx(F["at"], abs=0.03)
+
+    # Dragged to the middle of the second cut: that moment, at that time in its clip.
+    at.scroll_into_view_if_needed()
+    box, c = at.bounding_box(), F["cuts"][1]
+    x = lambda s: box["x"] + 3 + (box["width"] - 6) * (s - F["start"]) / (F["end"] - 0.05 - F["start"])  # noqa: E731
+    page.mouse.move(x(start), box["y"] + 20)
+    page.mouse.down()
+    page.mouse.move(x(1), box["y"] + 20, steps=8)
+    page.mouse.move(x(c["start"] + 2), box["y"] + 20, steps=8)
+    page.mouse.up()
+    wait_until(lambda: (kept() or {}).get("moment") == c["moment"] and abs(kept()["t"] - c["in"] - 2) < 0.15, 10, "the frame")
+    expect(says).to_contain_text("the frame you picked")
+    wait_until(lambda: drawn() != first, 10, "the picture to follow")
+    assert float(at.input_value()) == pytest.approx(c["start"] + kept()["t"] - c["in"], abs=0.03)
+
+    # A little later, by button and key; saved at once: what is saved is the last one picked.
+    was = kept()["t"]
+    page.get_by_role("button", name="A little later").click()
+    at.press("ArrowRight")
+    with page.expect_download():
+        page.get_by_role("link", name="Save thumbnail").click()
+    assert kept()["t"] == pytest.approx(was + 0.1, abs=0.01)
+
+    # Something else changed: the frame stays, also after a reload at once. Then the suggested one again.
+    page.locator("#th-size").fill("200")
+    at.press("ArrowRight")
+    page.reload()
+    wait_until(lambda: json.loads(f.read_text(encoding="utf-8"))["size"] == 200 and abs(kept()["t"] - was - 0.15) < 0.01, 10, "both")
+    expect(says).to_contain_text("the frame you picked")
+    again.click()
+    expect(says).to_contain_text("the biggest moment's last kill")
+    expect(again).to_be_hidden()
+    assert kept() is None and float(at.input_value()) == start
+    wait_until(lambda: api(review, "api/upload")["thumbnail_text"]["size"] == 200, 5, "the size to stay")
+
+
 def with_video(review):
     """A preview as the built video, so the Video tab shows."""
     import shutil

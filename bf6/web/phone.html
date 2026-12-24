@@ -179,6 +179,8 @@
   #th-text { margin: 0; }
   #th-body input[type=range] { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); }
   #th-colors { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 14px; margin-bottom: 12px; }
+  #th-frames { margin: 14px 0 6px; } #th-frames .fstrip-b button { min-width: 56px; }
+  #th-frames .fstrip input { height: calc(100% + 8px); }       /* not a slider's 44px */
   #th-save { width: 100%; } #th-made { scroll-margin-bottom: calc(var(--bar) + 12px); }
   #th-pic { display: block; max-width: 100%; max-height: 46vh; margin: 12px auto 0; border-radius: 8px; }
 </style>
@@ -282,6 +284,7 @@
               <label for="th-size">Size</label><input type="range" id="th-size" min="40" max="320" step="2">
             </div>
           </div>
+          <div id="th-frames" hidden></div>
           <div id="th-colors">
             <div><label for="th-color">Text color</label><input type="color" id="th-color"></div>
             <div><label for="th-background">Background</label><input type="color" id="th-background"></div>

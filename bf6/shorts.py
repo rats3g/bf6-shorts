@@ -540,8 +540,9 @@ def resolve_recorded(rec: dict) -> tuple[datetime | None, datetime | None]:
     return lo, hi
 
 
-def matches(recipe: dict, m: dict) -> bool:
-    lo, hi = resolve_recorded(recipe.get("recorded"))
+def matches(recipe: dict, m: dict, recorded: tuple | None = None) -> bool:
+    """recorded: the recipe's dates, already read (resolve_recorded)."""
+    lo, hi = recorded or resolve_recorded(recipe.get("recorded"))
     if lo or hi:
         try:
             t = datetime.fromisoformat(m["recorded_at"])
@@ -597,11 +598,12 @@ def order_of(recipe: dict) -> str:
     return o if o in ORDERS else "chronological"
 
 
-def select(recipe: dict, moments: list[dict] | None = None, order: str | None = None) -> list[dict]:
-    """The moments that match the recipe, in `order` (default: the recipe's)."""
+def select(recipe: dict, moments: list[dict] | None = None, order: str | None = None, clips: dict | None = None) -> list[dict]:
+    """The moments that match the recipe, in `order` (default: the recipe's). moments, clips: read when not given."""
     moments = load_moments() if moments is None else moments
-    clips = load_clips()
-    out = [m for m in moments if matches(recipe, m) and not clips.get(m["clip"], {}).get("missing")]
+    clips = load_clips() if clips is None else clips
+    recorded = resolve_recorded(recipe.get("recorded")) if moments else None         # once: thousands of moments
+    out = [m for m in moments if matches(recipe, m, recorded) and not clips.get(m["clip"], {}).get("missing")]
     _, key, rev = ORDERS[order if order in ORDERS else order_of(recipe)]
     out.sort(key=key or _streak_key(out), reverse=rev)
     return out
