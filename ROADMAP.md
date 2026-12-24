@@ -92,28 +92,48 @@ Ideas under *Proposed* are not agreed yet.
    YouTube's limits, the frame from the built video via the build's `timeline.json`).
    Text on the thumbnail (font, size, colors, position; drawn by the page; seven
    fonts included, and the PC's own) added 2026-12-22.
-   Left: uploading directly, below.
-   Uploading straight to YouTube without a browser is possible with the YouTube Data API
-   (`videos.insert`, OAuth sign-in once, then a stored token), but:
-   - videos uploaded by an API project that hasn't passed YouTube's compliance audit stay
-     private (and reportedly can't be made public later); the audit is a form plus review
-     by Google, per project;
-   - default quota is 10,000 units a day and an upload costs 1,600, so about 6 uploads a day
-     per project (plenty for one player; shared by everyone if the tool ships one project);
-   - the upload scope is "sensitive": an unverified app shows a warning on sign-in and is
-     limited to 100 users.
-   So: first the copy-paste help; direct upload only after the audit, if wanted.
 
-   What it would take (the way DaVinci Resolve, OBS and Premiere do it: their API project
-   passed Google's reviews, and each user signs in once in a normal Google window):
-   - one Google Cloud project for bf6-shorts with the YouTube Data API enabled;
-   - YouTube's API compliance audit (form plus Google's review, can take weeks): lifts the
-     private-only lock, and is also how to get more than the default quota;
-   - Google's OAuth app verification for the sensitive upload scope: a public homepage and
-     privacy policy (GitHub Pages would likely do) and a short video of the sign-in and
-     upload; removes the unverified-app warning and the 100-user limit;
-   - the code, the small part: the installed-app OAuth flow, storing the refresh token
-     next to the user's data, `videos.insert` with the short's title, description and tags.
+   **Uploading straight to YouTube: built 2026-12-24, hidden, waiting for Google.** *Upload to YouTube* in the
+   Video tab (`bf6/youtube.py`, `web/youtube.js`) shows only with a `google-client.json` next to `run.py`, and no
+   release has one. Tested against a stand-in for Google (`dev/fake_google.py`), not yet against Google itself.
+
+   Done:
+   - Signing in once, in your own browser (PKCE, 127.0.0.1), for two permissions: to upload, and to see which
+     channel is yours. The token is encrypted for the Windows account (DPAPI) and is in no backup, log or update.
+     *Sign out* withdraws and deletes it.
+   - Before each upload a dialog: channel, title, private/unlisted/public, made for kids. Nothing else starts one:
+     not an automation, not the phone.
+   - In pieces, with progress and *Cancel*; goes on after a lost connection, also after a restart. The same build
+     again only after a warning. Public and unlisted mark the short as posted; private keeps the link.
+   - The thumbnail goes along, once YouTube has processed the video (the API takes them for Shorts since
+     2026-11-03). If YouTube doesn't take it, the page says to set it by hand.
+   - For Google's reviews: the website (`docs/`: homepage, privacy policy, terms) and `google-review/`: the owner's
+     steps, answers for both forms, the script of the demo video. Nothing is published or sent.
+
+   Waits for the owner, then Google (the steps are in `google-review/README.md`):
+   1. The Google project and its client file: then it works for the owner, and up to 100 listed test users, who
+      sign in again every 7 days.
+   2. The app verification, for everyone else. Without it: a warning, and 100 new users in all. It needs a homepage
+      on a domain of one's own, proven by DNS, so `rats3g.github.io` alone won't do. Google says up to 10 days.
+   3. The compliance audit, only for more than the default quota.
+
+   Then, for the release: the client file from a GitHub Actions secret into the program itself (`_internal`; not
+   next to it, where an update leaves such a file alone and it would never reach those who update), `build.ps1`'s
+   check for it changed to match, `SITE` in `youtube.py` set to the domain, the note taken off the homepage, a
+   section in the README.
+
+   What Google's documentation says (read 2026-12-24; this section was out of date):
+   - [The private-only lock is gone](https://developers.google.com/youtube/v3/revision_history) since 2026-11-02:
+     a project without the audit can upload public and unlisted videos. A video sent without a visibility is
+     public now, so the tool always sends one.
+   - [Quota](https://developers.google.com/youtube/v3/determine_quota_cost): 100 uploads a day for each project,
+     counted by themselves, and 10,000 units for everything else (a thumbnail costs 50). Not 1,600 units an upload
+     and 6 a day, as it was until December 2025. All users share it. Channels have a daily limit of their own too.
+   - [The audit](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits) is only how to get more quota.
+   - [Verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification):
+     first the branding (domain, homepage, privacy policy), then the two "sensitive" permissions, with a video.
+   Not done: choosing a playlist, a time to publish or another category than Gaming; seeing later whether a video
+   was made public in YouTube Studio (a private one is marked as posted by hand).
 7. ~~**Stats page.**~~ Done 2026-12-18 (`/stats/`, `bf6/stats.py`; *Stats* in the home page
    header): three views as tabs, Dashboard (the default: headline numbers, kills per session,
    kills by weapon, moments by kills, streak lengths, longest streaks), Tables (sortable

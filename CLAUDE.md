@@ -32,6 +32,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
 .venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)
 .venv\Scripts\python dev\phone_here.py          # home page whose phone page stays on this PC (BF6_ROOT=<sandbox>)
+.venv\Scripts\python dev\fake_google.py          # a stand-in for Google, to try uploading: says which BF6_GOOGLE to set
 .venv\Scripts\python dev\record_demo.py --list     # captioned videos of a feature (record-demo skill)
 .venv\Scripts\python dev\explore.py prove tests/test_x.py::test_y   # fails without the uncommitted fix, passes with it? (explore skill)
 .venv\Scripts\python dev\eval_detection.py        # detection on 24 regression clips (eval-detection skill)
@@ -124,6 +125,13 @@ Windows paths and Edge above and below:
   short's folder. A recipe or style is taken by its listed name (`phone._listed`), never by path, and a setting in
   `presets.FILES` is refused: the phone only switches such a file off, and the short's `switched-off.json` keeps
   which one it was. A new style setting that names a file goes in `presets.FILES`.
+- Uploading to YouTube (bf6/youtube.py, `web/youtube.js`) is hidden without a `google-client.json` next to run.py, and no release has one
+  yet (ROADMAP.md, item 6; the owner's steps: google-review/README.md). The repository is public: never commit that file or a token.
+  Never call the real Google in a test or a try: `BF6_GOOGLE=http://127.0.0.1:<port>` sends everything to `dev/fake_google.py`.
+  Only the dialog's button uploads: no automation, no phone action. Never show or log an answer of Google or an address that was asked
+  as they are: both can hold a secret. The sign-in (`google-token.dat`, `work/youtube-sessions.dat`) goes in no backup. `youtube.json` in a short's
+  folder is in `backup.AS_IT_IS`, not in `SHORT_HAND`. What it stores or asks of Google is promised in `docs/privacy.html`: change them together.
+- `docs/` becomes a public website (GitHub Pages) once the owner switches it on: put nothing there that isn't meant for it.
 - The first line of a sequel's `used.txt` says whose sequel it is: `shorts.sequels` reads it, `shorts.rename` changes it
   (`USED_ABOUT`). Changing that text loses the link for sequels that exist.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
