@@ -196,7 +196,8 @@ def read(kind: str, name: str) -> dict:
 
 
 def users(style: str) -> dict:
-    """What uses a style: {recipes: [...], shorts: [...]} (names; a short's own recipe copy)."""
+    """What uses a style: {recipes: [...], shorts: [...], automations: [...]} (names; a short's own recipe copy)."""
+    from . import auto
     low = style.lower()
 
     def uses(name) -> bool:     # a retired style that is gone stands for its replacement
@@ -210,7 +211,7 @@ def users(style: str) -> dict:
                 shorts.append(d.name)
         except Exception:
             continue
-    return {"recipes": recipes, "shorts": shorts}
+    return {"recipes": recipes, "shorts": shorts, "automations": auto.users("style", style)}
 
 
 def listing() -> dict:
@@ -720,7 +721,8 @@ def _set_in(text: str, path: str, data: dict) -> str:
 
 
 def delete(kind: str, name: str) -> dict:
-    """Removes a recipe, or a style nothing uses."""
+    """Removes a recipe no automation uses, or a style nothing uses."""
+    from . import auto
     check_kind(kind)
     p = path_of(kind, name)
     if p is None:
@@ -728,8 +730,11 @@ def delete(kind: str, name: str) -> dict:
     if kind == "style":
         u = users(p.stem)
         parts = [f"recipe{'s' if len(u['recipes']) > 1 else ''} {', '.join(u['recipes'])}" if u["recipes"] else "",
-                 f"short{'s' if len(u['shorts']) > 1 else ''} {', '.join(u['shorts'])}" if u["shorts"] else ""]
+                 f"short{'s' if len(u['shorts']) > 1 else ''} {', '.join(u['shorts'])}" if u["shorts"] else "",
+                 f"automation{'s' if len(u['automations']) > 1 else ''} {', '.join(u['automations'])}" if u["automations"] else ""]
         if any(parts):
             raise Invalid(f"Style {p.stem!r} is used by {' and '.join(x for x in parts if x)}: pick another style there first")
+    elif by := auto.users("recipe", p.stem):
+        raise Invalid(f"Recipe {p.stem!r} is used by the automation{'s' if len(by) > 1 else ''} {', '.join(by)}: pick another recipe there first")
     p.unlink()
     return {"ok": True, "name": p.stem}

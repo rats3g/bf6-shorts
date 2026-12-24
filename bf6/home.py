@@ -6,6 +6,7 @@ One local server (standard library only) for every page:
   /kills/          naming and checking kills (web/kills.html, bf6/kill_review.py)
   /weapons/        renaming and merging weapons (web/weapons.html, bf6/rename.py)
   /presets/        making and editing recipes and styles (web/presets.html, bf6/presets.py)
+  /auto/           automations, which make shorts by themselves (web/auto.html, bf6/auto.py)
   /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py)
 The home page also asks for the clip folders and the player's name (bf6/settings.py).
 The phone page is another server (bf6/phone.py), which this one switches on and off.
@@ -37,6 +38,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 # Imported up front, not when first used: after an update has swapped the program files, this
 # process can't import anything (see bf6/update.py) before it hands over to the new version.
+from . import auto as AU
 from . import backup as BK
 from . import build as B
 from . import disk as D
@@ -376,7 +378,9 @@ def serve(port: int = PORT, path: str = "/", open_browser: bool = True, analyse:
             start_analysis("new")
         except Refused as e:
             log(f"Not analyzing: {e}")
-    threading.Thread(target=WATCH.keep, args=(lambda: bool(JOBS.blocked),), daemon=True).start()
+    AUTO.auto = analyse
+    for w in (WATCH, AUTO):
+        threading.Thread(target=w.keep, args=(lambda: bool(JOBS.blocked),), daemon=True).start()
     if open_browser:
         webbrowser.open(url)
     try:
@@ -689,6 +693,35 @@ def start_build(name: str) -> Job:
     return JOBS.start("build", f"Building {name}", run, short=name, line=True)
 
 
+def tell_built(title: str, text: str):
+    if load_config().get("notify") is not False:
+        N.notify(title, text)
+
+
+def replace_short(name: str):
+    """Deletes a short that an automation makes again, with more to pick from; its build stops."""
+    if short_known(name):
+        JOBS.stop_build(name)
+        delete_short(name)
+        with RV.changing():      # a review page still open for it would save its cuts over the new one's
+            RV.changed_by_phone(name)
+
+
+AUTO = AU.Runner(WATCH, busy=lambda: bool(analysis_running()), ready=lambda: WATCH.ready(), build=start_build,
+                 job=lambda name: JOBS.builds.get(name), stop=lambda name: JOBS.stop_build(name), remove=replace_short,
+                 tell=tell_built, refused=Refused)
+
+
+def run_automation(data: dict) -> dict:
+    """Runs one automation on a session (default: the last), and builds the short right away."""
+    if JOBS.running("update") or JOBS.blocked:       # before it is made
+        raise Refused(JOBS.blocked or "Updating; wait until it's done")
+    got = AU.run_by_hand(data.get("id"), data.get("session"), replace_short, data.get("from"))
+    if got["new"]:
+        start_build(got["short"])
+    return {**got, "url": f"/short/{quote(got['short'])}/" if got["short"] else None}
+
+
 def export_kind(data: dict) -> str:
     if data.get("kind") not in EX.KINDS:
         raise Refused(f"unknown export {data.get('kind')!r}")
@@ -887,7 +920,9 @@ def show_clip(cid) -> dict:
 
 def library() -> dict:
     (shorts, bad_shorts), (recipes, bad_recipes), (styles, bad_styles) = R.read_shorts(), R.read_recipes(), R.read_styles()
-    return {"shorts": [{**s, "video": video_url(s["name"])} for s in shorts], "recipes": recipes, "styles": styles,
+    made = AU.made_shorts()
+    auto = lambda name: {k: made[name].get(k) for k in ("name", "first")} if name in made else None  # noqa: E731
+    return {"shorts": [{**s, "video": video_url(s["name"]), "auto": auto(s["name"])} for s in shorts], "recipes": recipes, "styles": styles,
             "unreadable": {"shorts": bad_shorts, "recipes": bad_recipes, "styles": bad_styles},
             "weapons": used_weapons(), "deletes_to": R.deletes_to()}
 
@@ -895,7 +930,7 @@ def library() -> dict:
 def status(since: int = 0) -> dict:
     return {"app": APP_ID, "version": U.current(), "frozen": FROZEN, "cmd": CMD, "root": str(ROOT),
             "url": base_url(), "update": update_status(), "config": config_status(),
-            "jobs": {lane: JOBS.view(lane) for lane in LANES}, "watch": {"on": WATCH.on, "game": WATCH.game},      # (jobs: not "names": the form follows that one)
+            "jobs": {lane: JOBS.view(lane) for lane in LANES}, "watch": {"on": WATCH.on, "game": WATCH.game}, "auto": AUTO.view(),      # (jobs: not "names": the form follows that one)
             "builds": {name: j.view() for name, j in list(JOBS.builds.items())},
             "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_json(STATE_JSON, None),
             "counts": counts(), "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
@@ -1033,6 +1068,10 @@ class Handler(Replies):
             return self._redirect("/disk/")
         if path.startswith("/disk/"):
             return self._disk(method, path[len("/disk"):], data)
+        if path == "/auto":
+            return self._redirect("/auto/")
+        if path.startswith("/auto/"):
+            return self._auto(method, path[len("/auto"):], q, data)
         if path == "/weapons":
             return self._redirect("/weapons/")
         if path.startswith("/weapons/"):
@@ -1256,6 +1295,27 @@ class Handler(Replies):
             return self._json(change_weapon(lambda: RN.rename(old, new, kills)))
         elif rest == "/api/undo":
             return self._json(change_weapon(RN.undo))
+        self._json({"error": "not found"}, 404)
+
+    # -- automatic shorts
+    def _auto(self, method, rest, q, data):
+        if method == "GET":
+            if rest in ("/", "/index.html"):
+                return self._file(WEB / "auto.html")
+            if rest == "/api/list":
+                return self._json(AU.listing())
+        elif rest == "/api/save":
+            return self._json({"id": AU.save(data)["id"], **AU.listing()})
+        elif rest == "/api/move":
+            AU.move(data.get("id"), -1 if data.get("up") else 1)
+            return self._json(AU.listing())
+        elif rest == "/api/delete":
+            AU.delete(data.get("id"))
+            return self._json(AU.listing())
+        elif rest == "/api/preview":
+            return self._json({"sessions": AU.preview(data)})
+        elif rest == "/api/run":
+            return self._json(run_automation(data))
         self._json({"error": "not found"}, 404)
 
     # -- recipes and styles

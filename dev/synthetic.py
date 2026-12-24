@@ -104,6 +104,53 @@ def sandbox(root: Path, short: str = SHORT, recipe: str = "all") -> Path:
     return root
 
 
+# Kills in the two clips, and in the sessions before theirs: a day, and its clips' kills as (how many, seconds between), or
+# a list of (when, how many, seconds between) for a streak with quiet time in it.
+BIG = {CLIPS[0][0]: [(10.0, 5, 2.5), (40.0, 3, 2.0)], CLIPS[1][0]: [(12.0, 7, 3.0)]}
+BEFORE = [("2026-12-01", [(5, 3)]), ("2026-12-04", [(5, 3), (6, 3), (7, 2)]), ("2026-12-06", [(3, 2), [(8, 4, 2), (28, 3, 2), (46, 4, 2)]]),
+          ("2026-12-08", [(6, 4), (5, 2), (5, 4), (9, 4)]), ("2026-12-09", [(5, 5), (3, 1)]), ("2026-12-12", [(5, 3), (5, 2)]),
+          ("2026-12-13", [(8, 3), (2, 2), (6, 2)])]
+
+
+def play_sessions(root: Path):
+    """For the automatic shorts: Marauders (5 kills and more) in the two clips, and seven sessions before theirs. Those
+    have kills only: there are no files, so nothing of them can be built, and an analysis would find them gone."""
+    sys.path.insert(0, str(REPO))
+    from bf6.kills import FIELDS
+    clips = json.loads((root / "clips.json").read_text(encoding="utf-8"))
+    rows = []
+
+    def kill(cid: str, t: float, weapon: str):
+        rows.append({"clip": cid, "timestamp": f"{t:.2f}", "recorded_at": clips[cid]["recorded_at"], "weapon": weapon, "method": "template",
+                     "confidence": "0.90", "manual": "false", "victim": "", "detect_conf": "0.90", "weapon_text": ""})
+
+    def save():
+        with open(root / "kills.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+        (root / "work" / "kills_auto.json").unlink(missing_ok=True)
+        tool(root, "--stage", "4")
+    for cid, c in clips.items():
+        for t, n, gap in BIG[c["name"]]:
+            for i in range(n):
+                kill(cid, t + i * gap, "M4A1" if n > 4 else "SCW-10")
+    save()
+    tool(root, "--stage", "6")
+    for day, bursts in BEFORE:
+        for i, burst in enumerate(bursts):
+            cid = f"{day}-{i}"
+            clips[cid] = {**next(iter(clips.values())), "name": f"Replay {day} 21-{i}0-00.mp4", "path": str(root / "clips" / f"{cid}.mp4"),
+                          "recorded_at": f"{day}T21:{i}0:00", "duration": 60, "mtime": 2_000_000_000}
+            for t, n, gap in burst if isinstance(burst, list) else [(10, *burst)]:
+                for k in range(n):
+                    kill(cid, t + k * gap, "M4A1" if i % 2 else "B36A4")
+    text = json.dumps(clips, indent=2)
+    (root / "clips.json").write_text(text, encoding="utf-8")
+    save()
+    (root / "clips.json").write_text(text, encoding="utf-8")       # again: the tool has marked them as gone
+
+
 # ---------------------------------------------------------------- a kill feed that detection reads
 WHITE, RED, BLUE = (245, 245, 245), (60, 80, 240), (235, 170, 60)      # BGR: my name, enemies, teammates
 FEED_LIFE = 9.5         # s a line stays; a new one enters at the bottom and pushes the others up

@@ -308,6 +308,7 @@ function changed() {
     const parts = [];
     if (u.recipes.length) parts.push(`recipe${u.recipes.length > 1 ? 's' : ''} <b>${u.recipes.map(esc).join(', ')}</b>`);
     if (u.shorts.length) parts.push(`short${u.shorts.length > 1 ? 's' : ''} <b>${u.shorts.map(esc).join(', ')}</b>`);
+    if ((u.automations || []).length) parts.push(`automation${u.automations.length > 1 ? 's' : ''} <b>${u.automations.map(esc).join(', ')}</b>`);
     $('enote').innerHTML = cur.isNew ? 'Saved to <b>styles/</b>. Recipes and New short can use it straight away.'
       : (parts.length ? `Used by ${parts.join(' and ')}. ` + (u.shorts.length ? 'Those shorts change the next time they are built.' : '') : 'Nothing uses this style yet.');
   }

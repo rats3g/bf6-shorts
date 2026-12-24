@@ -145,6 +145,9 @@ The console window prints the same lines, so you can also follow it there.
   highlights rather than whole matches, so kills per death and streaks are what the clips show.
   In *Tables*, click a weapon or a session, then *New short with these kills…* or *New short from
   this session…*: New short opens with that weapon and those days filled in.
+- **Automatic shorts** (top of the page): shorts made and built by themselves after you play, see
+  [Automatic shorts](#automatic-shorts). What they made of your last session, and why not when they made
+  nothing, is at the top of the home page until you *Hide* it; the shorts are also under *Made for you*.
 - **Use my phone** (top of the page): pick moments and build from the couch, see
   [On your phone](#on-your-phone).
 - **Disk use**: the corner shows what the tool's files take; it opens a page that breaks it
@@ -168,7 +171,8 @@ Leave the tool open while you play: it does nothing until you close the game.
   times it looks for new recordings once a minute.
 - When it found kills, Windows shows a notification: "28 kills in 8 new clips: 1 quad, 3 triples".
 - *Check for new clips*, *Re-detect all kills* and *Continue now* do work during a game, when you press them. So does
-  building a short: that never waits for the game.
+  building a short you press *Build* for. [Automatic shorts](#automatic-shorts) do wait: a build of one stops when
+  you start the game, and is done after you close it.
 - Analysis runs at a lower priority than your other programs. To keep it off the graphics card altogether,
   set `hwaccel: none` (slower).
 
@@ -176,6 +180,48 @@ The tool sees the game by its name in Windows' list of running programs (as Task
 the game itself. In `config.yaml`: `game_process` for other games (a name or a list; `[]` to never wait),
 `auto_analyze: false` to only analyze when the tool starts or you ask for it, and `notify: false` for no notifications.
 This is for the home page: `python run.py` in a terminal analyzes right away.
+
+## Automatic shorts
+
+An automation makes a short from a play session's best clips and builds it, ready to upload. To change something,
+open the short like any other and build it again. Make automations on the *Automatic shorts* page (top of the
+home page). Two examples are there to start with, switched off: tick *Run after each session* and save to use one, change
+it, or delete it.
+
+| Example | What it makes |
+|---|---|
+| Streak of the night | The longest kill streak of the session, if it has 10 kills or more |
+| Marauders | The multi-kills of 5 or more, 0:45 to 3:00 of them. Saves them up for the next session until there are 45 seconds |
+
+- **Name**: its shorts are called after it, with the day the session began: "Marauder montage 2026-12-23" (and "… 2"
+  when there is one already). A new name is for the next shorts; those already made keep theirs.
+- **Recipe**: which moments match, for example `marauders`. Its own dates don't count: the session does.
+- **Cut off by** length (at least and at most so many seconds) or by number of clips. Never longer than 3:00, intro
+  and outro included.
+- **What it picks**: the best that match, up to "at most". The best has the most kills, then the fastest, then the
+  longest streak. One that doesn't fit is passed over for the next. With a recipe for kill streaks (`streak_min`), a
+  whole streak is one clip: its moments, one after the other, without the quiet time between them (more than
+  `moment_gap`, 8 s, from one kill to the next). A fight that is in two recordings counts once.
+- **Order**: the best last, unless you pick another.
+- **Not enough** clips for "at least": it makes nothing. Or it saves them up for the next session, until there is enough.
+- **Used before**: it leaves out clips that are in another short, also one you made yourself. Untick it to allow them.
+- **Style**: the recipe's, or another.
+
+**The order of the list is the order they run in**, from top to bottom (▲ and ▼ change it). It matters because a clip that
+one has used isn't used again: with "Streaks of 10" above "Marauders", the marauders inside the streak it took are left out below.
+A streak is left out as a whole when a part of it is used.
+
+Below the form, the page tries the automation on your last 8 sessions as you change it: which clips, how long, or why
+it would have made nothing. *Make* makes that short now; *Run on last session now* does so for the last one.
+
+**When they run**: 20 minutes after you closed the game and your last recording ended, once the new clips are analyzed, as long as the tool is
+open. If it was closed, they run the next time it starts, for the last session only. A session is clips less than 3 hours
+apart, as on the *Stats* page. *Run after each session* switches one off. A recipe with certain weapons waits until the
+session's kills have their weapon names; those below it don't wait for it.
+
+**When you play on** in the same session, they run again, and a short is made again if there is something better. The one
+it replaces goes to the Recycle Bin. One that you changed, renamed, exported, marked as posted or
+started a sequel from stays, and you may get a second.
 
 ## On your phone
 
@@ -494,6 +540,7 @@ containing:
 - `thumbnail.json`, `upload.json`: the text on its thumbnail, and the title, description and tags you
   changed, once you do.
 - `posted.json`: once you mark it as posted, the date and the link.
+- `auto.json`: in an [automatic short](#automatic-shorts), which automation made it, from which session.
 - `<name>.mp4`: written later by `build`.
 
 ## Reviewing
@@ -833,7 +880,7 @@ the video again when you want it, for example after uploading one you won't chan
 
 ## Backups
 
-What you did by hand (weapon names, icons, stars, cut lists, posted marks, recipes, styles, `config.yaml`) is
+What you did by hand (weapon names, icons, stars, cut lists, posted marks, recipes, styles, automations, `config.yaml`) is
 copied to `work/backup-<date>-<time>/` before an analysis that finds or redoes kills, before a weapon is
 renamed, and otherwise by the first analysis of a day, unless nothing changed since the last copy. The
 last 10 are kept (about 2 MB each, mostly icons); folders you made yourself in `work/` are never touched.
@@ -853,6 +900,7 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `deaths.csv` | One row per death: `clip, timestamp, recorded_at, respawn, detect_conf`; `respawn` is when you spawned after it, empty when you were revived (or the clip ended first) |
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `stars.txt` | The moments you starred, by id, one a line |
+| `automations.json` | Your [automations](#automatic-shorts), in the order they run; not there while you have only the examples |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon> (2).png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
 | `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from); once exported, `<name>.xml`, `cuts/` and `export.json` (what was exported last) |
