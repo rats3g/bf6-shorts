@@ -196,7 +196,7 @@ it, or delete it.
 - **Name**: its shorts are called after it, with the day the session began: "Marauder montage 2026-12-23" (and "… 2"
   when there is one already). A new name is for the next shorts; those already made keep theirs.
 - **Recipe**: which moments match, for example `marauders`. Its own dates don't count: the session does.
-- **Cut off by** length (at least and at most so many seconds) or by number of clips. Never longer than 3:00, intro
+- **Cut off by** length (at least, up to 2:50, and at most so many seconds) or by number of clips. Never longer than 3:00, intro
   and outro included.
 - **What it picks**: the best that match, up to "at most". The best has the most kills, then the fastest, then the
   longest streak. One that doesn't fit is passed over for the next. With a recipe for kill streaks (`streak_min`), a
