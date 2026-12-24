@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from dev.synthetic import REPO, SHORT, ffmpeg, sandbox, unnamed_kills  # noqa: E402
+from dev.synthetic import REPO, SHORT, ffmpeg, play_sessions, sandbox, unnamed_kills  # noqa: E402
 
 SIZE = {"width": 1440, "height": 810}
 FPS = 30
@@ -248,8 +248,54 @@ def kill_undo(d: Demo):
     d.caption("Back on that kill, as it was. The B36A4 kills stay named", 3)
 
 
+def automations(d: Demo):
+    """Making two automations, their order, and a run on the last session"""
+    def slide(selector: str, values):
+        el = d.point(selector)
+        for v in values:
+            el.evaluate("(e, v) => { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }", v)
+            d.wait(0.12)
+        d.wait(1)
+
+    def saved():
+        d.page.wait_for_function("() => document.getElementById('stat').textContent === 'Saved'")
+        d.wait(1)
+    home = d.url.split("/short/")[0]
+    d.page.goto(home + "/auto/")
+    d.page.wait_for_selector(".s")
+    d.start()
+    d.caption("An automation: a name, a recipe and a cutoff", 2)
+    d.type("#name", "Marauder montage")
+    d.caption("At least and at most, as a length. Below: what it makes of your last sessions", 2)
+    slide("#least", range(30, 56, 5))
+    slide("#least", range(55, 29, -5))
+    d.click("#bsave", 0)
+    saved()
+    d.caption("A second one: only the best clip")
+    d.click("#bnew")
+    d.choose("#recipe", "marauders", 0.8)
+    d.type("#name", "Marauder of the night")
+    d.click("#by-clips", 1.2)
+    d.click("#bsave", 0)
+    saved()
+    d.caption("It runs second, so its clips are in the montage already", 2.5)
+    d.caption("Moved up: it picks first")
+    d.click('[aria-label="Move Marauder of the night up"]', 2.5)
+    d.caption("Run on the last session: the short is made and built")
+    d.click("#brun", 0)
+    d.page.wait_for_function("() => document.getElementById('stat').textContent.includes('being built')")
+    d.wait(2.5)
+    with d.skip():
+        d.page.goto(home + "/")
+        d.page.wait_for_selector(".short .tag:text-is('built')", timeout=300000)
+        d.page.evaluate(OVERLAY)
+    d.caption("Ready to upload, or to open and change like any other short", 1.5)
+    d.click("#stabs button:nth-child(2)", 3)
+
+
 kill_undo.setup = unnamed_kills       # what the scene needs in its library
-SCENES = {"style-live": style_live, "style-flow": style_flow, "kill-undo": kill_undo}
+automations.setup = play_sessions
+SCENES = {"style-live": style_live, "style-flow": style_flow, "kill-undo": kill_undo, "automations": automations}
 
 
 # ---------------------------------------------------------------- running
