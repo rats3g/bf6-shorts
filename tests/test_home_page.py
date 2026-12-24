@@ -1173,7 +1173,7 @@ def test_the_first_start_suggests_the_folder_and_the_name(page: Page, first_star
     page.click("#st-save")
     expect(page.locator("#setup")).to_be_hidden()
     expect(page.locator("#cfgtext")).to_contain_text("Your name: NightOwl77 · Clip folder: ")
-    expect(page.locator("#asub")).to_contain_text("2 clips · 10 kills", timeout=60000)
+    expect(page.locator("#asub")).to_contain_text("2 clips · 10 kills", timeout=150000)      # a whole analysis: 10 to 60 s on CI
     got = saved(first_start)
     assert got["player_name"] == "NightOwl77" and got["clip_sources"] == [(first_start.videos / "Battlefield 6").as_posix()]
 
