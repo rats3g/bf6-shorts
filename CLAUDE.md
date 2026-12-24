@@ -149,6 +149,11 @@ Windows paths and Edge above and below:
 - A split cut is several cut list rows with one moment id (the review page's *Split here*): never
   look a cut up by moment id alone, and count its kills once (`upload._cuts`). In `review.html`
   `edCut` tells the parts apart, which share a player.
+- A cut whose quiet parts are left out is several rows too, but one *card*: rows that go on from the one above have `left out` in the
+  column `quiet`. `shorts.cards` makes cards of the rows, `rows_of` rows of cards, `numbered` gives each row its card's number: the
+  pages, orders, counts and messages go by card, builds and lengths by row. `save_cutlist` writes that column only when a row has
+  it: an extra column in the others would make every built short count as changed. Which parts are quiet is in `shorts.without_quiet` and, for the
+  pages, in `web/quiet.js`: change them together (tests/test_quiet_page.py compares them).
 - Backups (`bf6/backup.py`) hold what was done by hand. A new file of that kind in a short's folder
   goes in its `SHORT_HAND`, or going back won't restore it; one next to run.py goes in `_sources`,
   `restore`, `update.PROTECTED` and .gitignore (see `stars.txt` and `automations.json`).

@@ -386,22 +386,19 @@ later on, is still tried again by every analysis.
 
 ## Picked (2026-12-24)
 
-The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). None is built yet. Size, complexity and
+The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). Size, complexity and
 risk as in the section above. Pictures are mock-ups on the real pages, with test patterns for clips, unless they say otherwise. "Real clips"
 are the 24 regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Times were measured on a 4-core cloud machine, on test patterns.
 
-**P34. Leave out the quiet parts.** A button in the cut editor takes out what is more than 1 s after a kill and 1.5 s before the
-next, and puts it back. A switch in a recipe does it for every cut you accept, and so for automatic shorts. Today that is *Split
-here*, move, `I`, for every gap.
-**Checked:** 27% of the seconds of the real clips' multi-kills are such quiet time, in 28 of the 46. Without it a multi-kill goes
-from 13.1 to 9.5 s on average, one of 5 kills or more from 24.6 to 15.4 s, and 19 fit in 3:00 instead of 14.
-**How:** the parts are a split cut's, which already build, preview and count as one. They should show as one row in the cut list: a
-penta in five parts would be five cards, and four fit on the screen.
-**Where:** `shorts.default_in_out` (gives one In and Out now), `review.post` (accept), `auto._cuts` and `auto.pick` (lengths),
-`review.html` (`splitCut`, `renderCut`, `drawTimeline`), `web/recipe.js`, the phone's cuts. **Size** M. **Complexity** medium.
-**Risk** medium: everything that takes a cut for one row with a moment's id. **Value** high.
-
-![Five kills in 25 seconds, and in 15](docs/ideas/leave-out-quiet-parts.jpg)
+- ~~**P34. Leave out the quiet parts.**~~ Done 2026-12-24 (`shorts.without_quiet`, `web/quiet.js`): a button in the cut
+  editor takes out what is more than 1 s after a kill and more than 1.5 s before the next one in the cut (a gap that saves less than
+  0.5 s stays), and puts it back. Stored as the rows of a split cut with a mark (`quiet` in `cutlist.csv`), so that the pages show
+  them as one card, with its real length. The kill counter stays on over what is left out. A recipe's *Leave out quiet parts*
+  (`leave_out_quiet`, off) does it for every cut accepted from then on, on the PC, on the phone and in automatic shorts.
+  On the 24 real recordings a multi-kill goes from 13.1 to 9.5 s on average. An export of one video per cut has it as one
+  video; the timeline for DaVinci Resolve has a clip per part. Not done: a button for it on the phone, or for all the cuts of a
+  short at once; other seconds than these.
+  ![Five kills in 25 seconds, and in 15](docs/ideas/leave-out-quiet-parts.jpg)
 
 **P41. Recordings you're done with.** On the *Disk use* page: how much the recordings take, and which have no kill in them, or only
 moments that are posted or skipped, to look at and move to the Recycle Bin.
