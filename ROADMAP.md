@@ -86,6 +86,8 @@ Ideas under *Proposed* are not agreed yet.
    makes a short again only if you haven't touched it. Two examples come with it, switched off (`auto.EXAMPLES`).
    More than one short from a session, up to a number you set, while there are enough clips left (`auto.pick_all`): done the same day, asked
    for by the owner for evenings with several great streaks. Its shorts never share a clip, so it doesn't need "used before".
+   *Run on all sessions…* (`auto.run_all`), asked for by the owner for those who start with the tool: every session the automation has
+   made nothing from yet, after saying how many shorts that makes.
    Not done: only the last session runs by itself after the tool was closed for longer (the page makes the others with a click);
    a length for *New short* (the picker, `auto.pick`, could fill in its cut list too); titles that say it's a series.
 6. **Upload help.** ~~A suggested title, description and tags from the short (kill counts,

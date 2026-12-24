@@ -217,6 +217,11 @@ A streak is left out as a whole when a part of it is used.
 Below the form, the page tries the automation on your last 8 sessions as you change it: which clips, how long, or why
 it would have made nothing. *Make* makes that short now; *Run on last session now* does so for the last one.
 
+**Your earlier sessions**: *Run on all sessions…* runs the automation on every session that it has made nothing from yet, the
+oldest first, also those from before you had it. It first says how many shorts that makes, and does nothing until you agree. The
+builds go one after the other: they stop while you play, and go on the next time the tool starts. A session is left alone once it
+has given a short, also when you have deleted that. With several automations, start with the top one: a clip that one takes isn't used again.
+
 **When they run**: 20 minutes after you closed the game and your last recording ended, once the new clips are analyzed, as long as the tool is
 open. If it was closed, they run the next time it starts, for the last session only. A session is clips less than 3 hours
 apart, as on the *Stats* page. *Run after each session* switches one off. A recipe with certain weapons waits until the

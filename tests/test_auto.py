@@ -473,6 +473,68 @@ def test_preview(lib):
     assert len(R.read_shorts()[0]) == 1
 
 
+# ---------------------------------------------------------------- all sessions it has made nothing from
+def test_all_sessions_from_before_it_was_there(lib):
+    lib(*days(1, 2, 3), ("few", "2026-12-14T21:00:00", 60, burst(20, 3)), *FIVE)
+    auto = add(by="clips", shorts=2)
+    A._save([{**auto, "since": A._now()}])
+    hand(auto, "2026-12-12T21:00:00")
+    count = A.count_all(auto)
+    assert (count["sessions"], count["of"], count["shorts"], count["seconds"]) == (4, 3, 4, 17 + 17 + 23 + 20) and len(shorts()) == 1
+    before = (R.short_dir("Marauder montage 2026-12-12") / "auto.json").read_bytes()
+    got = A.run_all(auto["id"], queue=True)
+    assert got == {"shorts": [f"Marauder montage 2026-12-{d}" for d in ("11", "13", "20", "20 2")], "why": ""}
+    assert A.state()["build"] == got["shorts"] and A.state()["last"] is None
+    assert (R.short_dir("Marauder montage 2026-12-12") / "auto.json").read_bytes() == before
+    remove("Marauder montage 2026-12-11")                             # you didn't want that one: it stays away
+    assert A.run_all(auto["id"], queue=True)["shorts"] == [] and A.count_all(auto)["sessions"] == 1
+    A.save({**auto, "recipe": "multi-kills"})                         # one that gave nothing can, with another recipe
+    assert A.run_all(auto["id"], queue=True)["shorts"] == ["Marauder montage 2026-12-14"]
+    assert A.count_all(A.load()[0])["sessions"] == 0
+
+
+def test_a_new_one_counts_before_its_saved(lib):
+    lib(*days(1, 2))
+    got = A.count_all({**A.DEFAULTS, "recipe": "marauders", "by": "clips", "name": ""})
+    assert (got["shorts"], got["above"], A.load()) == (2, [], [])
+    with pytest.raises(PR.Invalid, match="gone"):
+        A.run_all("", queue=True)
+
+
+def test_all_sessions_leave_what_others_took(lib):
+    lib(*STREAK, *days(1))
+    streak, marauders = two(streaks_first=True)
+    assert (A.count_all(marauders)["above"], A.count_all(streak)["above"]) == (["Streaks"], [])
+    A.run_all(streak["id"], queue=True)
+    assert A.count_all(marauders)["above"] == []
+    got = A.run_all(marauders["id"], queue=True)["shorts"]
+    assert [[i[:2] for i in cuts(n)] for n in got] == [["d1"], ["m_"]]
+
+
+def test_all_sessions_saved_up(lib):
+    """Two and two, and the one that is left waits for the next session."""
+    auto = add(by="clips", clips=[2, 2], few="save")
+    A._save([{**auto, "since": "2026-12-15T12:00:00"}])
+    lib(*days(1, 2, 3, 4, 5))
+    got = A.run_all(auto["id"], queue=False)["shorts"]
+    assert [[i[:2] for i in cuts(n)] for n in got] == [["d2", "d1"], ["d4", "d3"]]
+    assert A.state()["build"] == [] and A.count_all(auto)["sessions"] == 1
+    lib(*days(1, 2, 3, 4, 5, 6))
+    got = run([A.load()[0]])["Marauder montage"]
+    assert sorted(i[:2] for i in cuts(got["short"])) == ["d5", "d6"]
+    assert A.count_all(auto)["sessions"] == 0                         # the one it had saved up counts as used
+
+
+def test_all_sessions_as_far_as_it_goes(lib, monkeypatch):
+    lib(*days(1, 2, 3))
+    auto, make = add(by="clips"), A._make
+    monkeypatch.setattr(A, "_make", lambda a, got, pool, lib: make(a, got, pool, lib) if len(shorts()) < 2 else (_ for _ in ()).throw(OSError("disk full")))
+    got = A.run_all(auto["id"], queue=True)
+    assert (len(got["shorts"]), got["why"], A.state()["build"]) == (2, "disk full", got["shorts"])
+    monkeypatch.undo()
+    assert A.run_all(auto["id"], queue=True)["shorts"] == ["Marauder montage 2026-12-13"]
+
+
 # ---------------------------------------------------------------- the list
 @pytest.mark.parametrize("wrong, says", [
     ({"name": " "}, "name first"), ({"name": "a/b"}, "letters, digits"), ({"name": "x" * 61}, "at most 60"), ({"recipe": "gone"}, "no recipe"),
@@ -727,6 +789,19 @@ def test_a_build_makes_way_for_the_game(runner, lib):
     runner.go()
     runner.go()
     assert (len(runner.order), runner.told) == (2, [("1 short could not be built", name)])
+
+
+def test_the_builds_of_all_sessions_wait_for_the_game(runner, lib):
+    auto = add(by="clips")
+    lib(*days(1, 2), ("a", ago(60), 60, burst(20, 5)))
+    runner.watch.game = "Battlefield 6"
+    names = A.run_all(auto["id"], queue=True)["shorts"]
+    runner.go()
+    assert runner.order == [] and len(names) == 3
+    runner.watch.game = ""
+    runner.go()
+    runner.go()
+    assert runner.order == names == A.state()["build"] and len(shorts()) == 3        # nor is the last session run again
 
 
 def test_a_build_goes_on_at_the_next_start(runner, lib):

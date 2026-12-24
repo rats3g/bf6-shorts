@@ -127,6 +127,7 @@
       <div class="bar">
         <button class="b accept" id="bsave" onclick="save()">Save</button>
         <button class="b" id="brun" onclick="run()">Run on last session now</button>
+        <button class="b" id="brunall" onclick="runAll()" title="Also those from before you had it. First you see how many shorts that makes">Run on all sessions…</button>
         <button class="b" id="brevert" onclick="revert()">Undo changes</button>
         <span id="stat" role="status"></span>
         <button class="b danger" id="bdel" onclick="del()">Delete</button>
@@ -282,7 +283,7 @@ async function tryIt() {
   if (me !== sent) return;
   if (!ok) { $('try-t').textContent = res.error || 'Could not try it'; $('try-s').textContent = ''; $('rows').innerHTML = ''; return; }
   const rows = res.sessions, made = rows.reduce((n, s) => n + (s.made ? 1 + s.more.length : 0), 0);
-  $('brun').disabled = !rows.length;
+  $('brun').disabled = $('brunall').disabled = !rows.length;
   lastFrom = rows.length ? rows[0].from : undefined;
   if (rows.length && rows[0].day !== lastDay) { lastDay = rows[0].day; changed(); }
   $('try-t').textContent = rows.length ? `Your last ${rows.length === 1 ? 'session' : rows.length + ' sessions'}: ${made ? many(made, 'short') : 'no shorts'}` : 'No sessions yet: analyze some clips first';
@@ -324,6 +325,32 @@ async function run(session, from) {
   else if (there.length > 1) say(`Its ${there.length} shorts are there already, and nothing would change.`);
   else if (res.short) say(`“${esc(res.short)}” is there already, and nothing would change.${link}`);
   else say(`Nothing made from ${day(res.day)}: ${esc(res.why)}.${names}`, 'warn');
+  tryIt();
+}
+async function runAll() {      // every session it has made nothing of: what that makes first, then only if you want it
+  const buttons = [$('brun'), $('brunall')], busy = on => buttons.forEach(b => b.disabled = on), unsaved = dirty() || !cur.id;
+  busy(true);
+  say('Looking at all your sessions…');
+  const {ok, res: n} = await postJSON('api/run_all', {...collect(), count: true});
+  busy(false);
+  if (!ok) { say(esc(n.error || 'Could not try it'), 'bad'); return; }
+  if (!n.sessions) { say('It has made shorts from all your sessions already.'); return; }
+  const names = n.unnamed ? `${many(n.unnamed, 'kill')} in these sessions ${n.unnamed === 1 ? 'has' : 'have'} no weapon name yet, so clips can be missed.` : '';
+  if (!n.shorts) { say(`Nothing to make: ${n.sessions === 1 ? 'the session it has made nothing from yet doesn’t have enough' : `none of the ${n.sessions} sessions it has made nothing from yet has enough`}. ${names}`, 'warn'); return; }
+  const length = n.seconds < 90 ? `${Math.round(n.seconds)} seconds` : `${Math.round(n.seconds / 60)} minutes`;
+  if (!confirm([`Make ${many(n.shorts, 'short')}, ${length} of video in all, and build ${n.shorts === 1 ? 'it' : 'them'}?`,
+    `From ${n.of} of the ${many(n.sessions, 'session')} it has made nothing from yet.` + (n.shorts > 1 ? ' They are built one after the other, and that waits while you play.' : ''),
+    names && names + ' You can name them first.',
+    n.above.length && `${n.above.join(', ')} ${n.above.length === 1 ? 'comes' : 'come'} first in the list, and can’t have the clips this one takes. To keep that order, run ${n.above.length === 1 ? 'that one' : 'those'} on all sessions first.`,
+    unsaved && 'Your changes are saved first.'].filter(Boolean).join('\n\n'))) { say(unsaved ? 'Not saved yet' : '', 'warn'); return; }
+  if (unsaved && !await save()) return;
+  busy(true);
+  say(`Making ${many(n.shorts, 'short')}…`);
+  const {ok: did, res} = await postJSON('api/run_all', {id: cur.id});
+  busy(false);
+  if (!did) { say(esc(res.error || 'Could not run it'), 'bad'); return; }
+  const oops = res.why ? ` <span class="bad">Then it stopped: ${esc(res.why)}</span>` : '';
+  say(`Made ${many(res.shorts.length, 'short')}.${res.shorts.length ? ` ${res.shorts.length === 1 ? 'It is' : 'They are'} being built: see the <a href="/">home page</a>.` : ''}${oops}`, 'ok');
   tryIt();
 }
 function revert() { open(L.automations.find(a => a.id === cur.id)); }
