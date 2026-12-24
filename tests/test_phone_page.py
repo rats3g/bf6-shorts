@@ -337,6 +337,7 @@ def test_a_review_page_open_on_the_pc_follows_the_phone(tool, page: Page, phones
     expect(page.locator("#status")).to_contain_text("on your phone")
     expect(page.locator("#nl")).to_have_text("(1)")
     assert cuts(tool) == ["7"]
+    expect(m.locator("#p-left")).to_contain_text("2 left")                   # a tap before the next one shows isn't for it
     m.locator("#accept").tap()
     wait_until(lambda: len(cuts(tool)) == 2, what="the second cut")
     page.evaluate("window.dispatchEvent(new Event('focus'))")                # back at the PC
@@ -353,6 +354,31 @@ def test_a_review_page_open_on_the_pc_follows_the_phone(tool, page: Page, phones
     expect(page.locator("#status")).to_contain_text("on your phone")
     text = (tool.short / "style.yaml").read_text(encoding="utf-8")
     assert "kill_counter" in text and "punch_in" not in text
+
+
+def test_a_second_tap_while_the_card_leaves_decides_nothing(tool, phone: Page):
+    """Skip, then Accept before the next moment showed, with the PC's answer in between: skipped and in the short."""
+    m = phone
+    open_short(m)
+    expect(m.locator("#p-left")).to_contain_text("3 left")
+    sent = m.evaluate("""async () => {
+        const paths = [], real = window.fetch;
+        window.fetch = (u, o) => { if (o && o.method === 'POST') paths.push(String(u)); return real(u, o); };
+        const later = window.setTimeout;
+        let leaves; window.setTimeout = (f, ms) => ms === 180 ? (leaves = f, 0) : later(f, ms);      // the card is on its way
+        $('skip').click();
+        window.setTimeout = later;
+        while (onTheirWay.size) await new Promise(go => later(go, 10));                              // the PC has answered
+        $('accept').click();
+        leaves();
+        await line;
+        return paths;
+    }""")
+    assert [p.split("/")[-1] for p in sent] == ["skip"]
+    expect(m.locator("#p-left")).to_contain_text("2 left")
+    assert cuts(tool) == []
+    m.locator("#accept").tap()                                        # and the next one is decided as ever
+    wait_until(lambda: len(cuts(tool)) == 1, what="the cut")
 
 
 def test_renaming_a_short(tool, phone: Page):
