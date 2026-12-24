@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -120,6 +121,35 @@ def test_a_clip_not_readable_before_reasons_were_kept_is_looked_at_once_more(fol
     got = look(folder)
     assert got["probed"] == ["a.mp4"] and got["unreadable"] == {"a.mp4": "empty file"} and got["active"] == []
     assert look(folder)["probed"] == []
+
+
+@pytest.mark.media
+def test_a_clip_that_goes_or_is_locked_while_the_folder_is_looked_through(folder, monkeypatch, capsys):
+    """It stopped the whole analysis, and what was read of the other clips was lost."""
+    for i, name in enumerate(("a", "b", "c", "d"), start=1):
+        make_clip(folder / f"{name}.mp4", i, [None])
+    look(folder)
+    known = {c["name"]: cid for cid, c in I.load_clips().items()}
+    for name in ("a", "c", "d"):                                 # looked at again: another time
+        os.utime(folder / f"{name}.mp4", (1_800_000_000, 1_800_000_000))
+    real, listed = open, I.discover
+
+    def goes(*args, **kw):
+        got = listed(*args, **kw)
+        (folder / "b.mp4").unlink()
+        return got
+
+    def locked(path, *args, **kw):
+        if Path(str(path)).name == "c.mp4":
+            raise PermissionError(13, "The process cannot access the file")
+        return real(path, *args, **kw)
+    monkeypatch.setattr(I, "discover", goes)
+    monkeypatch.setattr("builtins.open", locked)
+    got = I.run_inventory({"clip_sources": [str(folder)], "extensions": ["mp4"]})
+    clips = I.load_clips()
+    assert sorted(clips[c]["name"] for c in got["active"]) == ["a.mp4", "d.mp4"] and got["writing"] == ["c.mp4"]
+    assert {c["name"] for c in clips.values() if c["missing"]} == {"b.mp4"} and set(clips) == set(known.values())
+    assert "c.mp4 can't be opened now" in capsys.readouterr().out
 
 
 @pytest.mark.media
