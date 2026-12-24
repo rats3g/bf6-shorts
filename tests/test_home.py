@@ -563,9 +563,6 @@ def test_builds_wait_in_line(server, slow_builds):
     st, res = call(server + "short/b/api/build-cancel", {})                       # Don't build
     assert (st, res["job"]) == (200, None)
     assert builds(server) == {"a": ("running", 0), "bad": ("waiting", 1), "c": ("waiting", 2)}
-    st, res = call(server + "short/a/api/build-cancel", {})
-    assert st == 409 and res["error"] == "a is being built already"
-
     slow_builds.finish("a")
     assert builds(server) == {"a": ("done", 0), "bad": ("running", 0), "c": ("waiting", 1)}
     slow_builds.finish("bad")                                        # one that fails doesn't hold up the next
@@ -1387,6 +1384,25 @@ def test_a_cancelled_build_never_was(server, monkeypatch):
         H.JOBS.stop_build("a")
     done.stop.too_late = False
     H.JOBS.stop_build("a")
+
+
+def test_cancel_on_the_pcs_pages(server, monkeypatch):
+    """A running build stops, and the next in line starts; when it's too late, the answer says so."""
+    monkeypatch.setattr(H.B, "build_short", lambda name: util.run([sys.executable, "-c", "import time; time.sleep(60)"]))
+    for n in ("a", "b"):
+        R.new_short(n, "all", hint=False)
+        call(server + f"short/{n}/api/build", {})
+    a, b = H.JOBS.builds["a"], H.JOBS.builds["b"]
+    wait_until(lambda: a.stop.program, what="its program")
+    st, res = call(server + "short/a/api/build-cancel", {})
+    assert (st, res["job"], a.state) == (200, None, "stopped")
+    assert builds(server) == {"b": ("running", 0)}
+    wait_until(lambda: b.stop.program, what="its program")
+    b.stop.too_late = True
+    assert call(server + "short/b/api/build-cancel", {}) == (409, {"error": "b is as good as built: too late to cancel"})
+    assert b.state == "running"
+    b.stop.too_late = False
+    assert call(server + "short/b/api/build-cancel", {})[0] == 200 and builds(server) == {}
 
 
 def test_a_page_from_before_an_update_loads_again(server):

@@ -189,6 +189,7 @@
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; display: flex; gap: 12px;
            align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
            padding: 8px 10px 8px 14px; box-shadow: 0 6px 24px #000a; }
+  #said:not([hidden]) + #toast { bottom: 80px; }
   .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
   .warn { color: var(--warn); font-size: 12px; }
   .audio { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -327,6 +328,7 @@
     <div id="status"></div>
     <div class="bar" id="bbar" hidden><i></i></div>
     <span id="bstat"></span>
+    <button class="b small" id="bcancel" onclick="cancelBuild()" title="Stop building: the video from before stays as it was" hidden>Cancel</button>
     <label for="bstyle">Style</label>
     <select id="bstyle" onchange="setStyle(this.value)"></select>
     <button class="lnk" id="bchg" onclick="openStyle()" title="Change the style for this short only">Customize</button>
@@ -450,6 +452,7 @@
     </div>
   </section>
 </main>
+<div class="toast" id="said" role="status" hidden></div>
 <div class="toast" id="toast" hidden><span id="toastt"></span><button class="b small" onclick="undoLast()">Undo<span class="kbd">U</span></button></div>
 <div class="modal" id="modal" onclick="if (event.target === this) closeModal()"><span class="x" onclick="closeModal()">&times;</span>
   <div class="player">
@@ -711,6 +714,8 @@ async function takeChanges(text) {      // how it is now, after a change that th
   try { offerUndo(null); sel = null; await load(); status(text, 8000); } finally { takeChanges.busy = false; }
 }
 const notSaved = res => takeChanges(res.error + '. This is how it is now.');
+// For what must be read whole: the header may have little room for a status.
+function say(t) { $('said').textContent = t; $('said').hidden = !t; clearTimeout(say.t); say.t = setTimeout(() => $('said').hidden = true, 8000); }
 function status(t, ms = 1500) { $('status').textContent = t; clearTimeout(status.t); status.t = setTimeout(() => $('status').textContent = '', ms); }
 // Changes are sent one at a time, in order: each cut list save is the whole list, so one that
 // overtook a newer one would undo it.
@@ -1543,6 +1548,20 @@ async function build(e) {
   applyBuild(res);
   if (busy()) pollBuild(); else clearTimeout(pollBuild.t);
 }
+// Stops the build that runs. The tool answers once it has stopped, or that it's too late.
+let stopping = null;       // the build that is asked to
+async function cancelBuild() {
+  const j = S.job;
+  stopping = j.id; renderBuild();
+  try {
+    const r = await req('api/build-cancel', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}), res = await r.json();
+    if (!r.ok) { say(res.error || 'Could not cancel the build'); return; }
+    const late = res.job && res.job.id === j.id && res.job.state === 'done';      // it ended while you pressed
+    applyBuild(res);
+    say(late ? 'Too late to cancel: it was just built' : building() ? 'Still stopping…' : 'Build cancelled');
+  } catch (e) { /* no answer: the bar says so */ }
+  finally { stopping = null; renderBuild(); }
+}
 // A new short with this one's recipe and style, from the moments it left over.
 async function sequel() {
   $('sequelbtn').disabled = true;
@@ -1657,6 +1676,9 @@ function renderBuild() {
   btn.title = wait ? 'Take this short out of the line' : 'Render the cut list into a video';
   btn.classList.toggle('accept', !wait); btn.classList.toggle('wait', !!wait);
   $('rebuild').disabled = running || wait;
+  $('bcancel').hidden = !running;
+  $('bcancel').disabled = running && stopping === j.id;
+  $('bcancel').textContent = $('bcancel').disabled ? 'Cancelling…' : 'Cancel';
   const sq = $('sequelbtn'), left = S.candidates.length;
   sq.hidden = !S.built;
   sq.disabled = running || !left;

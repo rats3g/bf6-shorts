@@ -590,6 +590,86 @@ def test_builds_wait_in_line(page: Page, make_home):
     assert errors == []
 
 
+def small_style(home, **settings):
+    """vertical-1080p, made small so that it builds quickly (or with other settings)."""
+    f = home.root / "styles" / "vertical-1080p.yaml"
+    small = {"width": 270, "height": 480, "fps": 30, "preset": "ultrafast", **settings}
+    f.write_text(re.sub(r"^( *)(width|height|fps|preset):.*", lambda m: f"{m[1]}{m[2]}: {small[m[2]]}",
+                        f.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8")
+
+
+def accept_all(home, short: str, most: int = 99):
+    state = json.load(urllib.request.urlopen(home.url + f"short/{short}/api/state"))
+    for m in state["candidates"][:most]:
+        post(home, f"short/{short}/api/accept", {"id": m["id"]})
+
+
+def ended(home, short: str) -> dict:
+    """The short's build, once it isn't running or waiting any more."""
+    def job():
+        j = status(home)["builds"].get(short)
+        return j and j["state"] not in ("running", "waiting") and j
+    return wait_until(job, 120, f"the build of {short}")
+
+
+@pytest.mark.media
+def test_cancel_a_build_on_the_home_and_review_page(page: Page, make_home):
+    """What was built before stays as it was, and the next in line starts."""
+    home = make_home()
+    post(home, "api/new", {"name": "two", "recipe": "all"})
+    wait_analysed(home)
+    accept_all(home, "demo")
+    accept_all(home, "two", 1)
+    small_style(home)
+    post(home, "short/demo/api/build", {})
+    assert ended(home, "demo")["state"] == "done"
+    folder = home.root / "shorts" / "demo"
+    before = {f.name: (f.read_bytes(), f.stat().st_mtime_ns) for f in folder.iterdir()}
+    small_style(home, width=1080, height=1920, fps=60, preset="veryslow")         # long enough to cancel
+
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(home.url)
+    card, two = page.locator(".short[data-name=demo]"), page.locator(".short[data-name=two]")
+    cancel = card.get_by_role("button", name="Cancel")
+    expect(card.locator(".st")).to_contain_text("Changed since the last build")
+    expect(cancel).to_be_hidden()
+    card.locator("[data-act=build]").click()
+    expect(cancel).to_be_visible()
+    two.locator("[data-act=build]").click()
+    expect(two.locator(".st")).to_have_text("Next in line")
+    expect(two.get_by_role("button", name="Cancel")).to_be_hidden()               # (it has Don't build)
+    page.evaluate("Object.defineProperty(document, 'hidden', {value: true, configurable: true})")
+    cancel.click()
+    expect(cancel).to_be_hidden()
+    expect(card.locator(".st")).to_contain_text("Changed since the last build")
+    expect(two.locator(".st")).to_contain_text("Building")                        # the next one starts
+    two.get_by_role("button", name="Cancel").click()
+    expect(two.locator(".st")).to_have_text("Not built yet")
+    expect(page).to_have_title("bf6-shorts")                                      # not "demo built": it was, before
+
+    page.goto(home.url + "short/demo/")
+    cancel = page.locator("#bcancel")
+    expect(page.locator("#buildbtn")).to_have_text("Build again")
+    expect(cancel).to_be_hidden()
+    page.locator("#buildbtn").click()
+    expect(page.locator("#buildbtn")).to_have_text("Building…")
+    late = "demo is as good as built: too late to cancel"
+    page.route("**/api/build-cancel", lambda r: r.fulfill(status=409, json={"error": late}))
+    cancel.click()
+    expect(page.locator("#said")).to_have_text(late)
+    expect(cancel).to_be_enabled()
+    page.unroute("**/api/build-cancel")
+    cancel.click()
+    expect(page.locator("#said")).to_have_text("Build cancelled")
+    expect(cancel).to_be_hidden()
+    expect(page.locator("#buildbtn")).to_have_text("Build again")
+    expect(page.locator("#bstat")).to_have_text("Changed since the last build")
+    assert {f.name: (f.read_bytes(), f.stat().st_mtime_ns) for f in folder.iterdir()} == before
+    assert not status(home)["jobs"]["build"] or status(home)["jobs"]["build"]["state"] != "running"
+    assert not [f for f in (home.root / "work").rglob("*.part.*")] and errors == []
+
+
 def post(home, path: str, body: dict) -> dict:
     req = urllib.request.Request(home.url + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(req, timeout=10))

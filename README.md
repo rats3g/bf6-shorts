@@ -124,7 +124,8 @@ The console window prints the same lines, so you can also follow it there.
   *Rename* changes a short's name, its folder's and its video's (also at the top of its review
   page); not while that short builds or waits to.
   *Build* on several shorts puts them in line: they build one after the other, each as it is when
-  its turn comes, and *Don't build* takes one out again. Closing the tool forgets the line.
+  its turn comes, and *Don't build* takes one out again. *Cancel* stops the one that is building: an
+  earlier video of that short stays as it was, and the next in line starts. Closing the tool forgets the line.
   *Sequel*, once a short is built, starts a new short from the moments it left over (also
   beside *Build* on its review page): see [Sequels](#sequels).
   *Delete* (after asking) moves the short's folder (cut list, built video) to the Recycle
@@ -631,7 +632,8 @@ are, and so does the built video; the seconds are for the moments you accept fro
 Red marks on the timeline are kills: click one to play from 1 s before it. Click anywhere
 else on the timeline to jump there. The gray bar shows the default padding.
 
-**Build** (top right) renders the cut list with a progress bar (see [Building](#building)).
+**Build** (top right) renders the cut list with a progress bar (see [Building](#building)). *Cancel*
+beside it stops that; a video built before stays as it was, and cuts that were finished are used by the next build.
 When it's done, the **Video** tab plays the short, with a button to open its folder. After a
 later change to the cut list or its style (also on the *Recipes and styles* page) the page says the
 video is out of date; *Build again* renders it

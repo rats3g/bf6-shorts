@@ -1216,8 +1216,8 @@ class Handler(Replies):
             if rest == "/api/build":
                 start_build(name)
                 return self._json(build_status(name, page))
-            if rest == "/api/build-cancel":
-                JOBS.leave_line(name)
+            if rest == "/api/build-cancel":         # one that runs, or waits in line
+                JOBS.stop_build(name)
                 return self._json(build_status(name, page))
             if rest == "/api/export":
                 start_export(name, export_kind(data))

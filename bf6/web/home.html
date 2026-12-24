@@ -474,7 +474,7 @@ function finished() {
     const before = (seen.builds || {})[name];
     if (!running(j) && !waiting(j) && seen.builds && !(before && before.id === j.id && before.state === j.state)) {
       out.build = true;
-      if (document.hidden) news = j.state === 'done' ? `✓ ${name} built` : `✗ ${name} not built`;
+      if (document.hidden && !(before && before.id > j.id)) news = j.state === 'done' ? `✓ ${name} built` : `✗ ${name} not built`;
     }
   }
   seen.builds = Object.fromEntries(Object.entries(H.builds).map(([name, j]) => [name, {id: j.id, state: j.state}]));
@@ -774,6 +774,7 @@ function renderShorts() {
       <div class="actions">
         <a class="b small accept" href="${shortUrl(s.name)}">Review</a>
         <button class="b small" data-act="build" onclick="buildShort(this, event)" ${s.cuts ? '' : 'disabled title="Accept moments on the review page first"'}>${b ? 'Build again' : 'Build'}</button>
+        <button class="b small" data-act="cancel" onclick="cancelBuild(this)" title="Stop building: the video from before stays as it was" hidden>Cancel</button>
         ${s.video ? '<button class="b small" onclick="playShort(this)">Play</button>' : ''}
         ${b ? `<button class="b small" data-act="sequel" onclick="sequel(this)" ${s.candidates ? '' : 'disabled '}title="${s.candidates
           ? `New short with the same recipe and style, from the ${plural(s.candidates, 'moment')} this one left over`
@@ -801,7 +802,11 @@ function renderBuilds() {
     btn.textContent = wait ? "Don't build" : s.built ? 'Build again' : 'Build';
     btn.classList.toggle('wait', !!wait);
     if (s.cuts) btn.title = wait ? 'Take this short out of the line' : '';
-    const hold = busy ? 'Wait until the build has finished' : wait ? "Waiting to be built: press Don't build first"
+    const stop = el.querySelector('[data-act=cancel]');
+    stop.hidden = !busy;
+    stop.disabled = busy && stopping.has(j.id);
+    stop.textContent = stop.disabled ? 'Cancelling…' : 'Cancel';
+    const hold = busy ? 'Wait until the build has finished, or cancel it' : wait ? "Waiting to be built: press Don't build first"
       : ex ? 'Wait until it is exported' : '';
     const del = el.querySelector('[data-act=delete]');
     del.disabled = !!hold;
@@ -829,6 +834,17 @@ async function buildShort(el, e) {
   const name = shortOf(el).name;
   const {ok, res} = await postJSON(shortUrl(name) + (waiting(H.builds[name]) ? 'api/build-cancel' : 'api/build'));
   if (!ok) { alert(res.error || 'Could not start the build'); return; }
+  poll();
+}
+// Stops the build that runs. The tool answers once it has stopped, or that it's too late.
+const stopping = new Set();       // ids of builds that are asked to
+async function cancelBuild(el) {
+  const name = shortOf(el).name, id = H.builds[name].id;
+  stopping.add(id); renderBuilds();
+  const {ok, res} = await postJSON(shortUrl(name) + 'api/build-cancel');
+  stopping.delete(id);
+  if (!ok) alert(res.error || 'Could not cancel the build');
+  else if (res.job && res.job.id === id && res.job.state === 'done') alert('Too late to cancel: it was just built');
   poll();
 }
 async function openFolder(el) { await postJSON('/api/open', {short: shortOf(el).name}); }
