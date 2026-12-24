@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from dev.synthetic import REPO, SHORT, ffmpeg, play_sessions, sandbox, unnamed_kills  # noqa: E402
+from dev.synthetic import REPO, SHORT, ffmpeg, play_sessions, sandbox, slow_kills, unnamed_kills  # noqa: E402
 
 SIZE = {"width": 1440, "height": 810}
 FPS = 30
@@ -300,9 +300,38 @@ def automations(d: Demo):
     d.click("#stabs button:nth-child(2)", 3)
 
 
+def slow_multikill(root: Path):
+    """Kills with quiet time between them, and a kill counter to see them by."""
+    slow_kills(root)
+    (root / "shorts" / SHORT / "style.yaml").write_text("overlays: {kill_counter: {enabled: true, position: top, size: 160, margin: {y: 220}}}\n",
+                                                        encoding="utf-8")
+
+
+def quiet_parts(d: Demo):
+    """A penta before and after its quiet parts are left out"""
+    def play():
+        d.page.evaluate("() => { vid.playbackRate = 2; playCut(); }")
+        d.page.wait_for_function("() => vid.paused && abs() > S.cutlist[sel].out - 0.5", timeout=60000)
+        d.wait(1)
+    open_cut_list(d)
+    d.caption("A penta: five kills in 25 seconds (played here twice as fast)", 0.5)
+    play()
+    d.caption("Leave out the quiet parts between them")
+    d.click("#qbtn", 3)
+    d.caption("Still one cut, now 15 seconds", 0.5)
+    play()
+    d.caption("The same button puts them back")
+    d.click("#qbtn", 2)
+    d.click("#toast button", 2)
+    d.caption("For every cut you accept from now on: a switch in the recipe")
+    d.click("#pickbtn", 1)
+    d.click("#r-quiet", 2.5)
+
+
 kill_undo.setup = unnamed_kills       # what the scene needs in its library
 automations.setup = play_sessions
-SCENES = {"style-live": style_live, "style-flow": style_flow, "kill-undo": kill_undo, "automations": automations}
+quiet_parts.setup = slow_multikill
+SCENES = {"style-live": style_live, "style-flow": style_flow, "kill-undo": kill_undo, "automations": automations, "quiet-parts": quiet_parts}
 
 
 # ---------------------------------------------------------------- running

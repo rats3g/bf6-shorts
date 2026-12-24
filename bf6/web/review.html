@@ -159,6 +159,9 @@
   .timeline .parts { position: absolute; inset: 0; pointer-events: none; }     /* a split cut's other parts */
   .timeline .part { position: absolute; top: 0; bottom: 0; background: rgba(79,140,255,.12); border: solid rgba(79,140,255,.5); border-width: 0 2px; }
   .timeline .gap { position: absolute; top: 0; line-height: 26px; text-align: center; color: var(--warn); font-size: 12px; white-space: nowrap; overflow: hidden; }
+  .timeline .quiet { position: absolute; inset: 0; pointer-events: none; }     /* what is left out of this cut */
+  .timeline .quiet .gap { bottom: 0; color: var(--muted); background: repeating-linear-gradient(135deg, var(--panel2) 0 5px, #ffffff12 5px 7px), var(--panel2);
+                          border: solid rgba(79,140,255,.5); border-width: 0 2px; box-sizing: border-box; }
   .timeline .def { position: absolute; top: 26px; height: 6px; background: rgba(255,255,255,.15); }
   .timeline .kill { position: absolute; top: 4px; width: 2px; height: 18px; background: var(--bad); }
   .timeline .kill::before { content: ''; position: absolute; inset: -4px -5px; }   /* easier to hit */
@@ -476,6 +479,7 @@
 <script src="/style.js"></script>
 <script src="/thumb.js"></script>
 <script src="/recipe.js"></script>
+<script src="/quiet.js"></script>
 <script src="/keys.js"></script>
 <script>
 let S = null, sel = null, tab = 'c';
@@ -525,6 +529,7 @@ async function load() {
   } while (n !== edits);
   const same = S && sel !== null && S.cutlist[sel] === edCut;
   S = got;
+  for (const c of S.cutlist) c.quiet = !!c.parts;
   if (same) edCut = S.cutlist[sel];
   $('title').textContent = 'Short: ' + S.short;
   const r = S.recipe, f = [];
@@ -654,7 +659,7 @@ async function askPicks() {
   const got = await (await req('api/picks')).json();
   if (!RecipeForm.root) {
     $('pickgo').insertAdjacentHTML('beforebegin', RecipeForm.picks + RecipeForm.cuts +
-      '<div class="full hint">The time around the kills is for the moments you accept from now on.</div>');
+      '<div class="full hint">The time around and between the kills is for the moments you accept from now on.</div>');
     $('r-newshort').remove();
     RecipeForm.mount($('pickf'), picksEdited);
   }
@@ -863,8 +868,8 @@ function renderGrid() {
           <button class="b accept caret" onclick="this.parentElement.classList.toggle('open')" title="More ways to accept the streak"
                   aria-label="More ways to accept the streak">&#9662;</button>
           <div class="menu">
-            <button onclick="acceptStreak('${m.streak_id}', false)">Each moment<small>One cut per moment, quiet parts left out</small></button>
-            <button onclick="acceptStreak('${m.streak_id}', true)">As one cut<small>First kill to last, quiet parts included</small></button>
+            <button onclick="acceptStreak('${m.streak_id}', false)">Each moment<small>One cut per moment, without the time between them</small></button>
+            <button onclick="acceptStreak('${m.streak_id}', true)">As one cut<small>First kill to last, ${S.recipe.leave_out_quiet ? 'without the quiet parts' : 'quiet parts included'}</small></button>
           </div>
         </div>` : ''}
         <button class="b skip" onclick="skip('${m.id}')">Skip</button>
@@ -1036,7 +1041,7 @@ async function unskipAll() {
 document.addEventListener('click', () => document.querySelectorAll('.split.open').forEach(e => e.classList.remove('open')));
 
 // ------------------------------------------------------------ cut list
-function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || '', text: c.text || ''})); }
+function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || '', text: c.text || '', parts: c.parts})); }
 let edits = 0;      // changes made to the cut list on this page (see load)
 async function saveCut() { edits++; await post('api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; renderBuild(); }
 
@@ -1045,6 +1050,20 @@ function trOptions(cur) {
   const opts = ['<option value="">default (' + esc(S.default_transition) + ')</option>', `<option value="cut" ${type === 'cut' ? 'selected' : ''}>cut</option>`]
     .concat(S.xfade_types.map(t => `<option value="${t}" ${t === type ? 'selected' : ''}>${t}</option>`));
   return {html: opts.join(''), dur: dur || '', timed: !!type && type !== 'cut'};   // timed: a length to set
+}
+// A cut whose quiet parts are left out (toggleQuiet, or the recipe's switch) is one cut here, with `parts`: the
+// [in, out] of each that stays, null for a cut that is whole. In the cut list's file each is a row, as of a split cut.
+const partsIn = c => c.parts || [[c.in, c.out]];
+const gapsIn = c => Quiet.gaps(partsIn(c)), secondsOf = c => Quiet.seconds(partsIn(c));
+const showsIn = (c, t) => Quiet.shows(partsIn(c), t);
+const cutLine = c => `${fmt(c.in)} → ${fmt(c.out)} (${secondsOf(c).toFixed(1)} s)` + (c.parts ? `<br>${manyQuiet(c.parts.length - 1)} left out` : '');
+const manyQuiet = n => `${n} quiet part${n === 1 ? '' : 's'}`;
+// After a change to its In or Out: what is quiet in it now is left out. gaps: those it had. (`quiet` stays on while a
+// handle is dragged to where nothing is quiet, and back.)
+function refit(c, gaps) {
+  if (!c.quiet) return;
+  const ps = Quiet.parts(c.in, c.out, c.kill_times, gaps);
+  c.parts = ps.length > 1 ? ps : null;
 }
 // The short's length as the build makes it: the cuts minus each xfade's overlap (clamped like
 // build.join_batch; intro and outro not included). Missing moments are skipped by the build.
@@ -1057,8 +1076,8 @@ function trOf(spec) {
 function renderTotal() {
   const cuts = S.cutlist.filter(c => !c.missing), el = $('cuttotal');
   let t = 0;
-  cuts.forEach((c, i) => {
-    const len = c.out - c.in, [typ, d] = trOf(c.transition);
+  cuts.flatMap(c => partsIn(c).map(([a, b], k) => [b - a, k ? 'cut' : c.transition])).forEach(([len, tr], i) => {
+    const [typ, d] = trOf(tr);
     t += i === 0 || typ === 'cut' || d <= 0 ? len : len - Math.min(d, t - 0.05, len - 0.05);
   });
   const over = t > 180;   // build.SHORTS_MAX
@@ -1091,7 +1110,7 @@ function renderCut() {
       ${c.missing ? '<div></div>' : `<img src="${c.thumb}" alt="">`}
       <div>
         <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons) + partText(c)}</b></div>
-        <div class="sub tabnum" style="color:var(--muted);font-size:12px">${fmt(c.in)} → ${fmt(c.out)} (${(c.out - c.in).toFixed(1)} s)</div>
+        <div class="sub tabnum" style="color:var(--muted);font-size:12px">${cutLine(c)}</div>
         ${(c.tracks || []).length > 1 ? `<div style="color:var(--muted);font-size:12px">Audio: ${esc(audioSummary(c))}</div>` : ''}
         <div class="row" onclick="event.stopPropagation()">
           <button class="b small" onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up">&#9650;</button>
@@ -1208,7 +1227,8 @@ function renderEditor() {
         <button class="b small" onclick="nudge('out',-0.5)">−0.5</button><button class="b small" onclick="nudge('out',0.5)">+0.5</button></div>
       <div class="grp"><button class="b" onclick="playCut()">Play cut<span class="kbd">P</span></button>
         <button class="b" onclick="resetCut()">Reset</button>
-        <button class="b" onclick="splitCut()" title="Make two cuts of this one at the playhead, so that what is between them can go">Split here<span class="kbd">X</span></button></div>
+        <button class="b" onclick="splitCut()" title="Make two cuts of this one at the playhead, so that what is between them can go">Split here<span class="kbd">X</span></button>
+        <button class="b" id="qbtn" onclick="toggleQuiet()"></button></div>
     </div>
     <div class="warn" id="ewarn"></div>
     <div class="warn" id="twarn"></div>
@@ -1224,7 +1244,7 @@ function renderEditor() {
   ['play', 'pause', 'seeked', 'ratechange'].forEach(ev => v.addEventListener(ev, () => vid === v && multi(S.cutlist[sel]) && followVideo()));
   v.addEventListener('timeupdate', () => {
     if (vid !== v) return;
-    drawHead();
+    jumpQuiet(); drawHead();
     const cc = S.cutlist[sel];
     if (vid.dataset.loop && cc && abs() >= cc.out) { vid.pause(); delete vid.dataset.loop; }
     if (cc && multi(cc)) followVideo();
@@ -1255,12 +1275,12 @@ function drawStage() {
   while (run && before[run - 1].moment_id === c.moment_id) run--;
   const continues = run < before.length;
   const offset = (own.data.overlays.kill_counter.mode === 'short' ? before : before.slice(run))
-    .reduce((n, p) => n + p.kill_times.filter(t => t >= p.in && t <= p.out).length, 0);
+    .reduce((n, p) => n + p.kill_times.filter(t => showsIn(p, t)).length, 0);
   if (!vid.paused && !drawStage.on) {
-    drawStage.on = true;
+    drawStage.on = true; jumpQuiet();
     requestAnimationFrame(() => { drawStage.on = false; drawStage(); });
   }
-  const shown = drawStyled(cv, vid, own.data, {...c, offset, continues}, abs());
+  const shown = drawStyled(cv, vid, own.data, Quiet.piece({...c, offset, continues}, partsIn(c), abs()), abs());
   // What the picture beside it can't show, or could be missed: said while the text shows.
   if (shown.title || !c.text) $('twarn').textContent = !shown.title ? ''
     : /\p{Emoji_Presentation}|\uFE0F/u.test(c.text || '') ? "Emoji don't show in the built video."
@@ -1281,20 +1301,20 @@ function dragHandle(e) {
   const h = e.target, which = h.classList.contains('hin') ? 'in' : h.classList.contains('hout') ? 'out' : null;
   if (!which || e.button > 0) return;
   e.preventDefault();
-  const c = S.cutlist[sel], tl = $('tl');
+  const c = S.cutlist[sel], tl = $('tl'), gaps = gapsIn(c);
   h.setPointerCapture(e.pointerId); h.classList.add('on'); tl.classList.add('dragging');
   vid.pause(); delete vid.dataset.loop;
   const move = ev => {
     const t = tlTime(ev);
     if (which === 'in') c.in = Math.max(c.preview_start, Math.min(t, c.out - 0.5));
     else c.out = Math.min(c.preview_end, Math.max(t, c.in + 0.5));
-    placeRange(c);
+    refit(c, gaps); placeRange(c);
     vid.currentTime = c[which] - c.preview_start;
   };
   const up = () => {
     h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
     tl.classList.remove('dragging'); dragged = true; setTimeout(() => dragged = false);   // its click is no seek
-    clampSave(c);
+    clampSave(c, gaps);
     vid.currentTime = c[which] - c.preview_start;
   };
   h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
@@ -1302,55 +1322,69 @@ function dragHandle(e) {
 function placeRange(c) {   // the range, its handles and the times, without redrawing the timeline
   const tl = $('tl'), l = pct(c, c.in), w = `calc(${pct(c, c.out)} - ${l})`;
   Object.assign(tl.querySelector('.range').style, {left: l, width: w});
-  tl.querySelector('.parts').innerHTML = partsHtml(c);
+  tl.querySelector('.parts').innerHTML = partsHtml(c); tl.querySelector('.quiet').innerHTML = quietHtml(c);
   tl.querySelector('.hin').style.left = l; tl.querySelector('.hout').style.left = pct(c, c.out);
-  $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = (c.out - c.in).toFixed(1) + ' s';
+  sayTimes(c);
+}
+function sayTimes(c) {
+  $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = secondsOf(c).toFixed(1) + ' s';
+  const gaps = c.parts ? gapsIn(c) : Quiet.gaps(Quiet.parts(c.in, c.out, c.kill_times)), b = $('qbtn');
+  b.textContent = (c.parts ? `Put the quiet part${gaps.length > 1 ? 's' : ''} back` : 'Leave out quiet parts') + (gaps.length ? ` (${Quiet.seconds(gaps).toFixed(1)} s)` : '');
+  b.disabled = !gaps.length;
+  b.title = gaps.length ? 'Quiet: more than 1 s after a kill and more than 1.5 s before the next one in this cut' : 'Nothing in this cut is more than 1 s after a kill and more than 1.5 s before the next one';
 }
 const abs = () => S.cutlist[sel].preview_start + (vid ? vid.currentTime : 0);
 function pct(c, t) { return ((t - c.preview_start) / (c.preview_end - c.preview_start) * 100).toFixed(3) + '%'; }
+const placed = (c, a, b) => `left:${pct(c, a)};width:calc(${pct(c, b)} - ${pct(c, a)})`;
+function gapHtml(c, a, b) {
+  const wide = (b - a) / (c.preview_end - c.preview_start) * $('tl').clientWidth > 56;
+  return `<div class="gap" style="${placed(c, a, b)}">${wide ? 'left out' : ''}</div>`;
+}
+const quietHtml = c => gapsIn(c).map(([a, b]) => gapHtml(c, a, b)).join('');
 // A split cut's other parts, and what is left out between them.
 function partsHtml(c) {
-  const ps = partsOf(c), at = (a, b) => `left:${pct(c, a)};width:calc(${pct(c, b)} - ${pct(c, a)})`;
+  const ps = partsOf(c);
   let html = '', end = null;
   for (const p of ps.length > 1 ? ps : []) {
-    if (end !== null && p.in > end + 0.05) {
-      const wide = (p.in - end) / (c.preview_end - c.preview_start) * $('tl').clientWidth > 56;
-      html += `<div class="gap" style="${at(end, p.in)}">${wide ? 'left out' : ''}</div>`;
-    }
-    if (p !== c) html += `<div class="part" style="${at(p.in, p.out)}"></div>`;
+    if (end !== null && p.in > end + 0.05) html += gapHtml(c, end, p.in);
+    if (p !== c) html += partsIn(p).map(([a, b]) => `<div class="part" style="${placed(c, a, b)}"></div>`).join('');
     end = Math.max(end, p.out);
   }
   return html;
 }
 // What looks wrong with a cut's In and Out. A kill that another part of a split cut shows isn't missed.
 function cutWarning(c) {
-  const others = partsOf(c).filter(p => p !== c), shows = (p, t) => t >= p.in && t <= p.out;
-  const kills = c.kill_times.filter(t => !others.some(p => shows(p, t)));
+  const others = partsOf(c).filter(p => p !== c);
+  const kills = c.kill_times.filter(t => !others.some(p => showsIn(p, t)));
   if (kills.length && kills[0] - c.in < 0.5) return 'In point is at or after the first kill.';
   if (kills.length && c.out <= kills[kills.length - 1]) return 'Out point cuts off the last kill.';
-  return others.some(p => p.in < c.out && p.out > c.in) ? 'Overlaps another part of this cut: those seconds play twice.' : '';
+  if (kills.some(t => t > c.in && t < c.out && !showsIn(c, t))) return 'A kill found since is in a quiet part: put those back, then leave them out again.';
+  const mine = partsIn(c);
+  return others.some(p => partsIn(p).some(([a, b]) => mine.some(([x, y]) => a < y && b > x))) ? 'Overlaps another part of this cut: those seconds play twice.' : '';
 }
 function drawTimeline() {
   const c = S.cutlist[sel], tl = $('tl'); if (!tl) return;
   tl.innerHTML = `<div class="def" style="left:${pct(c, c.default_in)};width:calc(${pct(c, c.default_out)} - ${pct(c, c.default_in)})" title="default padding"></div>
     <div class="parts">${partsHtml(c)}</div>
     <div class="range" style="left:${pct(c, c.in)};width:calc(${pct(c, c.out)} - ${pct(c, c.in)})"></div>
+    <div class="quiet">${quietHtml(c)}</div>
     ${c.kill_times.map(k => `<div class="kill" style="left:${pct(c, k)}" data-t="${k}" title="kill at ${fmt(k)}: click to play from 1 s before"></div>`).join('')}
     <div class="head" id="head"></div>
     <div class="hdl hin" style="left:${pct(c, c.in)}" title="Drag to move the In point"></div>
     <div class="hdl hout" style="left:${pct(c, c.out)}" title="Drag to move the Out point"></div>`;
-  $('tin').textContent = fmt(c.in); $('tout').textContent = fmt(c.out); $('tlen').textContent = (c.out - c.in).toFixed(1) + ' s';
+  sayTimes(c);
   $('ewarn').textContent = cutWarning(c);
   drawHead();
 }
 function drawHead() { const c = S.cutlist[sel], h = $('head'); if (!h || !vid) return; h.style.left = pct(c, abs()); $('thead').textContent = fmt(abs()); }
-function clampSave(c) {
+function clampSave(c, gaps = gapsIn(c)) {
   c.in = Math.max(c.preview_start, Math.min(c.in, c.out - 0.5));
   c.out = Math.min(c.preview_end, Math.max(c.out, c.in + 0.5));
   c.in = +c.in.toFixed(2); c.out = +c.out.toFixed(2);
+  refit(c, gaps);
   drawTimeline(); drawStage(); saveCut(); renderTotal();
   const li = document.querySelector(`.item[data-i="${sel}"] .sub`);
-  if (li) li.textContent = `${fmt(c.in)} → ${fmt(c.out)} (${(c.out - c.in).toFixed(1)} s)`;
+  if (li) li.innerHTML = cutLine(c);
 }
 function setIn() { const c = S.cutlist[sel]; c.in = abs(); if (c.in >= c.out) c.out = Math.min(c.preview_end, c.in + 2); clampSave(c); }
 function setOut() { const c = S.cutlist[sel]; c.out = abs(); if (c.out <= c.in) c.in = Math.max(c.preview_start, c.out - 2); clampSave(c); }
@@ -1370,17 +1404,42 @@ function splitCut() {
   while (c.kill_times.some(k => Math.abs(k - t) < 0.005)) t = +(t - 0.01).toFixed(2);     // a kill is in one part only
   if (t - c.in < 0.5 || c.out - t < 0.5) { status('Split inside the cut, 0.5 s or more from its ends'); return; }
   stopAll();
-  const i = sel, out = c.out, what = about(c) + partText(c), rest = {...c, in: t, transition: 'cut', text: ''};     // its text shows once
-  c.out = t;
+  const i = sel, {out, parts} = c, what = about(c) + partText(c);
+  // In or just beside a quiet part that is left out: around that. No more than that comes back.
+  const [end, start] = gapsIn(c).find(([x, y]) => t > x - 0.5 && t < y + 0.5) || [t, t], some = ps => ps.length > 1 ? ps : null;
+  const rest = {...c, in: start, transition: 'cut', text: ''};     // its text shows once
+  if (parts) {
+    rest.parts = some(parts.filter(p => p[1] > start).map(([a, b]) => [Math.max(a, start), b]));
+    c.parts = some(parts.filter(p => p[0] < end).map(([a, b]) => [a, Math.min(b, end)]));
+  }
+  c.out = end;
   S.cutlist.splice(i + 1, 0, rest);
   sel = i + 1; edCut = rest;
   renderCut();
   saveCut().then(() => offerUndo(`Split ${what} at ${fmt(t)}`, () => {
     S.cutlist.splice(i + 1, 1);
-    sel = i; edCut = S.cutlist[i]; edCut.out = out;
+    sel = i; edCut = S.cutlist[i]; Object.assign(edCut, {out, parts, quiet: !!parts});
     renderCut();
     return saveCut();
   }));
+}
+// Leaves the quiet parts out of the selected cut, or puts them back.
+function toggleQuiet() {
+  const c = S.cutlist[sel], i = sel, was = c && c.parts;
+  if (!c || c.missing) return;
+  const ps = Quiet.parts(c.in, c.out, c.kill_times), gaps = was ? gapsIn(c) : Quiet.gaps(ps), what = about(c) + partText(c);
+  if (!gaps.length) return;
+  stopAll();
+  const set = parts => { const now = S.cutlist[i]; now.parts = parts; now.quiet = !!parts; renderCut(); return saveCut(); };
+  const some = manyQuiet(gaps.length);
+  set(was ? null : ps).then(() => offerUndo(was ? `Put ${some} of ${what} back` : `Left ${some} out of ${what}`, () => set(was)));
+}
+// A cut that plays from its In to its Out (Play cut, Play all, Solo) goes past what is left out of it. Space plays the recording.
+function jumpQuiet() {
+  const c = S.cutlist[sel];
+  if (!vid || vid.paused || vid.seeking || !c || !c.parts || !(vid.dataset.loop || playing === c)) return;
+  const to = Quiet.jump(c.parts, abs());
+  if (to !== null) vid.currentTime = to - c.preview_start;
 }
 function playCut() { stopAll(); solo = null; renderAudio(); const c = S.cutlist[sel]; vid.currentTime = c.in - c.preview_start; vid.dataset.loop = '1'; vid.play(); }
 // Play all: each cut from its In to its Out, in order, in the editor's video (with each cut's
@@ -1506,9 +1565,10 @@ async function syncMix() {
   if (!vid.paused) ea.play().catch(() => {});
 }
 function followVideo() {
+  // Also before the mix is there: the picture stands still while its sound is held back.
+  if (!vid.paused && actx && actx.state === 'suspended') actx.resume().catch(() => {});
   const ea = $('ea'); if (!ea || !ea.src || ea.hidden) return;
   if (vid.paused) { ea.pause(); return; }
-  if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
   if (Math.abs(ea.currentTime - vid.currentTime) > 0.2) ea.currentTime = vid.currentTime;
   if (ea.paused) ea.play().catch(() => {});
 }
@@ -1629,7 +1689,7 @@ function failedCut() {
   const f = S.job.cut;
   if (!f) return -1;
   const of = S.cutlist.filter(c => c.moment_id === f.moment_id);
-  const c = of.find(c => Math.abs(c.in - f.in) < 0.005 && Math.abs(c.out - f.out) < 0.005) || (of.length === 1 ? of[0] : null);
+  const c = of.find(c => partsIn(c).some(([a, b]) => Math.abs(a - f.in) < 0.005 && Math.abs(b - f.out) < 0.005)) || (of.length === 1 ? of[0] : null);
   return S.cutlist.indexOf(c);
 }
 function goToFailed() { const i = failedCut(); if (i < 0) return; stopAll(); side = 'c'; renderSide(); sel = i; show('l'); renderCut();

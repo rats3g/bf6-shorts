@@ -193,6 +193,29 @@ def test_export_one_video_per_cut(short, recordings):
 
 
 @pytest.mark.media
+def test_a_cut_without_its_quiet_parts_is_one_video(short, recordings):
+    """All its tracks, each part from its very first frame."""
+    R.save_cutlist("friday", [{"moment_id": f"{c}_0300", "in": a, "out": b, **more} for c in ("a", "hdr") for a, b, more in (
+        (1.1, 2.6, {}), (4.5, 5.5, {"transition": "cut", "quiet": "left out"}), (8, 9, {"transition": "cut", "quiet": "left out"}))])
+    got = E.export("friday", "cuts")
+    assert (got["files"], got["left_out"]) == (2, [])
+    a, hdr = short / "cuts" / "01 triple M4A1, M67.mp4", short / "cuts" / "02 triple M4A1, M67.mp4"
+    v, *sound = streams(a)
+    assert (v["width"], v["height"], v["r_frame_rate"], v["nb_frames"]) == (320, 180, "30/1", "105")
+    assert [t["label"] for t in A.tracks(str(a))] == ["Full Mix", "Mic"]
+    assert [float(s["duration"]) for s in sound] == [pytest.approx(3.5, abs=0.05)] * 2
+    raw = lambda f, at: subprocess.run([find_tool("ffmpeg"), "-v", "error", "-ss", str(at), "-i", str(f), "-frames:v", "1", "-pix_fmt", "gray",  # noqa: E731
+                                        "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+    off = lambda x, y: sum(abs(p - q) for p, q in zip(x, y)) / len(x)  # noqa: E731
+    for at, was in ((0, 1.1), (1.5, 4.5), (2.5, 8)):
+        assert off(raw(a, at), raw(recordings / "a.mp4", was)) < 2 < off(raw(a, at), raw(recordings / "a.mp4", was + 0.1)), at
+    v, = streams(hdr)
+    assert (v["codec_name"], v["pix_fmt"], v["color_transfer"], v["nb_frames"]) == ("hevc", "yuv420p10le", "smpte2084", "105")
+    s = ET.parse((E.export("friday", "resolve"), short / "friday.xml")[1]).getroot().find("sequence")       # there: a clip per part
+    assert items(s.find("media/video/track"))[:3] == [(0, 45, 33, 78), (45, 75, 135, 165), (75, 105, 240, 270)]
+
+
+@pytest.mark.media
 def test_a_next_export_takes_away_what_the_last_one_made(short, monkeypatch):
     monkeypatch.setattr(E, "render_cut", lambda c, dst: dst.write_bytes(b"%d" % c["n"]))
     d = short / "cuts"

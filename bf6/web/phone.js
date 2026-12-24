@@ -304,13 +304,16 @@ function renderPick() {
   const used = [m.posted_in.length ? 'posted in ' + m.posted_in.join(', ') : '', m.used_in.length ? 'used in ' + m.used_in.join(', ') : ''].filter(Boolean).join(', ');
   $('p-u').textContent = cap(used);        // on a small phone this one is cut short, so Skip and Accept stay in view
   $('p-x').textContent = !m.unsure ? '' : used ? ' · weapon uncertain' : 'The weapon name may be wrong';
-  const span = Math.max(0.1, m.to - m.from);
-  $('track').innerHTML = '<i></i>' + m.kill_times.map(t => `<u style="left:${((t - m.from) / span * 100).toFixed(1)}%"></u>`).join('');
+  $('track').innerHTML = '<i></i>' + m.kill_times.map(t => `<u style="left:${along(m, t).toFixed(1)}%"></u>`).join('');
   play(pv, m, mayPlay);
   if (S.moments[1]) new Image().src = S.moments[1].thumb;
 }
+// How far a moment has played at t, in %. Not counted: its quiet parts, when they are left out.
+const along = (m, t) => Math.min(100, Math.max(0, Quiet.played(m.parts, t) / Math.max(0.1, Quiet.seconds(m.parts)) * 100));
 // Plays a moment's part of its preview, over and over.
+const partsNow = new Map();           // video -> the parts it plays
 function play(v, m, start) {
+  partsNow.set(v, m.parts);
   v.poster = m.thumb;
   v.src = m.preview;
   v.dataset.from = m.from; v.dataset.to = m.to;
@@ -324,12 +327,17 @@ function loops(v, box) {
   v.addEventListener('timeupdate', () => { if (v.currentTime >= to()) v.currentTime = from(); });
   v.addEventListener('ended', () => { v.currentTime = from(); v.play().catch(() => {}); });
   for (const e of ['play', 'pause', 'emptied']) v.addEventListener(e, () => box().classList.toggle('playing', !v.paused));
+  requestAnimationFrame(function past() {         // past what is left out
+    const to = v.paused || v.seeking || !partsNow.has(v) ? null : Quiet.jump(partsNow.get(v), v.currentTime);
+    if (to !== null) v.currentTime = to;
+    requestAnimationFrame(past);
+  });
 }
 function toggle(v) { if (v.paused) { mayPlay = true; v.play().catch(() => {}); } else v.pause(); }
 loops(pv, () => $('screen'));
 requestAnimationFrame(function tick() {
   const bar = $('track').firstElementChild;
-  if (now && bar) bar.style.width = Math.min(100, Math.max(0, (pv.currentTime - now.from) / Math.max(0.1, now.to - now.from) * 100)) + '%';
+  if (now && bar) bar.style.width = along(now, pv.currentTime) + '%';
   requestAnimationFrame(tick);
 });
 
@@ -432,7 +440,7 @@ function renderCuts() {
       <button class="open" aria-expanded="${i === opened}" ${c.missing ? 'disabled data-off' : ''}>
         <span class="pic">${c.missing ? '?' : `<img src="${esc(c.thumb)}" alt="">`}</span>
         <span class="meta"><span class="n">${i + 1}. ${c.missing ? 'Missing moment' : esc(cap(c.label))}</span><br>
-          <span class="sub">${esc([c.missing ? '' : weapons(c), c.seconds + ' s'].filter(Boolean).join(' · '))}</span>${c.text ? `<br><span class="sub">“${esc(c.text)}”</span>` : ''}</span>
+          <span class="sub">${esc([c.missing ? '' : weapons(c), c.seconds + ' s'].filter(Boolean).join(' · '))}</span>${!c.missing && c.parts.length > 1 ? `<br><span class="sub">${plural(c.parts.length - 1, 'quiet part')} left out</span>` : ''}${c.text ? `<br><span class="sub">“${esc(c.text)}”</span>` : ''}</span>
       </button>
       <button class="plain rm" aria-label="Remove cut ${i + 1}">&#10005;</button>
     </div></div>`).join('') || '<div class="empty"><b>No cuts yet</b>Accept moments in Pick, and they come here.</div>';

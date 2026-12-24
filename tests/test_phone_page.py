@@ -29,6 +29,10 @@ PLAIN_HTTP = "for (const k of ['clipboard', 'share', 'canShare', 'serviceWorker'
 @pytest.fixture
 def tool(library, tmp_path):
     """The home page with a phone access that stays on this PC (dev/phone_here.py), on a copy of the library."""
+    yield from serve(library, tmp_path)
+
+
+def serve(library, tmp_path):
     root, port = tmp_path / "lib", free_port()
     shutil.copytree(library, root)
     log = open(tmp_path / "log.txt", "w", encoding="utf-8")
@@ -1059,7 +1063,7 @@ def test_the_blurred_frame_without_a_canvas_filter(tool, phones):
 
 
 def test_the_page_counts_on_nothing_that_needs_https():
-    js = "".join((WEB / f).read_text(encoding="utf-8") for f in ("phone.js", "phone-new.js", "phone-thumb.js", "thumb.js", "style.js")) + (WEB / "phone-sign-in.js").read_text(encoding="utf-8")
+    js = "".join((WEB / f).read_text(encoding="utf-8") for f in ("phone.js", "phone-new.js", "phone-thumb.js", "thumb.js", "style.js", "quiet.js")) + (WEB / "phone-sign-in.js").read_text(encoding="utf-8")
     html = (WEB / "phone.html").read_text(encoding="utf-8")
     assert not re.findall(r"navigator\.(clipboard|share|canShare|serviceWorker|wakeLock)|crypto\.(subtle|randomUUID)|showSaveFilePicker", js)
     videos = re.findall(r"<video[^>]*>", html)
