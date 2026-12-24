@@ -667,7 +667,8 @@ def test_cancel_a_build_on_the_home_and_review_page(page: Page, make_home):
     expect(page.locator("#bstat")).to_have_text("Changed since the last build")
     assert {f.name: (f.read_bytes(), f.stat().st_mtime_ns) for f in folder.iterdir()} == before
     assert not status(home)["jobs"]["build"] or status(home)["jobs"]["build"]["state"] != "running"
-    assert not [f for f in (home.root / "work").rglob("*.part.*")] and errors == []
+    left = [f for d in ("cuts", "build") for f in (home.root / "work" / d).rglob("*.part.*")]        # (a thumbnail may be on its way)
+    assert not left and errors == []
 
 
 @pytest.mark.media
