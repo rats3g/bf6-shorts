@@ -312,9 +312,9 @@ def test_a_look_changed_on_the_pc_meanwhile_stays(access, phone):  # noqa: F811
     # And the other way round: a review page that was open before.
     page = call(access + "short/a/api/state")[1]
     save(phone, look(phone), changes={"output": {"crf": 30}})
-    old = {"changes": {}, "phone_changes": page["phone_changes"]}
+    old = {"changes": {}, "seen": page["changes"]}
     st, said = call(access + "short/a/api/style_changes", old)
-    assert st == 409 and said["phone"] and R.style_changes("a") == {"output": {"crf": 30}}
+    assert st == 409 and "phone" in said["changed"] and R.style_changes("a") == {"output": {"crf": 30}}
 
 
 def test_not_while_it_builds(phone, slow_builds):  # noqa: F811

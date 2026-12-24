@@ -19,8 +19,8 @@ from . import deaths as DT
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
-from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_since, read_csv,
-                   read_json, recycle, write_csv)
+from .util import (CMD, RECIPES, SHORTS, STYLES, atomic_write_text, log, parse_dt, parse_end, parse_since, read_csv,
+                   read_made, recycle, write_csv)
 
 # audio: "" = config default; text: shown at the start of the cut, in place of its title card.
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
@@ -243,7 +243,7 @@ def style_changes(name: str) -> dict:
 def short_style(name: str, recipe: dict) -> dict:
     """The style a short builds with: its recipe's, with the short's own changes on top.
     Without changes exactly the style file's settings, so rendered cuts stay shared."""
-    style = find_style(recipe.get("style", DEFAULT_STYLE))
+    style = find_style(recipe.get("style") or DEFAULT_STYLE)
     changes = style_changes(name)
     return merged(style, changes) if changes else style
 
@@ -331,7 +331,7 @@ def _read_all(folder: Path, read) -> tuple[list[dict], list[dict]]:
 
 def _recipe(p: Path) -> dict:
     r = check_recipe(load_yaml(p))
-    return {"name": p.stem, "about": about(p), "style": r.get("style", DEFAULT_STYLE),
+    return {"name": p.stem, "about": about(p), "style": r.get("style") or DEFAULT_STYLE,
             "kills_min": int(r.get("kills_min") or 1), "streak_min": int(r.get("streak_min") or 0),
             "weapons": recipe_weapons(r) or "any", "recorded": r.get("recorded") or {}}
 
@@ -395,6 +395,14 @@ def weapons_arg(weapons) -> str | list[str] | None:
     return out
 
 
+def _given(read, text, like: str):
+    """What someone typed as a time, read; SystemExit when it isn't one."""
+    try:
+        return read(text)
+    except (ValueError, OverflowError):
+        raise SystemExit(f"{str(text)!r} isn't {like}") from None
+
+
 def make_recipe(template: str, since=None, from_date=None, to_date=None, style=None,
                 weapons=None, picks: dict | None = None) -> tuple[Path, str, dict]:
     """The recipe a new short gets: (source recipe, text to write, parsed recipe). `weapons`
@@ -402,23 +410,24 @@ def make_recipe(template: str, since=None, from_date=None, to_date=None, style=N
     recipe's, checked (presets.with_picks)."""
     weapons = weapons_arg(weapons)
     src = find_recipe(template)
-    text = src.read_text(encoding="utf-8")
-    recipe = parse_yaml(text)
+    try:
+        text = src.read_text(encoding="utf-8")
+        recipe = check_recipe(parse_yaml(text))
+    except Exception as e:
+        raise SystemExit(f"The recipe {src.name} can't be read: {why_unreadable(e)}") from None
     changed = any(recipe.get(k) != v for k, v in (picks or {}).items())
     recipe.update(picks or {})
     rec = dict(recipe.get("recorded") or {})
     note = ""
     if since:
         # Freeze "since" to a fixed start so the short's candidates don't drift over time.
-        rec = {"from": (datetime.now() - parse_since(since)).replace(microsecond=0).isoformat()}
+        start = _given(lambda s: datetime.now() - parse_since(s), since, "a length of time, such as 18h, 3d or 2w")
+        rec = {"from": start.replace(microsecond=0).isoformat()}
         note = f"  # --since {since} at creation"
     if from_date:
-        rec["from"] = parse_dt(from_date).isoformat()
+        rec["from"] = _given(parse_dt, from_date, "a date, such as 2026-12-01").isoformat()
     if to_date:
-        to = parse_dt(to_date)
-        if re.fullmatch(r"\d+[-/]\d+[-/]\d+", str(to_date).strip()):    # a day: all of it
-            to = to.replace(hour=23, minute=59, second=59)
-        rec["to"] = to.isoformat()
+        rec["to"] = _given(parse_end, to_date, "a date, such as 2026-12-01").isoformat()
     if from_date or to_date:
         lo, hi = resolve_recorded(rec)
         if lo and hi and lo > hi:
@@ -521,7 +530,7 @@ def resolve_recorded(rec: dict) -> tuple[datetime | None, datetime | None]:
     if rec.get("from"):
         lo = parse_dt(rec["from"])
     if rec.get("to"):
-        hi = parse_dt(rec["to"])
+        hi = parse_end(rec["to"])
     return lo, hi
 
 
@@ -636,7 +645,7 @@ def used_elsewhere(name: str, by_id: dict) -> dict[str, list[str]]:
         if not (d / "recipe.yaml").is_file() or (me.exists() and d.samefile(me)):
             continue
         try:
-            ids = taken_ids(read_csv(d / "cutlist.csv"), by_id)
+            ids = taken_ids(read_csv(d / "cutlist.csv", "moment_id"), by_id)
         except Exception:       # one that can't be read (edited by hand) is no reason to fail here
             continue
         for i in ids:
@@ -677,9 +686,14 @@ def load_short(name: str) -> dict:
         lines = (d / file).read_text(encoding="utf-8").splitlines() if (d / file).exists() else []
         return [s.strip() for s in lines if s.strip() and not s.startswith("#")]
 
-    cut = read_csv(d / "cutlist.csv")
+    try:
+        recipe = check_recipe(load_yaml(d / "recipe.yaml"))
+        cut = check_cuts(read_csv(d / "cutlist.csv", "moment_id"))
+    except Exception as e:
+        file, why = _unreadable_file(d, e)
+        raise SystemExit(f"{file or 'The short'} can't be read: {why}") from None
     cut.sort(key=lambda r: int(r.get("order") or 0))
-    return {"dir": d, "recipe": load_yaml(d / "recipe.yaml"), "cutlist": cut,
+    return {"dir": d, "recipe": recipe, "cutlist": cut,
             "skipped": ids("skipped.txt"), "used": ids("used.txt")}
 
 
@@ -777,7 +791,7 @@ def fingerprint(name: str) -> dict:
 def built_timeline(name: str) -> dict | None:
     """The built video's timeline.json (build.write_timeline), if it belongs to the video there now."""
     v = video(name)
-    tl = read_json(short_dir(name) / "timeline.json") if v.is_file() else None
+    tl = read_made(short_dir(name) / "timeline.json") if v.is_file() else None
     if not tl:
         return None
     st = v.stat()
@@ -854,7 +868,6 @@ def length(cutlist: list[dict], style: dict, by_id: dict) -> float:
 def _card(d: Path, moments: list[dict], by_id: dict) -> dict:
     """What the home page shows of a short."""
     s = load_short(d.name)
-    check_recipe(s["recipe"])
     cut_ids = [r["moment_id"] for r in s["cutlist"]]
     first = next((by_id[i] for i in cut_ids if i in by_id), None)
     problem = ""
@@ -874,6 +887,17 @@ def _card(d: Path, moments: list[dict], by_id: dict) -> dict:
             "changed": (d / "recipe.yaml").stat().st_mtime}
 
 
+def check_cuts(rows: list[dict]) -> list[dict]:
+    """The rows of a cutlist.csv, when they can be used; a ValueError says which cut makes no sense."""
+    for i, r in enumerate(rows, start=1):
+        for k, read in (("moment_id", str), ("order", lambda v: int(v or 0)), ("in", float), ("out", float)):
+            try:
+                read(r.get(k) if k == "order" else r[k])
+            except (TypeError, ValueError):
+                raise ValueError(f"cut {i}: {k} must be a number, not {r[k]!r}") from None
+    return rows
+
+
 def _unreadable_file(d: Path, e: BaseException) -> tuple[str, str]:
     """Which file of a short _card couldn't read, and why."""
     try:
@@ -881,12 +905,7 @@ def _unreadable_file(d: Path, e: BaseException) -> tuple[str, str]:
     except Exception as err:
         return "recipe.yaml", why_unreadable(err)
     try:
-        for i, r in enumerate(read_csv(d / "cutlist.csv"), start=1):
-            for k, read in (("moment_id", str), ("order", lambda v: int(v or 0)), ("in", float), ("out", float)):
-                try:
-                    read(r.get(k) if k == "order" else r[k])
-                except (TypeError, ValueError):
-                    return "cutlist.csv", f"cut {i}: {k} must be a number, not {r[k]!r}"
+        check_cuts(read_csv(d / "cutlist.csv", "moment_id"))
     except Exception as err:
         return "cutlist.csv", why_unreadable(err)
     return "", why_unreadable(e)

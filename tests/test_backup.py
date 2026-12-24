@@ -17,7 +17,7 @@ from bf6.inventory import load_clips
 from bf6.moments import load as load_moments
 from bf6.moments import run_moments
 from bf6.util import ROOT, WORK, atomic_write_json, read_json
-from conftest import REPO
+from conftest import REPO, delete
 
 DATA = ("shorts", "recipes", "styles", "work")
 FILES = ("kills.csv", "deaths.csv", "moments.csv", "clips.json", "config.yaml", "stars.txt")
@@ -27,7 +27,7 @@ def clean():
     for p in DATA:
         shutil.rmtree(ROOT / p, ignore_errors=True)
     for p in FILES:
-        (ROOT / p).unlink(missing_ok=True)
+        delete(ROOT / p)
 
 
 def kill(clip: str, t: float, weapon: str = "", manual: bool = False) -> dict:

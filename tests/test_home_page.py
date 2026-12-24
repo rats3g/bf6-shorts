@@ -519,7 +519,7 @@ def test_a_failed_build_says_which_cut_and_why(page: Page, make_home):
     expect(page.locator("#bfwhy")).to_be_hidden()
     page.get_by_role("button", name="Details").click()
     expect(page.locator("#bfwhy")).to_contain_text("ffmpeg")
-    assert not list((home.root / "work" / "cuts").glob("*.part.mp4"))
+    assert not list((home.root / "work" / "cuts").glob("*.part.*"))
     page.get_by_role("button", name="Go to cut 2").click()
     expect(page.locator(".item").nth(1)).to_have_class("item sel ")
 
@@ -706,6 +706,27 @@ def test_clean_up_says_what_it_keeps_for_a_short_that_cant_be_read(page: Page, m
     page.reload()
     expect(page.locator("#clean")).to_have_text("Clean up 3.0 MB")
     expect(page.locator("#unsure")).to_be_hidden()
+
+
+def test_a_damaged_data_file_is_said_and_a_backup_can_be_gone_back_to(page: Page, make_home):
+    """The home page stayed on "Loading…", and the disk page didn't show the backups."""
+    home = make_home()
+    wait_analysed(home)
+    f = home.root / "clips.json"
+    f.write_bytes(f.read_bytes()[:300])
+    page.goto(home.url)
+    expect(page.locator("#config")).to_contain_text("clips.json can't be read: ")
+    expect(page.locator("#config")).to_contain_text("go back to a backup on the Disk use page.")
+    page.goto(home.url + "disk/")
+    expect(page.locator("#err")).to_contain_text("clips.json can't be read: ")
+    page.locator("#blist tr").last.get_by_role("button", name="Go back to this…").click()
+    page.locator("#mgo").click()
+    expect(page.locator("#done")).to_contain_text("Went back to Today")
+    expect(page.locator("#err")).to_be_hidden()
+    expect(page.locator("#total")).not_to_have_text("Not measured")
+    page.goto(home.url)
+    expect(page.locator("#config")).to_be_hidden()
+    expect(page.locator(".short")).to_have_count(1)
 
 
 def test_go_back_to_a_backup(page: Page, make_home):
@@ -1152,7 +1173,7 @@ def test_the_first_start_suggests_the_folder_and_the_name(page: Page, first_star
     page.click("#st-save")
     expect(page.locator("#setup")).to_be_hidden()
     expect(page.locator("#cfgtext")).to_contain_text("Your name: NightOwl77 · Clip folder: ")
-    expect(page.locator("#asub")).to_contain_text("2 clips · 10 kills", timeout=60000)
+    expect(page.locator("#asub")).to_contain_text("2 clips · 10 kills", timeout=150000)      # a whole analysis: 10 to 60 s on CI
     got = saved(first_start)
     assert got["player_name"] == "NightOwl77" and got["clip_sources"] == [(first_start.videos / "Battlefield 6").as_posix()]
 
@@ -1272,3 +1293,57 @@ def test_the_page_loads_again_after_an_update(page: Page, make_home, sees_done):
     state["phase"] = "new"
     page.wait_for_function("!window.oldPage")
     expect(page.locator("#version")).to_have_text("v0.6.0")
+
+
+def test_the_page_goes_on_after_the_tool_could_not_read_its_files(page: Page, make_home):
+    """One failed answer (a file that is just being replaced, say) stopped the page for good: no progress, nothing said."""
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(1)
+    clips = home.root / "clips.json"
+    was = clips.read_bytes()
+    clips.unlink()
+    clips.mkdir()                 # something there that can't be opened
+    expect(page.locator("#offline")).to_be_visible(timeout=15000)
+    expect(page.locator("#offline")).to_contain_text("The tool can't show how things are: ")
+    clips.rmdir()
+    clips.write_bytes(was)
+    expect(page.locator("#offline")).to_be_hidden(timeout=10000)
+    with page.expect_request("**/api/home*", timeout=10000):
+        pass
+
+
+def test_the_count_of_moments_is_of_what_is_picked_now(page: Page, make_home):
+    """A slower answer about the recipe picked before came in last, and stayed."""
+    home = make_home()
+    page.add_init_script("""const ask = window.fetch; window.fetch = async (u, o) => {
+        const r = await ask(u, o);
+        if (String(u).includes('recipe=all')) await new Promise(go => setTimeout(go, 700));
+        return r; }""")
+    page.goto(home.url + "#new")
+    page.select_option("#nrecipe", "multi-kills")
+    expect(page.locator("#nmatch")).to_have_text("2 moments match")
+    page.select_option("#nrecipe", "all")
+    page.wait_for_timeout(300)                              # asked, not answered yet
+    page.select_option("#nrecipe", "multi-kills")
+    page.wait_for_timeout(1000)
+    expect(page.locator("#nmatch")).to_have_text("2 moments match")
+    page.select_option("#nrecipe", "all")
+    expect(page.locator("#nmatch")).to_have_text("3 moments match")
+
+
+def test_buttons_say_when_the_tool_is_closed(page: Page, make_home):
+    """Delete and Rename stayed grey, with no word about why."""
+    home = make_home()
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(1)
+    page.route("**/api/**", lambda r: r.abort())
+    card = page.locator(".short").first
+    card.get_by_role("button", name="Delete").click()
+    page.click("#del-go")
+    expect(page.locator("#del-err")).to_have_text("The tool isn't answering. Is its window still open?")
+    expect(page.locator("#del-go")).to_be_enabled()
+    page.unroute("**/api/**")                               # started again
+    page.click("#del-go")
+    expect(page.locator(".short")).to_have_count(0)

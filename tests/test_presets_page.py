@@ -31,6 +31,35 @@ def presets(page: Page, review):
     assert errors == []
 
 
+def late(page: Page, address: str):
+    """Answers to `address` only after what the test types meanwhile."""
+    def slow(route):
+        answer = route.fetch()
+        page.wait_for_timeout(300)
+        route.fulfill(response=answer)
+    page.route(address, slow)
+
+
+@pytest.mark.parametrize("slow", ["**/api/save", "**/api/list", "**/api/item*"])
+def test_what_is_typed_while_it_saves_stays(page: Page, presets, slow):
+    presets.open("#recipe=multi-kills")
+    page.select_option("#r-order", index=2)
+    order = page.locator("#r-order").input_value()
+    page.fill("#edesc", "One")
+    late(page, slow)
+    page.keyboard.press("Control+s")
+    page.keyboard.type(" two three", delay=60)
+    page.wait_for_timeout(600)
+    expect(page.locator("#edesc")).to_have_value("One two three")
+    expect(page.locator("#r-order")).to_have_value(order)
+    expect(page.locator("#estat")).to_have_text("Not saved yet")
+    page.unroute(slow)
+    page.keyboard.press("Control+s")
+    expect(page.locator("#estat")).to_have_text("Saved")
+    text = (presets.root / "recipes" / "multi-kills.yaml").read_text(encoding="utf-8")
+    assert "One two three" in text and presets.file("recipe", "multi-kills")["order"] == order
+
+
 def test_save_with_the_button_or_ctrl_s_and_undo(page: Page, presets):
     presets.open("#recipe=multi-kills")
     save, undo = page.locator("#bsave"), page.locator("#brevert")
@@ -170,3 +199,11 @@ def test_the_sketch_follows_the_frame_and_the_places(page: Page, presets):
     page.select_option("#s-size", "1920x1080")
     expect(sketch).to_have_css("width", "300px")
     expect(sketch.locator(".scene")).to_have_count(1)       # as wide as the recording: nothing to frame
+
+
+@pytest.mark.parametrize("hash_", ["#recipe=all", "#style=vertical-1080p"])
+def test_nothing_sticks_out_sideways_in_a_narrow_window(page: Page, presets, hash_):
+    presets.open(hash_)
+    for width in (640, 827, 960):                 # 827: 1240 wide at 150 %
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width

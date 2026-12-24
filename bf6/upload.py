@@ -27,7 +27,7 @@ from . import shorts as R
 from .inventory import load_clips
 from .looks import FONTS
 from .moments import LABELS, NOT_KILLS, with_streaks
-from .util import ROOT, WORK, atomic_write_json, find_tool, log, parse_dt, read_json, replace_file, run
+from .util import ROOT, WORK, atomic_write_json, find_tool, log, parse_dt, part_file, read_json, replace_file, run
 
 TITLE_MAX = 100          # YouTube's limits
 DESCRIPTION_MAX = 5000
@@ -338,17 +338,19 @@ def _thumbnail(name: str) -> tuple[Path, str] | None:
     if out.is_file() and meta.is_file() and meta.read_text(encoding="utf-8") == key:
         return out, src["from"]
     THUMBS.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.stem + ".part.jpg")
+    tmp = part_file(out)
     try:
         # Cropped to 9:16 in the middle when wider (a recording); a vertical short stays whole.
         run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{src['t']:.3f}", "-i", src["path"],
              "-frames:v", "1", "-vf", r"crop=w=min(iw\,trunc(ih*9/16/2)*2):h=ih", "-q:v", "2", tmp])
+        if not tmp.is_file() or not tmp.stat().st_size:
+            return None
+        replace_file(tmp, out)
     except RuntimeError as e:
         log(f"  thumbnail of {name} failed: {e}")
         return None
-    if not tmp.is_file() or not tmp.stat().st_size:
-        return None
-    replace_file(tmp, out)
+    finally:
+        tmp.unlink(missing_ok=True)
     meta.write_text(key, encoding="utf-8")
     return out, src["from"]
 

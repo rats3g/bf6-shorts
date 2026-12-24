@@ -548,3 +548,9 @@ Proposed with the ones above and not picked, but not turned down either. What wa
 - The v0.3.0 updater doesn't notice another running copy when the tool was started from a
   short 8.3 path (fixed in v0.4.1; v0.3.0 users updating should close other bf6-shorts
   windows first).
+- An automation with little room between *at least* and *at most* (1:00 to 1:00, say) may find no clips that fit it
+  exactly, and with *Save them up* waits for good. Its preview shows it ("0:54 of the 1:00 it needs").
+- A cut whose Out is exactly on a kill (to 0.01 s) counts it, while the counter doesn't show it: the next part of
+  a split cut, or the next cut when it counts across the short, goes from x1 to x3. *Split here* avoids it. Counting it
+  right (`t < out` in `build.plan_short` and the review page's `offset`) gives such cuts another file name, so one
+  whose recording is gone needs its old name looked up too.

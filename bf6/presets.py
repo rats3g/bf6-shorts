@@ -207,7 +207,7 @@ def users(style: str) -> dict:
     shorts = []
     for d in sorted(SHORTS.iterdir()) if SHORTS.is_dir() else []:
         try:
-            if uses(R.load_yaml(d / "recipe.yaml").get("style", R.DEFAULT_STYLE)):
+            if uses(R.load_yaml(d / "recipe.yaml").get("style") or R.DEFAULT_STYLE):
                 shorts.append(d.name)
         except Exception:
             continue
@@ -463,6 +463,8 @@ def check_name(name: str) -> str:
         name = name.rsplit(".", 1)[0]
     if not _NAME.fullmatch(name):
         raise Invalid("A name: letters, digits, '-', '_' and '.', starting with a letter or digit (no spaces)")
+    if R._DEVICE.fullmatch(name):
+        raise Invalid(f"{name!r} can't be a name: Windows keeps it for itself. Add something to it")
     return name
 
 
@@ -574,7 +576,7 @@ def build_settings(style: dict) -> str:
 
 
 def _base_of(recipe: dict) -> dict:
-    base = complete(R.find_style(recipe.get("style", R.DEFAULT_STYLE)))
+    base = complete(R.find_style(recipe.get("style") or R.DEFAULT_STYLE))
     try:      # written as save_for_short writes a value, so an equal one isn't a change
         return check_style(copy.deepcopy(base))
     except Invalid:

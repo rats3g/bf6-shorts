@@ -191,6 +191,7 @@ function open(a) {
   const first = L.recipes.find(r => r.name === 'marauders') || L.recipes[0];
   $('form').hidden = false;
   cur = JSON.parse(JSON.stringify(a || {...L.defaults, id: '', name: first ? free(first.name) : '', recipe: first ? first.name : ''}));
+  for (const by in L.least_max) cur[by][0] = Math.min(cur[by][0], L.least_max[by]);
   named = !!a;
   take(L);
   const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`, gone = (list, v) => v && !list.some(x => x.name === v) ? opt(v, `${v} (gone)`) : '';
@@ -222,7 +223,7 @@ function showBy() {
   const clips = cur.by === 'clips', [lo, hi] = L.limits[cur.by];
   $('by-length').setAttribute('aria-pressed', !clips); $('by-clips').setAttribute('aria-pressed', clips);
   ['least', 'most'].forEach((id, i) => {
-    Object.assign($(id), {min: lo, max: hi, step: clips ? 1 : 5});
+    Object.assign($(id), {min: lo, max: i ? hi : L.least_max[cur.by], step: clips ? 1 : 5});
     $(id).value = cur[cur.by][i];
     $(id + '-t').textContent = clips ? many(cur[cur.by][i], 'clip') : clock(cur[cur.by][i]);
     $(id).setAttribute('aria-valuetext', $(id + '-t').textContent);
@@ -284,12 +285,18 @@ async function tryIt() {
 
 // ------------------------------------------------------------ saving, running, deleting
 async function save() {
-  const {ok, res} = await postJSON('api/save', collect());
+  const sent = collect(), {ok, res} = await postJSON('api/save', sent);
   if (!ok) { say(esc(res.error || 'Could not save it'), 'bad'); if (!$('name').value.trim()) $('name').focus(); return false; }
-  snap = state();
-  L = res;
   history.replaceState(null, '', '#' + res.id);
   lastHash = location.hash;
+  if (state() !== JSON.stringify(sent)) {      // changed since: that stays, as not saved yet
+    Object.assign(cur, {id: res.id}); named = true;
+    snap = JSON.stringify({...sent, id: res.id});
+    $('bdel').hidden = false;
+    take(res); changed();
+    return true;
+  }
+  L = res;
   open(L.automations.find(a => a.id === res.id));
   say('Saved', 'ok');
   return true;

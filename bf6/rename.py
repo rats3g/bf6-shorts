@@ -9,7 +9,6 @@ left them. What was done since stays done; going back to the backup would undo t
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 from collections import Counter
@@ -24,11 +23,10 @@ from . import weapons as W
 from .inventory import load_clips
 from .moments import NOT_KILLS, run_moments, with_streaks
 from .util import (ICONS, RECIPES, ROOT, SHORTS, WORK, atomic_write_json, atomic_write_text, imread, load_config,
-                   locked, log, read_csv, read_json)
+                   locked, log, read_csv, read_json, read_made)
 
 LAST = WORK / "weapon_rename.json"      # the last rename, for undo
 NO_WEAPON = {*NOT_KILLS, "unknown", "any"}
-NAME_MAX = 40
 SAMPLES = 4         # kills shown for a weapon without icons
 
 
@@ -73,15 +71,7 @@ def _new_name(old: str, new: str, there: dict[str, dict]) -> str:
         raise SystemExit(f"It's called {old} already")
     if new.lower() in NO_WEAPON:
         raise SystemExit(f"{new!r} isn't a weapon's name")
-    if len(new) > NAME_MAX:
-        raise SystemExit(f"That name is too long ({NAME_MAX} characters at most)")
-    if new not in there and new.lower() != old.lower():
-        known = [w for w in [*there, *W.weapon_list()] if w.lower() == new.lower()]
-        new = known[0] if known else new
-    # Icons are files named after their weapon, and moments.csv separates weapons with ";".
-    if new not in there and (W.safe_file(new) != new or ";" in new or not new.isprintable()):
-        raise SystemExit(r"A weapon's name can't hold \ / : * ? " + '" < > | ~ ; or end in a number in brackets')
-    return new
+    return W.weapon_name(new, there, known=new.lower() != old.lower())
 
 
 # ---------------------------------------------------------------- the recipes that pick one
@@ -139,7 +129,7 @@ def _write_recipe(rel: str, text: str):
     os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
     timeline = f.parent / "timeline.json"
     if f.name == "recipe.yaml" and timeline.is_file():
-        tl = read_json(timeline) or {}
+        tl = read_made(timeline) or {}
         made = tl.get("made_from") or {}
         if made.get(f.name) == was:
             made[f.name] = hashlib.sha1(f.read_bytes()).hexdigest()
@@ -157,7 +147,7 @@ def _lone_cuts() -> dict[tuple[str, int], tuple[dict, dict]]:
         moments = with_streaks()
         for d in SHORTS.iterdir():
             try:
-                ids = [r["moment_id"] for r in read_csv(d / "cutlist.csv")]
+                ids = [r["moment_id"] for r in read_csv(d / "cutlist.csv", "moment_id")]
                 if not any(i in moments and moments[i]["clip"] in gone for i in ids):
                     continue
                 plan = B.plan_short(d.name, quiet=True)
@@ -263,10 +253,10 @@ def _sha(p: Path) -> str:
 def last() -> dict | None:
     """The rename that can be undone: {"at", "old", "new", "merge", "kills", "icons"}."""
     try:
-        got = read_json(LAST)
+        got = read_made(LAST)
         return got and {**{k: got[k] for k in ("at", "old", "new", "merge")},
                         "kills": len(got["kills"]), "icons": len(got["icons"])}
-    except (json.JSONDecodeError, KeyError, TypeError):
+    except (KeyError, TypeError):
         return None
 
 

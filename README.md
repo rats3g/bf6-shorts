@@ -196,7 +196,7 @@ it, or delete it.
 - **Name**: its shorts are called after it, with the day the session began: "Marauder montage 2026-12-23" (and "… 2"
   when there is one already). A new name is for the next shorts; those already made keep theirs.
 - **Recipe**: which moments match, for example `marauders`. Its own dates don't count: the session does.
-- **Cut off by** length (at least and at most so many seconds) or by number of clips. Never longer than 3:00, intro
+- **Cut off by** length (at least, up to 2:50, and at most so many seconds) or by number of clips. Never longer than 3:00, intro
   and outro included.
 - **What it picks**: the best that match, up to "at most". The best has the most kills, then the fastest, then the
   longest streak. One that doesn't fit is passed over for the next. With a recipe for kill streaks (`streak_min`), a
@@ -515,8 +515,8 @@ next decision or a reload). It puts the kill back exactly as it was and takes ba
 saved and the kills that icon (or weapon text) named. Kills you decided by hand since stay as you left them.
 
 From the command line, `python run.py fix <clip> <time> --weapon NAME | --not-a-kill` does
-the same. Editing the `weapon` column in `kills.csv` by hand works too: the row becomes
-`manual=true`. Manual corrections are kept when a clip is re-analyzed.
+the same. Editing the `weapon` column in `kills.csv` by hand works too, in Excel as well (save it as a CSV,
+of any kind): the row becomes `manual=true`. Manual corrections are kept when a clip is re-analyzed.
 
 `python -m bf6.sheet [clip ...] [--low 0.7]` writes contact sheets to `work/sheets/`.
 
@@ -743,7 +743,7 @@ For example, `python run.py new week --from marauders --since 7d`.
 *Recipes and styles* page, or edit the files:
 
 ```yaml
-recorded: {since: 18h}          # or {from: 2026-12-01T18:00, to: 2026-12-02}
+recorded: {since: 18h}          # or {from: 2026-12-01T18:00, to: 2026-12-02} (a day as "to": all of it)
 kills_min: 3                    # kills in the moment (the multi-kill)
 streak_min: 0                   # kills in the same life (the kill streak); 0 = any
 weapons: any                    # or [P90, M250]

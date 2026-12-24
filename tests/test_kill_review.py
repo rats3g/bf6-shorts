@@ -13,6 +13,7 @@ from bf6 import kills as K
 from bf6 import kill_review as KR
 from bf6 import weapons as W
 from bf6.util import DEFAULTS, ROOT, atomic_imwrite, atomic_write_json
+from conftest import delete
 
 CLIP = "c1"
 
@@ -66,7 +67,7 @@ def lib():
         for p in ("work", "icons"):
             shutil.rmtree(ROOT / p, ignore_errors=True)
         for p in ("kills.csv", "moments.csv", "clips.json", "config.yaml"):
-            (ROOT / p).unlink(missing_ok=True)
+            delete(ROOT / p)
     clean()
     make_lib(ROOT)
     yield key
@@ -82,7 +83,7 @@ def test_match_saved_icons_names_look_alikes_and_tidies_groups(lib):
     got = dict(W.match_saved_icons())
     assert got == {lib(10): "SCW-10", lib(20): "SCW-10", lib(40): "SCW-10"}
     assert weapons()[lib(30)] == ("", "")
-    groups = W.read_json(W.GROUPS_JSON, [])
+    groups = W.read_made(W.GROUPS_JSON, [])
     assert [(g["id"], g["members"]) for g in groups] == [("group_02", [lib(30), lib(50)])]
 
 
@@ -111,6 +112,32 @@ def test_confirming_one_kill_names_its_look_alikes_and_changing_it_unnames_them(
     # The new icon names the same look-alike again, now as Mk 24; the old SCW-10 icon is gone.
     assert [a["key"] for a in res["also_named"]] == [lib(20)] and w[lib(20)] == ("Mk 24", "icon-match")
     assert sorted(p.stem for p in (ROOT / "icons").glob("*.png")) == ["M4A1", "Mk 24"]   # M4A1: from kill 40
+
+
+@pytest.mark.parametrize("typed, why", [("a/b", "can't hold"), ("A; B", "can't hold"), ("M67~2", "can't hold"), ("any", "isn't a weapon's name"),
+                                        ("x" * 41, "too long")])
+def test_a_name_that_a_weapon_cant_have_is_refused(lib, typed, why):
+    """The kill got it, its icon (and so its look-alikes) another: two weapons."""
+    st, was = KR.State(dict(DEFAULTS), None, None), weapons()
+    assert why in KR.decide(st, lib(10), typed, False)["error"]
+    assert weapons() == was and not list((ROOT / "icons").glob("*.png"))
+
+
+@pytest.mark.parametrize("typed, name", [("scw-10", "SCW-10"), ("  mk  24 ", "Mk 24"), ("my own gun", "my own gun"), ("Unknown", "unknown"),
+                                         ("Not a kill", "not a kill"), ("not-a-kill", "not a kill")])
+def test_a_typed_name_is_the_weapon_that_is_there(lib, typed, name):
+    KR.decide(KR.State(dict(DEFAULTS), None, None), lib(40), "SCW-10", False)
+    KR.decide(KR.State(dict(DEFAULTS), None, None), lib(30), "Mk 24", False)
+    st = KR.State(dict(DEFAULTS), None, None)
+    assert KR.decide(st, lib(5), typed, False)["weapon"] == name and weapons()[lib(5)] == (name, "manual")
+    assert {p.stem.partition(" (")[0] for p in (ROOT / "icons").glob("*.png")} <= {"SCW-10", "Mk 24", "my own gun"}
+
+
+def test_a_name_from_before_these_rules_can_still_be_given(lib):
+    rows = K.load()
+    rows[0].update(weapon="a/b", manual="true")
+    K.save(rows)
+    assert KR.decide(KR.State(dict(DEFAULTS), None, None), lib(30), "a/b", False)["weapon"] == "a/b"
 
 
 def test_correcting_a_wrong_match_saves_the_icon_even_unlike_the_weapons_icons(lib):
@@ -297,7 +324,7 @@ def st(lib):
     K.save(rows)
     st = KR.State(dict(DEFAULTS), None, None)
     KR.refresh(st, [lib(10)])
-    W.restore_groups(W.read_json(W.GROUPS_JSON, []))       # written as the tool writes it
+    W.restore_groups(W.read_made(W.GROUPS_JSON, []))       # written as the tool writes it
     return st
 
 
@@ -339,7 +366,7 @@ def test_undo_leaves_kills_decided_by_hand_since(lib, st):
     w = weapons()
     assert w[lib(20)] == ("SCW-10", "manual") and w[lib(40)] == ("M4A1", "manual")
     assert w[lib(10)] == ("", "template") and not (ROOT / "icons" / "SCW-10.png").exists()
-    assert W.read_json(W.GROUPS_JSON, [])[0]["members"] == [lib(10)]
+    assert W.read_made(W.GROUPS_JSON, [])[0]["members"] == [lib(10)]
     assert {k["key"]: k["weapon"] for k in res["kills"]} == {lib(10): "", lib(20): "SCW-10", lib(40): "M4A1"}
 
 

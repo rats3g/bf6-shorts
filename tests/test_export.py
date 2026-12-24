@@ -18,6 +18,7 @@ from bf6 import shorts as R
 from bf6.kills import FIELDS as KILL_FIELDS
 from bf6.moments import FIELDS as MOMENT_FIELDS
 from bf6.util import ROOT, atomic_write_json, find_tool, write_csv
+from conftest import delete
 
 
 @pytest.mark.parametrize("avg, aim, rate", [
@@ -129,7 +130,7 @@ def short(recordings):
         for p in ("shorts", "recipes", "styles", "work"):
             shutil.rmtree(ROOT / p, ignore_errors=True)
         for p in ("kills.csv", "moments.csv", "clips.json", "config.yaml"):
-            (ROOT / p).unlink(missing_ok=True)
+            delete(ROOT / p)
     clean()
     (ROOT / "config.yaml").write_text("clip_sources: [clips/]\nplayer_name: Tester\naudio_tracks: [Mic]\n", encoding="utf-8")
     atomic_write_json(ROOT / "clips.json", {

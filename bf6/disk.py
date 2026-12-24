@@ -37,10 +37,11 @@ import shutil
 from pathlib import Path
 
 from . import build as B
+from . import kills as K
 from . import shorts as R
 from .inventory import load_clips
 from .moments import STREAK, with_streaks
-from .util import KILLS_CSV, SHORTS, WORK, log, read_csv
+from .util import SHORTS, WORK, log, read_csv
 
 # key: (label, what it is, how it comes back)
 GROUPS = {
@@ -85,7 +86,7 @@ class Facts:
         self.unknown_moments = False          # a cut list can't be read: any moment may be in it
         for name in self.shorts:
             try:                              # on its own: a wrong recipe or length leaves its moments known
-                self.in_cuts |= {r["moment_id"] for r in read_csv(R.short_dir(name) / "cutlist.csv")}
+                self.in_cuts |= {r["moment_id"] for r in read_csv(R.short_dir(name) / "cutlist.csv", "moment_id")}
             except Exception:
                 self.unknown_moments = True
             try:
@@ -103,7 +104,7 @@ class Facts:
             if n:
                 self.unplanned[name] = (f"{n} cut{'s' if n != 1 else ''} whose clip is missing had another style or "
                                         "length when last built: change that back, or build it without")
-        self.kill_clips = {r["clip"] for r in read_csv(KILLS_CSV)}
+        self.kill_clips = {r["clip"] for r in K.read()}
 
     def clip_gone(self, cid: str) -> bool:
         info = self.clips.get(cid)

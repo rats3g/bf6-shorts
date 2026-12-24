@@ -116,8 +116,9 @@ Windows paths and Edge above and below:
   address of both servers. No clipboard, share or other https-only functions in `web/phone.js`; no inline
   handlers (CSP). Tests and tries use `dev/phone_here.py` (127.0.0.1): a server on the real address
   makes Windows ask about its firewall.
-- The review page saves its whole cut list: a change made to it elsewhere (the phone) must call
-  `RV.changed_by_phone`, or an open page undoes it. The same goes for its style changes (`api/style_changes`).
+- The review page saves its whole cut list: a change made to it elsewhere (the phone, a backup) must call
+  `RV.changed` (the phone: `changed_by_phone`), or an open page undoes it. The same goes for its style changes
+  (`api/style_changes`). Each page has an id (`X-Page`), so that the same short in two tabs is told apart too.
   Titles, descriptions, the thumbnail's settings and stars are saved one by one: those only count (`RV.text_by_phone`, `starred_by_phone`).
 - The phone's *New short* and look screens (`web/phone-new.js`, `phone.make` and `phone.set_look`) write only in the
   short's folder. A recipe or style is taken by its listed name (`phone._listed`), never by path, and a setting in
@@ -183,6 +184,10 @@ Windows paths and Edge above and below:
 - Windows can't replace, rename or delete a file that anything has open. Save with `util.atomic_write_*` or
   `util.replace_file` (they wait a moment), and don't hold a file open while waiting for a browser
   (`home.Handler._file` opens it for each piece).
+- What ffmpeg writes goes to a `util.making` file (`part_file`: another name each time), never to a fixed temporary name:
+  it goes on by itself when the tool is stopped dead, and the next build would write to the same file.
+- kills.csv is read with `kills.read()` (Excel's ways of saving it; SystemExit when it can't be used, so nothing is saved
+  over it), a file that the tool can make again with `util.read_made` (a damaged one counts as none).
 - Victim names are OCR'd roughly ("+5" is a real player's name): never decide much on them.
 - Windows console code pages can't print every character: use `util.log`, not print.
 - Tesseract runs with one thread (`OMP_THREAD_LIMIT`, bf6/ocr.py): several at once with a thread per core
