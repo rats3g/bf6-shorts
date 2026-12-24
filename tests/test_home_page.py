@@ -1289,3 +1289,19 @@ def test_the_page_goes_on_after_the_tool_could_not_read_its_files(page: Page, ma
     expect(page.locator("#offline")).to_be_hidden(timeout=10000)
     with page.expect_request("**/api/home*", timeout=10000):
         pass
+
+
+def test_buttons_say_when_the_tool_is_closed(page: Page, make_home):
+    """Delete and Rename stayed grey, with no word about why."""
+    home = make_home()
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(1)
+    page.route("**/api/**", lambda r: r.abort())
+    card = page.locator(".short").first
+    card.get_by_role("button", name="Delete").click()
+    page.click("#del-go")
+    expect(page.locator("#del-err")).to_have_text("The tool isn't answering. Is its window still open?")
+    expect(page.locator("#del-go")).to_be_enabled()
+    page.unroute("**/api/**")                               # started again
+    page.click("#del-go")
+    expect(page.locator(".short")).to_have_count(0)

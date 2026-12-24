@@ -17,7 +17,7 @@ const Settings = (() => {
     $('st-name').value = '';
     render();
     let got;
-    try { got = await postJSON('/api/settings'); } catch (e) { return gone(); }
+    try { got = await ask('/api/settings'); } catch (e) { return gone(); }
     if (mode !== how) return;
     if (!got.ok) { $('st-err').textContent = got.res.error || 'Could not read the settings'; return; }
     ({folders, suggested} = got.res);
@@ -32,6 +32,11 @@ const Settings = (() => {
     $('setup').hidden = true;
     closePicker();
   }
+  async function ask(url, body) {        // no answer: an error, which gone() follows
+    const got = await postJSON(url, body);
+    if (got.gone) throw new Error(got.res.error);
+    return got;
+  }
   // Called with each answer of api/home.
   function update(config) {
     if (config.setup && !mode && !saved) open('first');
@@ -45,7 +50,7 @@ const Settings = (() => {
     clearTimeout(timer);
     if (!folders.some(f => f.clips)) { found = null; renderName(); return; }
     try {
-      const {res} = await postJSON('/api/settings/found');
+      const {res} = await ask('/api/settings/found');
       if (mine !== asked) return;
       if (res.state && res.state !== 'stopped' && JSON.stringify(res.folders) === JSON.stringify(paths)) show(res, mine);
       else await find();
@@ -57,7 +62,7 @@ const Settings = (() => {
     found = {state: 'running', names: [], clip: ''};
     renderName();
     try {
-      const {ok, res} = await postJSON('/api/settings/find-name', {folders: folders.map(f => f.path)});
+      const {ok, res} = await ask('/api/settings/find-name', {folders: folders.map(f => f.path)});
       if (mine !== asked) return;
       show(ok ? res : {state: 'failed', error: res.error, names: []}, mine);
     } catch (e) { if (mine === asked) { found = null; renderName(); gone(); } }
@@ -69,7 +74,7 @@ const Settings = (() => {
     if (res.state !== 'running') return;
     timer = setTimeout(async () => {
       try {
-        const got = await postJSON('/api/settings/found');
+        const got = await ask('/api/settings/found');
         if (mine === asked) show(got.res, mine);
       } catch (e) { if (mine === asked) { found = null; renderName(); gone(); } }
     }, 600);
@@ -94,7 +99,7 @@ const Settings = (() => {
   async function browse(path) {
     const mine = ++looking, typed = $('pk-path').value;
     let got;
-    try { got = await postJSON('/api/settings/browse', {path}); } catch (e) { got = {ok: false, res: {error: "The tool isn't answering"}}; }
+    try { got = await ask('/api/settings/browse', {path}); } catch (e) { got = {ok: false, res: {error: "The tool isn't answering"}}; }
     if (mine !== looking) return;
     $('pk-err').hidden = got.ok;
     if (!got.ok) { $('pk-err').textContent = got.res.error || 'Could not open it'; $('pk-n').textContent = ''; $('pk-use').disabled = true; return; }
@@ -154,7 +159,7 @@ const Settings = (() => {
     $('st-save').disabled = true;
     $('st-err').textContent = '';
     let got;
-    try { got = await postJSON('/api/settings/save', {name: $('st-name').value, folders: folders.map(f => f.path)}); }
+    try { got = await ask('/api/settings/save', {name: $('st-name').value, folders: folders.map(f => f.path)}); }
     catch (e) { gone(); $('st-save').disabled = false; return; }
     if (!got.ok) { $('st-err').textContent = got.res.error || 'Could not save'; $('st-save').disabled = false; return; }
     saved = true;

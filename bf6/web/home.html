@@ -421,9 +421,10 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const running = j => j && j.state === 'running';
 const waiting = j => j && j.state === 'waiting';
 const inLine = n => n === 1 ? 'Next in line' : `Waiting (${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'} in line)`;
-async function postJSON(url, body) {
-  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
-  let res = {};
+async function postJSON(url, body) {       // gone: no answer
+  let r, res = {};
+  try { r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}); }
+  catch (e) { return {ok: false, gone: true, res: {error: "The tool isn't answering. Is its window still open?"}}; }
   try { res = await r.json(); } catch (e) {}
   return {ok: r.ok, res};
 }
@@ -1071,8 +1072,8 @@ async function countMatches() {
   }
   const q = new URLSearchParams({recipe: d.recipe, range: d.range, from: d.from, to: d.to, style: d.style,
                                  weapons: [].concat(d.weapons).join(';')});
-  const r = await fetch('/api/match?' + q);
-  const res = await r.json();
+  let r, res = {error: "The tool isn't answering"};
+  try { r = await fetch('/api/match?' + q); res = await r.json(); } catch (e) { r = {ok: false}; }
   $('nmatch').className = r.ok && res.moments ? 'sub' : 'sub warn';
   $('nmatch').textContent = r.ok ? (res.moments ? `${plural(res.moments, 'moment matches', 'moments match')}` : 'No moments match (yet)') : (res.error || '');
 }
@@ -1090,14 +1091,12 @@ async function checkUpdate() {
   btn.textContent = 'Checking…';
   checked = null;
   let mine;
-  try {
-    const {ok, res} = await postJSON('/api/check-update');
-    if (!ok) mine = {bad: true, text: res.error || 'Could not check for updates'};
-    else {
-      H.update = res;
-      if (!res.available) mine = {text: `You have the latest version (${res.current})`};
-    }
-  } catch (e) { mine = {bad: true, text: "Could not check for updates: the tool isn't answering"}; }
+  const {ok, res} = await postJSON('/api/check-update');
+  if (!ok) mine = {bad: true, text: res.error || 'Could not check for updates'};
+  else {
+    H.update = res;
+    if (!res.available) mine = {text: `You have the latest version (${res.current})`};
+  }
   btn.disabled = false;
   btn.textContent = 'Check for updates';
   checked = mine || null;
