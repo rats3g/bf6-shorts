@@ -557,18 +557,26 @@ and P55 waits. Nothing here is agreed to be built yet.
 This is to take the slow part out of the next one: the tool makes the first version of the edit, the owner finishes it in Resolve. Long videos, not shorts: showing
 several views at once in a highlight clip was turned down.
 
+**By hand it goes like this, and all three take long** (the owner, 2026-12-25): find every kill of all four and put a marker on it, in a color per player, to decide more easily; decide
+which view to show; cut all four clips at that point and switch off all but the view of who gets the kills. The steps below do the same, in the same way.
+
 1. **Pick the game**: a folder with one recording per player, and each player's name in the feed. Their kills never get into the owner's moments, stats or
    automatic shorts.
 2. **Lined up by itself**: the recordings show the same feed lines, and those say by how much each one starts later. The frames around a line make it exact.
 3. **A first cut**: the view of who gets a down or a kill next, from a few seconds before it. Never someone who is dead while another one is alive, no view shorter than a few
-   seconds, and back to the owner's own view when nothing happens. Long stretches in which nobody in the squad is in a fight are marked, and left out if you want.
+   seconds, and back to the owner's own view when nothing happens. Long stretches in which nobody in the squad is in a fight are marked, and left out if you want. Where two
+   players score at the same time it picks one, and marks the place in a color of its own: those are the ones to look at, the rest is clear.
 4. **Into Resolve** as two timelines. *First cut*: all four views on tracks of their own, in line, cut at every change, with only the picked view switched on. Another view
    is then a matter of switching clips on and off. *All four*: the same without cuts, to make a multicam clip of. Both have markers for downs, kills, deaths and squad wipes, with the
-   player's name, and every audio track.
+   player's name in a color per player, and every audio track.
 
 **Checked:** in a battle royale recording a second one was made out of the first (smaller, compressed again, started later), and lined up by the feed alone: 14.66 s found for 14.55 s, and
 52.36 for 52.30. Three recordings of other modes: 0.09 to 0.13 s off. That's from 3 looks a second, so the step to the exact frame is still to be made. The timeline file is of the kind
 `bf6/export.py` writes now, with one video track. In a search no tool was found that picks the view by who is in a fight; GameSloth and Game Viewer line up recordings of a squad.
+**Kills:** `detect.py` finds the recording player's own kills, so four recordings with four names give everybody's. It already finds all kills on the list in the regression clips of two players.
+In battle royale it counts a down and the kill after it as two (the clip of 2026-12-16, 84.83 and 86.17 s: the same victim): here they must be told apart, by the icon before the victim's name.
+**Colors:** [a developer reports](https://github.com/yusufipk/OpenFrame/pull/112) that Resolve 20.3 shows every marker of a timeline file in blue, whatever the file says. Markers in colors go in a file of their own (in the Media Pool, right-click the
+timeline, *Timelines > Import > Timeline Markers from EDL*). How it writes a color isn't in its manual as far as found: export the markers of a timeline that has some in colors, and look.
 **Not checked:** four real recordings of one game; whether all four feeds show the same lines when the squad is far apart (the voice chat in the recordings could help then); how Resolve takes
 clips that are switched off. A live multicam clip can't be counted on to come through a timeline file: guides say it arrives flattened or not at all. Forum posts say that Resolve can
 make one of a timeline (*Convert timeline to multicam clip*), not what happens to its cuts. Hence two timelines.
@@ -579,7 +587,7 @@ without the project, in the finished video: compare its frames with the four rec
 instead of 25, just as good. A game has few players, seen many times: the reading seen most is the name. To line up: every pair of lines with the same two names (80% alike) gives a
 difference in time, and the difference that most pairs agree on is the right one.
 **Where:** a new `bf6/squad.py` (the game, lining up, the first cut) with a page of its own, `detect.py` (`player_name` per recording; downs apart from kills, by the icon in the line), a feed reader that keeps
-everybody's lines (a throwaway one was good enough to line up, but found only 129 of 175 of the owner's kills), `export.py` (`timeline_xml` with several video tracks), `recordings.Facts` (a game being edited
+everybody's lines (a throwaway one was good enough to line up, but found only 129 of the 175 kills of the player who recorded), `export.py` (`timeline_xml` with several video tracks), `recordings.Facts` (a game being edited
 keeps its recordings). **Size** L. **Complexity** high. **Risk** low for what exists, medium for the first cut being one you'd rather start over. **Value** high for each such video.
 
 ![Four recordings in line, the view picked at each moment, and the timeline for Resolve](docs/ideas/squad-edit.jpg)
