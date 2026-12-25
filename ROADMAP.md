@@ -609,6 +609,74 @@ and then as a suggestion for a recipe ("start cuts 1.5 s before the first kill")
 (not checked for Shorts). It needs a third permission (`yt-analytics.readonly`), another review by Google, and other words in `docs/privacy.html` and `google-review/verification-answers.md`, which can stay as they are until then.
 `youtube.json` would have to keep the timeline of the video that was sent, as a later build replaces it.
 
+## Proposed (2026-12-25, second round, not decided yet)
+
+Three big ones, asked for by the owner: few, worked out, and in a search not found in another tool. Each was tried out first. Nothing here is agreed. Size,
+complexity and risk as above. The regression recordings show only the kill feed, so the scenery in the pictures, and the footage that P57 was measured on, is from
+[a public recording of Counter-Strike](https://huggingface.co/datasets/TeaPearce/CounterStrike_Deathmatch) with every kill marked (MIT license): 15 minutes, 16 frames a second, 280 pixels wide.
+
+**P56. Every gun.** A challenge that runs by itself and makes a series: "a triple with every gun in Battlefield 6". The tool knows which gun made each kill, so it can keep the score, and it has the video that proves it.
+
+- **The wall**: a page with every gun by class. Lit up with its number and its best moment (plays on hover) once you've done it, else how close you were ("2 of 3"). Another goal is another challenge: 5 kills in one
+  moment, a streak of 10, only sidearms, or one magazine (P58). From all your recordings, or from today on.
+- **After you play** it ticks off by itself: "New: KORD 6P67, gun 10 of 58", on the home page and in Windows' notification. If you want, it also makes and builds that gun's short, as automatic shorts do.
+- **The episode**: the moment, with the gun's picture, its name, "Gun 10 of 58" and a bar on the video, and the title "A TRIPLE with every gun: KORD 6P67 (10/58) | Battlefield 6". A number never changes once its short is posted. A better moment
+  later on replaces the one on the wall, not the posted short.
+- **For tonight**: the guns that are left, the closest first, also on the phone page, for when you pick a loadout.
+- **The end**: one video with every gun. At 3 s each, 58 guns are 2:54, so just a Short; or a long one in 16:9 with YouTube chapters per gun.
+- **Decided unless you say otherwise**: only kills with that gun count, all in one moment, with other kills allowed in between. A gun whose name isn't sure waits for the kill check page. A gun that a season adds counts from then on ("of 59").
+
+**Today** you'd do it by hand: 58 recipes, as an automation names no weapons, and your own list of numbers. The *Records* tab can't keep the score: a gun's best moment counts the kills of the other guns in it. In the regression recordings it
+says 5 for the SGX, where 1 of the 5 is the SGX's, and 6 for the grenade, also with 1.
+**Checked** on the owner's 18 regression recordings (133 kills): 14 guns, 13 with a double, 10 with a triple, 6 with five; three are one kill short of a triple. `assets/weapons.txt` lists 58 guns, 32 of which have icons; a gun without one is named
+once on the kill check page. Those saved icons give a clean silhouette of 31 of the 32 guns, good enough for the page and the video. In the search: lists to tick by hand (camos, mastery levels), none that look at your videos.
+**Where:** a new `bf6/challenges.py` and `web/challenges.html`, `auto.py` (`Runner`, after the automations: which one gets a moment that both want is to be settled), `upload._title`, `build.cut_filters` and `cut_file` (the picture and the bar, only when there are), `stats.html` (the
+numbers of *Records*), `phone.py`. Its file next to run.py goes in `backup._sources`, `restore`, `update.PROTECTED` and .gitignore, and in `rename.py`, as it holds weapon names. **Size** L. **Complexity** medium. **Risk** low: a page of its own. **Value** high: a reason for
+the next video, and for viewers to come back.
+
+![The wall with what 18 recordings hold, and an episode](docs/ideas/every-gun.jpg)
+
+**P57. Cuts hidden in your turns.** A short that looks like one take. In a shooter you turn all the time. Where one clip ends in a turn to the left and the next begins in one, just as fast, the eye takes it for one movement. Editors look for such places by
+hand (a whip pan); the tool can find them, as it has 10 s around every moment.
+
+- **On the review page**: *in your turn*, among the transitions of a cut, or for the whole short at once. It moves the Out of one cut and the In of the next, at most 5 s from the kills, and says "4 of 5 cuts hidden". Where there is no turn that fits it stays a normal cut. One *Undo*
+  takes it all back, and you can still drag.
+- **Order**: "another order gives 5 of 5", with the best still last.
+- **Loop**: the end runs into the start in the same way, so a Short that plays again shows no seam.
+- **A short blur** along the turn, about 0.1 s on each side. A style can have it all switched on, so automatic shorts can too.
+
+**Today**, at a join of a short with the usual 3 s before and 2 s after, the picture changes 3.4 times as much as between two frames around it.
+**Checked:** cut in a turn that is 1.8 times, and the blur takes another fifth off the jump. Without the blur the movement goes on, but you still see the place change. The turning speed is read from the picture; it agrees with the recorded mouse (correlation 0.5 to 0.7). Of all pairs of the 49 moments in the
+footage 31% had a fast turn that fits (1.5 screen widths a second or more), 46% with 1 or more. Of 8 clips that hides 2 to 3 of the 7 joins as they come, and 4 to 5 in the best order. Shorts don't get longer: 2.5 s after the last kill and 2.6 s before the first, in the middle case.
+The tool as it is built such a short, by only setting In and Out: the joins were on the right frames. Finding the turns takes 2 s for a preview of 20 s, the blur next to nothing (5.0 instead of 4.8 s for a cut of 6 s).
+**Not checked:** Battlefield 6 itself. With another gun in hand after the cut, or while aiming through a scope, it will show more: prefer the same gun. The sound still jumps, and needs a short crossfade. **First, before building:** make one from the owner's own recordings, with a
+script, and look at it on a phone.
+**Where:** a new `bf6/turns.py` (from the 360p previews, kept in `work/`), `shorts.parse_transition` (a kind that is as long as a hard cut), `build.cut_filters` (`avgblur`, sideways only) and `cut_file` (only when there is a blur), `auto._cuts`, `review.html` (`trOptions`), `web/style.js`
+(`drawStyled`). **Size** L. **Complexity** medium to high. **Risk** low: without it nothing changes, but quiet parts left out and *End before I die* set In and Out too. **Value** high, if it looks on your recordings as it does here.
+
+![Two joins now and proposed, and the review page](docs/ideas/cuts-in-your-turns.jpg)
+
+**P58. Count the bullets.** The game shows how many bullets are left, in the corner at the bottom right. A vertical short cuts that corner off, and the tool never looked at it. Read, it gives moments that a list of kills can't: 5 kills with one magazine, or the last one with the last bullet.
+
+- **On the video**: the magazine drawn large, with a number and a bullet for each, emptying as you shoot and red for the last five. It's what makes people watch to the end: will it be enough?
+- **Found for you**: "one magazine" and "last bullet" on the cards, as a filter and in a recipe, so an automation can make "One magazine" shorts. With P56, one magazine with every gun.
+- **In words**: "PENTA kill, ONE MAGAZINE with the M4A1", in the title, the title card and the thumbnail's text.
+- **In the stats**: bullets per kill for each gun, and whether that gets better.
+
+**Today** the titles of single multi-kills are all alike: "PENTA kill with the M60 | Battlefield 6" and so on, for 35 of the 36 in the owner's regression recordings.
+**Checked** on three pictures of the game in [an article about its icons](https://techwiser.com/battlefield-6-icons-symbols-meaning/): the number is large, at the same place in both multiplayer ones, in one plain font, and was read right in all three at 60% of the size it has in a 1080p recording. Then the digits from
+those pictures were put over scenery from the regression recordings and saved as video: 240 of 240 numbers right. That is with 4 of the 10 digits (1, 2, 3, 9) and a guess at how see-through the box is.
+**Not checked:** a real recording, a swaying HUD, how often one magazine happens. The usual sizes of a magazine differ (a machine gun's 100 are no feat), so a moment should count by how rare it is for that gun. A number that goes up is a reload, unless another gun is in hand: the gun's picture beside the number tells. Health is
+a thin bar at the bottom left, and was cut off in those pictures: "won with almost no health left" would be the next thing to look at.
+**First, before building:** read it in five of the owner's recordings and look at 100 numbers. If reading fails, the corner itself can still be pasted into the short, as `crop-feed` does with the kill feed.
+**Where:** a new `bf6/ammo.py` (after detection, around the kills only; old recordings once, as for deaths), `moments.FIELDS`, `presets.py` and `web/recipe.js`, `build.cut_filters` and `cut_file` (only when it's on), `web/style.js`, `upload.py`, `stats.py`, `review.html`, a regression list with full-screen
+recordings (those there now show only the feed). **Size** L. **Complexity** high. **Risk** low: another reader beside the ones for kills, which stay as they are. **Value** high: a new kind of moment, and something to watch in every short.
+
+![The magazine in a vertical short, and the review page](docs/ideas/count-the-bullets.jpg)
+
+**Looked at and left out**, as others have it: moments your squad laughed or shouted at ([Discord](https://www.dexerto.com/entertainment/discord-can-now-automatically-save-gaming-clips-when-your-friends-start-laughing-3430835/) saves those by itself since November 2026), and saving a clip at your kills while you
+play ([SteelSeries Moments](https://steelseries.com/blog/how-to-capture-battlefield-6-clips) does it for this game).
+
 ## Decided against
 
 - **Stories from the kill feed** (P52, 2026-12-25): paybacks, avenged squadmates, duels and squad pushes, found by reading everybody's lines in the feed. Could be made, but
