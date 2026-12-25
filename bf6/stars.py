@@ -6,15 +6,14 @@ clip's kills again can give a moment another id, which loses its star.)
 """
 from __future__ import annotations
 
-from .util import STARS_TXT, atomic_write_text, locked
+from .util import STARS_TXT, atomic_write_text, locked, read_ids
 
 ABOUT = "# Moments you starred on a short's review page\n"
 
 
 def load() -> list[str]:
     """The starred moments' ids, oldest star first."""
-    lines = STARS_TXT.read_text(encoding="utf-8").splitlines() if STARS_TXT.exists() else []
-    return [s.strip() for s in lines if s.strip() and not s.startswith("#")]
+    return read_ids(STARS_TXT)
 
 
 @locked
