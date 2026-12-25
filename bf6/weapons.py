@@ -24,7 +24,7 @@ from rapidfuzz import fuzz, process
 
 from . import kills as K
 from .detect import light_mask
-from .util import (ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_bytes, atomic_write_json, imread, locked, log,
+from .util import (ASSETS, CMD, ICONS, WORK, atomic_imwrite, atomic_write_bytes, atomic_write_json, delete_file, imread, locked, log,
                    read_made)
 
 STD_W, STD_H = 150, 30   # the saved icon window (1080p reference size)
@@ -519,7 +519,7 @@ def build_groups(pending: list[dict]) -> list[dict]:
     gdir = GROUPS_JSON.parent
     gdir.mkdir(parents=True, exist_ok=True)
     for old in gdir.glob("group_*.png"):
-        old.unlink()
+        delete_file(old)
     from .inventory import load_clips
     clips = load_clips()
     out = []

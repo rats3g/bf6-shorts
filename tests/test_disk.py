@@ -2,10 +2,12 @@
 deleted, the build that uses a rendered cut when its clip is gone, and the home page's routes."""
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -13,8 +15,10 @@ from bf6 import audio as A
 from bf6 import build as B
 from bf6 import disk as D
 from bf6 import home as H
+from bf6 import presets as PR
 from bf6 import review as RV
 from bf6 import shorts as R
+from bf6 import upload as U
 from bf6 import util
 from bf6.kills import FIELDS as KILL_FIELDS
 from bf6.moments import FIELDS as MOMENT_FIELDS
@@ -450,3 +454,34 @@ def test_a_cut_whose_clip_isnt_known_any_more_is_skipped(lib):
     plan = B.plan_short("s", quiet=True)
     assert [s["id"] for s in plan["segs"]] == ["here_1000"]
     assert plan["skipped"] == [("gone_1000", "its clip is missing")]
+
+
+@pytest.mark.parametrize("what", ["posted", "upload text", "recipe", "video"])
+def test_deleting_waits_while_something_reads_the_file(lib, monkeypatch, what):
+    """Windows won't delete a file that is open: with the page (or a virus scanner) reading it just then, a short
+    stayed posted, and a recipe or a video there."""
+    if what == "posted":
+        R.set_posted("s")
+        f, run = R.posted_file("s"), lambda: R.not_posted("s")
+    elif what == "upload text":
+        U.save_text("s", {"title": "Mine"})
+        f, run = R.short_dir("s") / "upload.json", lambda: U.save_text("s", {"again": True})
+    elif what == "recipe":
+        f, run = ROOT / "recipes" / "spare.yaml", lambda: PR.delete("recipe", "spare")
+        f.write_text("kills_min: 2\n", encoding="utf-8")
+    else:
+        f, run = R.video("s"), lambda: D.delete_video("s")
+        f.write_bytes(b"video")
+        cut("s", [("here_1000", 7, 13)])
+    reader = open(f, "rb")
+    if os.name != "nt":
+        unlink = Path.unlink
+
+        def as_windows(self, missing_ok=False):
+            if self == f and not reader.closed:
+                raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+            unlink(self, missing_ok=missing_ok)
+        monkeypatch.setattr(Path, "unlink", as_windows)
+    threading.Timer(0.3, reader.close).start()
+    run()
+    assert reader.closed and not f.exists()

@@ -45,7 +45,8 @@ from . import review as RV
 from . import shorts as R
 from . import upload as UP
 from .serving import Refused
-from .util import ROOT, SHORTS, WORK, Stopped, atomic_write_json, finishing, fmt_duration, log, read_made, replace_file, working
+from .util import (ROOT, SHORTS, WORK, Stopped, atomic_write_json, delete_file, finishing, fmt_duration, log, read_made,
+                   replace_file, working)
 
 CLIENT_JSON = ROOT / "google-client.json"
 TOKEN_FILE = ROOT / "google-token.dat"
@@ -317,7 +318,7 @@ def _save_record(name: str, rec: dict):
     if rec:
         atomic_write_json(f, rec)
     else:
-        f.unlink(missing_ok=True)
+        delete_file(f)
 
 
 def _all_records() -> dict[str, dict]:
@@ -538,8 +539,8 @@ class Account:
 
     def _forget(self):
         self.access, self.until = "", 0.0
-        TOKEN_FILE.unlink(missing_ok=True)
-        SESSIONS.unlink(missing_ok=True)
+        delete_file(TOKEN_FILE)
+        delete_file(SESSIONS)
 
     @staticmethod
     def _revoke(token: str) -> bool:
@@ -909,7 +910,7 @@ def _keep_session(what: str, session: dict):
 def _forget_session(what: str):
     left = _kept(SESSIONS)
     if left.pop(what, None) is not None:
-        _keep(SESSIONS, left) if left else SESSIONS.unlink(missing_ok=True)
+        _keep(SESSIONS, left) if left else delete_file(SESSIONS)
 
 
 def page(ok: bool, text: str) -> bytes:

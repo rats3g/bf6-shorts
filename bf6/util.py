@@ -142,6 +142,18 @@ def replace_file(src: Path, dst: Path, wait: float = 3.0):
             time.sleep(0.05)
 
 
+def delete_file(path: Path, wait: float = 3.0):
+    """Deletes a file, if it's there, trying for a moment: Windows refuses here too while it is open (replace_file)."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return path.unlink(missing_ok=True)
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.05)
+
+
 def part_file(path: Path) -> Path:
     """What a program writes that is `path` once it's done. Each time another name: ffmpeg goes on when the tool was
     stopped dead (or `build` runs next to the home page), and two of them in one file leave a damaged one."""

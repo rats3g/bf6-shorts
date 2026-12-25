@@ -20,8 +20,8 @@ from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .recycle import NoBin, recycle
-from .util import (CMD, RECIPES, SHORTS, STYLES, WORK, atomic_write_text, log, parse_dt, parse_end, parse_since, read_csv,
-                   read_ids, read_made, replace_file, text_of, write_csv)
+from .util import (CMD, RECIPES, SHORTS, STYLES, WORK, atomic_write_text, delete_file, log, parse_dt, parse_end, parse_since,
+                   read_csv, read_ids, read_made, replace_file, text_of, write_csv)
 
 # audio: "" = config default; text: shown at the start of the cut, in place of its title card.
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
@@ -888,7 +888,7 @@ def set_posted(name: str, day: str = "", link: str = "") -> dict:
 
 def not_posted(name: str):
     """Takes the mark back."""
-    posted_file(name).unlink(missing_ok=True)
+    delete_file(posted_file(name))
 
 
 def _inputs(name: str) -> list[Path]:

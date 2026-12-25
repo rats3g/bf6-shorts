@@ -22,7 +22,7 @@ from . import shorts as R
 from . import weapons as W
 from .inventory import load_clips
 from .moments import NOT_KILLS, run_moments, with_streaks
-from .util import (ICONS, RECIPES, ROOT, SHORTS, WORK, atomic_write_json, atomic_write_text, imread, load_config,
+from .util import (ICONS, RECIPES, ROOT, SHORTS, WORK, atomic_write_json, atomic_write_text, delete_file, imread, load_config,
                    locked, log, read_csv, read_json, read_made)
 
 LAST = WORK / "weapon_rename.json"      # the last rename, for undo
@@ -262,7 +262,7 @@ def last() -> dict | None:
 
 def forget():
     """After going back to a backup: there is nothing to undo any more."""
-    LAST.unlink(missing_ok=True)
+    delete_file(LAST)
 
 
 def _icons_back(u: dict):

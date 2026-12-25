@@ -40,7 +40,7 @@ from . import weapons as W
 from .inventory import load_clips, save_clips
 from .moments import NOT_KILLS, run_moments
 from .util import (AUTOMATIONS_JSON, CLIPS_JSON, CONFIG, DEATHS_CSV, ICONS, KILLS_CSV, RECIPES, ROOT, SHORTS, STARS_TXT, STYLES, WORK,
-                   atomic_write_bytes, load_config, locked, log, read_csv, read_json, replace_file)
+                   atomic_write_bytes, delete_file, load_config, locked, log, read_csv, read_json, replace_file)
 
 KEEP = 10
 INFO = "backup.json"
@@ -236,7 +236,7 @@ def _restore_icons(then: dict[str, bytes]):
         if p.name in then and then[p.name] == data:
             continue
         if data in known:
-            p.unlink()
+            delete_file(p)
         elif p.name in then:
             name, k = W.icon_name(p.stem)
             while (dst := W.free_icon(name, k)).name in then:
@@ -279,7 +279,7 @@ def restore(name: str) -> dict:
     for s in shorts:
         for n in SHORT_HAND:
             if f"shorts/{s}/{n}" not in then["files"]:
-                (SHORTS / s / n).unlink(missing_ok=True)
+                delete_file(SHORTS / s / n)
     run_moments(load_config())
     log(f"Went back to the backup of {got['made'][:16].replace('T', ' ')}"
         + (f"; how it was before is in work/{undo}" if undo else ""))

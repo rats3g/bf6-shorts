@@ -206,7 +206,7 @@ Windows paths and Edge above and below:
   shipped file name. NTFS name tunneling: a file created with the short name of one deleted
   in the last ~15 s gets that file's long name.
 - Windows can't replace, rename or delete a file that anything has open. Save with `util.atomic_write_*` or
-  `util.replace_file` (they wait a moment), and don't hold a file open while waiting for a browser
+  `util.replace_file`, delete with `util.delete_file` (they wait a moment), and don't hold a file open while waiting for a browser
   (`home.Handler._file` opens it for each piece).
 - What ffmpeg writes goes to a `util.making` file (`part_file`: another name each time), never to a fixed temporary name:
   it goes on by itself when the tool is stopped dead, and the next build would write to the same file.

@@ -29,7 +29,8 @@ from . import shorts as R
 from .inventory import load_clips
 from .looks import FONTS
 from .moments import LABELS, NOT_KILLS, with_streaks
-from .util import ROOT, WORK, atomic_write_json, find_tool, log, making, parse_dt, part_file, read_json, replace_file, run
+from .util import (ROOT, WORK, atomic_write_json, delete_file, find_tool, log, making, parse_dt, part_file, read_json, replace_file,
+                   run)
 
 TITLE_MAX = 100          # YouTube's limits
 DESCRIPTION_MAX = 5000
@@ -567,7 +568,7 @@ def save_text(name: str, data: dict) -> dict:
     if own:
         atomic_write_json(f, own)
     else:
-        f.unlink(missing_ok=True)
+        delete_file(f)
     return own
 
 

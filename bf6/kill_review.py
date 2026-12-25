@@ -19,7 +19,7 @@ from . import weapon_text as WT
 from . import weapons as W
 from .inventory import load_clips
 from .moments import FIELDS as MOMENT_FIELDS, NOT_KILLS, build as build_moments
-from .util import MOMENTS_CSV, ROOT, imread, locked, low_confidence, read_made, write_csv
+from .util import MOMENTS_CSV, ROOT, delete_file, imread, locked, low_confidence, read_made, write_csv
 
 
 class State:
@@ -202,7 +202,7 @@ def decide(st: State, key: str, weapon: str | None, not_a_kill: bool) -> dict:
     old_icon = st.added_icon.pop(key, None)
     if old_icon is not None and old_icon.exists():
         old_bytes = old_icon.read_bytes()
-        old_icon.unlink()
+        delete_file(old_icon)
         st.templates = W.load_templates()
     reverted = unname(st.auto.pop(key, []))
     restored = put_back(st.texts.pop(key, {}))
@@ -290,7 +290,7 @@ def undo(st: State, key: str) -> dict:
     # Icons first: if Windows refuses (a file in use), nothing has changed yet.
     icon, data = u["icon"] or (None, None)
     if icon is not None and icon.exists() and icon.read_bytes() == data:
-        icon.unlink()
+        delete_file(icon)
     old_icon = W.restore_icon(*u["old_icon"]) if u["old_icon"] else None
     if u["icon"] or u["old_icon"]:
         st.templates = W.load_templates()

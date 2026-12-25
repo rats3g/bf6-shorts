@@ -19,7 +19,7 @@ import yaml
 from . import looks as L
 from . import shorts as R
 from .shorts import FLOW, merged
-from .util import RECIPES, ROOT, SHORTS, STYLES, atomic_write_text, parse_dt
+from .util import RECIPES, ROOT, SHORTS, STYLES, atomic_write_text, delete_file, parse_dt
 
 KINDS = {"recipe": RECIPES, "style": STYLES}
 
@@ -744,5 +744,5 @@ def delete(kind: str, name: str) -> dict:
             raise Invalid(f"Style {p.stem!r} is used by {' and '.join(x for x in parts if x)}: pick another style there first")
     elif by := auto.users("recipe", p.stem):
         raise Invalid(f"Recipe {p.stem!r} is used by the automation{'s' if len(by) > 1 else ''} {', '.join(by)}: pick another recipe there first")
-    p.unlink()
+    delete_file(p)
     return {"ok": True, "name": p.stem}
