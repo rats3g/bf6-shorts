@@ -1461,6 +1461,8 @@ class Handler(Replies):
                 got["busy"] = JOBS.running()
                 got["backups"] = [{k: v for k, v in b.items() if k != "content"} for b in BK.listing()]
                 return self._json(got)
+            if rest == "/api/busy":
+                return self._json({"busy": JOBS.running()})
             if rest == "/api/recordings":
                 try:
                     got = RC.listing()

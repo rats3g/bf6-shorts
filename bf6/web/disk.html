@@ -169,8 +169,16 @@ function showError(msg) {
 async function load() {
   loadRecordings();
   try { U = await send('api/usage'); } catch (e) { return showError(e.message); }
+  if (U.busy) { clearTimeout(whenDone.t); whenDone.t = setTimeout(whenDone, 2000); }
   if (U.problem) { showError(U.problem); document.getElementById('total').textContent = 'Not measured'; return renderBackups(); }
   render();
+}
+
+// Nothing can be cleaned up or gone back to while analysis or a build runs. Only that is asked again until it has
+// finished: measuring everything takes time that they need.
+async function whenDone() {
+  const busy = await send('api/busy').then(r => r.busy, () => true);
+  if (busy) whenDone.t = setTimeout(whenDone, 2000); else load();
 }
 
 function render() {

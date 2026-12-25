@@ -1628,6 +1628,25 @@ def test_the_count_of_moments_is_of_what_is_picked_now(page: Page, make_home):
     expect(page.locator("#nmatch")).to_have_text("3 moments match")
 
 
+def test_disk_use_opened_during_the_analysis_goes_on_after_it(page: Page, make_home):
+    """Its buttons stayed grey until the page was loaded again."""
+    home, left = make_home(), [1, 1, 1]
+    wait_until(lambda: not json.load(urllib.request.urlopen(home.url + "disk/api/usage"))["busy"], 60, "the analysis on start")
+
+    def still_busy(route):
+        got = route.fetch().json()
+        route.fulfill(json={**got, "busy": bool(left and left.pop())})
+    for what in ("usage", "recordings", "busy"):
+        page.route(f"**/disk/api/{what}", still_busy)
+    page.goto(home.url + "disk/")
+    go_back = page.get_by_role("button", name="Go back to this…")
+    expect(go_back).to_be_disabled()
+    expect(page.locator("#cleansub")).to_have_text("Wait until analysis and builds have finished.")
+    expect(go_back).to_be_enabled(timeout=15000)
+    expect(page.locator("#cleansub")).not_to_contain_text("Wait")
+    expect(page.locator("#rpicked")).not_to_contain_text("Wait")
+
+
 def test_buttons_say_when_the_tool_is_closed(page: Page, make_home):
     """Delete and Rename stayed grey, with no word about why."""
     home = make_home()
