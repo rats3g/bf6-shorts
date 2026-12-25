@@ -1628,6 +1628,42 @@ def test_the_count_of_moments_is_of_what_is_picked_now(page: Page, make_home):
     expect(page.locator("#nmatch")).to_have_text("3 moments match")
 
 
+SLOW_ANSWERS = """([part, ms]) => { const ask = window.fetch; window.fetch = async (u, o) => {
+    const r = await ask(u, o);
+    if (String(u).includes(part)) await new Promise(go => setTimeout(go, ms));
+    return r; } }"""
+
+
+def test_a_slow_answer_leaves_the_dialog_of_another_short_open(page: Page, make_home):
+    """Esc while one is being deleted, then Delete on another: the end of the first closed the second's question,
+    and what went wrong with the first was said about the second."""
+    home = make_home()
+    for name in ("one", "two"):
+        post(home, "api/new", {"name": name, "recipe": "all"})
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(3)
+    page.evaluate(SLOW_ANSWERS, ["-short", 700])
+    card = lambda name: page.locator(".short").filter(has=page.locator(".n", has_text=re.compile(f"^{name}$")))  # noqa: E731
+    card("one").get_by_role("button", name="Delete").click()
+    page.click("#del-go")
+    page.keyboard.press("Escape")
+    card("two").get_by_role("button", name="Delete").click()
+    expect(page.locator("#sstat")).to_contain_text("Deleted one")
+    expect(page.locator("#del-t")).to_have_text("Delete “two”?")
+    expect(page.locator("#deldlg")).to_be_visible()
+    page.keyboard.press("Escape")
+
+    card("two").get_by_role("button", name="Rename").click()
+    page.fill("#ren-name", "demo")
+    page.click("#ren-go")
+    page.keyboard.press("Escape")
+    card("demo").get_by_role("button", name="Rename").click()
+    expect(page.locator("#sstat")).to_contain_text("two: ")
+    expect(page.locator("#sstat")).to_contain_text("already")
+    expect(page.locator("#ren-t")).to_have_text("Rename “demo”")
+    expect(page.locator("#ren-err")).to_be_hidden()
+
+
 def test_disk_use_opened_during_the_analysis_goes_on_after_it(page: Page, make_home):
     """Its buttons stayed grey until the page was loaded again."""
     home, left = make_home(), [1, 1, 1]
@@ -1645,6 +1681,18 @@ def test_disk_use_opened_during_the_analysis_goes_on_after_it(page: Page, make_h
     expect(go_back).to_be_enabled(timeout=15000)
     expect(page.locator("#cleansub")).not_to_contain_text("Wait")
     expect(page.locator("#rpicked")).not_to_contain_text("Wait")
+
+
+def test_going_back_to_a_backup_leaves_another_question_open(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url + "disk/")
+    page.evaluate(SLOW_ANSWERS, ["api/restore", 700])
+    page.get_by_role("button", name="Go back to this…").click()
+    page.click("#mgo")
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Go back to this…").click()
+    expect(page.locator("#done")).to_contain_text("Went back to Today")
+    expect(page.locator("#modal")).to_be_visible()
 
 
 def test_buttons_say_when_the_tool_is_closed(page: Page, make_home):

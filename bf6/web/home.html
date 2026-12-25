@@ -878,13 +878,19 @@ function askDelete(el) {
   $('deldlg').classList.add('on');
   $('del-go').focus();
 }
+// The answer to a dialog can take a while (a big video to the Recycle Bin), and Esc closes it meanwhile: another
+// short's may be open by then. `here`: it's still the one that asked.
+function dialogFailed(id, here, name, why) {
+  if (!here) { $('sstat').hidden = false; $('sstat').textContent = `${name}: ${why}`; return; }
+  $(id + '-err').hidden = false; $(id + '-err').textContent = why; $(id + '-go').disabled = false;
+}
 function closeDelete() { $('deldlg').classList.remove('on'); deleting = null; }
 async function deleteShort() {
   const name = deleting;
   $('del-go').disabled = true;
   const {ok, res} = await postJSON('/api/delete-short', {short: name});
-  if (!ok) { $('del-err').hidden = false; $('del-err').textContent = res.error || 'Could not delete it'; $('del-go').disabled = false; return; }
-  closeDelete();
+  if (!ok) return dialogFailed('del', deleting === name, name, res.error || 'Could not delete it');
+  if (deleting === name) closeDelete();
   $('sstat').hidden = false;
   $('sstat').textContent = `Deleted ${res.name} (in ${res.where})`;
   await loadLibrary();
@@ -916,8 +922,8 @@ async function savePosted() {
   const name = posting, was = L.shorts.find(s => s.name === name).posted;
   $('post-go').disabled = true;
   const {ok, res} = await postJSON('/api/posted', {short: name, date: $('post-date').value, link: $('post-link').value});
-  if (!ok) { $('post-err').hidden = false; $('post-err').textContent = res.error || 'Could not save it'; $('post-go').disabled = false; return; }
-  closePosted();
+  if (!ok) return dialogFailed('post', posting === name, name, res.error || 'Could not save it');
+  if (posting === name) closePosted();
   await loadLibrary();
   $('sstat').hidden = !!was;
   if (was) return;
@@ -927,7 +933,7 @@ async function savePosted() {
 async function takeBack(name) {
   const {ok, res} = await postJSON('/api/posted', {short: name, posted: false});
   if (!ok) { alert(res.error || 'Could not take it back'); return; }
-  closePosted();
+  if (posting === name) closePosted();
   await loadLibrary();
   $('sstat').hidden = false;
   $('sstat').textContent = `${name} is back in To do`;
@@ -950,13 +956,13 @@ async function renameShort() {
   $('ren-go').disabled = true;
   const v = $('mvideo'); v.removeAttribute('src'); v.load();   // Windows can't rename a folder with an open file
   const {ok, res} = await postJSON('/api/rename-short', {short: old, name});
-  if (!ok) { $('ren-err').hidden = false; $('ren-err').textContent = res.error || 'Could not rename it'; $('ren-go').disabled = false; return; }
+  if (!ok) return dialogFailed('ren', renaming === old, old, res.error || 'Could not rename it');
   for (const k of ['bf6-sort:', 'bf6-filter:']) {   // the review page's Sort and filters go along
     const was = localStorage.getItem(k + shortUrl(old));
     localStorage.removeItem(k + shortUrl(old));
     if (was === null) localStorage.removeItem(k + shortUrl(res.name)); else localStorage.setItem(k + shortUrl(res.name), was);
   }
-  closeRename();
+  if (renaming === old) closeRename();
   $('sstat').hidden = false;
   $('sstat').textContent = `Renamed ${old} to ${res.name}`;
   await loadLibrary();

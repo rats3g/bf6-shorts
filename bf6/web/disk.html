@@ -369,13 +369,15 @@ function closePlayer() {
   document.getElementById('player').classList.remove('on');
 }
 
+let asking = 0;      // the question that is open: Esc closes one that is being answered, and another may be open by the end
 function modal(title, html, go, label) {
+  const mine = ++asking, done = () => { if (mine === asking) closeModal(); };
   document.getElementById('mt').textContent = title;
   document.getElementById('mp').innerHTML = html;
   const b = document.getElementById('mgo');
   b.textContent = label;
   b.disabled = false;
-  b.onclick = async () => { b.disabled = true; try { await go(); closeModal(); } catch (e) { closeModal(); showError(e.message); } load(); };
+  b.onclick = async () => { b.disabled = true; try { await go(); done(); } catch (e) { done(); showError(e.message); } load(); };
   document.getElementById('modal').classList.add('on');
 }
 function closeModal() { document.getElementById('modal').classList.remove('on'); }

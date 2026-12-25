@@ -53,6 +53,20 @@ def test_a_double_click_takes_out_one_weapon(page: Page, presets):
     expect(left).to_have_count(2)
 
 
+def test_the_last_one_picked_is_shown_when_the_one_before_answers_later(page: Page, presets):
+    presets.open("#recipe=all")
+    page.evaluate("""() => { const ask = window.fetch; window.fetch = async (u, o) => {
+        const r = await ask(u, o);
+        if (String(u).endsWith('name=multi-kills')) await new Promise(go => setTimeout(go, 500));
+        return r; } }""")
+    page.locator("#lrecipes a[data-name=multi-kills]").click()
+    page.locator("#lrecipes a[data-name=marauders]").click()
+    expect(page.locator("#ename")).to_have_value("marauders")
+    page.fill("#edesc", "typed")
+    page.wait_for_timeout(700)
+    assert (page.locator("#ename").input_value(), page.locator("#edesc").input_value()) == ("marauders", "typed")
+
+
 @pytest.mark.parametrize("slow", ["**/api/save", "**/api/list", "**/api/item*"])
 def test_what_is_typed_while_it_saves_stays(page: Page, presets, slow):
     presets.open("#recipe=multi-kills")
