@@ -778,16 +778,17 @@ function writeHash() {
   const h = tab === 'l' ? '#cut' + (sel !== null ? '/' + sel : '') + (side === 's' ? '/style' : '') : (tab === 'v' ? '#video' + (S && showsDraft() ? '/draft' : '') : '');
   if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
 }
-function readHash() {
-  const h = location.hash.match(/^#cut(?:\/(\d+))?(\/style)?$/);
+function readHash(hash = location.hash) {
+  const h = hash.match(/^#cut(?:\/(\d+))?(\/style)?$/);
   if (h) { side = h[2] ? 's' : 'c'; renderSide(); sel = h[1] !== undefined && S.cutlist[+h[1]] ? +h[1] : null; show('l'); }
   else {
-    const v = location.hash.match(/^#video(\/draft)?$/);
+    const v = hash.match(/^#video(\/draft)?$/);
     if (v) { vpick = v[1] ? 'draft' : 'built'; renderVideo(); }
     show(v && (S.video || S.draft.made) ? 'v' : 'c');
   }
 }
-window.addEventListener('hashchange', () => { if (S && !deleted) { readHash(); renderCut(); } });
+// By the event's own address: the page may have drawn itself again since, and then writeHash has put the old one back.
+window.addEventListener('hashchange', e => { if (S && !deleted) { readHash(new URL(e.newURL).hash); renderCut(); } });
 
 // ------------------------------------------------------------ candidates
 function renderSort() {

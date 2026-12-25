@@ -51,6 +51,19 @@ def open_cut(page: Page, review, i: int):
                            timeout=15000)
 
 
+def test_an_address_opened_while_the_page_draws_itself_again(page: Page, review):
+    """Back, or a link to a cut, just as the page has new data: it went on showing what it did."""
+    accept_all(review)
+    page.goto(review.url)
+    expect(page.locator("#nl")).to_have_text("(3)")
+    page.evaluate("() => { location.hash = '#cut/1'; renderCut(); }")      # the browser tells the page of the address a moment later
+    expect(page.locator("#ev")).to_be_visible()
+    expect(page).to_have_url(re.compile("#cut/1$"))
+    page.evaluate("() => { location.hash = '#cut/2'; renderCut(); }")
+    expect(page.locator(".item").nth(2)).to_have_class(re.compile(r"\bsel\b"))
+    expect(page).to_have_url(re.compile("#cut/2$"))
+
+
 def test_candidates_accept_and_skip(page: Page, review):
     page.goto(review.url)
     expect(page.locator("#title")).to_have_text("Short: demo")
