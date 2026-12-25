@@ -572,8 +572,12 @@ several views at once in a highlight clip was turned down.
 **Not checked:** four real recordings of one game; whether all four feeds show the same lines when the squad is far apart (the voice chat in the recordings could help then); how Resolve takes
 clips that are switched off. A live multicam clip can't be counted on to come through a timeline file: guides say it arrives flattened or not at all. Forum posts say that Resolve can
 make one of a timeline (*Convert timeline to multicam clip*), not what happens to its cuts. Hence two timelines.
-**First:** the owner's four recordings of that game, and its finished timeline exported from Resolve. That edit is the measure: how often does the first cut show the view that the owner
-picked, and how much of what it leaves out did the owner leave out? Without them the rules of step 3 are a guess. Then a small timeline to open in Resolve, as `dev/resolve_test.py` makes.
+**First, before building:** try it on that game, on the owner's PC: the owner still has the original recordings (2026-12-25). Line them up, make the first cut, and compare it with the owner's own edit: how
+often does it show the view that the owner picked, and how much of what it leaves out did the owner leave out? Without that the rules of step 3 are a guess. The owner's edit is in the timeline exported from Resolve or,
+without the project, in the finished video: compare its frames with the four recordings in line. Then a small timeline with four tracks to open in Resolve, as `dev/resolve_test.py` makes.
+**How the throwaway reader read everybody's lines:** average a line over the time it stands there: the text stays, the background goes. Read all names of a recording as one picture: 6 s for 2 minutes
+instead of 25, just as good. A game has few players, seen many times: the reading seen most is the name. To line up: every pair of lines with the same two names (80% alike) gives a
+difference in time, and the difference that most pairs agree on is the right one.
 **Where:** a new `bf6/squad.py` (the game, lining up, the first cut) with a page of its own, `detect.py` (`player_name` per recording; downs apart from kills, by the icon in the line), a feed reader that keeps
 everybody's lines (a throwaway one was good enough to line up, but found only 129 of 175 of the owner's kills), `export.py` (`timeline_xml` with several video tracks), `recordings.Facts` (a game being edited
 keeps its recordings). **Size** L. **Complexity** high. **Risk** low for what exists, medium for the first cut being one you'd rather start over. **Value** high for each such video.
