@@ -1513,7 +1513,7 @@ def test_a_double_click_opens_one_folder(page: Page, first_start):
     expect(page.locator("#pk-list button")).to_have_text(["Battlefield 6", "Clips", "Holiday"])
     double_click(page.locator("#pk-list button").nth(1), lambda: expect(page.locator("#pk-list button")).to_have_text(["2025", "2026"]))
     page.wait_for_timeout(300)
-    expect(page.locator("#pk-path")).to_have_value(str(first_start.videos / "Clips"))
+    expect(page.locator("#pk-path")).to_have_value((first_start.videos / "Clips").as_posix())
 
 
 def test_the_form_goes_when_config_yaml_is_filled_in_by_hand(page: Page, first_start):
