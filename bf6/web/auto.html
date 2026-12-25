@@ -170,7 +170,7 @@ function take(res) {
   $('list').innerHTML = L.automations.map((a, i) => `<li class="${cur && cur.id === a.id ? 'on' : ''} ${a.on ? '' : 'off'}" data-id="${a.id}">
     <a href="#${a.id}" ${cur && cur.id === a.id ? 'aria-current="true"' : ''}>${esc(a.name)}<span class="sub">${a.problem ? '<span class="warn">Can’t run</span>'
       : (a.on ? '' : 'Off · ') + esc(a.recipe) + ', ' + amount(a)}</span></a>
-    ${n > 1 ? `<span class="mv"><button onclick="move('${a.id}', true)" ${i ? '' : 'disabled'} title="Run earlier" aria-label="Move ${esc(a.name)} up">&#9650;</button><button onclick="move('${a.id}', false)" ${i < n - 1 ? '' : 'disabled'} title="Run later" aria-label="Move ${esc(a.name)} down">&#9660;</button></span>` : ''}</li>`).join('');
+    ${n > 1 ? `<span class="mv"><button data-once onclick="move('${a.id}', true)" ${i ? '' : 'disabled'} title="Run earlier" aria-label="Move ${esc(a.name)} up">&#9650;</button><button data-once onclick="move('${a.id}', false)" ${i < n - 1 ? '' : 'disabled'} title="Run later" aria-label="Move ${esc(a.name)} down">&#9660;</button></span>` : ''}</li>`).join('');
 }
 async function move(id, up) {
   const {ok, res} = await postJSON('api/move', {id, up});

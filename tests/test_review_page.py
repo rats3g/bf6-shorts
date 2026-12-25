@@ -20,7 +20,7 @@ import yaml
 from playwright.sync_api import Page, expect
 
 from bf6 import audio as A
-from conftest import REPO, wait_until
+from conftest import REPO, double_click, wait_until
 from dev.synthetic import CLIPS, ffmpeg, make_clip
 
 pytestmark = pytest.mark.browser
@@ -1683,6 +1683,31 @@ def test_double_clicking_accept_adds_the_moment_once(page: Page, review):
     assert [r["moment_id"] for r in cutlist(review)] == [first]
     api(review, "api/accept", {"id": first})                              # or another tab, still showing it
     assert [r["moment_id"] for r in cutlist(review)] == [first]
+
+
+def test_a_double_click_does_not_count_for_the_cut_or_moment_that_takes_its_place(page: Page, review):
+    first, second = [m["id"] for m in api(review, "api/state")["candidates"]][:2]
+    page.goto(review.url)
+    double_click(page.locator(".card .accept").first, lambda: expect(page.locator("#nl")).to_have_text("(1)"))
+    page.wait_for_timeout(300)
+    assert [r["moment_id"] for r in cutlist(review)] == [first]
+    double_click(page.locator(".card .skip").first, lambda: expect(page.locator("#toastt")).to_contain_text("Skipped"))
+    page.wait_for_timeout(300)
+    assert api(review, "api/state")["skipped"] == 1
+
+    api(review, "api/unskip", {"id": second})
+    items = accept_all(review)
+    page.goto(review.url + "#cut/0")
+    page.reload()
+    expect(page.locator(".item")).to_have_count(3)
+    double_click(page.get_by_role("button", name="Remove", exact=True).first, lambda: expect(page.locator("#toastt")).to_contain_text("Removed"))
+    page.wait_for_timeout(300)
+    assert [r["moment_id"] for r in cutlist(review)] == [c["moment_id"] for c in items[1:]]
+    page.keyboard.press("u")
+    expect(page.locator(".item")).to_have_count(3)
+    double_click(page.locator("[title='Move up']").nth(2), lambda: expect(page.locator("[title='Move up']").nth(2)).to_be_visible())
+    page.wait_for_timeout(300)
+    assert [r["moment_id"] for r in cutlist(review)] == [items[i]["moment_id"] for i in (0, 2, 1)]
 
 
 def test_browser_shortcuts_do_not_change_the_cut(page: Page, review):

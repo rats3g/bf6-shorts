@@ -487,9 +487,9 @@
     <div class="pact" onmousedown="event.preventDefault()">
       <button class="b" id="pprev" onclick="step(-1)">Previous<span class="kbd">&larr;</span></button>
       <span class="grow"></span>
-      <button class="b accept" id="pacc" onclick="decide('a')">Accept<span class="kbd">A</span></button>
-      <button class="b accept" id="pstreak" onclick="decide('streak')" title="Accept this streak's moments, each as its own cut">Accept streak</button>
-      <button class="b skip" id="pskip" onclick="decide('s')">Skip<span class="kbd">S</span></button>
+      <button class="b accept" id="pacc" data-once onclick="decide('a')">Accept<span class="kbd">A</span></button>
+      <button class="b accept" id="pstreak" data-once onclick="decide('streak')" title="Accept this streak's moments, each as its own cut">Accept streak</button>
+      <button class="b skip" id="pskip" data-once onclick="decide('s')">Skip<span class="kbd">S</span></button>
       <button class="b" id="pstar" onclick="star(pid)" title="Keep it for later: the star shows in every short"><i>&#9734;</i> Star<span class="kbd">F</span></button>
       <span class="grow"></span>
       <button class="b" id="pnext" onclick="step(1)">Next<span class="kbd">&rarr; / N</span></button>
@@ -891,18 +891,18 @@ function renderGrid() {
         ${m.used_in.length ? `<div class="usedin" title="${esc(usedTip(m))}">&#9679; ${usedIn(m)}</div>` : ''}
       </div>
       <div class="actions">
-        <button class="b accept" onclick="accept('${m.id}')">Accept</button>
+        <button class="b accept" data-once onclick="accept('${m.id}')">Accept</button>
         ${m.whole_streak ? `<div class="split" onclick="event.stopPropagation()">
-          <button class="b accept" onclick="acceptStreak('${m.streak_id}', false)"
+          <button class="b accept" data-once onclick="acceptStreak('${m.streak_id}', false)"
                   title="Accept this streak's moments, each as its own cut">Accept streak</button>
           <button class="b accept caret" onclick="this.parentElement.classList.toggle('open')" title="More ways to accept the streak"
                   aria-label="More ways to accept the streak">&#9662;</button>
           <div class="menu">
-            <button onclick="acceptStreak('${m.streak_id}', false)">Each moment<small>One cut per moment, without the time between them</small></button>
-            <button onclick="acceptStreak('${m.streak_id}', true)">As one cut<small>First kill to last, ${S.recipe.leave_out_quiet ? 'without the quiet parts' : 'quiet parts included'}</small></button>
+            <button data-once onclick="acceptStreak('${m.streak_id}', false)">Each moment<small>One cut per moment, without the time between them</small></button>
+            <button data-once onclick="acceptStreak('${m.streak_id}', true)">As one cut<small>First kill to last, ${S.recipe.leave_out_quiet ? 'without the quiet parts' : 'quiet parts included'}</small></button>
           </div>
         </div>` : ''}
-        <button class="b skip" onclick="skip('${m.id}')">Skip</button>
+        <button class="b skip" data-once onclick="skip('${m.id}')">Skip</button>
       </div>
     </div>`).join('');
   if (kf >= 0) focusCard(kf);   // the same place: after an accept or skip, the next card
@@ -1143,13 +1143,13 @@ function renderCut() {
         <div class="sub tabnum" style="color:var(--muted);font-size:12px">${cutLine(c)}</div>
         ${(c.tracks || []).length > 1 ? `<div style="color:var(--muted);font-size:12px">Audio: ${esc(audioSummary(c))}</div>` : ''}
         <div class="row" onclick="event.stopPropagation()">
-          <button class="b small" onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up">&#9650;</button>
-          <button class="b small" onclick="move(${i},1)" ${i === S.cutlist.length - 1 ? 'disabled' : ''} title="Move down">&#9660;</button>
+          <button class="b small" data-once onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up">&#9650;</button>
+          <button class="b small" data-once onclick="move(${i},1)" ${i === S.cutlist.length - 1 ? 'disabled' : ''} title="Move down">&#9660;</button>
           <select onchange="setTr(${i}, this.value, this.nextElementSibling.value)" title="Transition into this cut">${t.html}</select>
           <input type="number" step="0.1" min="0" placeholder="s" value="${t.dur}" ${t.timed ? '' : 'disabled'}
                  title="${t.timed ? 'Transition duration (s)' : 'Pick a transition to set its length'}"
                  onchange="setTr(${i}, this.previousElementSibling.value, this.value)">
-          <button class="b small" onclick="removeCut(${i})" title="Remove from cut list">Remove</button>
+          <button class="b small" data-once onclick="removeCut(${i})" title="Remove from cut list">Remove</button>
         </div>
         ${c.missing ? '' : `<input type="text" class="ctext ${c.text ? 'on' : ''}" maxlength="100" value="${esc(c.text)}" autocomplete="off"
                placeholder="${own && own.data.title_cards.enabled && !goesOn(i) ? 'Your own text, not the title card' : 'Your own text'}" aria-label="Text on cut ${i + 1}"

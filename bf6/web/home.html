@@ -1086,7 +1086,7 @@ function addWeapon() {
 function dropWeapon(i) { picked.splice(i, 1); renderPicked(); formChanged(); }
 function renderPicked() {
   $('nchips').innerHTML = picked.map((w, i) =>
-    `<span class="wchip">${esc(w)}<button type="button" onclick="dropWeapon(${i})" title="Remove" aria-label="Remove ${esc(w)}">&times;</button></span>`).join(' ');
+    `<span class="wchip">${esc(w)}<button type="button" data-once onclick="dropWeapon(${i})" title="Remove" aria-label="Remove ${esc(w)}">&times;</button></span>`).join(' ');
 }
 function formData() {
   const to = $('nto').value, wm = $('nweapons').value;

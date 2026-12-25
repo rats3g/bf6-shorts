@@ -7,6 +7,8 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
+from conftest import double_click
+
 pytestmark = pytest.mark.browser
 
 
@@ -38,6 +40,17 @@ def late(page: Page, address: str):
         page.wait_for_timeout(300)
         route.fulfill(response=answer)
     page.route(address, slow)
+
+
+def test_a_double_click_takes_out_one_weapon(page: Page, presets):
+    presets.open("#recipe=multi-kills")
+    page.select_option("#r-wmode", "pick")
+    for w in ("AA", "BB", "CC"):
+        page.fill("#r-wpn", w)
+        page.press("#r-wpn", "Enter")
+    left = page.locator("#r-chips .wchip")
+    double_click(left.first.locator("button"), lambda: expect(left).to_have_count(2))
+    expect(left).to_have_count(2)
 
 
 @pytest.mark.parametrize("slow", ["**/api/save", "**/api/list", "**/api/item*"])
