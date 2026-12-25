@@ -24,11 +24,13 @@ import re
 import threading
 from pathlib import Path
 
+from . import kills as K
 from . import shorts as R
 from .inventory import load_clips
 from .looks import FONTS
 from .moments import LABELS, NOT_KILLS, with_streaks
-from .util import ROOT, WORK, atomic_write_json, find_tool, log, making, parse_dt, part_file, read_json, replace_file, run
+from .util import (ROOT, WORK, atomic_write_json, delete_file, find_tool, log, making, parse_dt, part_file, read_json, replace_file,
+                   run)
 
 TITLE_MAX = 100          # YouTube's limits
 DESCRIPTION_MAX = 5000
@@ -61,9 +63,12 @@ MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
 # ---------------------------------------------------------------- the cuts
-def _weapons(m: dict) -> list[str]:
+def _weapons(m: dict, only: set[str] | None = None) -> list[str]:
+    """The moment's weapons; `only`: those of them (as in kills.csv)."""
     out = []
     for w in str(m.get("weapons") or "").split(";"):
+        if only is not None and w.strip() not in only:
+            continue
         w = re.sub(r"[<>]", "", w).replace(",", " ").strip()     # YouTube refuses < >; a comma splits a tag
         if w.lower() not in NO_WEAPON and w not in out:
             out.append(w)
@@ -77,10 +82,11 @@ def _shows(row: dict, t: float) -> bool:
     return a - 0.01 <= t <= b + 0.01
 
 
-def _cuts(rows: list[dict], by_id: dict) -> tuple[list[dict], int]:
-    """The rows' moments that still exist (label, kills, kills in the trimmed cut, weapons,
-    when), and how many are missing. A split cut's parts are one: a moment and its kills count
-    once."""
+def _cuts(rows: list[dict], by_id: dict, weapon_of: dict | None = None) -> tuple[list[dict], int]:
+    """The rows' moments that still exist (kills, their times, weapons, when), and how many are missing.
+    A split cut's parts are one: a moment and its kills count once. A trimmed cut counts as what it still
+    shows: a triple without its last kill is a double, with the weapons of those two (`weapon_of`: kills.key
+    -> weapon). One that shows no kill at all keeps its moment's words; "shown" has the times that are in it."""
     out, missing = [], set()
     parts: dict[str, list[dict]] = {}
     for r in rows:
@@ -96,8 +102,12 @@ def _cuts(rows: list[dict], by_id: dict) -> tuple[list[dict], int]:
             when = parse_dt(m["recorded_at"]) if m.get("recorded_at") else None
         except ValueError:
             when = None
-        out.append({"rows": rs, "moment": m, "kills": int(m["kills"]), "streak": "moments" in m,
-                    "times": times, "shown": shown, "weapons": _weapons(m), "when": when})
+        trimmed = 0 < len(shown) < len(times)
+        used = {(weapon_of or {}).get(f"{m['clip']}@{t:.2f}", "") for t in shown} if trimmed else {""}
+        out.append({"rows": rs, "moment": m, "kills": len(shown) if trimmed else int(m["kills"]),
+                    "streak": "moments" in m and not (trimmed and len(shown) == 1),
+                    "times": shown if trimmed else times, "shown": shown, "when": when,
+                    "weapons": _weapons(m, None if "" in used else used)})       # "": not known, so all of them
     return out, len(missing)
 
 
@@ -278,10 +288,14 @@ def _tags(cuts: list[dict], weapons: list[str]) -> list[str]:
     return out
 
 
-def suggest(rows: list[dict], by_id: dict) -> dict:
+def _weapon_of() -> dict:
+    return {K.key(r): (r.get("weapon") or "").strip() for r in K.load()}
+
+
+def suggest(rows: list[dict], by_id: dict, weapon_of: dict | None = None) -> dict:
     """Title, description and tags for a short of these cuts (cut list rows: moment_id, in,
-    out) of these moments (moments.with_streaks)."""
-    cuts, missing = _cuts(rows, by_id)
+    out) of these moments (moments.with_streaks), with the weapon of each kill (kills.key)."""
+    cuts, missing = _cuts(rows, by_id, weapon_of)
     weapons = _ranked_weapons(cuts)
     total = sum(len(c["shown"]) for c in cuts)
     tags = _tags(cuts, weapons)
@@ -343,7 +357,7 @@ def thumbnail_source(name: str) -> dict | None:
     cuts, _ = _cuts(rows, with_streaks())
     if not cuts:
         return None
-    c = max(cuts, key=lambda c: (c["kills"], -cuts.index(c)))
+    c = max(cuts, key=lambda c: (int(c["moment"]["kills"]), -cuts.index(c)))
     last = (c["shown"] or c["times"])[-1]
     row = next((r for r in c["rows"] if _shows(r, last)), c["rows"][-1])      # of a split cut: the part with it
     span = next((s for s in spans if s["row"] is row), None)
@@ -547,14 +561,14 @@ def save_text(name: str, data: dict) -> dict:
     {"again": "title"}: only that one's."""
     own, again = {}, data.get("again")
     if not again or again in TEXTS:
-        suggested = suggest(_rows(name)[0], with_streaks())
+        suggested = suggest(_rows(name)[0], with_streaks(), _weapon_of())
         own = {**own_text(name), **{k: data[k] for k in TEXTS if isinstance(data.get(k), str)}}
         own = {k: v for k, v in own.items() if k != again and (k not in data or v != suggested[TEXTS[k]])}
     f = R.short_dir(name) / "upload.json"
     if own:
         atomic_write_json(f, own)
     else:
-        f.unlink(missing_ok=True)
+        delete_file(f)
     return own
 
 
@@ -570,7 +584,7 @@ def for_short(name: str) -> dict:
     """The review page's upload help: suggestions or what you made of them, and the thumbnail's
     address and source."""
     rows, from_video = _rows(name)
-    out = suggest(rows, with_streaks())
+    out = suggest(rows, with_streaks(), _weapon_of())
     out.update({TEXTS[k]: v for k, v in own_text(name).items()})
     return {**out, "from_video": from_video, **thumbnail_view(name), "thumbnail_name": f"{name}-thumbnail.jpg",
             "thumbnail_text": thumbnail_text(name), "fonts": FONTS,

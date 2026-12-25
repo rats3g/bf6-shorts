@@ -22,7 +22,7 @@ import yaml
 from playwright.sync_api import Page, expect
 
 from bf6.util import find_tool, write_csv
-from conftest import REPO, free_port, wait_until
+from conftest import REPO, double_click, free_port, wait_until
 from dev.synthetic import feed_clip, make_clip
 
 pytestmark = pytest.mark.browser
@@ -1503,6 +1503,19 @@ def test_a_path_pasted_into_the_picker_takes_the_place_of_the_one_there(page: Pa
     expect(page.locator("#pk-n")).to_have_text("")                      # that was of the folder before
 
 
+def test_a_double_click_opens_one_folder(page: Page, first_start):
+    for d in ("2026/December", "2026/November", "2025"):
+        (first_start.videos / "Clips" / d).mkdir(parents=True)
+    page.goto(first_start.url)
+    page.click("#st-add")
+    page.fill("#pk-path", str(first_start.videos))
+    page.press("#pk-path", "Enter")
+    expect(page.locator("#pk-list button")).to_have_text(["Battlefield 6", "Clips", "Holiday"])
+    double_click(page.locator("#pk-list button").nth(1), lambda: expect(page.locator("#pk-list button")).to_have_text(["2025", "2026"]))
+    page.wait_for_timeout(300)
+    expect(page.locator("#pk-path")).to_have_value((first_start.videos / "Clips").as_posix())
+
+
 def test_the_form_goes_when_config_yaml_is_filled_in_by_hand(page: Page, first_start):
     page.goto(first_start.url)
     expect(page.locator("#setup")).to_be_visible()
@@ -1613,6 +1626,73 @@ def test_the_count_of_moments_is_of_what_is_picked_now(page: Page, make_home):
     expect(page.locator("#nmatch")).to_have_text("2 moments match")
     page.select_option("#nrecipe", "all")
     expect(page.locator("#nmatch")).to_have_text("3 moments match")
+
+
+SLOW_ANSWERS = """([part, ms]) => { const ask = window.fetch; window.fetch = async (u, o) => {
+    const r = await ask(u, o);
+    if (String(u).includes(part)) await new Promise(go => setTimeout(go, ms));
+    return r; } }"""
+
+
+def test_a_slow_answer_leaves_the_dialog_of_another_short_open(page: Page, make_home):
+    """Esc while one is being deleted, then Delete on another: the end of the first closed the second's question,
+    and what went wrong with the first was said about the second."""
+    home = make_home()
+    for name in ("one", "two"):
+        post(home, "api/new", {"name": name, "recipe": "all"})
+    page.goto(home.url)
+    expect(page.locator(".short")).to_have_count(3)
+    page.evaluate(SLOW_ANSWERS, ["-short", 700])
+    card = lambda name: page.locator(".short").filter(has=page.locator(".n", has_text=re.compile(f"^{name}$")))  # noqa: E731
+    card("one").get_by_role("button", name="Delete").click()
+    page.click("#del-go")
+    page.keyboard.press("Escape")
+    card("two").get_by_role("button", name="Delete").click()
+    expect(page.locator("#sstat")).to_contain_text("Deleted one")
+    expect(page.locator("#del-t")).to_have_text("Delete “two”?")
+    expect(page.locator("#deldlg")).to_be_visible()
+    page.keyboard.press("Escape")
+
+    card("two").get_by_role("button", name="Rename").click()
+    page.fill("#ren-name", "demo")
+    page.click("#ren-go")
+    page.keyboard.press("Escape")
+    card("demo").get_by_role("button", name="Rename").click()
+    expect(page.locator("#sstat")).to_contain_text("two: ")
+    expect(page.locator("#sstat")).to_contain_text("already")
+    expect(page.locator("#ren-t")).to_have_text("Rename “demo”")
+    expect(page.locator("#ren-err")).to_be_hidden()
+
+
+def test_disk_use_opened_during_the_analysis_goes_on_after_it(page: Page, make_home):
+    """Its buttons stayed grey until the page was loaded again."""
+    home, left = make_home(), [1, 1, 1]
+    wait_until(lambda: not json.load(urllib.request.urlopen(home.url + "disk/api/usage"))["busy"], 60, "the analysis on start")
+
+    def still_busy(route):
+        got = route.fetch().json()
+        route.fulfill(json={**got, "busy": bool(left and left.pop())})
+    for what in ("usage", "recordings", "busy"):
+        page.route(f"**/disk/api/{what}", still_busy)
+    page.goto(home.url + "disk/")
+    go_back = page.get_by_role("button", name="Go back to this…")
+    expect(go_back).to_be_disabled()
+    expect(page.locator("#cleansub")).to_have_text("Wait until analysis and builds have finished.")
+    expect(go_back).to_be_enabled(timeout=15000)
+    expect(page.locator("#cleansub")).not_to_contain_text("Wait")
+    expect(page.locator("#rpicked")).not_to_contain_text("Wait")
+
+
+def test_going_back_to_a_backup_leaves_another_question_open(page: Page, make_home):
+    home = make_home()
+    page.goto(home.url + "disk/")
+    page.evaluate(SLOW_ANSWERS, ["api/restore", 700])
+    page.get_by_role("button", name="Go back to this…").click()
+    page.click("#mgo")
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Go back to this…").click()
+    expect(page.locator("#done")).to_contain_text("Went back to Today")
+    expect(page.locator("#modal")).to_be_visible()
 
 
 def test_buttons_say_when_the_tool_is_closed(page: Page, make_home):

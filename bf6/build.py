@@ -29,7 +29,7 @@ from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .shorts import parse_transition, timeline
-from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_imwrite, atomic_write_bytes, atomic_write_json, find_tool,
+from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_imwrite, atomic_write_bytes, atomic_write_json, delete_file, find_tool,
                    finishing, fmt_time, load_config, log, making, part_file, read_made, replace_file, run)
 
 CUTS = WORK / "cuts"
@@ -469,7 +469,7 @@ def concat_copy(files: list[Path], dst: Path):
     lst.write_text("".join("file '{}'\n".format(f.as_posix().replace("'", r"'\''")) for f in files), encoding="utf-8")
     run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-f", "concat", "-safe", "0", "-i", lst,
          "-c", "copy", "-movflags", "+faststart", dst])
-    lst.unlink()
+    delete_file(lst)
 
 
 def join_batch(files: list[Path], durs: list[float], trans: list[tuple[str, float]], dst: Path, style: dict):
@@ -637,7 +637,7 @@ def finish_audio(src: Path, dst: Path, style: dict):
     run(ff + ["-v", "error", "-i", src, "-i", enc, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
              "-t", f"{dur:.3f}", "-movflags", "+faststart", dst])
     for t in tries:
-        t[0].unlink(missing_ok=True)
+        delete_file(t[0])
 
 
 # ---------------------------------------------------------------- main

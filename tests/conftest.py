@@ -52,6 +52,18 @@ def wait_until(check, timeout: float = 15.0, what: str = "condition"):
         time.sleep(0.1)
 
 
+def double_click(button, answered):
+    """A double-click as a person makes one: by the second click the page has answered the first (answered() returns),
+    so another button can be in that place."""
+    mouse = button.page.mouse
+    button.hover()
+    for n in (1, 2):
+        mouse.down(click_count=n)
+        mouse.up(click_count=n)
+        if n == 1:
+            answered()
+
+
 def delete(path: Path):
     """Deletes a file, if it's there. Windows refuses while anything has it open, such as its virus scanner just after
     it was written: then a moment later."""

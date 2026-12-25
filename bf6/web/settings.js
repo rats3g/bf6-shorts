@@ -109,7 +109,7 @@ const Settings = (() => {
       if (document.activeElement === $('pk-path')) $('pk-path').select();      // pasting replaces it
     }
     $('pk-up').disabled = at.up === null;
-    $('pk-list').innerHTML = at.folders.map((f, i) => `<button type="button" data-i="${i}">${esc(f.name)}</button>`).join('') || '<div class="sub">No folders in here</div>';
+    $('pk-list').innerHTML = at.folders.map((f, i) => `<button type="button" data-once data-i="${i}">${esc(f.name)}</button>`).join('') || '<div class="sub">No folders in here</div>';
     $('pk-list').scrollTop = 0;
     $('pk-n').textContent = !at.path ? '' : at.clips ? `${plural(at.clips, 'clip')} in this folder` : 'No clips right in this folder: open the one they are in';
     $('pk-use').disabled = !at.path;
@@ -122,9 +122,9 @@ const Settings = (() => {
   function render() {
     $('st-folders').innerHTML = folders.map((f, i) => `<div class="fold"><span class="p">${esc(f.path)}</span>
       <span class="${f.clips ? 'sub' : 'sub warn'}">${f.missing ? "isn't there now" : videos(f.clips)}</span>
-      <button type="button" class="lnk" data-drop="${i}" aria-label="Take out ${esc(f.path)}">Take out</button></div>`).join('');
+      <button type="button" class="lnk" data-once data-drop="${i}" aria-label="Take out ${esc(f.path)}">Take out</button></div>`).join('');
     $('st-suggest').innerHTML = suggested.length ? '<span class="sub">Also on this PC:</span>' + suggested.map((f, i) =>
-      `<button type="button" class="b small" data-use="${i}" title="Add this folder">+ ${esc(f.path)} <span class="muted">${videos(f.clips)}</span></button>`).join('') : '';
+      `<button type="button" class="b small" data-once data-use="${i}" title="Add this folder">+ ${esc(f.path)} <span class="muted">${videos(f.clips)}</span></button>`).join('') : '';
     renderName();
   }
   function renderName() {

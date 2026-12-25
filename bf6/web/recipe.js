@@ -93,6 +93,6 @@ const RecipeForm = {
   drop(i) { this.picked.splice(i, 1); this.chips(); this.changed(); },
   chips() {
     this.$('r-chips').innerHTML = this.picked.map((w, i) =>
-      `<span class="wchip">${esc(w)}<button type="button" onclick="RecipeForm.drop(${i})" title="Remove" aria-label="Remove ${esc(w)}">&times;</button></span>`).join('');
+      `<span class="wchip">${esc(w)}<button type="button" data-once onclick="RecipeForm.drop(${i})" title="Remove" aria-label="Remove ${esc(w)}">&times;</button></span>`).join('');
   },
 };

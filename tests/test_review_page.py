@@ -20,7 +20,7 @@ import yaml
 from playwright.sync_api import Page, expect
 
 from bf6 import audio as A
-from conftest import REPO, wait_until
+from conftest import REPO, double_click, wait_until
 from dev.synthetic import CLIPS, ffmpeg, make_clip
 
 pytestmark = pytest.mark.browser
@@ -49,6 +49,19 @@ def open_cut(page: Page, review, i: int):
     page.goto(review.url + f"#cut/{i}")
     page.wait_for_function("() => { const v = document.getElementById('ev'); return v && v.readyState >= 1; }",
                            timeout=15000)
+
+
+def test_an_address_opened_while_the_page_draws_itself_again(page: Page, review):
+    """Back, or a link to a cut, just as the page has new data: it went on showing what it did."""
+    accept_all(review)
+    page.goto(review.url)
+    expect(page.locator("#nl")).to_have_text("(3)")
+    page.evaluate("() => { location.hash = '#cut/1'; renderCut(); }")      # the browser tells the page of the address a moment later
+    expect(page.locator("#ev")).to_be_visible()
+    expect(page).to_have_url(re.compile("#cut/1$"))
+    page.evaluate("() => { location.hash = '#cut/2'; renderCut(); }")
+    expect(page.locator(".item").nth(2)).to_have_class(re.compile(r"\bsel\b"))
+    expect(page).to_have_url(re.compile("#cut/2$"))
 
 
 def test_candidates_accept_and_skip(page: Page, review):
@@ -610,6 +623,41 @@ def test_audio_tracks_pick_save_and_reset(page: Page, review):
     expect(page.locator(".item").nth(0)).to_contain_text("Audio: default · Battlefield")
 
 
+@pytest.mark.parametrize("width", [640, 827])            # half a small screen; 1240 wide at 150 %
+def test_nothing_sticks_out_sideways_in_a_narrow_window(page: Page, review, width):
+    accept_all(review)
+    page.set_viewport_size({"width": width, "height": 800})
+    open_cut(page, review, 0)
+    expect(page.locator("#aud .trk")).to_have_count(4)
+    out = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    assert page.evaluate(out) == 0
+    for tab in ("#tab-c", "#tab-l"):
+        page.click(tab)
+        assert page.evaluate(out) == 0, tab
+    page.get_by_role("button", name="Style", exact=True).click()
+    assert page.evaluate(out) == 0
+
+
+def test_another_audio_track_of_a_recording_that_went_away_says_why_its_silent(page: Page, review):
+    """Moved or deleted while the page is open: the cut played without sound, and nothing said so."""
+    accept_all(review)
+    open_cut(page, review, 0)
+    page.wait_for_function("() => (document.getElementById('ea').getAttribute('src') || '').includes('/media/work/mix/')")
+    known = json.loads((review.root / "clips.json").read_text(encoding="utf-8"))
+    clip = next(c for c in known.values() if c["name"] == CLIPS[0][0])
+    there, clip["path"] = clip["path"], str(review.root / "moved" / "away.mp4")
+    (review.root / "clips.json").write_text(json.dumps(known), encoding="utf-8")
+    box = page.locator("#aud input[type=checkbox]").nth(3)
+    box.check()
+    expect(page.locator("#aud")).to_contain_text("No sound: the recording is missing, so its audio tracks can't be played.")
+    assert page.locator("#ea").get_attribute("src") is None
+    clip["path"] = there                              # it's back
+    (review.root / "clips.json").write_text(json.dumps(known), encoding="utf-8")
+    box.uncheck()
+    expect(page.locator("#aud")).not_to_contain_text("No sound")
+    page.wait_for_function("() => (document.getElementById('ea').getAttribute('src') || '').includes('/media/work/mix/')")
+
+
 def test_audio_tracks_whose_labels_dont_tell_them_apart(page: Page, review):
     """The cut list joins labels with "+": a track called "Game + Mic" was read back as the tracks Game and
     Mic, a second Mic as the first, one called 1 as track 1, and the config's "Game + Mic" the same way."""
@@ -651,6 +699,28 @@ def test_solo_plays_one_track_and_saves_nothing(page: Page, review):
     page.get_by_role("button", name="Play cut").click()
     tracks(2)
     assert cutlist(review)[0]["audio"] == ""
+
+
+def test_a_cut_removed_or_left_before_its_audio_mix_is_there(page: Page, review):
+    errors, held = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    accept_all(review)
+    page.route("**/api/mix?*", held.append)
+    open_cut(page, review, 0)
+    wait_until(lambda: page.evaluate("1") and len(held) == 1, what="the mix that is asked for")
+    page.evaluate("select(1)")                         # another cut, and then the first can't be made after all
+    held[0].fulfill(status=400, json={"error": "too late"})
+    page.wait_for_timeout(200)
+    expect(page.locator("#editor")).not_to_contain_text("No sound")
+    before = len(held)
+    page.evaluate("select(0)")
+    wait_until(lambda: page.evaluate("1") and len(held) > before, what="its mix again")
+    page.locator(".item").first.get_by_role("button", name="Remove").click()
+    expect(page.locator(".item")).to_have_count(2)
+    for r in held[1:]:
+        r.continue_()
+    page.wait_for_timeout(400)
+    assert errors == []
 
 
 def test_play_before_the_audio_mix_is_there(page: Page, review):
@@ -1156,7 +1226,7 @@ def test_picking_the_thumbnails_frame(page: Page, review):
     at, f = page.get_by_role("slider", name="Frame"), review.short / "thumbnail.json"
     again, says = page.get_by_role("button", name="Suggested frame"), page.locator("#upthumbsub")
     expect(at).to_be_visible()
-    expect(page.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080)
+    expect(page.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080, timeout=30000)      # ten pictures: seconds on a busy PC
     kept = lambda: json.loads(f.read_text(encoding="utf-8")).get("frame") if f.exists() else None  # noqa: E731
     F = api(review, "api/upload")["frames"]
     expect(page.locator(".fstrip i")).to_have_count(len(F["kills"]))
@@ -1683,6 +1753,31 @@ def test_double_clicking_accept_adds_the_moment_once(page: Page, review):
     assert [r["moment_id"] for r in cutlist(review)] == [first]
     api(review, "api/accept", {"id": first})                              # or another tab, still showing it
     assert [r["moment_id"] for r in cutlist(review)] == [first]
+
+
+def test_a_double_click_does_not_count_for_the_cut_or_moment_that_takes_its_place(page: Page, review):
+    first, second = [m["id"] for m in api(review, "api/state")["candidates"]][:2]
+    page.goto(review.url)
+    double_click(page.locator(".card .accept").first, lambda: expect(page.locator("#nl")).to_have_text("(1)"))
+    page.wait_for_timeout(300)
+    assert [r["moment_id"] for r in cutlist(review)] == [first]
+    double_click(page.locator(".card .skip").first, lambda: expect(page.locator("#toastt")).to_contain_text("Skipped"))
+    page.wait_for_timeout(300)
+    assert api(review, "api/state")["skipped"] == 1
+
+    api(review, "api/unskip", {"id": second})
+    items = accept_all(review)
+    page.goto(review.url + "#cut/0")
+    page.reload()
+    expect(page.locator(".item")).to_have_count(3)
+    double_click(page.get_by_role("button", name="Remove", exact=True).first, lambda: expect(page.locator("#toastt")).to_contain_text("Removed"))
+    page.wait_for_timeout(300)
+    assert [r["moment_id"] for r in cutlist(review)] == [c["moment_id"] for c in items[1:]]
+    page.keyboard.press("u")
+    expect(page.locator(".item")).to_have_count(3)
+    double_click(page.locator("[title='Move up']").nth(2), lambda: expect(page.locator("[title='Move up']").nth(2)).to_be_visible())
+    page.wait_for_timeout(300)
+    assert [r["moment_id"] for r in cutlist(review)] == [items[i]["moment_id"] for i in (0, 2, 1)]
 
 
 def test_browser_shortcuts_do_not_change_the_cut(page: Page, review):

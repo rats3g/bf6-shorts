@@ -298,7 +298,7 @@ def test_an_export_has_one_video_of_it(clips, monkeypatch):
         RV.post(n, "accept", {"id": mid})
     (ROOT / "b.mp4").unlink()
     got, left_out = E.cuts_of(n)
-    assert left_out == [{"n": 1, "why": "its recording is missing"}]
+    assert left_out == [{"n": 1, "why": "its recording is missing", "id": "b_001000"}]
     assert [(c["n"], c["of"], len(c["kills"])) for c in got] == [(2, 3, 1)] * 5 + [(3, 3, 4)]                 # on the timeline
     whole = E.whole_cuts(got)
     assert [(E.video_name(c), c["in"], c["out"], E.seconds(c)) for c in whole] == [("02 penta M4A1.mp4", 7, 32, 15), ("03 quad M4A1.mp4", 7, 18.5, 11.5)]

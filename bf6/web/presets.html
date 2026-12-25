@@ -229,28 +229,34 @@ function backLink() {
 
 // ------------------------------------------------------------ opening
 // sent: the form as it was just saved. What was typed since then stays, as not saved yet.
+let opening = 0;     // the last one asked for: a slower answer to the one before doesn't take its place
 async function openItem(kind, name, sent) {
+  const mine = ++opening;
   const r = await fetch(`api/item?kind=${kind}&name=${encodeURIComponent(name)}`);
   const res = await r.json();
+  if (mine !== opening) return;
   if (!r.ok) { showError(res.error || 'Could not open it'); return; }
   const keep = sent && state() !== sent;
   cur = {kind, name: res.name, isNew: false, base: null, data: res.data, about: res.about, problem: res.problem};
   show(keep ? sent : '');
 }
-async function openNew(kind, base) {
+async function openNew(kind, base) {      // -> whether it did
+  const mine = ++opening;
   let data = clone(LIST.defaults[kind]), about = '';
   if (base) {
     const r = await fetch(`api/item?kind=${kind}&name=${encodeURIComponent(base)}`);
     if (r.ok) { const res = await r.json(); data = res.data; about = res.about; base = res.name; } else base = '';
+    if (mine !== opening) return false;
   }
   cur = {kind, name: '', isNew: true, base: base || null, data, about, problem: ''};
   show();
   $('ename').focus();
+  return true;
 }
 async function rebase() {
   // New: start from another recipe or style (keeps the name typed so far).
   const name = $('ename').value;
-  await openNew(cur.kind, $('ebase').value);
+  if (!await openNew(cur.kind, $('ebase').value)) return;
   $('ename').value = name;
   snap = state();
   changed();

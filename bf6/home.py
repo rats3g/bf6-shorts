@@ -972,8 +972,8 @@ def delete_video(name) -> dict:
 
 def restore_backup(name) -> dict:
     """Goes back to a backup (backup.restore). Not while analysis or a build runs: they read and
-    write the same files."""
-    with JOBS.lock:
+    write the same files. An automation does too, and has no job: it is waited for."""
+    with AU.resting(), JOBS.lock:
         JOBS.quiet()
         with RV.changing():       # the shorts' files
             try:
@@ -989,9 +989,9 @@ def restore_backup(name) -> dict:
 
 
 def change_weapon(do) -> dict:
-    """Renames a weapon or takes that back (`do`, of bf6/rename.py). Not while analysis or a build
-    runs: they read and write the same files."""
-    with JOBS.lock:
+    """Renames a weapon or takes that back (`do`, of bf6/rename.py). Not while analysis, a build or
+    an automation runs: they read and write the same files."""
+    with AU.resting(), JOBS.lock:
         JOBS.quiet()
         with RV.changing():       # the shorts' recipes
             try:
@@ -1461,6 +1461,8 @@ class Handler(Replies):
                 got["busy"] = JOBS.running()
                 got["backups"] = [{k: v for k, v in b.items() if k != "content"} for b in BK.listing()]
                 return self._json(got)
+            if rest == "/api/busy":
+                return self._json({"busy": JOBS.running()})
             if rest == "/api/recordings":
                 try:
                     got = RC.listing()

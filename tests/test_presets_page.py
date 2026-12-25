@@ -7,6 +7,8 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
+from conftest import double_click
+
 pytestmark = pytest.mark.browser
 
 
@@ -38,6 +40,31 @@ def late(page: Page, address: str):
         page.wait_for_timeout(300)
         route.fulfill(response=answer)
     page.route(address, slow)
+
+
+def test_a_double_click_takes_out_one_weapon(page: Page, presets):
+    presets.open("#recipe=multi-kills")
+    page.select_option("#r-wmode", "pick")
+    for w in ("AA", "BB", "CC"):
+        page.fill("#r-wpn", w)
+        page.press("#r-wpn", "Enter")
+    left = page.locator("#r-chips .wchip")
+    double_click(left.first.locator("button"), lambda: expect(left).to_have_count(2))
+    expect(left).to_have_count(2)
+
+
+def test_the_last_one_picked_is_shown_when_the_one_before_answers_later(page: Page, presets):
+    presets.open("#recipe=all")
+    page.evaluate("""() => { const ask = window.fetch; window.fetch = async (u, o) => {
+        const r = await ask(u, o);
+        if (String(u).endsWith('name=multi-kills')) await new Promise(go => setTimeout(go, 500));
+        return r; } }""")
+    page.locator("#lrecipes a[data-name=multi-kills]").click()
+    page.locator("#lrecipes a[data-name=marauders]").click()
+    expect(page.locator("#ename")).to_have_value("marauders")
+    page.fill("#edesc", "typed")
+    page.wait_for_timeout(700)
+    assert (page.locator("#ename").input_value(), page.locator("#edesc").input_value()) == ("marauders", "typed")
 
 
 @pytest.mark.parametrize("slow", ["**/api/save", "**/api/list", "**/api/item*"])

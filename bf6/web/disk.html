@@ -169,8 +169,16 @@ function showError(msg) {
 async function load() {
   loadRecordings();
   try { U = await send('api/usage'); } catch (e) { return showError(e.message); }
+  if (U.busy) { clearTimeout(whenDone.t); whenDone.t = setTimeout(whenDone, 2000); }
   if (U.problem) { showError(U.problem); document.getElementById('total').textContent = 'Not measured'; return renderBackups(); }
   render();
+}
+
+// Nothing can be cleaned up or gone back to while analysis or a build runs. Only that is asked again until it has
+// finished: measuring everything takes time that they need.
+async function whenDone() {
+  const busy = await send('api/busy').then(r => r.busy, () => true);
+  if (busy) whenDone.t = setTimeout(whenDone, 2000); else load();
 }
 
 function render() {
@@ -361,13 +369,15 @@ function closePlayer() {
   document.getElementById('player').classList.remove('on');
 }
 
+let asking = 0;      // the question that is open: Esc closes one that is being answered, and another may be open by the end
 function modal(title, html, go, label) {
+  const mine = ++asking, done = () => { if (mine === asking) closeModal(); };
   document.getElementById('mt').textContent = title;
   document.getElementById('mp').innerHTML = html;
   const b = document.getElementById('mgo');
   b.textContent = label;
   b.disabled = false;
-  b.onclick = async () => { b.disabled = true; try { await go(); closeModal(); } catch (e) { closeModal(); showError(e.message); } load(); };
+  b.onclick = async () => { b.disabled = true; try { await go(); done(); } catch (e) { done(); showError(e.message); } load(); };
   document.getElementById('modal').classList.add('on');
 }
 function closeModal() { document.getElementById('modal').classList.remove('on'); }

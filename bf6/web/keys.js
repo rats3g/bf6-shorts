@@ -2,6 +2,8 @@
 // which it has, with Keys.list(sections): [{title, keys: [[keys, what they do], ...]}, ...].
 // Keys are written as '← →', 'Space or Enter', '1 to 3', 'Shift+←'. A new key in a page goes in its
 // list too (tests/test_keys_page.py compares them).
+// Also on every page: a button with `data-once` takes only the first click of a double-click. For buttons that go away
+// or make room: by the second click another one is under the mouse, of something you didn't mean.
 const Keys = (() => {
   const css = `
     .keysbtn { background: none; color: var(--muted); border: 1px solid var(--line); border-radius: 50%; width: 24px; height: 24px;
@@ -55,6 +57,9 @@ const Keys = (() => {
     else if (!ask || typing(e.target)) return;
     if (shown && (ask || e.key === 'Escape')) { e.preventDefault(); close(); }
     else if (ask) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
+  }, true);
+  window.addEventListener('click', e => {
+    if (e.detail > 1 && e.target.closest('[data-once]')) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   return {list, open, close, get sections() { return sections; }};
 })();

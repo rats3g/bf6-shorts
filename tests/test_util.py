@@ -17,6 +17,8 @@ def test_parse_since():
     assert parse_since("1.5w") == timedelta(weeks=1.5)
     with pytest.raises(ValueError):
         parse_since("yesterday")
+    with pytest.raises(ValueError):          # Python knows no such date
+        parse_since("99999999d")
 
 
 @pytest.mark.parametrize("text", ["2026-12-15T21:46:58", "2026-12-15 21:46:58", "2026/12/15 21:46:58"])

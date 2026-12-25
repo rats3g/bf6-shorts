@@ -39,7 +39,7 @@ from .inventory import load_clips
 from .moments import used_weapons, with_streaks
 from .serving import Refused, Replies
 from .shorts import merged
-from .util import ROOT, SHORTS, WORK, atomic_write_json, log, parse_since, read_json
+from .util import ROOT, SHORTS, WORK, atomic_write_json, delete_file, log, parse_since, read_json
 
 WEB = RV.WEB
 PORT = 8790
@@ -771,7 +771,7 @@ def set_look(ph, who, data) -> dict:
             R.set_style(name, style)
         PR.save_for_short(name, {**recipe, "style": style}, new)
         if not rest:
-            f.unlink(missing_ok=True)
+            delete_file(f)
         RV.changed_by_phone(name)
         return short_view(ph, who, data)
 

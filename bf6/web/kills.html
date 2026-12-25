@@ -215,8 +215,8 @@ function show(i) {
         <div class="pick-row"><input type="text" id="wpn" list="weapons" value="${esc(pick ?? '')}" placeholder="Weapon name"
              oninput="pick=this.value; picked=true; markPick()"></div>
         <div class="actions">
-          <button class="ok" onclick="confirmKill()">Confirm weapon<span class="kbd">Enter</span></button>
-          <button class="bad" onclick="notAKill()">Not a kill<span class="kbd">N</span></button>
+          <button class="ok" data-once onclick="confirmKill()">Confirm weapon<span class="kbd">Enter</span></button>
+          <button class="bad" data-once onclick="notAKill()">Not a kill<span class="kbd">N</span></button>
           ${k.preview ? '<button onclick="play()">Play<span class="kbd">P</span></button>' : ''}
         </div>
         <div class="actions" style="margin-top:8px">

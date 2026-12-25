@@ -114,6 +114,25 @@ def test_trimmed_kills_are_not_counted():
     assert "4 kills in all" in U.suggest(cut, ms)["description"]
 
 
+def test_a_trimmed_cut_is_named_after_what_it_still_shows():
+    ms = by_id(moment("a", 3, "M4A1; M67"), moment("b", 2, "M250"), moment("e", 8, "PW7A2"), {**moment("s", 7), "moments": ["x", "y"]})
+    cut = lambda mid, out: {"moment_id": mid, "in": "7.00", "out": out}  # noqa: E731       kills at 10, 11, 12 ...
+    title = lambda *cuts, **k: U.suggest(list(cuts), ms, **k)["title"].removesuffix(" | Battlefield 6")  # noqa: E731
+    assert title(cut("e", "11.50")) == "DOUBLE kill with the PW7A2"
+    clip = ms["a"]["clip"]
+    of = {f"{clip}@10.00": "M4A1", f"{clip}@11.00": "M4A1", f"{clip}@12.00": "M67"}
+    assert title(cut("a", "14.00"), weapon_of=of) == "TRIPLE kill with the M4A1 and M67"
+    assert title(cut("a", "11.50"), weapon_of=of) == "DOUBLE kill with the M4A1"
+    assert title(cut("a", "11.50"), weapon_of={**of, f"{clip}@11.00": ""}) == "DOUBLE kill with the M4A1 and M67"      # one isn't known
+    assert title(cut("a", "10.50"), weapon_of=of) == "Kill with the M4A1"
+    assert title(cut("s", "12.50")).startswith("3-kill streak") and title(cut("s", "10.50")).startswith("Kill with")
+    both = U.suggest([cut("a", "10.50"), cut("b", "14.00")], ms, of)
+    assert both["title"] == "3 kills with the M250 and M4A1: double, single | Battlefield 6"
+    assert both["description"].startswith("3 kills with the M250 and M4A1.\n\n1. Kill (M4A1)\n2. Double kill (M250)")
+    assert "triple kill" not in both["tags"] and "double kill" in both["tags"]
+    assert title(cut("a", "8.00"), weapon_of=of) == "TRIPLE kill with the M4A1 and M67"        # no kill in it: the moment's words
+
+
 def test_a_split_cut_counts_once():
     ms = by_id(moment("a", 3, "M4A1"), moment("b", 4, "M250"))             # kills at 10, 11, 12 (and 13)
     split = [{"moment_id": "a", "in": "7.00", "out": "10.50"}, {"moment_id": "a", "in": "10.80", "out": "14.00"}]

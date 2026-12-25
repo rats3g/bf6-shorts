@@ -42,7 +42,7 @@ from . import kills as K
 from . import shorts as R
 from .inventory import load_clips
 from .moments import STREAK, with_streaks
-from .util import SHORTS, WORK, log, read_csv
+from .util import SHORTS, WORK, delete_file, log, read_csv
 
 # key: (label, what it is, how it comes back)
 GROUPS = {
@@ -262,10 +262,10 @@ def delete_video(name: str) -> dict:
         raise ValueError(f"{name} has no video")
     if not view["rebuildable"]:
         raise ValueError(f"{name} couldn't be built again: {view['why']}")
-    R.video(name).unlink()
+    delete_file(R.video(name))
     # timeline.json describes that video only; build writes it again. last_build isn't needed
     # while every cut can be made again, which is the condition above.
-    (R.short_dir(name) / "timeline.json").unlink(missing_ok=True)
+    delete_file(R.short_dir(name) / "timeline.json")
     log(f"Deleted the video of {name} ({size_text(view['video_size'])}); build it again from its page")
     return {"ok": True, "freed": view["video_size"]}
 

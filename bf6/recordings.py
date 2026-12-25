@@ -20,7 +20,7 @@ from . import stars as ST
 from .inventory import being_written, fingerprint, load_clips, save_clips
 from .moments import NOT_KILLS, STREAK, with_streaks
 from .recycle import Bin, NoBin, bin_of, recycle
-from .util import ASSETS, SHORTS, STYLES, WORK, load_config, locked, log, low_confidence, read_csv
+from .util import ASSETS, SHORTS, STYLES, WORK, load_config, locked, log, low_confidence, read_csv, read_ids
 
 GROUPS = {"none": ("No kills in them", "nothing in them can be in a short"),
           "done": ("Only moments that are posted or skipped", "each moment is in a short you marked as posted, or skipped in one")}
@@ -84,10 +84,10 @@ class Facts:
         else:
             self.needed |= clips
         try:
-            skipped = (d / "skipped.txt").read_text(encoding="utf-8").splitlines()
+            skipped = read_ids(d / "skipped.txt")
         except (OSError, ValueError):              # nothing counts as skipped there
             return
-        self.skipped |= R.taken_ids([{"moment_id": s.strip()} for s in skipped if s.strip() and not s.startswith("#")], by_id)
+        self.skipped |= R.taken_ids([{"moment_id": s} for s in skipped], by_id)
 
 
 def counted(rows: list[dict]) -> list[dict]:

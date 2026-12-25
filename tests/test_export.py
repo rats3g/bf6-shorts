@@ -231,6 +231,42 @@ def test_a_next_export_takes_away_what_the_last_one_made(short, monkeypatch):
 
 
 @pytest.mark.media
+@pytest.mark.parametrize("noted", [True, False])        # False: exported by a release up to v0.15
+def test_the_video_of_a_cut_whose_recording_is_gone_since_stays(short, monkeypatch, noted):
+    """It can't be made again."""
+    monkeypatch.setattr(E, "render_cut", lambda c, dst: dst.write_bytes(f"{c['id']} {c['in']:g}".encode()))
+    d, triple = short / "cuts", "triple M4A1, M67.mp4"
+    cutlist(("hdr", 1, 2), ("a", 1, 2), ("a", 4, 5))
+    E.export("friday", "cuts")
+    if not noted:
+        rec = json.loads((short / "export.json").read_text(encoding="utf-8"))
+        for x in rec["cuts"]["files"]:
+            del x["moment"]
+        atomic_write_json(short / "export.json", rec)
+    clips = json.loads((ROOT / "clips.json").read_text(encoding="utf-8"))
+    there = clips["hdr"]["path"]
+    clips["hdr"].update(path="gone.mp4", missing=True)
+    atomic_write_json(ROOT / "clips.json", clips)
+    texts = lambda: {p.name: p.read_text() for p in d.iterdir()}  # noqa: E731
+
+    cutlist(("hdr", 1, 2), ("a", 1, 3))                       # and the last cut was taken out
+    got = E.export("friday", "cuts")
+    assert texts() == {f"01 {triple}": "hdr_0300 1", f"02 {triple}": "a_0300 1",
+                       **({} if noted else {f"03 {triple}": "a_0300 4"})}         # called the same: to be sure, it stays too
+    assert got["files"] == 1 and got["left_out"][0]["n"] == 1 and got["left_out"][0]["why"].startswith("its recording is missing")
+    if noted:
+        assert got["left_out"] == [{"n": 1, "why": "its recording is missing, but its video from before stays"}]
+        cutlist(("a", 1, 2), ("hdr", 1, 2), ("a", 2, 3))      # another cut gets its name
+        E.export("friday", "cuts")
+        assert texts() == {f"01 {triple}": "a_0300 1", "02 triple M4A1, M67 (2).mp4": "hdr_0300 1", f"03 {triple}": "a_0300 2"}
+    clips["hdr"].update(path=there, missing=False)            # it's back: the last export's videos, and no others
+    atomic_write_json(ROOT / "clips.json", clips)
+    cutlist(("hdr", 3, 4),)
+    E.export("friday", "cuts")
+    assert texts() == {f"01 {triple}": "hdr_0300 3"}
+
+
+@pytest.mark.media
 def test_an_export_that_fails_leaves_the_last_one(short, recordings, tmp_path):
     cutlist(("a", 1, 2))
     E.export("friday", "cuts")

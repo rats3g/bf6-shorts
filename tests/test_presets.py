@@ -182,6 +182,8 @@ def test_an_unreadable_file_opens_with_defaults_and_saving_replaces_it(lib):
     ("recipe", "recorded", {"since": "yesterday"}, "Recorded within: a number and h, d or w"),
     ("recipe", "recorded", {"since": "2d", "from": "2026-12-01"}, "not both"),
     ("recipe", "recorded", {"from": "soon"}, "Recorded from: 'soon' isn't a date"),
+    ("recipe", "recorded", {"from": "2026-12-03", "to": "2026-12-02"}, "no moment can match"),
+    ("recipe", "recorded", {"since": "99999999d"}, "Recorded within: 99999999d is too long"),
     ("recipe", "padding.after", -1, "Seconds after the last kill must be between 0 and 60"),
     ("recipe", "style", "nope", "No style called 'nope'"),
     ("style", "output.width", 1081, "Width and height must be even numbers"),

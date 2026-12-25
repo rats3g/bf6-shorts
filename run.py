@@ -49,11 +49,17 @@ def cmd_analyse(argv, ask: bool = False):
         log(f"Home page (analysis, shorts, building): {CMD} home")
 
 
+def _port(text: str) -> int:
+    if not text.isdecimal() or int(text) > 65535:
+        raise argparse.ArgumentTypeError(f"{text!r} is no port: use a number from 1 to 65535")
+    return int(text)
+
+
 def cmd_home(argv):
     ap = argparse.ArgumentParser(prog=f"{CMD} home",
                                  description="Open the home page: analyzes new clips, then lets you name kills, "
                                              "start, review and build shorts, and update.")
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=_port, default=8765)
     ap.add_argument("--no-browser", action="store_true", help="don't open the page in the browser")
     ap.add_argument("--no-analyze", action="store_true", help="don't analyze new clips on start")
     ap.add_argument("--no-analyse", dest="no_analyze", action="store_true", help=argparse.SUPPRESS)  # old spelling
@@ -163,7 +169,7 @@ def cmd_new(argv):
 def cmd_review(argv):
     ap = argparse.ArgumentParser(prog=f"{CMD} review", description="Review a short's moments in the browser.")
     ap.add_argument("name")
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=_port, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args(argv)
     from bf6.review import serve
@@ -176,7 +182,7 @@ def cmd_review_kills(argv):
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--weapon", help="check every kill labeled with this weapon instead")
     g.add_argument("--clip", help="check every kill in clips whose name contains this (or a clip id)")
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=_port, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args(argv)
     from bf6.kill_review import serve

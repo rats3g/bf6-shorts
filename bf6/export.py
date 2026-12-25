@@ -15,7 +15,8 @@ one video track, and no file paths. Two things no manual says, from what others 
   - in and out count frames of the recording at its own rate, start and end those of the timeline.
 
 export.json in the short's folder: what was exported last, so that a next export takes away videos
-of cuts that are gone (only files still as they were written).
+of cuts that are gone (only files still as they were written). The video of a cut that can't be made any
+more (its recording was deleted) stays: it may be the only one there is.
 """
 from __future__ import annotations
 
@@ -79,8 +80,12 @@ def recording(path: Path) -> dict:
             "labels": [t["label"] for t in A.tracks(str(path))]}
 
 
+def _weapons(m: dict) -> list[str]:
+    return [w for w in re.split(r"; ?", m["weapons"]) if w and w != "unknown"]
+
+
 def cuts_of(name: str) -> tuple[list[dict], list[dict]]:
-    """(the short's cuts that can be exported, in order; those left out: [{"n", "why"}]). "n" is a
+    """(the short's cuts that can be exported, in order; those left out: [{"n", "why", "id" (the moment)}]). "n" is a
     cut's place in the cut list, from 1: the parts of a cut without its quiet parts have the same. Unlike
     a build, a cut of a missing recording can't be made from what was rendered of it before: that isn't
     the full picture."""
@@ -95,25 +100,25 @@ def cuts_of(name: str) -> tuple[list[dict], list[dict]]:
     for n, r in rows:
         m = moments.get(r["moment_id"])
         if not m:
-            out[n] = "its moment no longer exists"
+            out[n] = ("its moment no longer exists", r["moment_id"])
             continue
         info = clips.get(m["clip"], {})
         path = Path(os.path.abspath(info.get("path") or "."))       # (not resolve: it makes a mapped drive's a network path)
         if info.get("missing") or not path.is_file():
-            out[n] = "its recording is missing"
+            out[n] = ("its recording is missing", r["moment_id"])
             continue
         if m["clip"] not in files:
             files[m["clip"]] = recording(path)
         a, b = float(r["in"]), float(r["out"])
         kills = [(t, weapons.get(f"{m['clip']}@{t:.2f}", "")) for t in map(float, m["kill_times"].split(";")) if a <= t < b]
         cuts.append({"n": n, "of": rows[-1][0], "id": m["id"], "label": m["label"],
-                     "weapons": [w for w in re.split(r"; ?", m["weapons"]) if w and w != "unknown"], "in": a, "out": b, "kills": kills,
+                     "weapons": _weapons(m), "in": a, "out": b, "kills": kills,
                      "file": files[m["clip"]], "audio": A.resolve(str(path), r.get("audio") or default_audio)[0]})
     if not cuts:
-        whys = set(out.values())
+        whys = {why for why, _ in out.values()}
         raise SystemExit("Nothing to export: " + ("the recordings of all cuts are missing." if whys == {"its recording is missing"}
                                                   else "none of the cuts can be made."))
-    return cuts, [{"n": n, "why": why} for n, why in out.items()]
+    return cuts, [{"n": n, "why": why, "id": id_} for n, (why, id_) in out.items()]
 
 
 @contextmanager
@@ -328,7 +333,7 @@ def record_file(name: str) -> Path:
 
 
 def last(name: str) -> dict:
-    """{kind: {"made" (time), "files": [{"file" (in the short's folder), "size", "mtime"}]}}"""
+    """{kind: {"made" (time), "files": [{"file" (in the short's folder), "size", "mtime", "moment" (of a cut's video)}]}}"""
     try:
         got = read_json(record_file(name), {})
     except ValueError:
@@ -350,11 +355,36 @@ def made(name: str) -> dict:
     return {k: was[k]["made"] if k in was and any((d / x["file"]).is_file() for x in was[k]["files"]) else None for k in KINDS}
 
 
-def _record(name: str, kind: str, files: list[Path]):
-    """Notes what was exported now, and takes away what the export before had made and this one
-    didn't, unless it was changed since."""
-    d, was = R.short_dir(name), last(name)
-    now = [{"file": f.relative_to(d).as_posix(), "size": f.stat().st_size, "mtime": f.stat().st_mtime} for f in files]
+def _written(d: Path, f: Path, moment: str = "") -> dict:
+    st = f.stat()
+    return {"file": f.relative_to(d).as_posix(), "size": st.st_size, "mtime": st.st_mtime, **({"moment": moment} if moment else {})}
+
+
+def _stays(name: str, left_out: list[dict], new: set[str]) -> list[dict]:
+    """The videos that the export before made of the cuts that are left out now, as `last` has them. One whose name the
+    new export needs (`new`) gets another first."""
+    d, of = R.short_dir(name), {x["id"]: x["n"] for x in reversed(left_out)}
+    called = {video_name({"n": 0, "of": 0, "label": m["label"], "weapons": _weapons(m)})[3:] for m in load_moments() if m["id"] in of}
+    out = []
+    for x in (last(name).get("cuts") or {}).get("files", []):
+        f = d / x["file"]
+        # Releases up to v0.15 didn't note whose video it is: there its name tells, unless another gets that now.
+        mine = x["moment"] in of if x.get("moment") else f.name not in new and f.name.partition(" ")[2] in called
+        if not mine or not _as_written(d, x):
+            continue
+        if f.name in new:
+            stem = re.sub(r"^\d+", lambda m: str(of[x["moment"]]).zfill(len(m[0])), f.stem)
+            to = next(g for i in range(1, 1000) if not (g := f.with_name(f"{stem}{f' ({i})' if i > 1 else ''}.mp4")).exists() and g.name not in new)
+            put(f, to)
+            f = to
+        out.append({**x, "file": f.relative_to(d).as_posix()})
+    return out
+
+
+def _record(name: str, kind: str, files: list[dict]):
+    """Notes what there is of an export now, and takes away what the export before had made and isn't in it,
+    unless it was changed since."""
+    d, was, now = R.short_dir(name), last(name), list(files)
     for x in (was.get(kind) or {}).get("files", []):
         if x["file"] not in {y["file"] for y in now} and _as_written(d, x):
             try:
@@ -380,17 +410,22 @@ def export(name: str, kind: str) -> dict:
                 atomic_write_bytes(dst, timeline_xml(name, cuts))
             except PermissionError as e:
                 raise B.NotBuilt(f"{dst.name} is open in another program. Close it there, then export again.", str(e)) from e
-        files = [dst]
+        files, there = [_written(d, dst)], []
     else:
-        files = _videos(name, cuts)
-    _record(name, kind, files)
-    show = files[0].relative_to(d).as_posix() if kind == "resolve" else "cuts"
+        files, there = _videos(name, cuts, left_out)
+    _record(name, kind, [*files, *there])
+    if there:
+        still = {x.get("moment") for x in there}
+        left_out = [{**x, "why": x["why"] + (", but its video from before stays" if x["id"] in still else "")} for x in left_out]
+    show = files[0]["file"] if kind == "resolve" else "cuts"
     log(f"Exported {d / show} ({len(whole_cuts(cuts))} cuts)")
-    return {"file": show, "files": len(files), "left_out": left_out, "tracks": track_names(cuts) if kind == "resolve" else ""}
+    return {"file": show, "files": len(files), "left_out": [{"n": x["n"], "why": x["why"]} for x in left_out],
+            "tracks": track_names(cuts) if kind == "resolve" else ""}
 
 
-def _videos(name: str, cuts: list[dict]) -> list[Path]:
-    """Renders them all, then puts them in place: one that fails leaves the export before as it was."""
+def _videos(name: str, cuts: list[dict], left_out: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Renders them all, then puts them in place: one that fails leaves the export before as it was. Returns
+    (these, those of `left_out` that are still there), as `last` has them."""
     cuts = whole_cuts(cuts)
     log(f"Exporting {name}: {len(cuts)} cuts")
     prog = Progress(sum(map(seconds, cuts)))
@@ -407,11 +442,12 @@ def _videos(name: str, cuts: list[dict]) -> list[Path]:
                 render_cut(c, tmpdir / file)
             left = prog.step(seconds(c))
             log(f"  cut {i}/{len(cuts)}: {file}" + (f", {left}" if left else ""))
-            done.append(file)
+            done.append((file, c["id"]))
         folder = R.short_dir(name) / "cuts"
         folder.mkdir(exist_ok=True)
-        for file in done:
+        there = _stays(name, left_out, {file for file, _ in done})
+        for file, _ in done:
             put(tmpdir / file, folder / file)
-        return [folder / file for file in done]
+        return [_written(folder.parent, folder / file, moment) for file, moment in done], there
     finally:
         B.clear_unfinished(name)

@@ -14,7 +14,7 @@ from .detect import snapshot
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
-from .util import ROOT, SHORTS, Progress, as_here, atomic_write_text, find_tool, log, making, read_csv, run, wait_while_paused
+from .util import ROOT, SHORTS, Progress, as_here, atomic_write_text, delete_file, find_tool, log, making, read_csv, run, wait_while_paused
 
 PREVIEW_HEIGHT = 360
 
@@ -115,7 +115,7 @@ def run_previews(cfg: dict, workers: int = 3):
         for f in (ROOT / folder).glob(pattern):
             mid = f.name.split(".")[0]
             if mid not in keep:
-                f.unlink(missing_ok=True)
+                delete_file(f)
                 stale += 1
     if stale:
         log(f"  removed {stale} file(s) of moments that no longer exist")

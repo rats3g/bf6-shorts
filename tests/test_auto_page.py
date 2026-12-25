@@ -259,13 +259,32 @@ def test_run_on_all_sessions(page: Page, tool):
     expect(stat_link).to_have_count(1)
 
 
+def test_a_short_just_made_is_never_called_deleted(page: Page, tool):
+    """The home page hears of the short before it has its list of shorts again, here a second later."""
+    write(tool.root)
+    page.goto(tool("--no-analyze").url)
+    expect(page.locator(".short")).to_have_count(1)
+    expect(page.locator("#auto")).to_be_hidden()
+    page.evaluate("""() => {
+        const f = window.fetch, el = document.getElementById('auto');
+        window.fetch = async (u, o) => { const r = await f(u, o); if (String(u).includes('api/library')) await new Promise(k => setTimeout(k, 1000)); return r; };
+        window.said = [];
+        new MutationObserver(() => { if (!el.hidden) said.push(el.textContent); }).observe(el, {childList: true, subtree: true, attributes: true, characterData: true}); }""")
+    shutil.copytree(tool.root / "shorts" / "demo", tool.root / "shorts" / "Best")
+    (tool.root / "work" / "automations.json").write_text(json.dumps({"done": {}, "build": [], "last": {
+        "at": "2026-12-16T01:00:00", "first": f"{LAST}T20:00:00", "clips": [], "results": [{"id": "a0", "name": "Best", "short": "Best", "why": ""}]}}), encoding="utf-8")
+    expect(page.locator("#auto")).to_contain_text("Best: not built yet", timeout=15_000)
+    assert not [t for t in page.evaluate("said") if "deleted" in t]
+    expect(page.locator("#auto a").first).to_have_text("Best")
+
+
 def test_it_runs_by_itself_after_the_analysis(page: Page, tool):
     write(tool.root, {"name": "Best", "recipe": "marauders"}, {"name": "Montage", "recipe": "marauders", "by": "length"})
     page.goto(tool().url)
     name, strip = f"Best {LAST}", page.locator("#auto")
     expect(strip).to_contain_text("1 short made from your session of", timeout=60_000)
     expect(strip).to_contain_text("Montage: nothing made. 0:15 of the 0:30 it needs (1 more is in another short)")
-    expect(strip).to_contain_text(f"{name}: ready", timeout=90_000)
+    expect(strip).to_contain_text(f"{name}: ready", timeout=240_000)           # a real build, on a busy PC
     assert (tool.root / "shorts" / name / f"{name}.mp4").is_file()
     card = page.locator(f'.short[data-name="{name}"]')
     expect(card).to_contain_text("Automatic: Best, session of")

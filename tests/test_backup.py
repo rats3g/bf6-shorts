@@ -3,6 +3,7 @@ kept, and going back to one."""
 from __future__ import annotations
 
 import shutil
+import threading
 from datetime import datetime, timedelta
 
 import pytest
@@ -304,6 +305,20 @@ def test_the_home_page_goes_back_only_while_nothing_runs(lib, monkeypatch):
     (WORK / then / "kills.csv").write_text("nonsense\n1\n", encoding="utf-8")
     with pytest.raises(H.Refused, match="can't be read"):
         H.restore_backup(then)
+
+
+def test_going_back_waits_for_an_automation_that_makes_a_short(lib, monkeypatch):
+    """It writes shorts and automations.json without a job of its own: done meanwhile, it would undo what came back."""
+    monkeypatch.setattr(H, "JOBS", H.Jobs())
+    then, got = BK.make("x"), []
+    name_kill("c1@10.00", "NOW")
+    with H.AU.resting():
+        t = threading.Thread(target=lambda: got.append(H.restore_backup(then)))
+        t.start()
+        t.join(0.5)
+        assert t.is_alive() and weapons()["c1@10.00"] == "NOW"
+    t.join(20)
+    assert got[0]["ok"] and weapons()["c1@10.00"] == "M4A1"
 
 
 def test_stars_are_backed_up_and_come_back(lib):

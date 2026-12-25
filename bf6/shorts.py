@@ -20,8 +20,8 @@ from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
 from .recycle import NoBin, recycle
-from .util import (CMD, RECIPES, SHORTS, STYLES, WORK, atomic_write_text, log, parse_dt, parse_end, parse_since, read_csv,
-                   read_made, replace_file, write_csv)
+from .util import (CMD, RECIPES, SHORTS, STYLES, WORK, atomic_write_text, delete_file, log, parse_dt, parse_end, parse_since,
+                   read_csv, read_ids, read_made, replace_file, text_of, write_csv)
 
 # audio: "" = config default; text: shown at the start of the cut, in place of its title card.
 CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
@@ -109,7 +109,7 @@ def rename(old: str, new: str) -> str:
     for s in sequels().get(old, []):          # they say whose sequel they are
         f = short_dir(s) / "used.txt"
         try:
-            atomic_write_text(f, USED_ABOUT.format(new) + f.read_text(encoding="utf-8").partition("\n")[2])
+            atomic_write_text(f, USED_ABOUT.format(new) + text_of(f).partition("\n")[2])
         except OSError:                       # the short has its new name all the same
             log(f"Couldn't note the new name in {f}")
     _rename_draft(old, new)
@@ -487,7 +487,7 @@ def sequels() -> dict[str, list[str]]:
     out = {}
     for f in SHORTS.glob("*/used.txt"):
         try:
-            m = re.fullmatch(USED_ABOUT.strip().format("(.+)"), f.read_text(encoding="utf-8").partition("\n")[0].strip())
+            m = re.fullmatch(USED_ABOUT.strip().format("(.+)"), text_of(f).partition("\n")[0].strip())
         except (OSError, ValueError):
             continue
         if m and (f.parent / "recipe.yaml").is_file():
@@ -766,10 +766,6 @@ def load_short(name: str) -> dict:
     if not (d / "recipe.yaml").exists():
         raise SystemExit(f"No short {name!r}. Create it with: {CMD} new {name} --from <recipe>")
 
-    def ids(file: str) -> list[str]:
-        lines = (d / file).read_text(encoding="utf-8").splitlines() if (d / file).exists() else []
-        return [s.strip() for s in lines if s.strip() and not s.startswith("#")]
-
     try:
         recipe = check_recipe(load_yaml(d / "recipe.yaml"))
         cut = check_cuts(read_csv(d / "cutlist.csv", "moment_id"))
@@ -778,7 +774,7 @@ def load_short(name: str) -> dict:
         raise SystemExit(f"{file or 'The short'} can't be read: {why}") from None
     cut.sort(key=lambda r: int(r.get("order") or 0))
     return {"dir": d, "recipe": recipe, "cutlist": cut,
-            "skipped": ids("skipped.txt"), "used": ids("used.txt")}
+            "skipped": read_ids(d / "skipped.txt"), "used": read_ids(d / "used.txt")}
 
 
 def save_cutlist(name: str, items: list[dict]):
@@ -892,7 +888,7 @@ def set_posted(name: str, day: str = "", link: str = "") -> dict:
 
 def not_posted(name: str):
     """Takes the mark back."""
-    posted_file(name).unlink(missing_ok=True)
+    delete_file(posted_file(name))
 
 
 def _inputs(name: str) -> list[Path]:

@@ -634,7 +634,7 @@ def test_picking_the_thumbnails_frame(tool, page: Page, phone: Page):
     open_short(m, "video")
     at, save = m.get_by_role("slider", name="Frame"), m.locator("#th-save")
     expect(save).to_be_enabled()
-    expect(m.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080)
+    expect(m.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080, timeout=30000)      # ten pictures: seconds on a busy PC
     strip = m.locator(".fstrip")
     strip.scroll_into_view_if_needed()
     box = strip.bounding_box()

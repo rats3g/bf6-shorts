@@ -10,7 +10,7 @@ import urllib.request
 import pytest
 from playwright.sync_api import Page, expect
 
-from conftest import REPO, free_port, wait_until
+from conftest import REPO, double_click, free_port, wait_until
 from test_kill_review import make_lib, make_text
 
 pytestmark = pytest.mark.browser
@@ -60,6 +60,15 @@ def test_confirming_an_icon_names_its_look_alikes(page: Page, kills_page):
     page.locator(".q").nth(1).click()
     expect(page.locator(".current .w")).to_have_text("SCW-10")
     expect(page.locator(".current")).to_contain_text("Named from an icon you confirmed")
+
+
+def test_a_double_click_decides_one_kill(page: Page, kills_page):
+    page.goto(kills_page)
+    first = page.locator(".q.sel .t").inner_text()
+    double_click(page.get_by_role("button", name="Not a kill"), lambda: expect(page.locator("#status")).to_contain_text("Saved"))
+    page.wait_for_timeout(300)
+    expect(page.locator("#progress")).to_contain_text("1 of 6 checked")
+    expect(page.locator(".q.sel .t")).not_to_have_text(first)              # on the next one, which waits for you
 
 
 @pytest.mark.parametrize("kills_page", ["text"], indirect=True)

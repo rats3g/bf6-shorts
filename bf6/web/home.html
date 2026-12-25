@@ -459,9 +459,7 @@ async function poll() {
   render();
   const phones = seen.phones !== undefined && seen.phones !== H.phone_changes;      // a new short, or another cut in one
   seen.phones = H.phone_changes;
-  const ran = (H.auto.last || {}).at || null, auto = seen.auto !== undefined && seen.auto !== ran;         // an automation ran
-  seen.auto = ran;
-  if (done.analyse || done.build || done.upload || !L || libraryLate || phones || auto) loadLibrary().catch(() => {});
+  if (done.analyse || done.build || done.upload || !L || libraryLate || phones || lastRun() !== libraryRun) loadLibrary().catch(() => {});
   if (done.analyse || seen.first === undefined) { seen.first = true; suggestNaming(); }
   const busy = Object.values(H.jobs).some(running) || restarting;
   pollT = setTimeout(poll, busy ? 800 : 4000);
@@ -634,10 +632,12 @@ const sessionDay = t => new Date(t).toLocaleDateString([], {weekday: 'short', da
 let autoShown = '';
 function renderAuto() {
   const a = H.auto, last = a.last, el = $('auto');
+  const old = !L || lastRun() !== libraryRun;       // what it made isn't in the page's list of shorts yet: that's on its way
   $('autonext').hidden = !a.at;
   if (a.at) $('autonext').textContent = `Your automations run at about ${new Date(a.at * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}, unless you go on playing.`;
+  if (last && old) return;
   el.hidden = !last || localStorage.getItem('bf6.autoHidden') === last.at;
-  if (el.hidden || !L) return;
+  if (el.hidden) return;
   const made = last.results.filter(r => r.short), not = last.results.filter(r => !r.short);
   const waits = a.waiting.map(w => `<div>${esc(w.name)}: waits until ${plural(w.kills, 'kill has', 'kills have')} a weapon name. <a href="/kills/">Name them</a></div>`);
   const how = name => {
@@ -670,11 +670,13 @@ function byWeapon() { const w = $('kweapon').value.trim(); if (w) location.href 
 
 // ------------------------------------------------------------ shorts
 let libraryLate = false;      // it couldn't be read: again at the next poll
+let libraryRun = null;        // the automations' last run that it has the shorts of
+const lastRun = () => H && (H.auto.last || {}).at || null;
 async function loadLibrary() {
   libraryLate = true;
-  const r = await fetch('/api/library'), got = await r.json();
+  const run = lastRun(), r = await fetch('/api/library'), got = await r.json();
   if (!r.ok) return;
-  L = got; libraryLate = false;
+  L = got; libraryLate = false; libraryRun = run;
   $('wlist').innerHTML = L.weapons.map(w => `<option value="${esc(w)}">`).join('');
   $('psum').textContent = `${plural(L.recipes.length, 'recipe')} (which moments a short gets) · ${plural(L.styles.length, 'style')} (how it looks and sounds)`;
   renderBroken();
@@ -878,13 +880,19 @@ function askDelete(el) {
   $('deldlg').classList.add('on');
   $('del-go').focus();
 }
+// The answer to a dialog can take a while (a big video to the Recycle Bin), and Esc closes it meanwhile: another
+// short's may be open by then. `here`: it's still the one that asked.
+function dialogFailed(id, here, name, why) {
+  if (!here) { $('sstat').hidden = false; $('sstat').textContent = `${name}: ${why}`; return; }
+  $(id + '-err').hidden = false; $(id + '-err').textContent = why; $(id + '-go').disabled = false;
+}
 function closeDelete() { $('deldlg').classList.remove('on'); deleting = null; }
 async function deleteShort() {
   const name = deleting;
   $('del-go').disabled = true;
   const {ok, res} = await postJSON('/api/delete-short', {short: name});
-  if (!ok) { $('del-err').hidden = false; $('del-err').textContent = res.error || 'Could not delete it'; $('del-go').disabled = false; return; }
-  closeDelete();
+  if (!ok) return dialogFailed('del', deleting === name, name, res.error || 'Could not delete it');
+  if (deleting === name) closeDelete();
   $('sstat').hidden = false;
   $('sstat').textContent = `Deleted ${res.name} (in ${res.where})`;
   await loadLibrary();
@@ -916,8 +924,8 @@ async function savePosted() {
   const name = posting, was = L.shorts.find(s => s.name === name).posted;
   $('post-go').disabled = true;
   const {ok, res} = await postJSON('/api/posted', {short: name, date: $('post-date').value, link: $('post-link').value});
-  if (!ok) { $('post-err').hidden = false; $('post-err').textContent = res.error || 'Could not save it'; $('post-go').disabled = false; return; }
-  closePosted();
+  if (!ok) return dialogFailed('post', posting === name, name, res.error || 'Could not save it');
+  if (posting === name) closePosted();
   await loadLibrary();
   $('sstat').hidden = !!was;
   if (was) return;
@@ -927,7 +935,7 @@ async function savePosted() {
 async function takeBack(name) {
   const {ok, res} = await postJSON('/api/posted', {short: name, posted: false});
   if (!ok) { alert(res.error || 'Could not take it back'); return; }
-  closePosted();
+  if (posting === name) closePosted();
   await loadLibrary();
   $('sstat').hidden = false;
   $('sstat').textContent = `${name} is back in To do`;
@@ -950,13 +958,13 @@ async function renameShort() {
   $('ren-go').disabled = true;
   const v = $('mvideo'); v.removeAttribute('src'); v.load();   // Windows can't rename a folder with an open file
   const {ok, res} = await postJSON('/api/rename-short', {short: old, name});
-  if (!ok) { $('ren-err').hidden = false; $('ren-err').textContent = res.error || 'Could not rename it'; $('ren-go').disabled = false; return; }
+  if (!ok) return dialogFailed('ren', renaming === old, old, res.error || 'Could not rename it');
   for (const k of ['bf6-sort:', 'bf6-filter:']) {   // the review page's Sort and filters go along
     const was = localStorage.getItem(k + shortUrl(old));
     localStorage.removeItem(k + shortUrl(old));
     if (was === null) localStorage.removeItem(k + shortUrl(res.name)); else localStorage.setItem(k + shortUrl(res.name), was);
   }
-  closeRename();
+  if (renaming === old) closeRename();
   $('sstat').hidden = false;
   $('sstat').textContent = `Renamed ${old} to ${res.name}`;
   await loadLibrary();
@@ -1086,7 +1094,7 @@ function addWeapon() {
 function dropWeapon(i) { picked.splice(i, 1); renderPicked(); formChanged(); }
 function renderPicked() {
   $('nchips').innerHTML = picked.map((w, i) =>
-    `<span class="wchip">${esc(w)}<button type="button" onclick="dropWeapon(${i})" title="Remove" aria-label="Remove ${esc(w)}">&times;</button></span>`).join(' ');
+    `<span class="wchip">${esc(w)}<button type="button" data-once onclick="dropWeapon(${i})" title="Remove" aria-label="Remove ${esc(w)}">&times;</button></span>`).join(' ');
 }
 function formData() {
   const to = $('nto').value, wm = $('nweapons').value;

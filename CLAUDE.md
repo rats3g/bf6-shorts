@@ -136,7 +136,8 @@ Windows paths and Edge above and below:
 - The first line of a sequel's `used.txt` says whose sequel it is: `shorts.sequels` reads it, `shorts.rename` changes it
   (`USED_ABOUT`). Changing that text loses the link for sequels that exist.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
-  (tests/test_keys_page.py compares them).
+  (tests/test_keys_page.py compares them). A button that takes its row away or moves it gets `data-once` (also in keys.js), or the
+  second click of a double-click lands on the row that takes its place.
 - `web/style.js` (the style form of the presets, review and phone pages: no inline handlers, and no global names
   that one of those pages has) also draws the live preview of the last two: `drawStyled` mirrors build.py's
   `framing_filters` and `cut_filters`. Change them together, and compare the preview with a built frame. Fonts, colors and the watermark's picture:
@@ -205,7 +206,7 @@ Windows paths and Edge above and below:
   shipped file name. NTFS name tunneling: a file created with the short name of one deleted
   in the last ~15 s gets that file's long name.
 - Windows can't replace, rename or delete a file that anything has open. Save with `util.atomic_write_*` or
-  `util.replace_file` (they wait a moment), and don't hold a file open while waiting for a browser
+  `util.replace_file`, delete with `util.delete_file` (they wait a moment), and don't hold a file open while waiting for a browser
   (`home.Handler._file` opens it for each piece).
 - What ffmpeg writes goes to a `util.making` file (`part_file`: another name each time), never to a fixed temporary name:
   it goes on by itself when the tool is stopped dead, and the next build would write to the same file.

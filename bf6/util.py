@@ -142,6 +142,18 @@ def replace_file(src: Path, dst: Path, wait: float = 3.0):
             time.sleep(0.05)
 
 
+def delete_file(path: Path, wait: float = 3.0):
+    """Deletes a file, if it's there, trying for a moment: Windows refuses here too while it is open (replace_file)."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return path.unlink(missing_ok=True)
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.05)
+
+
 def part_file(path: Path) -> Path:
     """What a program writes that is `path` once it's done. Each time another name: ffmpeg goes on when the tool was
     stopped dead (or `build` runs next to the home page), and two of them in one file leave a damaged one."""
@@ -218,6 +230,23 @@ def read_made(path: Path, default=None):
         return default
 
 
+def text_of(path: Path) -> str:
+    """A text file that another program may have saved: with a mark in front, as "Unicode text" (UTF-16) or in
+    Windows' own code page."""
+    data = _read_bytes(path)
+    try:
+        return data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("mbcs" if sys.platform == "win32" else "cp1252", errors="replace")
+
+
+def read_ids(path: Path) -> list[str]:
+    """The moment ids in a text file of the tool, one a line (stars.txt, a short's skipped.txt and used.txt); none
+    when it isn't there. Lines that begin with # aren't any."""
+    lines = text_of(Path(path)).splitlines() if Path(path).exists() else []
+    return [s.strip() for s in lines if s.strip() and not s.startswith("#")]
+
+
 def read_csv(path: Path, needs: str = "") -> list[dict]:
     """The rows of a CSV file, also as Excel saves one: with ; or tabs, as "Unicode text" (UTF-16) or in
     Windows' own code page, and with empty rows (left out). A ValueError when it has no column `needs`: a
@@ -225,11 +254,7 @@ def read_csv(path: Path, needs: str = "") -> list[dict]:
     path = Path(path)
     if not path.exists():
         return []
-    data = _read_bytes(path)
-    try:
-        text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
-    except UnicodeDecodeError:
-        text = data.decode("mbcs" if sys.platform == "win32" else "cp1252", errors="replace")
+    text = text_of(path)
     head = text.partition("\n")[0]
     sep = next((c for c in ",;\t" if c in head), ",")
     rows = csv.DictReader(io.StringIO(text, newline=""), delimiter=sep)
@@ -455,7 +480,12 @@ def parse_since(s: str) -> timedelta:
     if not m:
         raise ValueError(f"bad duration {s!r}; use e.g. 18h, 3d, 90m")
     n, u = float(m.group(1)), m.group(2)
-    return timedelta(seconds=n * {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[u])
+    try:
+        t = timedelta(seconds=n * {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[u])
+        datetime.now() - t
+    except OverflowError:
+        raise ValueError(f"{s!r} is from before there were dates") from None
+    return t
 
 
 def parse_dt(s) -> datetime:
