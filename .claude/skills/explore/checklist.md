@@ -45,12 +45,15 @@ not the one place where it was.
 - Esc in a dialog that is at work, then the same dialog for something else: what does the end of the first do to it?
   [it closed the question about another short, or gave it the first one's error]
 - Open every page while an analysis or a build runs, and leave it open: can it be used once that is done? [Disk use stayed grey]
+- Something new made in the background while a page is open, with its list a second late: what does the page say of it until then?
+  [the short an automation had just made was "renamed or deleted since"]
 - Back, or a link to another part of the page, just as it draws itself again: does it go there? [the review page put the old address back]
 - Slow down what the browser or the PC does for a page (fonts, a folder dialog): does the page say so, and go on meanwhile?
 - Close the tool while a page is open, then press every button there: does each say so? Start it again: does it go on?
 - Kill the tool in the middle of a build or an analysis: ffmpeg goes on by itself. Do the same again at once [a damaged
   cut, kept for good]
 - Clips deleted, moved or locked by another program while the folders are looked through
+- A file that is open just when it is deleted, not only when it is replaced (Windows refuses both) [a short stayed posted]
 - A clip that goes away after something was made of it (a video, an export, its sound), then do that again: what can't be made any
   more must stay, and a page that is open must say why [an export took away the last copy of a cut]
 - Analysis running while kills are named, a weapon renamed, or a backup restored
