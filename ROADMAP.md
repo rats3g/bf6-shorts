@@ -568,7 +568,11 @@ which view to show; cut all four clips at that point and switch off all but the 
    players score at the same time it picks one, and marks the place in a color of its own: those are the ones to look at, the rest is clear.
 4. **Into Resolve** as two timelines. *First cut*: all four views on tracks of their own, in line, cut at every change, with only the picked view switched on. Another view
    is then a matter of switching clips on and off. *All four*: the same without cuts, to make a multicam clip of. Both have markers for downs, kills, deaths and squad wipes, with the
-   player's name in a color per player, and every audio track.
+   player's name in a color per player.
+5. **Sound**: every recording has several audio tracks (game, microphone, Discord, everything mixed). You pick the useful ones for each player, by name and by listening; only those get into the timeline, each on a
+   track of its own, named by player and kind. For each you say how it goes: *with the view* (cut with the picture, on only while that player's view is shown: the game) or *always on* (the voices). To start with: the game with the
+   view, every player's own microphone always on, and Discord off, as it has the other voices once more and they would echo. Without microphones, one player's Discord is on, yours if it's there.
+   The choice is remembered per player for the next game.
 
 **Checked:** in a battle royale recording a second one was made out of the first (smaller, compressed again, started later), and lined up by the feed alone: 14.66 s found for 14.55 s, and
 52.36 for 52.30. Three recordings of other modes: 0.09 to 0.13 s off. That's from 3 looks a second, so the step to the exact frame is still to be made. The timeline file is of the kind
@@ -580,14 +584,19 @@ timeline, *Timelines > Import > Timeline Markers from EDL*). How it writes a col
 **Not checked:** four real recordings of one game; whether all four feeds show the same lines when the squad is far apart (the voice chat in the recordings could help then); how Resolve takes
 clips that are switched off. A live multicam clip can't be counted on to come through a timeline file: guides say it arrives flattened or not at all. Forum posts say that Resolve can
 make one of a timeline (*Convert timeline to multicam clip*), not what happens to its cuts. Hence two timelines.
-**First, before building:** try it on that game, on the owner's PC: the owner still has the original recordings (2026-12-25). Line them up, make the first cut, and compare it with the owner's own edit: how
-often does it show the view that the owner picked, and how much of what it leaves out did the owner leave out? Without that the rules of step 3 are a guess. The owner's edit is in the timeline exported from Resolve or,
-without the project, in the finished video: compare its frames with the four recordings in line. Then a small timeline with four tracks to open in Resolve, as `dev/resolve_test.py` makes.
+**First, before building:** try it on that game, on the owner's PC. The owner still has the original recordings, and many versions of the Resolve project, saved at each major change (2026-12-25). Only read those,
+and work in `build/` with a sandbox for `BF6_ROOT`.
+1. Line up the recordings, and check it by frames of the same kill in all four. Find everybody's downs, kills and deaths, and check a sample in the video. The owner's own markers are the measure, from the last
+   version that still has them (they were deleted on the way): which are missing, which are extra? In Resolve: right-click the timeline in the Media Pool, *Timelines > Export > Timeline Markers to EDL*. It leaves out markers that are on clips.
+   That file also shows how Resolve writes a marker's color.
+2. Make the first cut, and compare it with the last version of the project (*File > Export > Timeline*, FCP 7 XML): how often does it show the view the owner picked, how much of what it leaves out did the owner
+   leave out, and which audio tracks were on? Without that the rules of steps 3 and 5 are a guess. Adjust them to what the owner did.
+3. Make a timeline of about 2 minutes to open in Resolve, as `dev/resolve_test.py` makes: four views cut at each change with only the picked one on, the picked audio tracks, and a file with markers in a color per player.
 **How the throwaway reader read everybody's lines:** average a line over the time it stands there: the text stays, the background goes. Read all names of a recording as one picture: 6 s for 2 minutes
 instead of 25, just as good. A game has few players, seen many times: the reading seen most is the name. To line up: every pair of lines with the same two names (80% alike) gives a
 difference in time, and the difference that most pairs agree on is the right one.
 **Where:** a new `bf6/squad.py` (the game, lining up, the first cut) with a page of its own, `detect.py` (`player_name` per recording; downs apart from kills, by the icon in the line), a feed reader that keeps
-everybody's lines (a throwaway one was good enough to line up, but found only 129 of the 175 kills of the player who recorded), `export.py` (`timeline_xml` with several video tracks), `recordings.Facts` (a game being edited
+everybody's lines (a throwaway one was good enough to line up, but found only 129 of the 175 kills of the player who recorded), `export.py` (`timeline_xml` with several video tracks; it already links every audio track of a recording and switches off those not used), `audio.py` (tracks by name), `recordings.Facts` (a game being edited
 keeps its recordings). **Size** L. **Complexity** high. **Risk** low for what exists, medium for the first cut being one you'd rather start over. **Value** high for each such video.
 
 ![Four recordings in line, the view picked at each moment, and the timeline for Resolve](docs/ideas/squad-edit.jpg)
