@@ -284,6 +284,18 @@ def jobs(monkeypatch):
     return H.JOBS
 
 
+def test_renaming_waits_for_an_automation_that_makes_a_short(lib, jobs):
+    """The recipe it copies could still pick the old name."""
+    before, got = everything(), []
+    with H.AU.resting():
+        t = threading.Thread(target=lambda: got.append(H.change_weapon(lambda: RN.rename("SCW", "SCW-10", 2))))
+        t.start()
+        t.join(0.5)
+        assert t.is_alive() and everything() == before
+    t.join(20)
+    assert got[0]["done"]["kills"] == 2
+
+
 def test_the_page_doesnt_rename_while_a_build_runs(lib, jobs):
     before, done = everything(), threading.Event()
     job = jobs.start("build", "Building s", lambda j: done.wait(10), short="s")
