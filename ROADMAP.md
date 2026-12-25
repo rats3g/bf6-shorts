@@ -548,6 +548,100 @@ Proposed with the ones above and not picked, but not turned down either. What wa
 - **P43** Slow motion on the last kill. **P44** Save one moment to share. **P46** A moment without a kill. **P47** Put the cut list in order.
 - **P50** HDR recordings in the right colors.
 
+## Proposed (2026-12-25, not decided yet)
+
+Four big ones, asked for by the owner: few, worked out, and not found in other clip tools in a search. All four use something only this tool
+knows. Nothing here is agreed. Size, complexity and risk as above. "Real recordings" are the 24 regression clips; the scenery in the
+pictures is made up, as those clips show only the kill feed. Most useful first; P53 and P54 share the split screen.
+
+**P52. Stories from the kill feed.** The feed says who killed whom for everybody near you, in readable names and team colors. The tool
+keeps the lines with your name and throws the rest away. Read whole, it tells what happened:
+
+- **Payback**: someone kills you, and you get them back. **Avenged**: someone kills a squadmate, and you get them within 5 s. **Duel**: you and one
+  enemy, 4 kills or more between you. **Squad push**: 5 kills or more by you and your squad in 10 s.
+- **On the review page** they are cards beside the moments, with the two feed lines that prove it, and a filter per kind. *Accept story* makes
+  one cut of the parts that matter, each with its own text: "colinw_11 killed me", then "23 seconds later".
+- **Everywhere else**: a recipe can pick them (`stories: [payback, avenged]`), so *New short* and automatic shorts can ("Payback of the night"),
+  and the upload help has a title that says it. A name that was read wrong is corrected once for the whole recording.
+- **Decided unless you say otherwise**: on the video a name shows as the feed itself shows it; in a title or description it's "an enemy", as those
+  can be searched and these are strangers.
+
+**Today:** a payback can't be made. A cut reaches 10 s before its moment (`preview_margin`), and in the real recordings the death was 9 to 58 s
+before. In a try, such a kill was offered as "single" and got the title "Kill with the M4A1 | Battlefield 6".
+**Checked** with a throwaway reader: 913 lines in the 24 recordings, where the tool keeps your 175 kills. In them 6 paybacks, 11 avenged, 6 duels and
+25 squad pushes, in 15 of the 22 recordings that show a feed. Of the 9 killers noted by hand in `lives.csv` it read 8 right and missed one. The largest push was
+10 kills in 10 s, 4 of them yours. It found only 129 of your 175 kills, worst over trees and bright sky: the real one must build on the trackers in
+`detect.py`. The build needs no change: a cut list with a death and a kill as two parts, each with a text, came out right.
+**How:** three things made it work. Average a line over the time it stands there: the text stays, the background goes. Read all names of a clip as one
+picture: 6 s for a clip of 2 minutes instead of 25, just as good. And a match has few players, seen many times: the reading seen most is the name.
+**Where:** `detect.detect_clip` (trackers of their own, your kills untouched) and a new `bf6/feed.py`, saved next to `deaths.csv`; `moments.with_streaks` (a story is
+a moment with an id of its own, as a whole streak is), `shorts.new_cut`, `presets.py` and `web/recipe.js`, `auto.py`, `upload.py`, `review.html`, `phone.py`,
+`recordings.Facts` (a story still to pick keeps its recording), a regression list `tests/eval/feed.csv`. Recordings analyzed before are read once more, as for
+deaths. **Size** L. **Complexity** high. **Risk** low for your kills, medium for wrong stories: show the feed lines, and leave out what isn't clear.
+**Value** high: it finds shorts that nobody sees in a list of kills.
+
+![One real recording: a triple, a hexa and a triple now, and the stories in it](docs/ideas/kill-feed-stories.jpg)
+
+**P53. Both angles.** A fight you had together, from your recording and your friend's at once: stacked in one short, or cut to whoever scores.
+
+- **Their recordings**: *Another player's recordings* in the Clips panel takes a folder and the name in the feed. They are analyzed as yours are, but
+  their kills are never in your moments, stats, automatic shorts or the list of recordings you're done with.
+- **Lined up by itself**: both recordings show the same feed lines. The dates say which two could belong together, the lines say by how much one is
+  later, and the frames around them make it exact. ◀ and ▶ move it by a frame.
+- **On a cut**: *My view*, *Both*, *Follow the kills* (full screen, changes to who scores next) or *Their view*, live in the preview. Sound: yours, theirs or both.
+  In *Both*, a frame lights up around the one who scores.
+- **New moments**: kills of the two of you within `moment_gap` count as one: "7 kills together".
+
+**Today:** your friend's half of a fight isn't in the short at all. **Checked:** Fluffalufugas is in the feed of 12 of your 17 regression recordings with
+lines, with 20 fights where you both scored, 3 kills or more; the largest has 23 (15 yours, 8 theirs) in 66 s. Of three real recordings a second one was made
+(smaller, compressed again, started later): their feeds gave the difference to 0.09 to 0.13 s, at 3 looks a second. Two made-up cameras in one fight: 2.67 s
+found, 2.70 s true. Building 10 s took 15 s instead of 8. Each half of *Both* shows twice the width that a vertical crop does.
+**Not checked:** two real recordings of one fight, as no two regression clips overlap. Try that first, with the evening of 15 December, before building anything.
+**Where:** `config.yaml`, `settings.py` and `inventory.py` (a name per folder), `detect.py` (`player_name` per clip), a new `bf6/angles.py`, `build.framing_filters`,
+`render_segment` and `cut_file` (only when a cut has an angle), `web/style.js` (`drawStyled`), `review.html`, `export.py` (a second video track).
+**Size** L. **Complexity** high. **Risk** medium: another player's kills must never mix with yours. **Value** high: their recordings are on your PC already.
+
+![Your view, both, and the view of who scores](docs/ideas/both-angles.jpg)
+
+**P54. Race.** Two moments from any two days, one above the other, started at their first kill, with a clock and a count: which weapon gets 5 kills
+first? Viewers pick a side and stay for the end.
+
+- First to 3, 5 or 10, between two weapons, you and your friend (with P53's folder), or you and your own record.
+- *Closest finishes* suggests the pairs, as a race is only good when it's close. Also a race against more than one, four at most, later.
+- One cut in the cut list, so it can stand alone or between others. The title asks the question.
+
+**Today:** two moments can't be on screen together. **Checked:** your 18 regression recordings alone have 13 weapons with a run of 3 kills and 8 with
+one of 5; the closest is M123K 12.0 s and USG-90 13.3 s. A race of those two, with clock, counts and winner, took 10 s to build for 15 s of video.
+**To watch:** kill times are exact to 0.17 s (3 looks a second), too rough for a clock: look at every frame around the first and last kill.
+**Where:** `shorts.CUT_FIELDS` (the second moment; only written when there is one), `build.render_segment` and `cut_file`, `stats.py` (the fastest runs), `web/style.js`,
+`review.html`, `upload.py`, `recordings.Facts` (two recordings for one cut). **Size** M once P53's split screen is there, else L. **Complexity** medium. **Risk** low.
+**Value** medium to high: a kind of short you can make again for every pair of weapons.
+
+![A race between two weapons](docs/ideas/race-two-moments.jpg)
+
+**P55. What viewers watched.** YouTube knows at which second viewers leave. Only the tool knows what was on screen then. Together: "Cut 3 lost the most, 24
+of every 100. 4 s pass before its first kill."
+
+- On the Video tab of a posted short: the line of who still watches, over its cuts and kills, and what stands out in a sentence or two.
+- Over all your shorts, once there are ten or so: what the ones that kept viewers have in common (time to the first kill, length, number of cuts, kind of
+  moment). The page says when it's too few to tell.
+- From there: start cuts later in new shorts, a sequel with moments like the ones that worked, or that as an order in recipes.
+
+**Checked** in Google's documentation: [100 points for each video](https://developers.google.com/youtube/analytics/dimensions), so one each 0.45 s in a short of 45 s, with
+[how many still watch and how many stop there](https://developers.google.com/youtube/analytics/channel_reports). `timeline.json` has every cut's start and kills. YouTube's
+[rules](https://developers.google.com/youtube/terms/developer-policies) allow adding up numbers of your own channel, shown to you only, and want a check every 30 days that you still
+allow it. **Not checked:** that Google gives this for Shorts, and from how many views on. Ask for one of your posted shorts first.
+**Decide before you send Google the verification.** It needs a third permission (`yt-analytics.readonly`), and `google-review/verification-answers.md` now says
+that the tool reads no watch data or statistics. Added later, it means another review. For yourself, part A of `google-review/README.md` is enough.
+**Where:** `youtube.py` (`SCOPES`; `youtube.json` must keep the timeline of the video that was sent, as a later build replaces it), a new `bf6/viewers.py`, `review.html`,
+`stats.html`, `docs/privacy.html`, `google-review/`, `dev/fake_google.py`. A short posted by hand needs its link (`posted.json`). **Size** L. **Complexity** medium.
+**Risk** low. **Value** high once you post often, little before that.
+
+![Who still watches, over the cuts and kills of a short](docs/ideas/what-viewers-watched.jpg)
+
+**Looked at and left out:** kills on the beat of the music (other tools offer it: [Vizard](https://agent.vizard.ai/how-to/sync-every-kill-in-a-gaming-montage-to-the-music.html), CapCut, Filmora),
+and finding out whether someone you killed was streaming (one name in those 913 lines looked like a streamer's, and it would send strangers' names to Twitch).
+
 ## Decided against
 
 - **Blur names** (P31, 2026-12-23), the kill feed and chat areas blurred as a style option: not needed.
