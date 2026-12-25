@@ -1213,7 +1213,7 @@ def test_picking_the_thumbnails_frame(page: Page, review):
     at, f = page.get_by_role("slider", name="Frame"), review.short / "thumbnail.json"
     again, says = page.get_by_role("button", name="Suggested frame"), page.locator("#upthumbsub")
     expect(at).to_be_visible()
-    expect(page.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080)
+    expect(page.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080, timeout=30000)      # ten pictures: seconds on a busy PC
     kept = lambda: json.loads(f.read_text(encoding="utf-8")).get("frame") if f.exists() else None  # noqa: E731
     F = api(review, "api/upload")["frames"]
     expect(page.locator(".fstrip i")).to_have_count(len(F["kills"]))

@@ -115,7 +115,7 @@ def test_sign_in_and_upload(page: Page, signed_in):
 def test_the_frame_picked_just_before_goes_along(page: Page, signed_in):
     """The strip under the thumbnail saves a frame a moment after it was picked: the upload waits for that."""
     expect(page.locator("#upthumb")).to_be_visible(timeout=15000)
-    expect(page.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080)
+    expect(page.locator(".fstrip img")).to_have_js_property("naturalWidth", 1080, timeout=30000)      # ten pictures: seconds on a busy PC
     drawn = lambda: base64.b64decode(page.evaluate("""async () => {
         const b = new Uint8Array(await (await Thumb.file(thumbImg, thumbLook(), await thumbFace())).arrayBuffer());
         let s = ''; for (const x of b) s += String.fromCharCode(x);
