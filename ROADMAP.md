@@ -581,3 +581,8 @@ Proposed with the ones above and not picked, but not turned down either. What wa
   a split cut, or the next cut when it counts across the short, goes from x1 to x3. *Split here* avoids it. Counting it
   right (`t < out` in `build.plan_short` and the review page's `offset`) gives such cuts another file name, so one
   whose recording is gone needs its old name looked up too.
+- A title card still says what the whole moment was when the cut is trimmed: accept a triple, move its Out before the
+  third kill, switch title cards on, and it says "Triple" (`{label}`, `{kills}` and `{weapons}` alike), while the counter
+  stops at x2 and the suggested title says "DOUBLE kill". Your own text on the cut avoids it. Right would be
+  `build.plan_short`'s `label` and `kills` by what the cut shows, as `upload._cuts` does, and the same in the live preview;
+  the text is in the cut's file name, so here too the old name must still be found for a cut whose recording is gone.

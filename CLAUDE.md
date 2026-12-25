@@ -136,7 +136,8 @@ Windows paths and Edge above and below:
 - The first line of a sequel's `used.txt` says whose sequel it is: `shorts.sequels` reads it, `shorts.rename` changes it
   (`USED_ABOUT`). Changing that text loses the link for sequels that exist.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
-  (tests/test_keys_page.py compares them).
+  (tests/test_keys_page.py compares them). A button that takes its row away or moves it gets `data-once` (also in keys.js), or the
+  second click of a double-click lands on the row that takes its place.
 - `web/style.js` (the style form of the presets, review and phone pages: no inline handlers, and no global names
   that one of those pages has) also draws the live preview of the last two: `drawStyled` mirrors build.py's
   `framing_filters` and `cut_filters`. Change them together, and compare the preview with a built frame. Fonts, colors and the watermark's picture:
