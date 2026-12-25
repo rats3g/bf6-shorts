@@ -455,7 +455,12 @@ def parse_since(s: str) -> timedelta:
     if not m:
         raise ValueError(f"bad duration {s!r}; use e.g. 18h, 3d, 90m")
     n, u = float(m.group(1)), m.group(2)
-    return timedelta(seconds=n * {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[u])
+    try:
+        t = timedelta(seconds=n * {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[u])
+        datetime.now() - t
+    except OverflowError:
+        raise ValueError(f"{s!r} is from before there were dates") from None
+    return t
 
 
 def parse_dt(s) -> datetime:

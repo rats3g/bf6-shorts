@@ -313,6 +313,12 @@ def check_picks(r: dict) -> dict:
                 parse_dt(rec[k])
             except Exception:
                 raise Invalid(f"Recorded {k}: {rec[k]!r} isn't a date") from None
+    try:
+        lo, hi = R.resolve_recorded(rec)
+    except ValueError:
+        raise Invalid(f"Recorded within: {rec['since']} is too long. Choose Any time instead") from None
+    if lo and hi and lo > hi:
+        raise Invalid("Recorded: \"from\" is after \"to\", so no moment can match")
     r["recorded"] = rec
     _num(r, "kills_min", "Kills at least", 1, 99, integer=True)
     _num(r, "streak_min", "Kill streak at least", 0, 999, integer=True)
@@ -664,9 +670,6 @@ def with_picks(recipe: dict, data) -> dict:
         raise Invalid("send the settings as a mapping")
     now = picks_of(recipe)
     new = check_picks(merged(now, {k: v for k, v in data.items() if k in now}))
-    lo, hi = R.resolve_recorded(new["recorded"])
-    if lo and hi and lo > hi:
-        raise Invalid("Recorded: \"from\" is after \"to\", so no moment can match")
     return merged(recipe, new)
 
 
