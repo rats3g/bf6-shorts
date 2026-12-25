@@ -45,6 +45,7 @@ not the one place where it was.
 - Esc in a dialog that is at work, then the same dialog for something else: what does the end of the first do to it?
   [it closed the question about another short, or gave it the first one's error]
 - Open every page while an analysis or a build runs, and leave it open: can it be used once that is done? [Disk use stayed grey]
+- Back, or a link to another part of the page, just as it draws itself again: does it go there? [the review page put the old address back]
 - Slow down what the browser or the PC does for a page (fonts, a folder dialog): does the page say so, and go on meanwhile?
 - Close the tool while a page is open, then press every button there: does each say so? Start it again: does it go on?
 - Kill the tool in the middle of a build or an analysis: ffmpeg goes on by itself. Do the same again at once [a damaged
