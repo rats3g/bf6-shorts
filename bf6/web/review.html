@@ -132,6 +132,7 @@
                     padding: 4px 6px; font: inherit; }
 
   .cutwrap { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 760px) { .cutwrap { grid-template-columns: minmax(0, 1fr) minmax(0, 326px); } .controls .grp { flex-wrap: wrap; } }
   .cutlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .item { display: grid; grid-template-columns: 22px 96px 1fr; gap: 10px; align-items: center; padding: 8px;
           background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }

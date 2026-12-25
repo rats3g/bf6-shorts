@@ -610,6 +610,21 @@ def test_audio_tracks_pick_save_and_reset(page: Page, review):
     expect(page.locator(".item").nth(0)).to_contain_text("Audio: default · Battlefield")
 
 
+@pytest.mark.parametrize("width", [640, 827])            # half a small screen; 1240 wide at 150 %
+def test_nothing_sticks_out_sideways_in_a_narrow_window(page: Page, review, width):
+    accept_all(review)
+    page.set_viewport_size({"width": width, "height": 800})
+    open_cut(page, review, 0)
+    expect(page.locator("#aud .trk")).to_have_count(4)
+    out = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    assert page.evaluate(out) == 0
+    for tab in ("#tab-c", "#tab-l"):
+        page.click(tab)
+        assert page.evaluate(out) == 0, tab
+    page.get_by_role("button", name="Style", exact=True).click()
+    assert page.evaluate(out) == 0
+
+
 def test_another_audio_track_of_a_recording_that_went_away_says_why_its_silent(page: Page, review):
     """Moved or deleted while the page is open: the cut played without sound, and nothing said so."""
     accept_all(review)
