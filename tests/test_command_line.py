@@ -118,6 +118,14 @@ def test_a_short_with_a_mistake_in_its_recipe_says_so(tool):
         tool("build", "mine")
 
 
+@pytest.mark.parametrize("args", [("home",), ("review", "x"), ("review-kills",)])
+@pytest.mark.parametrize("port", ["99999", "-5", "abc"])
+def test_a_port_that_cant_be(tool, capsys, args, port):
+    with pytest.raises(SystemExit) as e:
+        tool(*args, "--no-browser", f"--port={port}")
+    assert e.value.code == 2 and "is no port: use a number from 1 to 65535" in capsys.readouterr().err
+
+
 def test_not_a_kill_leaves_no_moment(tool):
     tool("name", "group_01=M4A1", "group_02=PW7A2")
     assert sum(int(m["kills"]) for m in M.load()) == 6
