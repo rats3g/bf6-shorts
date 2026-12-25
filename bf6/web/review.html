@@ -1588,9 +1588,15 @@ async function syncMix() {
   if (ea.dataset.tracks === c.moment_id + ':' + tracks) return;
   ea.dataset.tracks = c.moment_id + ':' + tracks;
   status('Mixing audio…');
-  const r = await (await req(`api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}`)).json();
+  const got = await req(`api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}`), r = await got.json().catch(() => ({}));
   if (ea.dataset.tracks !== c.moment_id + ':' + tracks) return;   // changed meanwhile
-  ea.src = r.url; status('');
+  status('');
+  if (!got.ok) {       // silent then, so say why; asked again when these are drawn again
+    ea.removeAttribute('src'); ea.load(); delete ea.dataset.tracks;
+    $('aud').insertAdjacentHTML('beforeend', `<span class="warn" role="alert">No sound: ${esc(r.error || 'it could not be made')}.</span>`);
+    return;
+  }
+  ea.src = r.url;
   ea.currentTime = vid.currentTime;
   if (!vid.paused) ea.play().catch(() => {});
 }

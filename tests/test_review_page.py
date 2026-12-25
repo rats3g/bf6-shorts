@@ -610,6 +610,26 @@ def test_audio_tracks_pick_save_and_reset(page: Page, review):
     expect(page.locator(".item").nth(0)).to_contain_text("Audio: default · Battlefield")
 
 
+def test_another_audio_track_of_a_recording_that_went_away_says_why_its_silent(page: Page, review):
+    """Moved or deleted while the page is open: the cut played without sound, and nothing said so."""
+    accept_all(review)
+    open_cut(page, review, 0)
+    page.wait_for_function("() => (document.getElementById('ea').getAttribute('src') || '').includes('/media/work/mix/')")
+    known = json.loads((review.root / "clips.json").read_text(encoding="utf-8"))
+    clip = next(c for c in known.values() if c["name"] == CLIPS[0][0])
+    there, clip["path"] = clip["path"], str(review.root / "moved" / "away.mp4")
+    (review.root / "clips.json").write_text(json.dumps(known), encoding="utf-8")
+    box = page.locator("#aud input[type=checkbox]").nth(3)
+    box.check()
+    expect(page.locator("#aud")).to_contain_text("No sound: the recording is missing, so its audio tracks can't be played.")
+    assert page.locator("#ea").get_attribute("src") is None
+    clip["path"] = there                              # it's back
+    (review.root / "clips.json").write_text(json.dumps(known), encoding="utf-8")
+    box.uncheck()
+    expect(page.locator("#aud")).not_to_contain_text("No sound")
+    page.wait_for_function("() => (document.getElementById('ea').getAttribute('src') || '').includes('/media/work/mix/')")
+
+
 def test_audio_tracks_whose_labels_dont_tell_them_apart(page: Page, review):
     """The cut list joins labels with "+": a track called "Game + Mic" was read back as the tracks Game and
     Mic, a second Mic as the first, one called 1 as track 1, and the config's "Game + Mic" the same way."""

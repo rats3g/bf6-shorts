@@ -188,6 +188,8 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
         raise KeyError(moment_id)
     path = load_clips().get(m["clip"], {}).get("path", "")
     avail = {t["n"] for t in A.tracks(path)}
+    if not Path(path).is_file():
+        raise SystemExit("the recording is missing, so its audio tracks can't be played")
     picked = [n for n in picked if n in avail] or [1]
     a, b = float(m["preview_start"]), float(m["preview_end"])
     key = json.dumps([m["clip"], round(a, 2), round(b, 2), picked])
