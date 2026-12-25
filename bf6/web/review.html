@@ -1590,7 +1590,7 @@ async function syncMix() {
   ea.dataset.tracks = c.moment_id + ':' + tracks;
   status('Mixing audio…');
   const got = await req(`api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}`), r = await got.json().catch(() => ({}));
-  if (ea.dataset.tracks !== c.moment_id + ':' + tracks) return;   // changed meanwhile
+  if ($('ea') !== ea || ea.dataset.tracks !== c.moment_id + ':' + tracks) return;   // changed meanwhile, or another cut's player is open
   status('');
   if (!got.ok) {       // silent then, so say why; asked again when these are drawn again
     ea.removeAttribute('src'); ea.load(); delete ea.dataset.tracks;

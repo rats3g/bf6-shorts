@@ -688,6 +688,28 @@ def test_solo_plays_one_track_and_saves_nothing(page: Page, review):
     assert cutlist(review)[0]["audio"] == ""
 
 
+def test_a_cut_removed_or_left_before_its_audio_mix_is_there(page: Page, review):
+    errors, held = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    accept_all(review)
+    page.route("**/api/mix?*", held.append)
+    open_cut(page, review, 0)
+    wait_until(lambda: page.evaluate("1") and len(held) == 1, what="the mix that is asked for")
+    page.evaluate("select(1)")                         # another cut, and then the first can't be made after all
+    held[0].fulfill(status=400, json={"error": "too late"})
+    page.wait_for_timeout(200)
+    expect(page.locator("#editor")).not_to_contain_text("No sound")
+    before = len(held)
+    page.evaluate("select(0)")
+    wait_until(lambda: page.evaluate("1") and len(held) > before, what="its mix again")
+    page.locator(".item").first.get_by_role("button", name="Remove").click()
+    expect(page.locator(".item")).to_have_count(2)
+    for r in held[1:]:
+        r.continue_()
+    page.wait_for_timeout(400)
+    assert errors == []
+
+
 def test_play_before_the_audio_mix_is_there(page: Page, review):
     """Right after the page opens on a cut: the video stood still at its In until Play was pressed again."""
     accept_all(review)
