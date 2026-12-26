@@ -14,7 +14,8 @@ of the suggestion, also after a new build, until you ask for the suggestions aga
 The thumbnail's text (the short's name until it's edited), its look and a frame you picked are kept in
 shorts/<name>/thumbnail.json; the review and phone pages draw it over the frame (web/thumb.js). Not in recipe.yaml: it
 isn't in the video, so changing it doesn't make a build out of date. A short without its own
-look starts with the last one chosen (work/thumbnail-look.json).
+look starts with the last one chosen (work/thumbnail-look.json). The picture that the review page saves is
+shorts/<name>/<name>-thumbnail.jpg, next to the video.
 """
 from __future__ import annotations
 
@@ -29,8 +30,8 @@ from . import shorts as R
 from .inventory import load_clips
 from .looks import FONTS
 from .moments import LABELS, NOT_KILLS, with_streaks
-from .util import (ROOT, WORK, atomic_write_json, delete_file, find_tool, log, making, parse_dt, part_file, read_json, replace_file,
-                   run)
+from .util import (ROOT, WORK, atomic_write_bytes, atomic_write_json, delete_file, find_tool, log, making, parse_dt, part_file, read_json,
+                   replace_file, run)
 
 TITLE_MAX = 100          # YouTube's limits
 DESCRIPTION_MAX = 5000
@@ -549,6 +550,17 @@ def save_thumbnail_text(name: str, data: dict, for_new: bool = True) -> dict:
     return look
 
 
+def save_thumbnail_file(name: str, jpeg: bytes) -> Path:
+    """Puts the thumbnail that the page drew next to the short's video, over the one saved before."""
+    f = R.thumbnail_file(name)
+    try:
+        atomic_write_bytes(f, jpeg)
+    except PermissionError:
+        delete_file(f.with_name(f.name + ".tmp"))
+        raise SystemExit(f"{f.name} is open in another program. Close it and try again.") from None
+    return f
+
+
 def own_text(name: str) -> dict:
     """The title, description and tags you changed, those that you did."""
     own = _read(R.short_dir(name) / "upload.json")
@@ -586,6 +598,6 @@ def for_short(name: str) -> dict:
     rows, from_video = _rows(name)
     out = suggest(rows, with_streaks(), _weapon_of())
     out.update({TEXTS[k]: v for k, v in own_text(name).items()})
-    return {**out, "from_video": from_video, **thumbnail_view(name), "thumbnail_name": f"{name}-thumbnail.jpg",
+    return {**out, "from_video": from_video, **thumbnail_view(name), "thumbnail_name": R.thumbnail_file(name).name,
             "thumbnail_text": thumbnail_text(name), "fonts": FONTS,
             "limits": {"title": TITLE_MAX, "description": DESCRIPTION_MAX, "tags": TAGS_MAX}}

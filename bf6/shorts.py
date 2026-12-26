@@ -83,7 +83,7 @@ def _move(src: Path, dst: Path, wait: float = 2.0):
 
 
 def rename(old: str, new: str) -> str:
-    """Renames a short: its folder and the built video in it (named after the short). Times stay,
+    """Renames a short: its folder and the built video and saved thumbnail in it (named after the short). Times stay,
     so the video is as current as it was. Returns the new name."""
     new = check_name(new)
     src, dst = short_dir(old), short_dir(new)
@@ -106,6 +106,12 @@ def rename(old: str, new: str) -> str:
     except PermissionError:
         raise SystemExit(f"Can't rename {old!r}: a file in its folder is open in another program. "
                          "Close it and try again.")
+    pic, to = dst / thumbnail_file(old).name, thumbnail_file(new)
+    if pic.exists() and (not to.exists() or to.samefile(pic)):
+        try:
+            _move(pic, to)
+        except OSError:                       # the short has its new name all the same
+            log(f"Couldn't rename {pic}")
     for s in sequels().get(old, []):          # they say whose sequel they are
         f = short_dir(s) / "used.txt"
         try:
@@ -798,6 +804,11 @@ def save_skipped(name: str, ids: list[str]):
 def video(name: str) -> Path:
     """Where `build` writes the short."""
     return short_dir(name) / f"{name}.mp4"
+
+
+def thumbnail_file(name: str) -> Path:
+    """The thumbnail saved on the review page (upload.save_thumbnail_file)."""
+    return short_dir(name) / f"{name}-thumbnail.jpg"
 
 
 # A quick draft (build.draft_short): a small video to check a short with. It and what it was made from are in work/drafts,

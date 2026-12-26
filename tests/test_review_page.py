@@ -38,6 +38,14 @@ def api(review, path: str, body=None):
     return json.load(urllib.request.urlopen(req))
 
 
+def save_thumbnail(page: Page, review):
+    """Saves the thumbnail as the page shows it: the file, in the short's folder."""
+    with page.expect_response("**/api/thumbnail-file") as r:
+        page.get_by_role("link", name="Save thumbnail").click()
+    assert r.value.json() == {"ok": True, "file": "demo-thumbnail.jpg"}
+    return review.short / "demo-thumbnail.jpg"
+
+
 def accept_all(review) -> list[dict]:
     """Accepts every candidate (oldest first): the triple, the single, then the quad."""
     for m in api(review, "api/state")["candidates"]:
@@ -1083,9 +1091,15 @@ def test_upload_help_on_the_video_tab(page: Page, review):
 
     # The thumbnail frame (from the clip: no timeline without a real build), to save; YouTube Studio.
     expect(page.locator("#upthumb")).to_have_js_property("width", 1080)
-    with page.expect_download() as d:
-        page.get_by_role("link", name="Save thumbnail").click()
-    assert d.value.suggested_filename == "demo-thumbnail.jpg" and d.value.path().stat().st_size < 50 * 1024 * 1024
+    f = save_thumbnail(page, review)
+    assert f.read_bytes().startswith(b"\xff\xd8") and f.stat().st_size < 50 * 1024 * 1024
+    expect(page.locator("#upsaid")).to_contain_text("Saved in the short's folder as demo-thumbnail.jpg")
+    expect(page.get_by_role("button", name="Show it")).to_be_visible()
+    page.locator("#th-size").fill("200")                     # another picture than the saved one
+    expect(page.locator("#upsaid")).to_be_empty()
+    page.route("**/api/thumbnail-file", lambda x: x.fulfill(status=400, json={"error": "It is open in another program."}))
+    page.get_by_role("link", name="Save thumbnail").click()
+    expect(page.locator("#upsaid")).to_have_text("Not saved: It is open in another program.")
     studio = page.get_by_role("link", name="Open YouTube Studio")
     expect(studio).to_have_attribute("href", "https://studio.youtube.com")
     expect(studio).to_have_attribute("target", "_blank")
@@ -1140,9 +1154,7 @@ def test_thumbnail_text(page: Page, review):
 
     def pixels(color: str) -> list[int]:
         """The rows of the saved thumbnail with a lot of a color (bgr)."""
-        with page.expect_download() as d:
-            page.get_by_role("link", name="Save thumbnail").click()
-        img = cv2.imread(str(d.value.path()))
+        img = cv2.imread(str(save_thumbnail(page, review)))
         assert img.shape == (3840, 2160, 3)                  # what YouTube recommends, from the 404x720 frame
         img = cv2.resize(img, (1080, 1920), interpolation=cv2.INTER_AREA)
         want = [int(color[i:i + 2], 16) for i in (5, 3, 1)]
@@ -1254,8 +1266,7 @@ def test_picking_the_thumbnails_frame(page: Page, review):
     was = kept()["t"]
     page.get_by_role("button", name="A little later").click()
     at.press("ArrowRight")
-    with page.expect_download():
-        page.get_by_role("link", name="Save thumbnail").click()
+    save_thumbnail(page, review)
     assert kept()["t"] == pytest.approx(was + 0.1, abs=0.01)
 
     # Something else changed: the frame stays, also after a reload at once. Then the suggested one again.

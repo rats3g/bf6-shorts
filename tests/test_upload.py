@@ -239,6 +239,26 @@ def test_for_short_suggests_from_the_cut_list(short):
     assert s["thumbnail_from"] == "clip" and s["from_video"] is False
 
 
+def test_a_saved_thumbnail_is_next_to_the_video_and_goes_along_in_a_rename(short):
+    jpeg = b"\xff\xd8 a picture"
+    U.save_thumbnail_file("s", b"\xff\xd8 the one before")
+    assert U.save_thumbnail_file("s", jpeg) == short / "s-thumbnail.jpg"
+    R.rename("s", "t")
+    assert R.thumbnail_file("t").read_bytes() == jpeg
+    assert [f.name for f in R.short_dir("t").glob("*thumbnail*")] == ["t-thumbnail.jpg"]
+    R.rename("t", "T")                                      # on Windows the same file
+    assert [f.name for f in R.short_dir("T").glob("*thumbnail*")] == ["T-thumbnail.jpg"]
+
+
+def test_a_thumbnail_open_in_another_program_is_said(short, monkeypatch):
+    def refuse(*a):
+        raise PermissionError
+    monkeypatch.setattr("bf6.util.replace_file", refuse)
+    with pytest.raises(SystemExit, match="s-thumbnail.jpg is open in another program"):
+        U.save_thumbnail_file("s", b"\xff\xd8")
+    assert not list(short.glob("*-thumbnail.jpg*"))
+
+
 def test_the_thumbnail_is_from_the_part_of_a_split_cut_with_the_last_kill(short):
     R.save_cutlist("s", [{"moment_id": "c1_1500", "in": 13, "out": 18},     # the quad's kills: 10, 11, 12, 13
                          {"moment_id": "c1_1000", "in": 8, "out": 10.5}, {"moment_id": "c1_1000", "in": 12.5, "out": 15}])

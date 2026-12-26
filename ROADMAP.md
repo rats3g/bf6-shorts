@@ -95,7 +95,8 @@ Ideas under *Proposed* are not agreed yet.
    (`bf6/upload.py`; the Video tab's Upload help panel: Copy buttons, counters against
    YouTube's limits, the frame from the built video via the build's `timeline.json`).
    Text on the thumbnail (font, size, colors, position; drawn by the page; seven
-   fonts included, and the PC's own) added 2026-12-22.
+   fonts included, and the PC's own) added 2026-12-22. *Save thumbnail* on the PC puts it in the short's folder, next
+   to the video, since 2026-12-26 (it was a download); the phone still downloads it.
 
    **Uploading straight to YouTube: built 2026-12-24, hidden, waiting for Google.** *Upload to YouTube* in the
    Video tab (`bf6/youtube.py`, `web/youtube.js`) shows only with a `google-client.json` next to `run.py`, and no

@@ -1402,10 +1402,19 @@ class Handler(Replies):
                 job = JOBS.builds.get(name)
                 if job and job.state == "running":   # it read the old style; the video would look current
                     raise Refused("Wait until the build has finished")
+            if rest == "/api/thumbnail-file":      # the picture as the page drew it
+                jpeg = YT.picture(data.get("jpeg"))
+                if not jpeg:
+                    return self._json({"error": "That's no JPEG picture"}, 400)
+                with RV.changing():
+                    R.load_short(name)             # not renamed or deleted meanwhile
+                    return self._json({"ok": True, "file": UP.save_thumbnail_file(name, jpeg).name})
             if rest == "/api/open":
                 d = R.short_dir(name)
                 if data.get("export") == "cuts":
                     open_folder(d / "cuts" if (d / "cuts").is_dir() else d)
+                elif data.get("thumbnail"):
+                    open_folder(d, R.thumbnail_file(name))
                 else:
                     open_folder(d, d / f"{name}.xml" if data.get("export") else R.video(name))
                 return self._json({"ok": True})

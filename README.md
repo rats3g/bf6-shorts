@@ -553,6 +553,7 @@ containing:
   changed, once you do.
 - `posted.json`: once you mark it as posted, the date and the link.
 - `auto.json`: in an [automatic short](#automatic-shorts), which automation made it, from which session.
+- `<name>-thumbnail.jpg`: the thumbnail, once you save it on the review page.
 - `<name>.mp4`: written later by `build`.
 
 ## Reviewing
@@ -700,7 +701,8 @@ part is cut out, the thumbnail is the suggested one again. An intro and outro ar
 starts as the short's name; change it (Enter starts a new line, long lines wrap), or empty it
 for no text. Pick its font (*More fonts from this PC…*, at the end of the list, adds the ones
 installed on your PC, in Edge and Chrome, after the browser asks once), size, color, background color and opacity (all the way left: no
-background), and position: top, middle or bottom. *Save thumbnail* downloads what you see as a
+background), and position: top, middle or bottom. *Save thumbnail* puts what you see in the
+short's folder, next to its video, as `<name>-thumbnail.jpg` (over the one you saved before; *Show it* opens the folder): a
 JPEG in the size YouTube recommends: 2160 x 3840 for a Short, 3840 x 2160 for a video on its side (a square one
 stays square). It's enlarged to that when the video is smaller, so it's no sharper than the video. The text, look and frame are kept with the short (`thumbnail.json` in its
 folder), and a new short starts with the look you used last on the PC. The text is only on the thumbnail,
@@ -963,7 +965,7 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `automations.json` | Your [automations](#automatic-shorts), in the order they run; not there while you have only the examples |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon> (2).png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
-| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from); once exported, `<name>.xml`, `cuts/` and `export.json` (what was exported last) |
+| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from); `<name>-thumbnail.jpg` once you save the thumbnail; once exported, `<name>.xml`, `cuts/` and `export.json` (what was exported last) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
 

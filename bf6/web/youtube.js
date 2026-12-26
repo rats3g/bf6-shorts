@@ -172,7 +172,6 @@ const Tube = (() => {
     $('ytd-go').title = picked('kids') ? '' : 'Say first whether it is made for kids';
   }
   function close() { const d = $('ytdlg'); if (d && d.classList.contains('on')) { d.classList.remove('on'); d.innerHTML = ''; seen = null; if (Y) $('yt-upload').focus(); } }
-  const base64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = no; r.readAsDataURL(blob); });
   async function send() {
     if (sending || !seen || $('ytd-go').disabled) return;
     sending = true; ready();
@@ -180,7 +179,7 @@ const Tube = (() => {
     try {
       const blob = await page.picture().catch(() => null);
       const {ok, res} = await ask('api/youtube-upload', {...now.text, channel: now.channel.id, visibility: picked('see'), kids: picked('kids') === 'yes',
-                                                        again: !!$('ytd-again') && $('ytd-again').checked, thumbnail: blob ? await base64(blob) : ''});
+                                                        again: !!$('ytd-again') && $('ytd-again').checked, thumbnail: blob ? await Thumb.base64(blob) : ''});
       if (res.again) { sending = false; close(); look(); return; }        // uploaded meanwhile, from another tab
       if (!ok) return fail(res.error || 'The upload could not start');
       close();

@@ -744,6 +744,23 @@ def test_open_folder_shows_the_built_video(server, monkeypatch):
     assert opened == [(R.short_dir("a"), R.video("a"))] * 2
 
 
+def test_a_thumbnail_is_saved_in_the_shorts_folder(server, monkeypatch):
+    import base64
+    R.new_short("a", "all", hint=False)
+    opened, url = [], server + "short/a/api/"
+    monkeypatch.setattr(H, "open_folder", lambda folder, select=None: opened.append((folder, select)))
+    jpeg = b"\xff\xd8 a picture"
+    assert call(url + "thumbnail-file", {"jpeg": base64.b64encode(jpeg).decode()}) == (200, {"ok": True, "file": "a-thumbnail.jpg"})
+    assert R.thumbnail_file("a").read_bytes() == jpeg
+    for bad in ({}, {"jpeg": 3}, {"jpeg": "?"}, {"jpeg": base64.b64encode(b"<html>").decode()}):
+        assert call(url + "thumbnail-file", bad)[0] == 400
+    assert R.thumbnail_file("a").read_bytes() == jpeg
+    assert call(server + "short/b/api/thumbnail-file", {"jpeg": base64.b64encode(jpeg).decode()})[0] == 404
+    assert not R.short_dir("b").exists()
+    assert call(url + "open", {"thumbnail": True})[0] == 200
+    assert opened == [(R.short_dir("a"), R.short_dir("a") / "a-thumbnail.jpg")]
+
+
 def test_delete_a_short_from_the_page(server):
     R.new_short("a", "all", hint=False)
     R.new_short("b", "all", hint=False)

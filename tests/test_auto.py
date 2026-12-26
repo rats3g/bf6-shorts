@@ -633,7 +633,8 @@ def test_played_on_replaces_what_you_havent_touched(lib):
 
 @pytest.mark.parametrize("touch", [
     lambda n: R.save_cutlist(n, []), lambda n: R.set_posted(n), lambda n: (R.short_dir(n) / "style.yaml").write_text("{}\n"),
-    lambda n: (R.short_dir(n) / f"{n}.xml").write_text("exported"), lambda n: R.rename(n, "Mine now")])
+    lambda n: (R.short_dir(n) / f"{n}.xml").write_text("exported"),
+    lambda n: R.thumbnail_file(n).write_bytes(b"saved"), lambda n: R.rename(n, "Mine now")])
 def test_one_you_touched_stays(lib, touch):
     auto = add(by="clips", reuse=True)
     lib(*FIVE[:1])

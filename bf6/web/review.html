@@ -467,7 +467,8 @@
               <div class="f"><label for="th-position">Position</label><select id="th-position">
                 <option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></div>
             </div>
-            <a class="b" id="upsave" href="#" onclick="saveThumb(); return false" hidden>Save thumbnail</a></div></div>
+            <a class="b" id="upsave" href="#" onclick="saveThumb(); return false" title="Into the short's folder, next to its video" hidden>Save thumbnail</a>
+            <div class="sub" id="upsaid" role="status"></div></div></div>
         <div id="th-frames" hidden></div>
         <div class="row"><span></span>
           <a class="b" href="https://studio.youtube.com" target="_blank" rel="noopener">Open YouTube Studio</a></div>
@@ -2003,6 +2004,7 @@ function loadFace(family) {
 }
 function editThumb(wait = 400) {
   drawThumb();
+  $('upsaid').textContent = '';          // what was saved isn't what is shown any more
   editThumb.unsent = true; upTyped++;
   clearTimeout(editThumb.t); editThumb.t = setTimeout(sendThumb, wait);
 }
@@ -2059,16 +2061,25 @@ async function drawThumb() {
   const face = thumbImg && await thumbFace();
   if (face) Thumb.draw($('upthumb'), thumbImg, thumbLook(), face);
 }
+// Into the short's folder, next to its video (upload.save_thumbnail_file).
 async function saveThumb() {
+  const said = $('upsaid');
+  said.textContent = '';
   await sendThumb();              // a frame picked just now
   if (framePick !== undefined) return;
   const face = thumbImg && await thumbFace();
   if (!face) return;
-  let blob;
-  try { blob = await Thumb.file(thumbImg, thumbLook(), face); } catch (e) { status(e.message); return; }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = UP.thumbnail_name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  const typed = upTyped;
+  try {
+    const jpeg = await Thumb.base64(await Thumb.file(thumbImg, thumbLook(), face));
+    const r = await req('api/thumbnail-file', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({jpeg})});
+    const got = await r.json();
+    if (!r.ok) throw new Error(got.error);
+    if (typed === upTyped) said.innerHTML = `Saved in the short's folder as <b>${esc(got.file)}</b>. <button class="lnk" onclick="showThumb()">Show it</button>`;
+  } catch (e) { said.textContent = `Not saved: ${e.message || 'the picture could not be made'}`; }
+}
+async function showThumb() {
+  await req('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"thumbnail": true}'});
 }
 // Uploading from here (youtube.js): what it takes along is what the fields say.
 Tube.mount({root: $('yt'), req, short: () => S.short, apply: applyBuild, poll: () => pollBuild(), pictured: () => !!thumbImg, away: showsDraft,

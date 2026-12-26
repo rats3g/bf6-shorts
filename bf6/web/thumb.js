@@ -74,6 +74,12 @@ const Thumb = {
     if (!blob) throw new Error('The picture could not be made');
     return blob;
   },
+  // A Blob's bytes as base64, to send to the tool in JSON.
+  base64: blob => new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = no;
+    r.readAsDataURL(blob);
+  }),
   // The strip in `box` to pick the frame on: the short's frames, its kills marked. Calls pick({moment, t}) as it is
   // dragged (a cut's moment and the time in its clip: upload.own_frame), pick(null) for the suggested frame.
   // show(frames, src): upload.frames_view and the strip's picture; no frames, no strip.
