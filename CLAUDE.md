@@ -81,6 +81,7 @@ Windows paths and Edge above and below:
   Edge (`--browser-channel msedge` in pytest.ini): Playwright's Chromium can't play H.264.
 - Tests run in parallel, each process with its own `BF6_ROOT`: use free ports and `tmp_path`, never a
   fixed port or a file in the repo. Poll for a file the tool saves with conftest's `wait_until`.
+  Answer late with conftest's `late`, not with `page.unroute`, which breaks an answer on its way; delete files with its `delete`.
   .github/actions/setup installs what CI needs; its ffmpeg is the one packaging/build.ps1 pins:
   update both together.
 - `dev/explore.py` (the explore skill, which the owner runs to look for bugs and ideas): test copies of the tool for
