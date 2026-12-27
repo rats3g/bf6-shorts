@@ -452,52 +452,24 @@ Not done: a draft from the phone.
 
 ![Quick draft beside Build](docs/ideas/quick-draft.jpg)
 
-**P45. Subtitles from what is said, a color per track.** Speech to text for one or more of a recording's audio tracks, drawn on the video:
-your microphone in yellow, the voice chat in blue, say. All on the PC: nothing is sent anywhere.
+~~**P45. Subtitles from what is said, a color per track.**~~ Done 2026-12-27 (`bf6/speech.py`, `web/subtitles.js`; README, *Subtitles*). The
+review page's *Subtitles* tab makes them from two audio tracks (Mic and Discord, unless the style says otherwise), on the PC, with Parakeet Ultra in
+transcribe.cpp. Lines are corrected in a list and as blocks under the timeline; font, size, color and place are in the style's form.
+Asked by the owner: nothing of it ships. *Enable subtitles* downloads the model and its program (724 MB), each with its checksum.
+Decided: two voices, not a list of any length; lines belong to the recording's time, so trimming never moves them; a build makes what is
+missing when the style has subtitles on; corrected lines are only replaced by *Make again*, which asks; making them switches them on in the short's own style.
+**Found on Fluffalufugas's six recordings:**
+- In the one of January the track names are off by one: "Discord" is the game, "Mic" is Discord with music, "Track4" the microphone.
+  So a voice can be given another track, which counts for all recordings with the same names. Nothing tells it by itself: the page hints at it.
+- 107 lines for ten cuts in 16 s with the owner's graphics card. Four threads: with one for each core it stood still for seconds on a busy PC.
+- The names of weapons as a word list help ("SOR five five six" became "SOR-556") and brought no made-up words.
+- The model begins a word after a pause 0.1 to 0.5 s early and let the last word before one run on for up to 19 s, so the times come from the sound's level.
+- Mistakes left: names, shouting, people talking at once, and lines from a song in the voice chat.
 
-- **Tracks.** Tick which tracks get subtitles, by their name as `audio_tracks` does ("Mic", "Discord"), each with a color and a place of its
-  own, so two people talking at once are two lines that don't jump. The owner will record the voice on a track of its own, so a mixed
-  track isn't a goal. Everyone in a voice chat is on one track and gets one color: telling them apart isn't part of this.
-- **Correcting.** *Make subtitles* on the review page, for a cut or the whole short; then a list beside the cut with time, color and text, to
-  correct, move or remove. Corrections are kept with the short, also after a new build. A switch in the style makes them in automatic shorts.
-- **Look.** Font, size and position in the style's form, above what YouTube puts at the bottom, live in the preview. Long lines wrap.
-
-**Which model.** Suggested: Parakeet Ultra, Moondream's further training of an NVIDIA Parakeet. The owner knows Parakeet Unified and Whisper Turbo.
-Both users have a 16 GB NVIDIA card; without a card the Parakeets are still quick. Measured on 325 s of real people talking in meetings on
-headsets (AMI, 890 words), on 4 processor cores and no graphics card, all in the same program (8-bit models):
-
-| | Download | Wrong words | 25 s of talk took | Languages |
-|---|---|---|---|---|
-| Whisper base (60 MB in ffmpeg's format) | 85 MB | 17.0% | 1.5 s | 99 |
-| Whisper Turbo | 886 MB | 12.8% | 16.9 s | 99 |
-| Parakeet Unified | 731 MB | 11.1% | 2.9 s | English |
-| **[Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)** (CC BY 4.0: name its makers) | 740 MB | **9.3%** | **2.6 s** | 25, European |
-
-With 890 words, a point or two between models can be chance. For all the talk in a 3:00 short that is about 20 s with a Parakeet and 2 minutes
-with Whisper Turbo, without a graphics card.
-
-The [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard) has them in the same order: on average
-Whisper Turbo 7.8% and Parakeet Ultra 5.3%, and NVIDIA [gives 5.9%](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) for Parakeet
-Unified on its tests. Not measured: a graphics card, and real voice chat with game words. A short list of game words given to Whisper base
-turned "God him" into "Got him": worth trying with the weapon names. ffmpeg's filter has no option for one; transcribe.cpp has, not tried with Parakeet.
-
-**When a line is said** matters as much. On made-up squad talk with silence in between, Parakeet Ultra began each line 0.1 to 0.4 s early
-and Unified 0.3 to 0.6 s late; both Whisper models put lines up to 5 s early or let them stand
-for 11 s too long. So take the start from the sound's level, or cut the track into its spoken pieces first, whichever model it is.
-
-**How:** ffmpeg's own [`whisper` filter](https://ffmpeg.org/ffmpeg-filters.html#whisper-1) runs any Whisper model, Turbo too, and the build
-that ships can use the graphics card for it (Vulkan), but it can't run Parakeet. [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)
-(MIT) runs both: its Windows library is 18 MB, with Vulkan, and gives a time for every word. Try it first, on the owner's PC. The model is
-downloaded at first use, with its checksum. Whisper Turbo stays the choice for a language Parakeet lacks.
-Draw with `drawtext`, as the other texts: fonts, colors and the preview are there (P27). ffmpeg's subtitle filter (`ass`) could light up each
-word as it's said, but it takes another font without a word when the name is off (our Montserrat calls
-itself "Montserrat Thin"), and reads every file in a font folder, the `.woff2` ones that crash the Windows ffmpeg too: it needs a folder with
-only the font used. Drawing added about 0.1 s per second of video.
-YouTube [asks no AI label](https://support.google.com/youtube/answer/14328491) for making captions. What friends say in a voice chat ends up in a
-public video: the page should say so once.
-**Where:** a new `bf6/speech.py` (tracks from `audio.py`, results in `work/`; never while the game runs), a file in the short's folder
-(`backup.SHORT_HAND`, `auto.untouched`), `build.cut_filters` and `cut_file` (only when there are subtitles), `web/style.js`, `review.html`,
-`disk.py`. **Size** L. **Complexity** high. **Risk** low: an option, off by default. **Value** high with a voice on a track of its own, else little.
+Models compared before, on 325 s of meetings (AMI, 890 words, 4 processor cores, no graphics card): wrong words 9.3% (Parakeet Ultra), 11.1%
+(Parakeet Unified, English only), 12.8% (Whisper Turbo, six times slower; still the choice for a language that Parakeet lacks), 17.0% (Whisper base).
+Not done: telling people on one track apart; a mixed track (it can be picked, with mixed results); correcting lines on the phone, which can only
+switch and style them; lighting up each word as it's said; subtitles as text in the Resolve export.
 
 ![Two subtitles at once, a color per track](docs/ideas/subtitles-by-track.jpg)
 
