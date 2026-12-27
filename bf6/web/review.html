@@ -575,6 +575,12 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--head', do
 
 // The Sort menu's choice, per short, in this browser. None: the recipe's order.
 const SORT_KEY = 'bf6-sort:' + location.pathname;
+// Resolves when no button is held down (or finger): a list made again between a press and its release has another button
+// there, and the browser then makes no click at all. A moment after the release, as the click comes after that.
+let held = false;
+addEventListener('pointerdown', () => held = true, true);
+for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, e => { if (t !== 'blur' || e.target === window) held = false; }, true);
+async function released() { while (held) await new Promise(go => setTimeout(go, 20)); }
 async function load() {
   const order = localStorage.getItem(SORT_KEY);
   await flushStyle();
@@ -585,6 +591,7 @@ async function load() {
     await saving;
     n = edits; seq = stSeq;
     got = await state(order);
+    await released();
   } while (n !== edits);
   const same = S && sel !== null && S.cutlist[sel] === edCut;
   S = got;
