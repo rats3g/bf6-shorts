@@ -747,8 +747,8 @@ own (OBS can do that; see [Audio tracks](#audio-tracks)).
    - Drag a block to move it, or its ends to make it longer or shorter.
    - The colored dot gives a line to the other voice, × removes it (*Undo* brings it back), *Add line* adds one of your own.
 
-**Font, colors, position…** goes to the style's *Subtitles*: text size, font, and for each of the two voices the track's name,
-color and place, live in the preview. Making subtitles switches them on for this short. Switched on in a style (*Recipes and
+**Font, colors, position…** goes to the style's *Subtitles*: text size, font, and for each of the two voices the track (picked from
+those your recordings have), color and place, live in the preview. Making subtitles switches them on for this short. Switched on in a style (*Recipes and
 styles*), they are also made for each new cut when a short is built, those of [automatic shorts](#automatic-shorts) too.
 
 - **Wrong track?** Some recorders give their tracks the wrong names, so that "Discord" is really the game. Then pick the right track

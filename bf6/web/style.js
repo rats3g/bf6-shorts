@@ -116,7 +116,7 @@ const StyleForm = {
     <div><select id="s-sufont" data-k="subtitles.font" class="font"></select></div>
     <div class="full suv">Voice 1</div>
     <label for="s-su1t">Audio track</label>
-    <div><input type="text" id="s-su1t" data-k="subtitles.voice_1.track" placeholder="none" spellcheck="false" maxlength="80"><div class="sub">Its name in your recordings, such as Mic</div></div>
+    <div><select id="s-su1t" data-k="subtitles.voice_1.track" class="trk"></select><div class="sub">Found by its name in each recording. If one names its tracks wrong, pick the right track in the short's Subtitles tab.</div></div>
     <label for="s-su1c">Color</label>
     <div><input type="color" id="s-su1c" data-k="subtitles.voice_1.color"></div>
     <label for="s-su1p">Position</label>
@@ -125,7 +125,7 @@ const StyleForm = {
     <div class="inl">x <input type="number" id="s-su1x" data-k="subtitles.voice_1.margin.x" min="0" step="4"> y <input type="number" id="s-su1y" data-k="subtitles.voice_1.margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
     <div class="full suv">Voice 2</div>
     <label for="s-su2t">Audio track</label>
-    <div><input type="text" id="s-su2t" data-k="subtitles.voice_2.track" placeholder="none" spellcheck="false" maxlength="80"><div class="sub">Its name in your recordings, such as Discord; empty for one voice only</div></div>
+    <div><select id="s-su2t" data-k="subtitles.voice_2.track" class="trk"></select></div>
     <label for="s-su2c">Color</label>
     <div><input type="color" id="s-su2c" data-k="subtitles.voice_2.color"></div>
     <label for="s-su2p">Position</label>
@@ -184,6 +184,7 @@ const StyleForm = {
   </div>
 </fieldset>`,
   root: null, choices: null, wmark: null,
+  tracks: [],           // the names of the recordings' audio tracks: what a voice can be on (the page sets it before fill)
   // choices: presets.CHOICES; watermark: the settings a new watermark starts with
   mount(root, choices, watermark) {
     this.root = root; this.choices = choices; this.wmark = watermark;
@@ -196,6 +197,10 @@ const StyleForm = {
   $: id => document.getElementById(id),
   fields(attr) { return this.root.querySelectorAll(`[data-${attr}]`); },
   fill(d) {
+    this.root.querySelectorAll('select.trk').forEach(s => {
+      const now = String(getPath(d, s.dataset.k) || ''), same = x => x.toLowerCase() === now.toLowerCase(), found = this.tracks.some(same);
+      s.replaceChildren(new Option('none', ''), ...this.tracks.filter(x => !same(x)).map(x => new Option(x, x)), ...(now ? [new Option(found ? now : `${now} (not found)`, now)] : []));
+    });
     this.fields('k').forEach(el => {
       const v = getPath(d, el.dataset.k);
       if (el.type === 'checkbox') el.checked = !!v; else el.value = v == null ? '' : v;

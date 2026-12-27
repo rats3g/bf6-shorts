@@ -16,8 +16,10 @@ from pathlib import Path
 
 import yaml
 
+from . import audio as A
 from . import looks as L
 from . import shorts as R
+from .inventory import load_clips
 from .shorts import FLOW, merged
 from .util import RECIPES, ROOT, SHORTS, STYLES, atomic_write_text, delete_file, parse_dt
 
@@ -222,6 +224,15 @@ def users(style: str) -> dict:
     return {"recipes": recipes, "shorts": shorts, "automations": auto.users("style", style)}
 
 
+def track_names() -> list[str]:
+    """What the audio tracks of the latest recordings are called: what a voice of the subtitles can be on."""
+    try:
+        clips = sorted(load_clips().values(), key=lambda c: str(c.get("recorded_at") or ""), reverse=True)
+        return A.names([c["path"] for c in clips if Path(c.get("path") or "").is_file()][:12])
+    except (Exception, SystemExit):         # the form works without
+        return []
+
+
 def listing() -> dict:
     """The editor page's lists and choices. A file that can't be read is listed too, with "why"."""
     both = {}
@@ -230,7 +241,7 @@ def listing() -> dict:
                             key=lambda x: x["name"].lower())
     return {"recipes": both["recipes"], "styles": [{**s, "users": users(s["name"])} for s in both["styles"]],
             "defaults": {"recipe": defaults("recipe"), "style": defaults("style"), "watermark": WATERMARK_DEFAULTS},
-            "orders": {k: v[0] for k, v in R.ORDERS.items()}, **CHOICES}
+            "orders": {k: v[0] for k, v in R.ORDERS.items()}, "tracks": track_names(), **CHOICES}
 
 
 # ---------------------------------------------------------------- checking

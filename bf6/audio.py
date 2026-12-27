@@ -48,6 +48,16 @@ def _tracks(path: str, size: int, mtime: int) -> list[dict]:
     return out
 
 
+def names(paths) -> list[str]:
+    """What the audio tracks of these recordings are called, each name once."""
+    out: dict[str, str] = {}
+    for p in paths:
+        for t in tracks(p):
+            if t["label"]:
+                out.setdefault(t["label"].lower(), t["label"])
+    return list(out.values())
+
+
 def parse(sel) -> list:
     """A selection from config or the cut list: a list, a number, or "a+b" text. Numbers
     become ints, labels stay text; empty means 'not set'."""

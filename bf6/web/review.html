@@ -2188,6 +2188,7 @@ function setOwn(data) {
          ...styleDiff(S.own_style.base, blank ? {...data, overlays: {...data.overlays, watermark: null}} : data)};
 }
 function fillStyle() {
+  StyleForm.tracks = [...new Set(S.cutlist.flatMap(c => (c.tracks || []).map(t => t.label)).filter(Boolean))];
   setOwn(S.own_style.data); stErr = S.own_style.problem;
   StyleForm.fill(own.data); styleShown();
 }

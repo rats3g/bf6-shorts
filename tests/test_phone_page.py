@@ -896,7 +896,7 @@ def test_a_new_short_from_the_phone(tool, page: Page, phone: Page):
     expect(m.locator("#l-name")).to_have_value(re.compile(r"^my-m4-\d{4}-\d\d-\d\d$"))
     switch(m, COUNTER)
     m.locator("summary").tap()
-    expect(m.locator("#l-form input[data-k='audio.music'], #l-form input[type=text]:not([data-k='title_cards.text']):not([data-w=text]):not([data-k$='.track'])")).to_have_count(0)
+    expect(m.locator("#l-form input[data-k='audio.music'], #l-form input[type=text]:not([data-k='title_cards.text']):not([data-w=text])")).to_have_count(0)
     expect(m.locator("#s-mv")).to_be_visible()
     switch(m, "#s-mu")
     expect(m.locator("#s-mv")).to_be_hidden()

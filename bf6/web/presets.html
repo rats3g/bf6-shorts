@@ -189,6 +189,7 @@ async function loadList() {
   $('r-order').innerHTML = Object.entries(LIST.orders).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
   if (order) $('r-order').value = order;
   if (!StyleForm.root) StyleForm.mount($('f-style'), LIST, LIST.defaults.watermark);
+  StyleForm.tracks = LIST.tracks;
   renderList();
 }
 function renderList() {

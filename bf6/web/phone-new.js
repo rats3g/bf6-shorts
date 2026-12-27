@@ -198,6 +198,7 @@ async function openLook(style) {
   })(changes, '');
   L.data = putFiles(d);
   if (!StyleForm.root) makeForm(got.choices);
+  StyleForm.tracks = got.tracks;
   if (shown === NEW) draft.style = draft.styled = got.style;
   $('l-style').innerHTML = got.styles.map(s => `<option>${esc(s.name)}</option>`).join('');
   L.saved = L.saved || JSON.stringify([L.style, lookDiff().changes, {}]);

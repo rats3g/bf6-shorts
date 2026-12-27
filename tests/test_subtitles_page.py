@@ -174,6 +174,27 @@ def test_a_track_with_the_wrong_name(page: Page, said):
     wait_until(lambda: not any(x["text"] == "mine" for x in lines(said)), what="new lines")
 
 
+def test_a_voices_track_is_picked_from_those_there_are(page: Page, said):
+    accept_all(said)
+    open_subtitles(page, said)
+    make(page)
+    page.click("#side-s")
+    pick = page.locator("#s-su1t")
+    expect(pick).to_have_value("Mic")
+    assert sorted(pick.locator("option").all_inner_texts()) == ["Battlefield", "Discord", "Full Mix", "Mic", "none"]
+    pick.select_option("Battlefield")
+    wait_until(lambda: api(said, "api/state")["own_style"]["data"]["subtitles"]["voice_1"]["track"] == "Battlefield", what="the track")
+    page.click("#side-u")
+    expect(page.locator("[data-track=voice_1]")).to_have_value("2")       # the recording's track of that name
+    # A style's own page has those of the latest recordings; a name that none of them has says so.
+    page.goto(said.url.split("/short/")[0] + "/presets/#style=vertical-1080p")
+    page.check("#s-su")
+    assert {"Mic", "Discord", "Battlefield", "Full Mix"} <= set(page.locator("#s-su2t option").all_inner_texts())
+    page.evaluate("() => { StyleForm.tracks = ['Game']; const d = StyleForm.collect(LIST.defaults.style); d.subtitles.voice_1.track = 'mic'; StyleForm.fill(d); }")
+    assert page.locator("#s-su1t option").all_inner_texts() == ["none", "Game", "mic (not found)"]
+    assert page.evaluate("StyleForm.collect(LIST.defaults.style).subtitles.voice_1.track") == "mic"
+
+
 def test_enabling_says_what_it_downloads(page: Page, library, tmp_path, monkeypatch):
     monkeypatch.setenv("BF6_SPEECH", str(tmp_path / "speech"))
     server = serve_review(library, tmp_path)
