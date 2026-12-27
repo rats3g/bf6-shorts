@@ -26,7 +26,7 @@ from bf6 import update as U
 from bf6 import util
 from bf6 import youtube as YT
 from bf6.util import ROOT, WORK
-from conftest import REPO, wait_until
+from conftest import REPO, delete, wait_until
 from dev.fake_google import CLIENT, SCOPES, FakeGoogle
 from test_home import call, data, jobs, raw_get, server, slow_builds  # noqa: F401  (fixtures)
 
@@ -48,7 +48,7 @@ def google(monkeypatch):
 
 def forget():
     for f in (YT.CLIENT_JSON, YT.TOKEN_FILE):
-        f.unlink(missing_ok=True)
+        delete(f)
 
 
 @pytest.fixture
@@ -124,9 +124,15 @@ def signed_in(tube) -> Tool:
     return tube
 
 
+def test_the_tests_have_a_sign_in_of_their_own():
+    """They delete these files: never the ones next to run.py, which can be the only copy."""
+    for f in (YT.CLIENT_JSON, YT.TOKEN_FILE, YT.SESSIONS):
+        assert REPO not in f.resolve().parents, f
+
+
 # ---------------------------------------------------------------- hidden
 def test_nothing_of_it_is_there_without_a_client_file(tube):
-    YT.CLIENT_JSON.unlink()
+    delete(YT.CLIENT_JSON)
     assert tube.view() is None
     for what in ("look", "upload", "cancel"):
         assert tube.do(what)[0] == 404

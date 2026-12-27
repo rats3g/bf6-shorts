@@ -1819,8 +1819,30 @@ def test_a_double_click_does_not_count_for_the_cut_or_moment_that_takes_its_plac
     page.keyboard.press("u")
     expect(page.locator(".item")).to_have_count(3)
     double_click(page.locator("[title='Move up']").nth(2), lambda: expect(page.locator("[title='Move up']").nth(2)).to_be_visible())
+    moved = [items[i]["moment_id"] for i in (0, 2, 1)]
+    wait_until(lambda: [r["moment_id"] for r in cutlist(review)] == moved, what="the move")
     page.wait_for_timeout(300)
-    assert [r["moment_id"] for r in cutlist(review)] == [items[i]["moment_id"] for i in (0, 2, 1)]
+    assert [r["moment_id"] for r in cutlist(review)] == moved
+
+
+def test_a_click_while_the_page_gets_its_data_counts(page: Page, review):
+    """Right after an undo: the list was made again between the press and the release, and the click was lost."""
+    ids = [c["moment_id"] for c in accept_all(review)]
+    open_cut(page, review, 1)
+    page.locator(".item").nth(1).get_by_role("button", name="Remove").click()
+    expect(page.locator("#toastt")).to_contain_text("Removed")
+    held, hold = [], True
+    page.route("**/api/state*", lambda r: held.append((r, r.fetch())) if hold else r.continue_())
+    page.locator("#toast button").click()
+    wait_until(lambda: page.evaluate("1") and held, what="the page asking for its data")
+    page.locator("[title='Move up']").nth(2).hover()
+    page.mouse.down()
+    hold = False
+    held[0][0].fulfill(response=held[0][1])
+    page.wait_for_timeout(300)
+    page.mouse.up()
+    wait_until(lambda: [r["moment_id"] for r in cutlist(review)] == [ids[0], ids[2], ids[1]], what="the move")
+    expect(page.locator("#status")).to_contain_text("Undone")              # and the page goes on with its data
 
 
 def test_browser_shortcuts_do_not_change_the_cut(page: Page, review):

@@ -7,7 +7,7 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
-from conftest import double_click
+from conftest import double_click, late
 
 pytestmark = pytest.mark.browser
 
@@ -31,15 +31,6 @@ def presets(page: Page, review):
 
     yield Presets()
     assert errors == []
-
-
-def late(page: Page, address: str):
-    """Answers to `address` only after what the test types meanwhile."""
-    def slow(route):
-        answer = route.fetch()
-        page.wait_for_timeout(300)
-        route.fulfill(response=answer)
-    page.route(address, slow)
 
 
 def test_a_double_click_takes_out_one_weapon(page: Page, presets):
@@ -73,14 +64,13 @@ def test_what_is_typed_while_it_saves_stays(page: Page, presets, slow):
     page.select_option("#r-order", index=2)
     order = page.locator("#r-order").input_value()
     page.fill("#edesc", "One")
-    late(page, slow)
+    saved = late(page, slow)
     page.keyboard.press("Control+s")
     page.keyboard.type(" two three", delay=60)
-    page.wait_for_timeout(600)
+    saved()
     expect(page.locator("#edesc")).to_have_value("One two three")
     expect(page.locator("#r-order")).to_have_value(order)
     expect(page.locator("#estat")).to_have_text("Not saved yet")
-    page.unroute(slow)
     page.keyboard.press("Control+s")
     expect(page.locator("#estat")).to_have_text("Saved")
     text = (presets.root / "recipes" / "multi-kills.yaml").read_text(encoding="utf-8")

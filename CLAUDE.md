@@ -81,6 +81,7 @@ Windows paths and Edge above and below:
   Edge (`--browser-channel msedge` in pytest.ini): Playwright's Chromium can't play H.264.
 - Tests run in parallel, each process with its own `BF6_ROOT`: use free ports and `tmp_path`, never a
   fixed port or a file in the repo. Poll for a file the tool saves with conftest's `wait_until`.
+  Answer late with conftest's `late`, not with `page.unroute`, which breaks an answer on its way; delete files with its `delete`.
   .github/actions/setup installs what CI needs; its ffmpeg is the one packaging/build.ps1 pins:
   update both together.
 - `dev/explore.py` (the explore skill, which the owner runs to look for bugs and ideas): test copies of the tool for
@@ -138,6 +139,7 @@ Windows paths and Edge above and below:
 - The first line of a sequel's `used.txt` says whose sequel it is: `shorts.sequels` reads it, `shorts.rename` changes it
   (`USED_ABOUT`). Changing that text loses the link for sequels that exist.
 - `web/keys.js` also keeps the volume of the videos: one for all pages and every `<video controls>` (localStorage `bf6-volume`), so no page sets a volume itself.
+- A list that is made again between a mouse press and its release loses the click: the review page's `load` waits for the release (`released`).
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
   (tests/test_keys_page.py compares them). A button that takes its row away or moves it gets `data-once` (also in keys.js), or the
   second click of a double-click lands on the row that takes its place.

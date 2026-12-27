@@ -64,6 +64,35 @@ def double_click(button, answered):
             answered()
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_teardown(item):
+    """A page that asks for something all the time does so while its server is stopped too: the test's own answers
+    (page.route) must not fail on that, as it counts as an error of the next test."""
+    page = getattr(item, "funcargs", {}).get("page")
+    if hasattr(page, "unroute_all") and not page.is_closed():      # (test_website.py has files as `page`)
+        page.unroute_all(behavior="ignoreErrors")
+
+
+def late(page, address: str):
+    """Answers to `address` only after what the test types meanwhile. Returns a function that waits until the page has
+    such an answer, and lets later ones through at once. (Not page.unroute: that breaks an answer still on its way.)"""
+    answered, slow = [], [True]
+
+    def answer(route):
+        got = route.fetch()
+        if slow:
+            page.wait_for_timeout(300)
+        route.fulfill(response=got)
+        answered.append(address)
+
+    def arrived():
+        wait_until(lambda: page.evaluate("1") and answered, what=f"the answer to {address}")
+        page.wait_for_timeout(200)
+        slow.clear()
+    page.route(address, answer)
+    return arrived
+
+
 def delete(path: Path):
     """Deletes a file, if it's there. Windows refuses while anything has it open, such as its virus scanner just after
     it was written: then a moment later."""

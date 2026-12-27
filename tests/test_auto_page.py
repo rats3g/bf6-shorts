@@ -12,7 +12,7 @@ import urllib.request
 import pytest
 from playwright.sync_api import Page, expect
 
-from conftest import REPO, free_port, wait_until
+from conftest import REPO, free_port, late, wait_until
 
 pytestmark = pytest.mark.browser
 LAST = "2026-12-15"         # the day of the last session
@@ -122,20 +122,14 @@ def test_what_is_typed_while_it_saves_stays(page: Page, tool, new):
     write(tool.root, *([] if new else [{"name": "One", "recipe": "marauders"}]))
     page.goto(tool("--no-analyze").url + "auto/")
     page.fill("#name", "Night")
-
-    def slow(route):
-        answer = route.fetch()
-        page.wait_for_timeout(300)
-        route.fulfill(response=answer)
-    page.route("**/api/save", slow)
+    saved = late(page, "**/api/save")
     page.keyboard.press("Control+s")
     page.keyboard.type(" shift", delay=30)
     slide(page, "#most", 3 if not new else 100)
-    page.wait_for_timeout(500)
+    saved()
     expect(page.locator("#name")).to_have_value("Night shift")
     expect(page.locator("#stat")).to_have_text("Not saved yet")
     assert [a["name"] for a in tool.autos()] == ["Night"]
-    page.unroute("**/api/save")
     page.keyboard.press("Control+s")
     expect(page.locator("#stat")).to_have_text("Saved")
     got = tool.autos()

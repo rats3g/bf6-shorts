@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 from playwright.sync_api import Page, expect
 
-from conftest import REPO, free_port, wait_until
+from conftest import REPO, delete, free_port, wait_until
 from dev.fake_google import CLIENT, FakeGoogle
 
 pytestmark = pytest.mark.browser
@@ -71,7 +71,7 @@ def ask(page: Page):
 
 
 def test_nothing_shows_without_a_client_file(page: Page, tube):
-    (tube.root / "google-client.json").unlink()
+    delete(tube.root / "google-client.json")
     page.goto(tube.url)
     expect(page.locator("#upload")).to_be_visible()                    # the upload help stays as it is
     expect(page.locator("#upthumb")).to_be_visible(timeout=15000)
