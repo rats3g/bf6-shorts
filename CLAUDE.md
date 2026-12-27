@@ -137,6 +137,7 @@ Windows paths and Edge above and below:
   Its address is in `docs/CNAME`, `youtube.SITE` and google-review/: change them together. Google reviews that address: another one means a new review.
 - The first line of a sequel's `used.txt` says whose sequel it is: `shorts.sequels` reads it, `shorts.rename` changes it
   (`USED_ABOUT`). Changing that text loses the link for sequels that exist.
+- `web/keys.js` also keeps the volume of the videos: one for all pages and every `<video controls>` (localStorage `bf6-volume`), so no page sets a volume itself.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
   (tests/test_keys_page.py compares them). A button that takes its row away or moves it gets `data-once` (also in keys.js), or the
   second click of a double-click lands on the row that takes its place.

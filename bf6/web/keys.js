@@ -4,6 +4,28 @@
 // list too (tests/test_keys_page.py compares them).
 // Also on every page: a button with `data-once` takes only the first click of a double-click. For buttons that go away
 // or make room: by the second click another one is under the mouse, of something you didn't mean.
+// And: the volume (and mute) you set on a video goes for every video with controls, on every page, until you change it.
+(() => {
+  const KEY = 'bf6-volume';
+  let last = null;
+  const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || last; } catch (e) { return last; } };
+  const own = e => e.target.tagName === 'VIDEO' && e.target.controls;      // not the silent ones that play under the mouse
+  const take = e => {
+    const v = e.target, to = saved();
+    if (!own(e) || !to || !(to.volume >= 0 && to.volume <= 1)) return;
+    v.volume = to.volume;
+    if (v.dataset.silenced !== 'muted') v.muted = !!to.muted;              // (review.html silenceVideo: that one has to stay muted)
+  };
+  // Media events don't bubble, but they do pass the document on their way down. A video takes the volume when it gets a
+  // file, before it sounds, and again when it plays: another one, or another tab, can have changed it.
+  for (const ev of ['loadstart', 'play']) document.addEventListener(ev, take, true);
+  document.addEventListener('volumechange', e => {
+    if (!own(e)) return;
+    const v = e.target, was = saved() || {};
+    last = {volume: v.volume, muted: v.dataset.silenced === 'muted' ? !!was.muted : v.muted};
+    try { localStorage.setItem(KEY, JSON.stringify(last)); } catch (err) { /* until the page goes */ }
+  }, true);
+})();
 const Keys = (() => {
   const css = `
     .keysbtn { background: none; color: var(--muted); border: 1px solid var(--line); border-radius: 50%; width: 24px; height: 24px;

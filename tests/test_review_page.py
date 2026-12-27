@@ -762,6 +762,29 @@ def test_an_in_after_the_out_moves_the_out_along(page: Page, review):
     wait_until(lambda: saved() == (first["in"], first["out"]), what="the cut as it was accepted")
 
 
+def test_the_volume_stays_for_every_video(page: Page, review):
+    """On another cut, in the preview player, after a reload and on another page: as you last set it."""
+    accept_all(review)
+    open_cut(page, review, 0)
+    loud = lambda v: page.wait_for_function(f"() => {{ const v = document.getElementById('{v}'); return v && Math.abs(v.volume - 0.3) < 0.01 && !v.muted; }}")  # noqa: E731
+    page.evaluate("() => { $('ev').volume = 0.3; }")
+    page.wait_for_function("() => localStorage.getItem('bf6-volume')")
+    page.evaluate("() => select(2)")                                      # another recording, with one track
+    page.wait_for_function("() => vid.readyState >= 1 && edCut === S.cutlist[2]")
+    loud("ev")
+    page.evaluate("() => select(0)")
+    loud("ev")
+    loud("ea")                                                            # and the mix that plays in its place
+    page.reload()
+    loud("ev")
+    page.evaluate("() => { const m = $('mvideo'); m.src = S.cutlist[2].preview; }")
+    loud("mvideo")
+    page.evaluate("() => { $('ev').muted = true; }")
+    page.goto(review.url.split("/short/")[0] + "/disk/")
+    page.evaluate("src => { document.getElementById('pv').src = src; }", api(review, "api/state")["cutlist"][0]["preview"])
+    page.wait_for_function("() => { const v = document.getElementById('pv'); return Math.abs(v.volume - 0.3) < 0.01 && v.muted; }")
+
+
 def test_volume_and_mute_follow_the_video_controls(page: Page, review):
     accept_all(review)
     open_cut(page, review, 0)
