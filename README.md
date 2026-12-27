@@ -701,8 +701,8 @@ description (a line per cut, total kills, when it was recorded, `#Shorts` and th
 hashtags) and tags (within 500 characters), each with a *Copy* button and a counter that turns
 red past YouTube's limit. They follow the cuts of the built video: a triple trimmed to two kills is
 called a double. What you change is kept with
-the short (`upload.json` in its folder), also after a new build, until *Suggest again* fills in the
-suggestions again; what you left alone follows the new video. Below them is
+the short (`upload.json` in its folder), also after a new build, until *Reset to default* (there once you
+changed something) brings the suggestions back; what you left alone follows the new video. Below them is
 the thumbnail, and *Open YouTube Studio* to upload. The tool doesn't upload for you.
 
 **Title ideas**: the dice beside the title has an AI model write one that is meant to be clicked on, from what happens in the short: its

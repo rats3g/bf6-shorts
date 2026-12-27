@@ -40,7 +40,7 @@ const Ideas = {
         this.bad = j.state === 'failed' ? j.error : '';
         if (j.state === 'done' && !j.short) { this.offered = false; this.tried = false; }
       }
-      this.page.put(got.title);
+      this.page.put(got.title, got.suggested);
     }
     this.render();
     this.showing();

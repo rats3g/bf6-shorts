@@ -602,8 +602,9 @@ def thumbnail_view(name: str) -> dict:
 
 def for_short(name: str) -> dict:
     """The review page's upload help: suggestions or what you made of them, and the thumbnail's
-    address and source."""
+    address and source. suggested: what the texts would be without your changes."""
     from_video, out = _rows(name)[1], suggested(name)
+    out["suggested"] = {k: out[TEXTS[k]] for k in TEXTS}
     out.update({TEXTS[k]: v for k, v in own_text(name).items()})
     return {**out, "from_video": from_video, **thumbnail_view(name), "thumbnail_name": R.thumbnail_file(name).name,
             "thumbnail_text": thumbnail_text(name), "fonts": FONTS,

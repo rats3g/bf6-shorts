@@ -479,7 +479,7 @@
       <div class="vinfo" id="yt" hidden></div>
       <div class="vinfo upload" id="upload">
         <div class="row"><div><b>Upload help</b> <span class="sub" id="upfrom"></span></div>
-          <button class="b small" onclick="suggestAgain()" title="Fill in the suggestions again, in place of your changes">Suggest again</button></div>
+          <button class="b small" id="up-reset" onclick="resetTexts()" title="The suggested title, description and tags again, in place of your changes" style="visibility:hidden">Reset to default</button></div>
         <div><div class="row"><label for="up-title">Title</label><span class="n" id="up-title-n"></span>
           <button class="b small tt" id="tt-back" title="The title before" aria-label="The title before" hidden>&#8249;</button>
           <button class="b small tt" id="tt-dice" title="Another title" aria-label="Another title" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><g fill="currentColor"><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="16" cy="16" r="1.7"/></g></svg></button>
@@ -492,7 +492,7 @@
         <div><div class="row"><label for="up-tags">Tags</label><span class="n" id="up-tags-n"></span>
           <button class="b small" id="up-tags-copy" onclick="copyField('tags')">Copy</button></div>
           <textarea id="up-tags" rows="3" oninput="editUpload('tags')"></textarea></div>
-        <div class="sub" style="word-break:normal">What you change is kept with the short, also after a new build, until you press <i>Suggest again</i>.</div>
+        <div class="sub" style="word-break:normal">What you change is kept with the short, also after a new build, until you press <i>Reset to default</i>.</div>
         <div><b>Thumbnail</b> <span class="sub" id="upthumbsub"></span></div>
         <div class="thumb"><canvas id="upthumb" role="img" aria-label="Thumbnail" hidden></canvas>
           <div>
@@ -2025,7 +2025,7 @@ function renderVideo() {
     : S.built.stale ? 'The cut list or style changed since this was built: build again to include the changes.' : '';
 }
 // Upload help: a title, description, tags and thumbnail frame suggested for YouTube (api/upload).
-// A changed one is kept with the short (api/upload-text), also after a new build, until Suggest again.
+// A changed one is kept with the short (api/upload-text), also after a new build, until Reset to default.
 let UP = null, thumbImg = null, upTyped = 0;       // upTyped: goes up with every change made here
 const UP_FROM = {video: 'built video', clip: 'recording', preview: 'preview'};
 async function loadUpload() {
@@ -2084,10 +2084,10 @@ async function sendUpload() {
   upEdits = {};
   if (!await postUpload(edits)) { upEdits = {...edits, ...upEdits}; status('Could not keep the upload text'); }
 }
-async function suggestAgain() {
+async function resetTexts() {
   clearTimeout(upTimer); upEdits = {};
   if (await postUpload({again: true})) await loadUpload();
-  else status('Could not fill in the suggestions');
+  else status('Could not reset the texts');
 }
 // The thumbnail: the frame with the text drawn over it, here on the page (thumb.js), so what you see is
 // the file that Save thumbnail writes, which is larger. The text and its look are kept with the short.
@@ -2250,7 +2250,7 @@ async function showThumb() {
 // Ideas for the title (titles.js): the dice beside it.
 Ideas.mount({box: $('tt'), dice: $('tt-dice'), back: $('tt-back'), field: $('up-title'), req, say, showing: () => tab === 'v' && !$('upload').hidden,
   flush: async () => { await sendUpload(); await upBusy; },
-  put: t => { if (UP && !('title' in upEdits)) { UP.title = $('up-title').value = t; countUpload(); } }});
+  put: (t, suggested) => { if (UP && !('title' in upEdits)) { UP.title = $('up-title').value = t; UP.suggested.title = suggested; countUpload(); } }});
 // Uploading from here (youtube.js): what it takes along is what the fields say.
 Tube.mount({root: $('yt'), req, short: () => S.short, apply: applyBuild, poll: () => pollBuild(), pictured: () => !!thumbImg, away: showsDraft,
   saved: async () => { await sendThumb(); await sendUpload(); await upBusy; },
@@ -2266,6 +2266,8 @@ function countUpload() {
     el.classList.toggle('over', n > max);
     el.title = n > max ? 'Over YouTube\'s limit' : '';
   }
+  // Only when it would do something. It keeps its place: the fields don't move while you type.
+  $('up-reset').style.visibility = Object.entries(UP_KEY).some(([k, key]) => $('up-' + k).value !== UP.suggested[key]) ? '' : 'hidden';
 }
 async function copyField(k) {
   const ta = $('up-' + k), btn = $('up-' + k + '-copy');

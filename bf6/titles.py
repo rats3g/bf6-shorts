@@ -421,6 +421,7 @@ def view(name: str) -> dict:
     """What the review page shows beside the title. wanted: the page asks for ideas by itself, because there are none."""
     d, own = load(name), UP.own_text(name).get("title")
     shown = _near(name, d, 0)
-    return {"title": own if own is not None else UP.suggested(name)["title"], "able": bool(PARTS) or installed(), "installed": installed(), "size": sum(p["size"] for p in PARTS), "pasted": pasted(),
+    suggested = UP.suggested(name)["title"]
+    return {"title": own if own is not None else suggested, "suggested": suggested, "able": bool(PARTS) or installed(), "installed": installed(), "size": sum(p["size"] for p in PARTS), "pasted": pasted(),
             "back": _near(name, d, -1) is not None or own is not None and shown is not None,
             "wanted": installed() and own is None and shown is None and facts(name)["cuts"] > 0}

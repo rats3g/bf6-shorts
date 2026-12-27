@@ -62,9 +62,13 @@ def test_a_title_by_itself_then_the_dice_and_back(page: Page, writer):
     expect(title).to_have_value(second)
 
     # One of your own: the dice takes its place, and back brings it back.
+    reset = page.locator("#up-reset")
+    expect(reset).to_be_hidden()                                          # a written title is the suggested one
     title.fill("99 of my own")
+    expect(reset).to_be_visible()
     dice.click()
     expect(title).to_have_value(IDEA)
+    expect(reset).to_be_hidden()
     third = title.input_value()
     assert third not in (first, second) and texts(writer) == {}
     back.click()
@@ -88,6 +92,7 @@ def test_a_title_of_your_own_isnt_replaced_by_itself(page: Page, writer):
     page.wait_for_timeout(600)
     expect(page.locator("#up-title")).to_have_value("Mine")
     assert not (writer.short / "titles.json").exists()
+    expect(page.locator("#up-reset")).to_be_visible()
 
 
 def test_cancelling_and_failing(page: Page, writer):

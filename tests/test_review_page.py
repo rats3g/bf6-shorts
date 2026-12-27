@@ -1090,6 +1090,12 @@ def test_upload_help_on_the_video_tab(page: Page, review):
     expect(page.locator("#up-tags")).to_have_value(tags)
 
     # Copy: the field as it is now, edits included.
+    reset = page.locator("#up-reset")
+    expect(reset).to_be_hidden()
+    title.fill(suggested + " (edited)")
+    expect(reset).to_be_visible()
+    title.fill(suggested)                                  # typed back: nothing left to reset
+    expect(reset).to_be_hidden()
     title.fill(suggested + " (edited)")
     page.locator("#up-title-copy").click()
     expect(page.locator("#up-title-copy")).to_have_text("Copied")
@@ -1101,8 +1107,9 @@ def test_upload_help_on_the_video_tab(page: Page, review):
     title.fill("x" * 101)
     expect(page.locator("#up-title-n")).to_have_text("101 / 100")
     expect(page.locator("#up-title-n")).to_have_class(re.compile(r"\bover\b"))
-    page.get_by_role("button", name="Suggest again").click()
+    page.get_by_role("button", name="Reset to default").click()
     expect(title).to_have_value(suggested)
+    expect(reset).to_be_hidden()
 
     # Without the Clipboard API (some browsers on http): selected and copied the old way.
     page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', {value: undefined});
@@ -1157,8 +1164,10 @@ def test_upload_text_is_kept(page: Page, review):
     wait_until(lambda: json.loads(f.read_text(encoding="utf-8")) == {"title": "Typed just now", "description": "My words"},
                5, "the edits")
 
-    page.get_by_role("button", name="Suggest again").click()
+    page.reload()                                          # also for changes made earlier
+    page.get_by_role("button", name="Reset to default").click()
     expect(title).to_have_value(re.compile("^TRIPLE kill"))
+    expect(page.locator("#up-reset")).to_be_hidden()
     expect(desc).not_to_have_value("My words")
     assert not f.exists()
     page.reload()
