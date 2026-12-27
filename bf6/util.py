@@ -35,6 +35,7 @@ DEATHS_CSV = ROOT / "deaths.csv"
 MOMENTS_CSV = ROOT / "moments.csv"
 MEND = "Correct it, or go back to a backup on the Disk use page."      # what to do about a damaged one of these
 STARS_TXT = ROOT / "stars.txt"
+TITLES_TXT = ROOT / "titles.txt"               # titles you posted before (bf6/titles.py)
 AUTOMATIONS_JSON = ROOT / "automations.json"
 VOICE_TRACKS_JSON = ROOT / "voice-tracks.json"      # which track is really which (bf6/speech.py)
 ICONS = ROOT / "icons"

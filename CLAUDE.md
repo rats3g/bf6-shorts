@@ -16,7 +16,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 - The owner wants to be involved as little as possible: decide what has a sensible default,
   then report what you decided.
 - The owner's real data lives next to run.py: `config.yaml`, `voice-tracks.json`, `kills.csv` (with hand
-  corrections, manual=true), `moments.csv`, `stars.txt`, `automations.json`, `clips.json`, `work/`, `shorts/`. Don't
+  corrections, manual=true), `moments.csv`, `stars.txt`, `titles.txt`, `automations.json`, `clips.json`, `work/`, `shorts/`. Don't
   overwrite it to test something. Use a sandbox (below), or back up first
   (`work/backup-<date>/`) when the real data must change, e.g. re-running detection.
 - Clips: the owner's in their configured `clip_sources`; another player's
@@ -171,6 +171,10 @@ Windows paths and Edge above and below:
   `VERSION`, compare, and run the built exe with it). Never download in a test: `dev/synthetic.py fake_speech` stands in. A cut's name has subtitles in it only when it shows lines.
   The rows and places are worked out three times the same: `looks.wrap` / `speech.shown` / `build.subtitle_filters`, and in `web/style.js` for the preview
   (`wrapRows`, `subtitlesAt`): change them together (tests/test_subtitles_page.py compares them). Fluffalufugas's January recording has wrong track names.
+- Title ideas (`bf6/titles.py`, `web/titles.js`): the same kind of download, to `work/titles/` (or `BF6_TITLES`); `bf6/download.py` is for both. Never download
+  in a test: `dev/synthetic.py fake_titles`. An idea is only the suggested title (`upload.suggested`), in `titles.json`: never write it to `upload.json`, which is what you
+  typed. Gemma is spoken to with its own marks (`ASK`): another model or `VERSION` means other ones, and looking at what it writes for real shorts.
+  Its examples (`ANGLES`) are never about guns: it repeats those. A weapon in `KINDS` only when it's certain what it is.
 - A split cut is several cut list rows with one moment id (the review page's *Split here*): never
   look a cut up by moment id alone, and count its kills once (`upload._cuts`). In `review.html`
   `edCut` tells the parts apart, which share a player.

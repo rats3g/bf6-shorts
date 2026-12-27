@@ -59,6 +59,7 @@ from . import review as RV
 from . import settings as SE
 from . import shorts as R
 from . import speech as SP
+from . import titles as TI
 from . import stats as ST
 from . import update as U
 from . import upload as UP
@@ -74,7 +75,7 @@ from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS
 WEB = RV.WEB
 PORT = 8765
 APP_ID = "bf6-shorts"
-LANES = ("analyse", "build", "update", "upload", "speech")
+LANES = ("analyse", "build", "update", "upload", "speech", "titles")
 STATE_JSON = WORK / "home.json"      # when analysis last finished, and what it last found in new clips
 STAGE_RE = re.compile(r"Stage (\d): ([^(]+?)\s*(?:\(|$)")
 MODES = {"new": "Analyzing new clips", "redetect": "Re-detecting every kill", "weapons": "Re-identifying weapons"}
@@ -109,7 +110,7 @@ class Job:
         self.stop, self.over = Stop(), threading.Event()      # (only builds and uploads are asked to stop)
         self.pause, self.anyway = Pause(), False      # (only analysis is); anyway: not for a game that runs
         self.before: Job | None = None     # the short's one of that kind before
-        self.kind = kind            # in the build lane: build, draft, or an export (one of export.KINDS); in the upload lane: upload; in the speech lane: subtitles
+        self.kind = kind            # in the build lane: build, draft, or an export (one of export.KINDS); in the upload lane: upload; in the speech lane: subtitles; in the titles lane: titles
         self.state, self.error, self.result = "running", "", None    # or waiting, done, failed
         self.details = ""           # of the error: what ffmpeg said, or where the tool stopped
         self.cut: dict | None = None        # the cut a build failed on (build.NotBuilt)
@@ -157,6 +158,7 @@ class Jobs:
         self.exports: dict[str, dict[str, Job]] = {}      # short -> its latest export of each kind
         self.uploads: dict[str, Job] = {}         # short -> its latest upload to YouTube
         self.subtitles: dict[str, Job] = {}       # short -> the latest time its subtitles were made
+        self.titles: dict[str, Job] = {}          # short -> the latest time ideas for its title were written
         self.waiting: list[tuple] = []            # in line: (job, fn)
         self.by_thread: dict[int, Job] = {}
         self.blocked = ""                         # set once an update is installed
@@ -166,7 +168,7 @@ class Jobs:
 
     def _latest(self, short: str, kind: str) -> tuple[dict, str]:
         """Where the short's latest job of that kind is kept: a dict and its key there."""
-        own = {"build": self.builds, "draft": self.drafts, "upload": self.uploads, "subtitles": self.subtitles}.get(kind)
+        own = {"build": self.builds, "draft": self.drafts, "upload": self.uploads, "subtitles": self.subtitles, "titles": self.titles}.get(kind)
         if own is not None:
             return own, short
         return self.exports.setdefault(short, {}), kind
@@ -272,10 +274,10 @@ class Jobs:
                 raise Refused("All of the video has been sent: too late to cancel. Delete it in YouTube Studio if you don't want it")
             job.over.wait(10)
 
-    def stop_speech(self):
-        """Stops making subtitles, or the download for it."""
+    def stop_lane(self, lane: str):
+        """Stops what runs there: making subtitles or titles, or the download for it."""
         with self.lock:
-            job = self.current.get("speech")
+            job = self.current.get(lane)
         if job and job.state == "running":
             if not job.stop.ask():
                 raise Refused("As good as done: too late to cancel")
@@ -780,7 +782,7 @@ def subtitles_action(name: str, do: str, data: dict) -> dict:
         JOBS.start("speech", f"Making the subtitles of {name}", lambda job: SP.make(name, only, bool(data.get("redo")), voices, cpu=SP.busy_card()),
                    short=name, kind="subtitles", check=lambda: _not_rendering(name))
     elif do == "cancel":
-        JOBS.stop_speech()
+        JOBS.stop_lane("speech")
     elif do in ("line", "track"):
         try:
             (SP.edit if do == "line" else SP.pick_track)(name, data)
@@ -796,6 +798,47 @@ def _not_rendering(name: str):
     for job in (JOBS.builds.get(name), JOBS.drafts.get(name)):
         if job and job.state == "running":
             raise Refused(f"{name} is {'building' if job.kind == 'build' else 'being made into a draft'}; wait until that's done")
+
+
+# ---------------------------------------------------------------- ideas for a title
+def titles_status(name: str) -> dict:
+    """What the review page shows beside the title: titles.view, and "job": what runs, the download or a short's titles."""
+    job = JOBS.current.get("titles")
+    return {**TI.view(name), "job": job.view() if job and job.short in (None, name) else None}
+
+
+def titles_action(name: str, do: str, data: dict) -> dict:
+    if do == "enable":
+        JOBS.start("titles", "Downloading the language model", lambda job: TI.install(job.on_progress))
+    elif do == "cancel":
+        JOBS.stop_lane("titles")
+    elif do == "back":
+        with RV.changing():
+            TI.step(name, -1)
+    elif do == "roll":           # another one: the next of those there are, else the model writes new ones
+        # by itself: when a short is shown that has none yet, but not while a game runs, nor in a queue behind another short's
+        if not data.get("auto") or not SP.busy_card() and not JOBS.running("titles") and TI.view(name)["wanted"]:
+            _next_title(name)
+    elif do == "pasted":
+        if not isinstance(data.get("text"), str):
+            raise Refused("Send a text")
+        TI.save_pasted(data["text"])
+    else:
+        raise LookupError("not found")
+    return titles_status(name)
+
+
+def _next_title(name: str):
+    with RV.changing():
+        if TI.step(name):
+            return
+
+    def run(job):
+        new = TI.write(name, cpu=SP.busy_card())
+        with RV.changing():
+            TI.add(name, new)
+            TI.step(name)
+    JOBS.start("titles", f"Writing titles for {name}", run, short=name, kind="titles")
 
 
 # ---------------------------------------------------------------- uploading to YouTube
@@ -928,6 +971,13 @@ def another_short(name: str):
         RV.changed(name, "new")
 
 
+def _no_titles_now(name: str):
+    """Before a short is deleted or renamed: the page that is open for it then asks for its titles again (holding JOBS.lock)."""
+    job = JOBS.titles.get(name)
+    if job and job.state == "running":
+        job.stop.ask()
+
+
 def delete_short(name) -> dict:
     """Moves a short's folder to the Recycle Bin (shorts.trash). Its clips, kills and moments
     stay: a new short can pick the moments again. Only a short the home page lists, by its
@@ -940,9 +990,10 @@ def delete_short(name) -> dict:
         raise LookupError(f"no short {name!r}")
     with JOBS.lock:    # a build can't start meanwhile
         not_building(name)
+        _no_titles_now(name)
         where = R.trash(folder)
         R.drop_draft(name)
-        for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports, JOBS.uploads, JOBS.subtitles):      # a new short of this name hasn't been built
+        for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports, JOBS.uploads, JOBS.subtitles, JOBS.titles):      # a new short of this name hasn't been built
             jobs.pop(name, None)
         another_short(name)
     log(f"Deleted short {name} (in {where})")
@@ -955,9 +1006,10 @@ def rename_short(name, new) -> dict:
         raise LookupError(f"no short {name!r}")
     with JOBS.lock:    # a build can't start meanwhile
         job = not_building(name)
+        _no_titles_now(name)
         new = RV.rename(name, new if isinstance(new, str) else "")
         if new != name:
-            for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports, JOBS.uploads, JOBS.subtitles):       # (what an export said is of files that moved)
+            for jobs in (JOBS.builds, JOBS.drafts, JOBS.exports, JOBS.uploads, JOBS.subtitles, JOBS.titles):       # (what an export said is of files that moved)
                 jobs.pop(name, None)
                 jobs.pop(new, None)
             if job:
@@ -1001,6 +1053,13 @@ def remove_speech() -> dict:
     with JOBS.lock:
         JOBS.quiet()
         return {"ok": True, "freed": SP.remove()}
+
+
+def remove_titles() -> dict:
+    """The same for title ideas (titles.remove)."""
+    with JOBS.lock:
+        JOBS.quiet()
+        return {"ok": True, "freed": TI.remove()}
 
 
 def recycle_recordings(clips) -> dict:
@@ -1252,7 +1311,7 @@ class Handler(Replies):
             return self._file(WEB / "favicon.svg", "image/svg+xml")
         if method == "GET" and re.fullmatch(r"/fonts/[a-z-]+\.woff2", path):
             return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
-        if method == "GET" and path in ("/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js", "/quiet.js", "/youtube.js", "/subtitles.js"):   # forms, the thumbnail, every page's keys
+        if method == "GET" and path in ("/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js", "/quiet.js", "/youtube.js", "/subtitles.js", "/titles.js"):   # forms, the thumbnail, every page's keys
             return self._file(WEB / path[1:], "text/javascript; charset=utf-8")
         if method == "GET" and path == "/youtube-logo.png":
             return self._file(WEB / "youtube-logo.png", "image/png")
@@ -1419,6 +1478,8 @@ class Handler(Replies):
                 return self._file(f) if f else self._json({"error": "No frames to show"}, 404)
             if rest == "/api/subtitles":
                 return self._json(subtitles_status(name))
+            if rest == "/api/titles":
+                return self._json(titles_status(name))
             if rest == "/api/mix":
                 picked = [int(n) for n in (q.get("tracks") or "1").split(",") if n.strip().isdigit()]
                 try:
@@ -1441,6 +1502,8 @@ class Handler(Replies):
                 return self._json(build_status(name, page))
             if rest.startswith("/api/subtitles-"):
                 return self._json(subtitles_action(name, rest[len("/api/subtitles-"):], data))
+            if rest.startswith("/api/titles-"):
+                return self._json(titles_action(name, rest[len("/api/titles-"):], data))
             if rest.startswith("/api/youtube-"):
                 if not YT.there():
                     return self._json({"error": "not found"}, 404)
@@ -1554,6 +1617,8 @@ class Handler(Replies):
             return self._json(recycle_recordings(data.get("clips")))
         elif rest == "/api/remove-speech":
             return self._json(remove_speech())
+        elif rest == "/api/remove-titles":
+            return self._json(remove_titles())
         elif rest == "/api/clean":
             return self._json(clean_disk())
         elif rest == "/api/restore":

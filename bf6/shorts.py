@@ -249,6 +249,9 @@ def switched_off_file(name: str) -> Path:
     return short_dir(name) / "switched-off.json"
 
 
+TITLES = "titles.json"       # in a short's folder: ideas for its title (bf6/titles.py)
+
+
 # What is said, as text on the video: made and changed by bf6/speech.py.
 def subtitles_file(name: str) -> Path:
     return short_dir(name) / "subtitles.json"

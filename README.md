@@ -704,6 +704,18 @@ the short (`upload.json` in its folder), also after a new build, until *Suggest 
 suggestions again; what you left alone follows the new video. Below them is
 the thumbnail, and *Open YouTube Studio* to upload. The tool doesn't upload for you.
 
+**Title ideas**: the dice beside the title has an AI model write one that is meant to be clicked on, from what happens in the short: its
+kills and seconds, the weapons, what you called the short and the recordings, texts on the cuts and its subtitles. Press it
+again for another one; **‹** goes back, also to a title you had written yourself. It runs on your PC and sends nothing anywhere.
+The first press offers the one-time download (6.5 GB: Google's Gemma 4 12B, Apache 2.0, and llama.cpp, which runs it). From then on a built
+short without a title of your own gets one when you open its Video tab. With a graphics card of 8 GB or more a dozen
+titles take about 6 to 10 seconds, on the processor alone about half a minute; the dice first goes through those it has. While
+the game runs it leaves the graphics card alone.
+
+New titles go by the tone of those you uploaded from here or wrote yourself. *Titles you posted before…* under the title takes older ones, one a line
+(`titles.txt`). A title with a number or weapon that isn't in the short is thrown away, but read what you post: a joke can still
+be off. On the phone you see and change the title, without the dice.
+
 **Thumbnail**: the biggest moment's last kill in the built video, with text over it. For another frame, drag along
 the strip under it, where red marks are the kills; ◀ and ▶ (or the arrow keys) move a little at a time, and *Suggested
 frame* goes back. The frame you pick stays the same one after a new build, also when you move or trim cuts; if its
@@ -944,7 +956,7 @@ python run.py disk --clean    # delete what nothing needs any more
 ```
 
 The *Disk use* page (from the home page's corner) shows the same and has the buttons.
-The speech model for [subtitles](#subtitles) is there too, with a button to delete it. Most of `work/` is caches the tool makes again when they're needed: moment previews,
+The speech model for [subtitles](#subtitles) and the language model for title ideas are there too, each with a button to delete it. Most of `work/` is caches the tool makes again when they're needed: moment previews,
 rendered cuts, quick drafts, audio mixes, upload thumbnails and kill images. *Clean up* deletes the files
 of these that nothing uses now:
 
@@ -1014,11 +1026,12 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `deaths.csv` | One row per death: `clip, timestamp, recorded_at, respawn, detect_conf`; `respawn` is when you spawned after it, empty when you were revived (or the clip ended first) |
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `stars.txt` | The moments you starred, by id, one a line |
+| `titles.txt` | Titles you posted before, one a line: new title ideas go by their tone |
 | `automations.json` | Your [automations](#automatic-shorts), in the order they run; not there while you have only the examples |
 | `voice-tracks.json` | The tracks you picked for [subtitles](#subtitles), for each set of track names |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon> (2).png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
-| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `subtitles.json` (what is said, with your corrections), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from); `<name>-thumbnail.jpg` once you save the thumbnail; once exported, `<name>.xml`, `cuts/` and `export.json` (what was exported last) |
+| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `subtitles.json` (what is said, with your corrections), `thumbnail.json` and `upload.json` (your texts for YouTube), `titles.json` (title ideas), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from); `<name>-thumbnail.jpg` once you save the thumbnail; once exported, `<name>.xml`, `cuts/` and `export.json` (what was exported last) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
 

@@ -100,6 +100,28 @@ class Session(Model):
     return home
 
 
+def fake_titles(home: Path) -> Path:
+    """A stand-in for the language model and its program (bf6/titles.py): for BF6_TITLES, so that nothing is downloaded. It
+    answers the last title first ("Idea B of Batch Kxq"), and one that isn't true. The question is kept in asked.txt beside it."""
+    from bf6 import titles as TI
+    d = home / f"engine-{TI.VERSION}"
+    d.mkdir(parents=True)
+    (home / TI.MODEL).write_text("no model", encoding="utf-8")
+    (d / "llama-completion.py").write_text('''import random, re, sys, time
+from pathlib import Path
+here = Path(__file__).parent
+if (here / "fails").exists():
+    sys.exit("no memory")
+ask = Path(sys.argv[sys.argv.index("-f") + 1]).read_text(encoding="utf-8")
+(here / "asked.txt").write_text(ask, encoding="utf-8")
+(here / "how.txt").write_text(" ".join(sys.argv[1:]), encoding="utf-8")
+time.sleep(float((here / "slow").read_text()) if (here / "slow").exists() else 0)
+batch = "".join(random.choices("bcdfghjklmnpqrstvwxz", k=6)).capitalize()
+print("1. **99 Kills With the AK-47**\\n2. \\"Idea A of Batch %s\\"\\n3. Idea B of Batch %s. #shorts\\n4. Idea C of Batch %s [end of text]\\n" % (batch, batch, batch))
+''', encoding="utf-8")
+    return home
+
+
 def tool(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
     """Runs run.py with BF6_ROOT=root."""
     env = {**os.environ, "BF6_ROOT": str(root), "PYTHONIOENCODING": "utf-8"}

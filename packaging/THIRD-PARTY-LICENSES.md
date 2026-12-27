@@ -33,6 +33,14 @@ The corresponding FFmpeg source code is available from the links above.
 | transcribe.cpp 0.6.0 (`transcribe-cpp`, `transcribe-cpp-native`) | MIT; license text in its folder | https://github.com/handy-computer/transcribe.cpp |
 | Parakeet Ultra, a speech model by Moondream, further trained from NVIDIA's Parakeet; made smaller (8 bits) by handy-computer | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | https://huggingface.co/moondream/parakeet-ultra, as https://huggingface.co/handy-computer/parakeet-ultra-gguf |
 
+## Downloaded only when you switch on title ideas, to `work/titles/`
+
+| Component | License | Source |
+|---|---|---|
+| llama.cpp b13735, with Vulkan | MIT | https://github.com/ggml-org/llama.cpp |
+| LLVM OpenMP runtime, in the same download | Apache 2.0 with LLVM exceptions; license text in its folder | https://openmp.llvm.org |
+| Gemma 4 12B, a language model by Google, in its own 4-bit version | Apache 2.0 | https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf |
+
 ## YouTube's logo
 
 `_internal/bf6/web/youtube-logo.png` is YouTube's own logo, made smaller, used under YouTube's

@@ -295,6 +295,11 @@
   .upload .n.over { color: var(--bad); font-weight: 600; }
   .upload textarea { width: 100%; margin-top: 4px; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
                      border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 13px; resize: vertical; }
+  .upload .tt { min-width: 28px; height: 25px; display: inline-flex; align-items: center; justify-content: center; } .upload .tt[hidden] { display: none; }
+  .upload .rolling svg { animation: roll 0.8s linear infinite; } @keyframes roll { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .upload .rolling svg { animation: none; } }
+  #tt { font-size: 12px; } #tt .sub { word-break: normal; } #tt a { color: var(--accent); }
+  .ttrow { display: flex; align-items: center; gap: 8px; margin-top: 6px; } .ttrow progress { flex: 1; min-width: 60px; } .ttbad { color: var(--bad); margin-top: 6px; }
   .upload .thumb { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
   .upload .thumb canvas { width: 210px; border-radius: 6px; background: #000; }
   .upload .thumb > div { display: flex; flex-direction: column; gap: 10px; align-items: stretch; flex: 1; min-width: 200px; }
@@ -476,8 +481,11 @@
         <div class="row"><div><b>Upload help</b> <span class="sub" id="upfrom"></span></div>
           <button class="b small" onclick="suggestAgain()" title="Fill in the suggestions again, in place of your changes">Suggest again</button></div>
         <div><div class="row"><label for="up-title">Title</label><span class="n" id="up-title-n"></span>
+          <button class="b small tt" id="tt-back" title="The title before" aria-label="The title before" hidden>&#8249;</button>
+          <button class="b small tt" id="tt-dice" title="Another title" aria-label="Another title" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><g fill="currentColor"><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="16" cy="16" r="1.7"/></g></svg></button>
           <button class="b small" id="up-title-copy" onclick="copyField('title')">Copy</button></div>
-          <textarea id="up-title" rows="2" oninput="editUpload('title')"></textarea></div>
+          <textarea id="up-title" rows="2" oninput="editUpload('title')"></textarea>
+          <div id="tt"></div></div>
         <div><div class="row"><label for="up-desc">Description</label><span class="n" id="up-desc-n"></span>
           <button class="b small" id="up-desc-copy" onclick="copyField('desc')">Copy</button></div>
           <textarea id="up-desc" rows="8" oninput="editUpload('desc')"></textarea></div>
@@ -539,6 +547,7 @@
 <script src="/keys.js"></script>
 <script src="/youtube.js"></script>
 <script src="/subtitles.js"></script>
+<script src="/titles.js"></script>
 <script>
 let S = null, sel = null, tab = 'c';
 Keys.list([
@@ -804,7 +813,7 @@ function show(t) {
   if (!S) { early = () => show(t); return; }
   tab = t;
   for (const v of ['c', 'l', 'v']) { $('view-' + v).hidden = t !== v; $('tab-' + v).classList.toggle('on', t === v); }
-  if (t !== 'v') $('bv').pause();
+  if (t !== 'v') $('bv').pause(); else Ideas.showing();
   if (t !== 'l') stopAll(); else drawStage();   // its size is known once it shows
   writeHash();
 }
@@ -2030,6 +2039,7 @@ async function loadUpload() {
   for (const [k, v] of [['title', UP.title], ['desc', UP.description], ['tags', UP.tags_text]])
     if (!(UP_KEY[k] in upEdits)) $('up-' + k).value = v;      // else typed since
   countUpload();
+  Ideas.load().catch(() => {});
   $('upfrom').textContent = `from the ${UP.from_video ? 'built video' : 'cut list'}` + (UP.missing ? ` (${UP.missing} missing left out)` : '');
   $('upthumb').hidden = $('upsave').hidden = $('thopts').hidden = !UP.thumbnail;
   if (!UP.thumbnail) { thumbSays(); thStrip.show(null); return; }
@@ -2237,6 +2247,10 @@ async function saveThumb() {
 async function showThumb() {
   await req('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"thumbnail": true}'});
 }
+// Ideas for the title (titles.js): the dice beside it.
+Ideas.mount({box: $('tt'), dice: $('tt-dice'), back: $('tt-back'), field: $('up-title'), req, say, showing: () => tab === 'v' && !$('upload').hidden,
+  flush: async () => { await sendUpload(); await upBusy; },
+  put: t => { if (UP && !('title' in upEdits)) { UP.title = $('up-title').value = t; countUpload(); } }});
 // Uploading from here (youtube.js): what it takes along is what the fields say.
 Tube.mount({root: $('yt'), req, short: () => S.short, apply: applyBuild, poll: () => pollBuild(), pictured: () => !!thumbImg, away: showsDraft,
   saved: async () => { await sendThumb(); await sendUpload(); await upBusy; },

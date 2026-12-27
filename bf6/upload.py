@@ -9,7 +9,8 @@ what viewers see) when the timeline says where that is, else from the recording,
 a strip of the short's frames (frames_view, strip).
 
 A title, description or tags you changed are kept in shorts/<name>/upload.json, and used in place
-of the suggestion, also after a new build, until you ask for the suggestions again.
+of the suggestion, also after a new build, until you ask for the suggestions again. The suggested title can be one that a language
+model wrote (bf6/titles.py, the dice beside it).
 
 The thumbnail's text (the short's name until it's edited), its look and a frame you picked are kept in
 shorts/<name>/thumbnail.json; the review and phone pages draw it over the frame (web/thumb.js). Not in recipe.yaml: it
@@ -305,6 +306,13 @@ def suggest(rows: list[dict], by_id: dict, weapon_of: dict | None = None) -> dic
 
 
 # ---------------------------------------------------------------- the short
+def suggested(name: str) -> dict:
+    """What is suggested for a short: `suggest`, with an idea of the language model as the title when it has one (bf6/titles.py)."""
+    from . import titles                 # (loaded already in the home page's program)
+    out, idea = suggest(_rows(name)[0], with_streaks(), _weapon_of()), titles.current(name)
+    return {**out, "title": idea} if idea else out
+
+
 def _rows(name: str) -> tuple[list[dict], bool]:
     tl = R.built_timeline(name)
     return (tl["cuts"], True) if tl else (R.load_short(name)["cutlist"], False)
@@ -573,9 +581,9 @@ def save_text(name: str, data: dict) -> dict:
     {"again": "title"}: only that one's."""
     own, again = {}, data.get("again")
     if not again or again in TEXTS:
-        suggested = suggest(_rows(name)[0], with_streaks(), _weapon_of())
+        now = suggested(name)
         own = {**own_text(name), **{k: data[k] for k in TEXTS if isinstance(data.get(k), str)}}
-        own = {k: v for k, v in own.items() if k != again and (k not in data or v != suggested[TEXTS[k]])}
+        own = {k: v for k, v in own.items() if k != again and (k not in data or v != now[TEXTS[k]])}
     f = R.short_dir(name) / "upload.json"
     if own:
         atomic_write_json(f, own)
@@ -595,8 +603,7 @@ def thumbnail_view(name: str) -> dict:
 def for_short(name: str) -> dict:
     """The review page's upload help: suggestions or what you made of them, and the thumbnail's
     address and source."""
-    rows, from_video = _rows(name)
-    out = suggest(rows, with_streaks(), _weapon_of())
+    from_video, out = _rows(name)[1], suggested(name)
     out.update({TEXTS[k]: v for k, v in own_text(name).items()})
     return {**out, "from_video": from_video, **thumbnail_view(name), "thumbnail_name": R.thumbnail_file(name).name,
             "thumbnail_text": thumbnail_text(name), "fonts": FONTS,

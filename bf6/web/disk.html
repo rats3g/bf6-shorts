@@ -138,7 +138,8 @@
 <script src="/keys.js"></script>
 <script>
 Keys.list([{title: 'Disk use', keys: [['Esc', 'cancel the question, or close the video, that is open']]}]);
-const COLORS = {previews: '#4f8cff', speech: '#ff9f6e', cuts: '#b07cf0', mixes: '#3cc8cf', upload: '#f0b440', drafts: '#d66fb0', build: '#ef5b5b',
+const DOWNLOADED = {speech: ['subtitles', 'The subtitles your shorts have'], titles: ['title ideas', 'The titles your shorts have']};
+const COLORS = {previews: '#4f8cff', speech: '#ff9f6e', titles: '#e6d25a', cuts: '#b07cf0', mixes: '#3cc8cf', upload: '#f0b440', drafts: '#d66fb0', build: '#ef5b5b',
                 kills: '#3ccf7a', backups: '#8a8f98', other: '#5d6470', videos: '#e07b39'};
 let U = null;
 
@@ -205,7 +206,7 @@ function render() {
     <tr data-group="${g.key}"><td><span style="color:${COLORS[g.key]}">&#9632;</span> ${esc(g.label)}<div class="sub">${esc(g.about)}</div></td>
       <td class="n">${size(g.size)}<div class="sub">${g.files} file${g.files === 1 ? '' : 's'}</div></td>
       <td class="n">${g.cache ? (g.unused ? size(g.unused) : '<span class="muted">none</span>') : '<span class="muted">kept</span>'}</td>
-      <td class="sub">${esc(g.comes_back)}${g.key === 'speech' ? '<div><button class="b small" onclick="askSpeech()">Delete it</button></div>' : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Empty</td></tr>';
+      <td class="sub">${esc(g.comes_back)}${DOWNLOADED[g.key] ? `<div><button class="b small" onclick="askDownloaded('${g.key}')">Delete it</button></div>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Empty</td></tr>';
   const only = U.groups.reduce((a, g) => a + g.only_copy, 0);
   const oc = document.getElementById('onlycopy');
   oc.hidden = !only;
@@ -391,10 +392,10 @@ function askClean() {
     'Clean up');
 }
 
-function askSpeech() {
-  const g = U.groups.find(g => g.key === 'speech');
-  modal('Delete what makes subtitles?', `Frees <b>${size(g.size)}</b>. The subtitles your shorts have stay, but new ones need that download again.`,
-    () => post('api/remove-speech'), 'Delete');
+function askDownloaded(key) {
+  const g = U.groups.find(g => g.key === key), [what, stays] = DOWNLOADED[key];
+  modal(`Delete what makes ${what}?`, `Frees <b>${size(g.size)}</b>. ${stays} stay, but new ones need that download again.`,
+    () => post('api/remove-' + key), 'Delete');
 }
 
 function askVideo(name) {

@@ -31,7 +31,7 @@
 <tr><th>What</th><th>Why</th><th>Kept?</th></tr>
 <tr><td>Permission to upload (<code>youtube.upload</code>)</td><td>To upload the video you confirmed, with its title, description, tags, visibility and, if you schedule it, the time it goes public, and to set its thumbnail.</td><td>As a sign-in token, on your PC only</td></tr>
 <tr><td>Permission to view your account (<code>youtube.readonly</code>)</td><td>To read your channel's name and id, so that you see where a video goes, and to ask whether YouTube has processed a video that was just uploaded and shows your thumbnail for it, and, once the time of a video you scheduled is over, whether it is public.</td><td>The name and id aren't stored</td></tr>
-<tr><td>The videos you uploaded with it</td><td>To show their link, and to warn you before the same video is uploaded twice.</td><td>On your PC only: see below</td></tr>
+<tr><td>The videos you uploaded with it</td><td>To show their link, and to warn you before the same video is uploaded twice. If you switch on title ideas, the titles you gave them are also examples for new ones, on your PC.</td><td>On your PC only: see below</td></tr>
 </table></div>
 <p>The second permission would let a program see more of your account, such as your playlists and subscriptions. bf6-shorts doesn't ask YouTube for any of that. Your password is typed on Google's own page, and bf6-shorts never sees it.</p>
 
@@ -60,6 +60,7 @@
 <li><b>Your phone.</b> If you switch on the phone page, your phone reaches your PC over your home network, not over the internet, and keeps one cookie that says it is yours. You can't upload to YouTube from it.</li>
 <li><b>GitHub.</b> Once a day at most, bf6-shorts asks GitHub whether there is a new release, and downloads it when you update. GitHub sees your internet address then, as with any website (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>). <code>update_check: false</code> in the settings switches it off.</li>
 <li><b>Subtitles.</b> If you enable them, bf6-shorts downloads a speech model from <a href="https://huggingface.co/privacy">Hugging Face</a> and the program that runs it from the <a href="https://policies.python.org/pypi.org/Privacy-Notice/">Python Package Index</a>, once. They see your internet address then. What is said in your clips is turned into text on your PC: no sound and no text is sent anywhere.</li>
+<li><b>Title ideas.</b> If you switch them on, bf6-shorts downloads a language model from <a href="https://huggingface.co/privacy">Hugging Face</a> and the program that runs it from <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>, once. They see your internet address then. The model writes titles on your PC from what happens in a short and from titles you wrote, uploaded or pasted before. Nothing of that is sent anywhere, and no model is trained with it.</li>
 </ul>
 
 <h2>This website</h2>

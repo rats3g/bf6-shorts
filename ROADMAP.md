@@ -417,6 +417,30 @@ later on, is still tried again by every analysis.
   Tested in Chrome at common phone sizes; saving it (holding the picture on an iPhone, the download on Android)
   not yet on a real phone. Not done: the PC's own fonts there; a frame from the recording where that is sharper than the video.
 
+## Title ideas (2026-12-27)
+
+Asked for by the owner: the suggested titles were formulaic. ~~A local language model writes them, with a dice for another one.~~ Done
+2026-12-27 (`bf6/titles.py`, `web/titles.js`; README, *Title ideas*).
+
+**Models tried** on the owner's moments (RTX 5070 Ti, 8 to 12 titles each time):
+
+| Model | Download | Titles |
+|---|---|---|
+| **Gemma 4 12B** (Google's own 4 bits) | 7.0 GB | **picked**: "Professional P90 Pest Control", "I Would Like To Return This P90", "I Only Came In To Drop C4" |
+| Gemma 4 E4B | 5.2 GB | usable, more that say nothing ("Pretty Quick P90 Work Today") |
+| Ministral 3 8B | 5.2 GB | bold, but makes up events, and full of asterisks |
+| Qwen3.5 9B and 4B | 5.7 and 2.7 GB | often no sense ("SVK is the only fruit allowed") |
+
+- Asked for ten titles, each model writes one title ten times, and examples about guns come back word for word. So each title gets
+  another idea (`ANGLES`), with examples about something else.
+- Thinking first took over 44 s without getting to a title, so it's left out.
+- 6 s for 12 titles, loading included; 10 s with most of it off the card, as on a small one; 26 s on the processor.
+
+Decided: the program ends after each batch, so it never holds the card's memory while you play; an idea is only the *suggested* title, your own goes before
+it; wrong numbers and weapons are thrown away, not corrected. Titles of the channel aren't read from YouTube: Google's review and the
+privacy policy say that the tool asks for nothing of that, so older ones are pasted. Not done: the dice on the phone, descriptions, ideas for automatic
+shorts before their page is opened, and an example set of titles that did well (with P55).
+
 ## Picked (2026-12-24)
 
 The owner kept six of seventeen proposed features for now, and asked for text to speech (P51). P36 was asked for later that day.
