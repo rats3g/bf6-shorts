@@ -140,7 +140,7 @@ def shop(tmp_path, monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setattr(SP, "HOME", tmp_path / "speech")
     monkeypatch.setattr(SP, "PARTS", [{"url": f"http://127.0.0.1:{server.server_address[1]}/{n}", "name": n, "size": len(b),
-                                       "sha256": hashlib.sha256(b).hexdigest()} for n, b in files.items()])
+                                       "sha256": hashlib.sha256(b).hexdigest(), "zip": n.endswith(".whl")} for n, b in files.items()])
     yield SimpleNamespace(files=files, asked=asked, handler=Shop)
     server.shutdown()
 

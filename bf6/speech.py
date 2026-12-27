@@ -18,7 +18,6 @@ leaves them where they were said.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import os
@@ -28,26 +27,22 @@ import shutil
 import subprocess
 import sys
 import threading
-import urllib.error
-import urllib.request
-import zipfile
 from pathlib import Path
 
 import numpy as np
 
 from . import audio as A
+from . import download as DL
 from . import looks as L
 from . import shorts as R
 from . import weapons as W
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import used_weapons, with_streaks
-from .util import (APP, FROZEN, ICONS, VOICE_TRACKS_JSON as TRACKS_JSON, WORK, CommandFailed, Stopped, atomic_write_json, find_tool, log, read_json, replace_file,
-                   run, working)
+from .util import (APP, FROZEN, ICONS, VOICE_TRACKS_JSON as TRACKS_JSON, WORK, CommandFailed, atomic_write_json, find_tool, log, read_json, run)
 
 HOME = Path(os.environ["BF6_SPEECH"]).resolve() if os.environ.get("BF6_SPEECH") else WORK / "speech"      # (dev: one download for all sandboxes)
 NOW = WORK / "speech-now"               # the sound of a cut while it's listened to
-AGENT = "bf6-shorts"
 VERSION = "0.6.0"
 MODEL = "parakeet-ultra-Q8_0.gguf"
 _PYPI, _HF = "https://files.pythonhosted.org/packages", "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve"
@@ -59,15 +54,15 @@ _NATIVE = {
 
 
 def _parts() -> list[dict]:
-    """What is downloaded: {"url", "name", "size", "sha256"}, the model last; [] where the program doesn't run."""
+    """What is downloaded (download.get), the model last; [] where the program doesn't run."""
     if sys.platform not in _NATIVE:
         return []
     where, system, size, sha = _NATIVE[sys.platform]
     return [{"url": f"{_PYPI}/a0/92/2350316ca99dde116d9e596161ad06df46899e982db027a5da379b22cb34/transcribe_cpp-{VERSION}-py3-none-any.whl",
-             "name": f"transcribe_cpp-{VERSION}.whl", "size": 53215,
+             "name": f"transcribe_cpp-{VERSION}.whl", "size": 53215, "zip": True,
              "sha256": "332a5bd73a62b6d63d6b2f06e4b52d9b3c2322de3674ba34609e75947cfae6b1"},
             {"url": f"{_PYPI}/{where}/transcribe_cpp_native-{VERSION}-py3-none-{system}.whl",
-             "name": f"transcribe_cpp_native-{VERSION}.whl", "size": size, "sha256": sha},
+             "name": f"transcribe_cpp_native-{VERSION}.whl", "size": size, "sha256": sha, "zip": True},
             {"url": f"{_HF}/a1539be1b849ea7463b88343e5277b373d0c4ea9/{MODEL}", "name": MODEL, "size": 740363168,
              "sha256": "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59"}]
 
@@ -90,79 +85,17 @@ def install(tell=lambda done, total, left: None):
     """Downloads what is missing. One that was stopped goes on where it was. tell: (bytes, of how many, "")."""
     if not PARTS:
         raise SystemExit("Subtitles can't be made on this system: there is no speech program for it")
-    HOME.mkdir(parents=True, exist_ok=True)
-    total = sum(p["size"] for p in PARTS)
-    free = shutil.disk_usage(HOME).free
-    if free < total + 300 * 2**20:
-        raise SystemExit(f"Subtitles need {math.ceil((total + 300 * 2**20) / 2**20)} MB on the drive of {HOME}, and {free // 2**20} MB is free")
-    log(f"Downloading the speech model and its program ({total / 2**20:.0f} MB) ...")
-    done = 0
-    for p in PARTS:
-        dst = HOME / p["name"]
-        if not (dst.is_file() and dst.stat().st_size == p["size"]) and not (p["name"].endswith(".whl") and engine().exists()):
-            _fetch(p, dst, lambda n, d=done: tell(d + n, total, ""))
-        done += p["size"]
-        tell(done, total, "")
-    if not engine().exists():
-        _unpack([HOME / p["name"] for p in PARTS if p["name"].endswith(".whl")])
-    for p in PARTS:
-        if p["name"].endswith(".whl"):
-            (HOME / p["name"]).unlink(missing_ok=True)
+    if not installed():
+        log(f"Downloading the speech model and its program ({sum(p['size'] for p in PARTS) / 2**20:.0f} MB) ...")
+    DL.get("Subtitles", HOME, PARTS, engine(), tell)
     log("Subtitles can be made now")
-
-
-def _fetch(part: dict, dst: Path, tell):
-    tmp, h, got = dst.with_name(dst.name + ".part"), hashlib.sha256(), 0
-    if tmp.is_file() and tmp.stat().st_size < part["size"]:
-        with open(tmp, "rb") as f:
-            while chunk := f.read(1 << 20):
-                h.update(chunk)
-                got += len(chunk)
-    stop = getattr(working, "stop", None)
-    try:
-        req = urllib.request.Request(part["url"], headers={"User-Agent": AGENT, **({"Range": f"bytes={got}-"} if got else {})})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            if got and r.status != 206:             # from the start after all
-                h, got = hashlib.sha256(), 0
-            with open(tmp, "ab" if got else "wb") as f:
-                while chunk := r.read(1 << 20):
-                    if stop and stop.asked:
-                        raise Stopped
-                    f.write(chunk)
-                    h.update(chunk)
-                    got += len(chunk)
-                    tell(got)
-    except (urllib.error.URLError, OSError) as e:
-        raise SystemExit(f"The download stopped: {getattr(e, 'reason', None) or e}. Try again: it goes on where it was") from None
-    if got < part["size"]:
-        raise SystemExit("The download stopped early. Try again: it goes on where it was")
-    if h.hexdigest() != part["sha256"]:
-        tmp.unlink(missing_ok=True)
-        raise SystemExit("The download is damaged (its SHA-256 isn't the one expected). Try again")
-    replace_file(tmp, dst)
-
-
-def _unpack(wheels: list[Path]):
-    tmp = engine().with_name(f"{engine().name}.part.{secrets.token_hex(4)}")
-    try:
-        for f in wheels:
-            with zipfile.ZipFile(f) as z:
-                for n in z.namelist():
-                    if not (tmp / n).resolve().is_relative_to(tmp.resolve()):
-                        raise SystemExit(f"Unexpected path in {f.name}: {n}")
-                z.extractall(tmp)
-        os.rename(tmp, engine())
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def remove() -> int:
     """Deletes the download again (the subtitles of shorts stay); returns how much that was."""
-    if not HOME.is_dir():
-        return 0
-    size = sum(f.stat().st_size for f in HOME.rglob("*") if f.is_file())
-    shutil.rmtree(HOME)
-    log("Deleted the speech model and its program")
+    size = DL.remove(HOME)
+    if size:
+        log("Deleted the speech model and its program")
     return size
 
 
