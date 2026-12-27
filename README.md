@@ -137,7 +137,8 @@ The console window prints the same lines, so you can also follow it there.
   *Edit* and *New* beside the recipe and the style open them on the recipes and styles
   page; *Back to New short* returns with what you saved picked.
 - **Recipes and styles**: a page to change them or make new ones with a form (see
-  [Recipes](#recipes) and [Styles](#styles)).
+  [Recipes](#recipes) and [Styles](#styles)). *Build shorts with the graphics card* is a tick here too, see
+  [Building with the graphics card](#building-with-the-graphics-card).
 - A recipe, style or short with a mistake in its file (after editing it by hand) is left out of the
   lists and named, with what's wrong and on which line.
 - **Stats** (top of the page): kills by weapon, multi-kills, sessions over time, kills per
@@ -345,7 +346,8 @@ The home page sets `clip_sources` and `player_name` (next section); the rest is 
 Optional settings: `moment_gap` (8 s, the BF6 multi-kill window), `pad_before` (3 s), `pad_after` (2 s),
 `preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto), `hud_sway` (auto),
 `auto_analyze` (true), `game_process` (bf6.exe) and `notify` (true; all three: see [While you play](#while-you-play)),
-`update_check` (true; Windows release only, see [Updating](#updating)).
+`update_check` (true; Windows release only, see [Updating](#updating)), `build_on_card` (false; see
+[Building with the graphics card](#building-with-the-graphics-card)).
 
 `hud_sway`: some players' HUD sways with their movement, so kill-feed lines wobble by a few
 pixels. Detection measures that for each clip and follows lines differently when they sway.
@@ -625,9 +627,13 @@ are, and so does the built video; the seconds are for the moments you accept fro
     1.5 seconds before the next one in the cut, where that saves half a second or more. The button
     says how much it saves; the same button puts it back. It stays one cut: one item in the list,
     with its length without those parts and how many are left out, that moves, goes and comes back as
-    a whole. The timeline shows them hatched, *Play cut* and *Play all* go past them, and the kill
-    counter stays on. Its transition is at its ends; between the parts are plain cuts. Trim it, and
-    what is quiet follows; what you had already trimmed or split off stays out. To have it done for
+    a whole. The timeline shows them hatched, *Play cut*, *Play all* and *Play from here* go past them, and the kill
+    counter stays on. Its transition is at its ends; between the parts are plain cuts.
+    To change what is left out: drag the thin handles beside a hatched part, which move where the
+    part before it ends and the one after it starts. Click a hatched part to pick it, and `Del` (or
+    *Put this one back*) plays that one again; so does dragging it shut. `U` undoes that.
+    Trim the cut, and what you set stays; what is quiet between kills that the trim brings in is
+    left out too, and what you had already trimmed or split off stays out. To have it done for
     every cut you accept, switch on *Leave out quiet parts* in the [recipe](#recipes).
   - **Split here** (`X`) makes two cuts of one at the playhead, to leave out other seconds: split,
     move on to where it gets interesting again and press `I`. The
@@ -640,7 +646,11 @@ are, and so does the built video; the seconds are for the moments you accept fro
     shows it as you type, and the page says so when it's too wide. Each part of a split cut can
     have its own; splitting a cut leaves its text on the first part. No emoji: the build can't
     draw them.
-  - Play cut (`P`). Space plays and pauses (on a button you went to with Tab it presses that
+  - **Play from here** (`H`) plays from the playhead on as the short will be: past what is left out,
+    and on into the next cuts, like *Play all*. Drag the playhead (by the grip on top, or from
+    anywhere on the timeline) to just before what you changed, and press `H`; `H` again stops there.
+    Dragged while something plays, it plays on from where you let go.
+  - Play cut (`P`) plays this cut alone, from its In. Space plays and pauses the recording as it is (on a button you went to with Tab it presses that
     button); ←/→ step one frame of the recording, Shift+←/→ step one second.
   - Per cut, you can override the transition into it or remove the cut. **Undo** (`U`, in the
     note that shows, until the next change) puts a removed cut back where it was, with its
@@ -912,6 +922,19 @@ encoding adds peaks of its own). Gain and limiter are adjusted until the encoded
 within 0.3 LU of the target with true peaks at or below −1 dBTP, YouTube's recommended
 maximum. Very dynamic game audio can end slightly under −14 LUFS to keep peaks there; the
 build says so.
+
+### Building with the graphics card
+
+The processor makes the video, unless you tick *Build shorts with the graphics card* under *Recipes and styles* on the
+home page (`build_on_card: true` in `config.yaml`). The tool then tries the encoder of your NVIDIA, Intel or AMD card, and
+says so when there is none that beats the processor. On a PC with an RTX 5070 Ti and a Ryzen 7 9800X3D, a 4K short of 35 s
+took 19 s instead of 87 s.
+
+- The picture is about as good (a style's `crf` counts for both), but the files are bigger: 5 to 25 % at 1080p, about half in 4K.
+  A style's `preset` is only for the processor.
+- The processor still does it while the game runs, for quick drafts, and when the card fails.
+- Cuts that were rendered before are used as they are, whichever made them. After you take the tick away, the
+  processor renders the card's cuts again at the next build.
 
 ## Disk use
 

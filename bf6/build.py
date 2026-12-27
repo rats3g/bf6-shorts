@@ -9,6 +9,8 @@
    in a final pass.
 
 A quick draft (draft_short) goes the same way in a small size, all of it in work/drafts/.
+The processor makes the picture, or the graphics card when config.yaml says so (bf6/encode.py). Cuts of both can be
+joined by a stream copy: tests/test_encode.py.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import audio as A
+from . import encode as E
 from . import looks as L
 from . import shorts as R
 from . import speech as SP
@@ -407,10 +410,11 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
     return ",".join(vf) + picture + (f",{tags[1]}" if overlays and tags[1] else "")
 
 
-def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = False) -> Path:
+def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = False, card: bool = False) -> Path:
     """work/cuts/<hash>.mp4 for a segment: the hash covers everything that changes the picture
     or the sound, so a cut rendered once is reused, also by other shorts. before_v012: the name
-    versions up to v0.11 gave it (see `trimmed`). A draft's cuts are in work/drafts/cuts/, where no build looks."""
+    versions up to v0.11 gave it (see `trimmed`). card: the name of one that the graphics card made (cut_to_use has both).
+    A draft's cuts are in work/drafts/cuts/, where no build looks."""
     out = style.get("output") or {}
     audio = style.get("audio") or {}
     ov = style.get("overlays")
@@ -443,8 +447,31 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
         look = L.subtitles(style)
         key["subtitles"] = {**{k: look[k] for k in ("size", "font", *sorted({x["voice"] for x in seg["subtitles"]}))},
                             "lines": [[x["voice"], round(x["start"] - seg["in"], 2), round(x["end"] - seg["in"], 2), x["text"]] for x in seg["subtitles"]]}
+    if card:
+        key["made_by"] = "card"
     top = DRAFT_CUTS if out.get("draft_of") else CUTS
     return top / f"{hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]}.mp4"
+
+
+def cut_to_use(seg: dict, style: dict, overlays: bool = True, card: bool = False) -> Path:
+    """The rendered file for a segment: the processor's when it's there, as it is the best there is; then, when `card`
+    says that one will do, the graphics card's. The processor's name when there is neither."""
+    f = cut_file(seg, style, overlays)
+    if card and not f.exists() and (made := cut_file(seg, style, overlays, card=True)).exists():
+        return made
+    return f
+
+
+def encoded(out: dict, crf: int, make):
+    """Runs make(options, encoder), ffmpeg's options for the picture, with the graphics card's encoder when that is to be
+    used now, or else (and when that fails) with the processor's, whose encoder is "". A draft is small: always that one."""
+    card = "" if out.get("draft_of") else E.card_now()
+    if card:
+        try:
+            return make(E.card_args(card, crf), card)
+        except CommandFailed as e:          # (a wrong recording fails again below, and is told as ever)
+            log(f"  the graphics card couldn't make this ({ffmpeg_reason(e)}); trying with the processor")
+    return make(E.x264(crf, out.get("preset", "medium")), "")
 
 
 def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
@@ -453,8 +480,9 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     fps = int(out.get("fps", 60))
     audio = style.get("audio") or {}
     dst = cut_file(seg, style, overlays)
-    if dst.exists() and has_picture(dst):      # earlier versions kept empty ones too
-        return dst
+    for f in [dst] + ([cut_file(seg, style, overlays, card=True)] if E.wanted() and not out.get("draft_of") else []):
+        if f.exists() and has_picture(f):      # earlier versions kept empty ones too
+            return f
     dst.parent.mkdir(parents=True, exist_ok=True)
     dur = seg["out"] - seg["in"]
     tags = color_tags(seg["src"]) if overlays and (L.colored(style) or seg.get("subtitles")) else ("", "")
@@ -468,15 +496,19 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     else:
         cmd += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
         amap = ["-map", "1:a:0"]
-    cmd += ["-map", "0:v:0", "-vf", vf, *amap, "-t", f"{dur:.3f}",
-            "-c:v", "libx264", "-preset", str(out.get("preset", "medium")), "-crf", str(out.get("crf", 18)),
-            "-pix_fmt", "yuv420p", "-r", str(fps), "-video_track_timescale", str(fps * 1000),
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart"]
-    with making(dst, by_content=True) as tmp:
-        p = run([*cmd, tmp], cwd=str(ROOT))
-        if not has_picture(tmp):        # the recording has nothing there: no error for ffmpeg
-            raise CommandFailed([str(c) for c in [*cmd, tmp]], p.returncode, p.stderr.decode("utf-8", "replace") + NO_PICTURE)
-    return dst
+    cmd += ["-map", "0:v:0", "-vf", vf, *amap, "-t", f"{dur:.3f}"]
+    end = ["-pix_fmt", "yuv420p", "-r", str(fps), "-video_track_timescale", str(fps * 1000),
+           "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart"]
+
+    def make(options: list[str], card: str) -> Path:
+        to = cut_file(seg, style, overlays, card=True) if card else dst
+        with making(to, by_content=True) as tmp:
+            whole = [*cmd, *options, *end, tmp]
+            p = run(whole, cwd=str(ROOT))
+            if not has_picture(tmp):        # the recording has nothing there: no error for ffmpeg
+                raise CommandFailed([str(c) for c in whole], p.returncode, p.stderr.decode("utf-8", "replace") + NO_PICTURE)
+        return to
+    return encoded(out, int(out.get("crf", 18)), make)
 
 
 def small_cut(f: Path, style: dict) -> Path:
@@ -530,11 +562,10 @@ def join_batch(files: list[Path], durs: list[float], trans: list[tuple[str, floa
     cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin"]
     for f in files:
         cmd += ["-i", f]
-    cmd += ["-filter_complex", ";".join(parts), "-map", f"[{v}]", "-map", f"[{a}]",
-            "-c:v", "libx264", "-preset", str(out.get("preset", "medium")), "-crf", str(max(10, int(out.get("crf", 18)) - 4)),
-            "-pix_fmt", "yuv420p", "-r", str(fps), "-video_track_timescale", str(fps * 1000),
-            "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", dst]
-    run(cmd)
+    cmd += ["-filter_complex", ";".join(parts), "-map", f"[{v}]", "-map", f"[{a}]"]
+    end = ["-pix_fmt", "yuv420p", "-r", str(fps), "-video_track_timescale", str(fps * 1000),
+           "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", dst]
+    encoded(out, max(10, int(out.get("crf", 18)) - 4), lambda options, _: run([*cmd, *options, *end]))
 
 
 def join_all(files: list[Path], trans: list[tuple[str, float]], dst: Path, style: dict, tmpdir: Path):
@@ -689,6 +720,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
     counter = (style.get("overlays") or {}).get("kill_counter") or {}
     short_mode = counter.get("mode", "cut") in ("short", "reel")
     default_audio = load_config().get("audio_tracks")
+    card = E.wanted()
     before = None
     said = SP.load(name)["clips"] if L.subtitles(style)["enabled"] else {}
 
@@ -730,13 +762,13 @@ def plan_short(name: str, quiet: bool = False) -> dict:
             seg["counted"] = True           # quiet time left out: the counter stays, as in the whole cut
         if lines := SP.shown((said.get(m["clip"]) or {}).get("lines") or [], a, b):
             seg["subtitles"] = lines
-        seg["file"] = cut_file(seg, style)
+        seg["file"] = cut_to_use(seg, style, card=card or gone)
         if gone and not seg["file"].exists():       # what an older version rendered is all there is,
             seg["file"] = cut_file(seg, style, before_v012=True)
         if gone and not seg["file"].exists():       # or what was rendered before a kill was corrected
             seg.pop("subtitles", None)
             seg.update({k: was[k] for k in AS_RENDERED if k in was})      # (kept so by the next build)
-            seg["file"] = cut_file(seg, style)
+            seg["file"] = cut_to_use(seg, style, card=True)
         if gone and not seg["file"].exists():
             skip(n, r["moment_id"], CLIP_MISSING)
             continue
@@ -759,7 +791,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
             raise SystemExit(f"The {key} can't be read, or isn't a video: {pp}")
         seg = {"src": str(pp), "src_id": f"{key}:{pp}:{pp.stat().st_mtime}", "in": 0.0, "out": d,
                "label": "", "kills": 0, "weapons": "", "kill_times": []}
-        seg["file"] = cut_file(seg, style, overlays=False)
+        seg["file"] = cut_to_use(seg, style, overlays=False, card=card)
         extras.append({"key": key, "seg": seg, "dur": d})
     return {"recipe": recipe, "style": style, "segs": segs, "extras": extras, "skipped": skipped,
             "cutlist": cut}

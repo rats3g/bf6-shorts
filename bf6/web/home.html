@@ -301,6 +301,10 @@
       <a class="b" href="/presets/">Edit recipes and styles</a>
     </div>
     <div class="unread" id="punread" hidden></div>
+    <div style="margin-top:12px">
+      <label><input type="checkbox" id="card" onchange="buildOnCard(this)" aria-describedby="card-s"> Build shorts with the graphics card</label>
+      <div class="sub" id="card-s" role="status"></div>
+    </div>
   </section>
 </main>
 
@@ -525,6 +529,7 @@ function render() {
   $('cfgline').hidden = !!H.config.problem;
   $('cfgtext').textContent = `Your name: ${H.config.name} · Clip folder${H.config.folders.length === 1 ? '' : 's'}: ${H.config.folders.join(', ')}`;
   $('cfgedit').disabled = running(H.jobs.analyse);
+  renderCard();
 
   const c = H.counts, sg = $('suggest');
   sg.hidden = !(c.unnamed || c.lowconf);
@@ -545,6 +550,25 @@ function render() {
   renderBuilds();
   renderAuto();
   renderTitle();
+}
+
+// ------------------------------------------------------------ building with the graphics card
+let cardAsked = false, cardError = '';
+function renderCard() {
+  const box = $('card'), {on, name} = H.config.card;
+  box.disabled = cardAsked || !!H.config.problem;
+  if (!cardAsked) box.checked = on;
+  $('card-s').className = cardError ? 'sub bad' : 'sub';
+  $('card-s').textContent = cardError || (cardAsked && box.checked ? 'Trying it on this PC: a few seconds…'
+    : (on && name ? `Uses the ${name} card. ` : '') + 'Much quicker, above all in 4K, but the files are bigger. While the game runs, the processor builds.');
+}
+async function buildOnCard(box) {
+  cardAsked = true; cardError = '';
+  renderCard();
+  const {ok, res} = await postJSON('/api/build-on-card', {on: box.checked});
+  cardAsked = false;
+  if (ok) H.config.card = res; else cardError = res.error || 'Could not save this';
+  renderCard();
 }
 
 // ------------------------------------------------------------ analysis

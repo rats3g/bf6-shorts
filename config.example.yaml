@@ -31,4 +31,5 @@ moment_gap: 8              # kills at most this many seconds apart form one mome
 # auto_analyze: true     # while the home page's window is open: analyze new recordings by themselves
 # game_process: bf6.exe  # analysis waits while this program runs (one name, or a list; [] = never wait)
 # notify: true           # a Windows notification when kills were found in new clips
+# build_on_card: false   # build shorts with the graphics card's encoder (the home page has a tick for it)
 # update_check: true      # Windows release: say when a newer release is out (asks GitHub once a day)

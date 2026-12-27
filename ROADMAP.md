@@ -431,6 +431,9 @@ are the 24 regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Ti
   On the 24 real recordings a multi-kill goes from 13.1 to 9.5 s on average. An export of one video per cut has it as one
   video; the timeline for DaVinci Resolve has a clip per part. Not done: a button for it on the phone, or for all the cuts of a
   short at once; other seconds than these.
+  Since 2026-12-27 what is left out can be changed by hand (asked for by the owner): handles on every part, and a quiet part that
+  is clicked can be put back on its own (`Del`). Trimming the cut keeps both. *Play from here* (`H`, same day, also asked for) plays from the
+  playhead, which can be dragged, as the short will be. Not in it, as in *Play all*: transitions, music, intro and outro.
   ![Five kills in 25 seconds, and in 15](docs/ideas/leave-out-quiet-parts.jpg)
 
 ~~**P41. Recordings you're done with.**~~ Done 2026-12-24 (`bf6/recordings.py`, `bf6/recycle.py`): the *Disk use* page says what the
@@ -473,10 +476,13 @@ switch and style them; lighting up each word as it's said; subtitles as text in 
 
 ![Two subtitles at once, a color per track](docs/ideas/subtitles-by-track.jpg)
 
-**P48. Build with the graphics card.** A setting that makes the video with the card's own encoder where there is one. **Checked:**
-the shipped ffmpeg has those of NVIDIA, AMD and Intel. The gain and the picture quality can't be measured without a card: try both on
-the owner's PC first. **Where:** `build.render_segment`, `join_batch`; never while the game runs. **Size** M. **Complexity** medium. **Risk**
-medium: cuts from both kinds are joined without rendering again. **Value** high with the 4K style, else low now that P42 is there.
+~~**P48. Build with the graphics card.**~~ Done 2026-12-27 (`bf6/encode.py`): a tick under *Recipes and styles* on the home page
+(`build_on_card`), off at first. The card (NVIDIA, Intel, AMD, in that order) is used when it beats the processor in a race of a few
+seconds; the processor does it while the game runs, for quick drafts, and when the card fails.
+**Measured** on the owner's PC (RTX 5070 Ti, Ryzen 7 9800X3D) with real recordings: a 4K short of 35 s in 19 s instead of 87 s, a file
+of 330 MB instead of 213. At 1080p, VMAF 98.4 with NVIDIA, 97.8 with AMD (the processor's own graphics), 97.6 with x264 at `crf` 18, files 12 and 22 %
+bigger. Cuts of both kinds joined without rendering: every frame the same as in the cuts, and Edge plays and seeks them as it does x264's alone.
+Not done: Intel's encoder is there but was never tried (no such PC); scaling and texts are still the processor's work.
 
 **P49. Start with Windows.** A tick on the home page: the tool starts minimized, without opening the browser. **Checked:** automatic
 shorts and analysis only run while the window is open, and after it was closed for longer only the last session gets its short.

@@ -3,16 +3,17 @@
 'use strict';
 const Quiet = {
   AFTER: 1, BEFORE: 1.5, MIN: 0.5,
-  // What stays of a cut from a to b with these kills. had: gaps ([out, in]) it already had, kept where they
-  // are still inside it and no kill came near them: half of a cut split right after a kill has one without that kill.
-  parts(a, b, kills, had = []) {
+  // What stays of a cut from a to b with these kills. was: the cut before its In or Out moved ({in, out, gaps}). What was
+  // left out then stays so where it's still inside the cut, and what was shown between two kills stays too: both can be
+  // changed by hand (moved, joined). Only between kills that weren't both in it is what is quiet found anew.
+  parts(a, b, kills, was = null) {
+    const had = was ? was.gaps : [], decided = (k, n) => was && (k >= was.in && n <= was.out || had.some(([x, y]) => x >= k && y <= n));
     const at = kills.filter(t => t >= a && t <= b).sort((x, y) => x - y), gaps = [];
     for (let i = 1; i < at.length; i++) {
       const x = +(at[i - 1] + this.AFTER).toFixed(2), y = +(at[i] - this.BEFORE).toFixed(2);
-      if (y - x > this.MIN - 0.001) gaps.push([x, y]);
+      if (y - x > this.MIN - 0.001 && !decided(at[i - 1], at[i])) gaps.push([x, y]);
     }
-    for (const [x, y] of had)
-      if (x > a && y < b && !kills.some(t => t > x - this.AFTER + 0.01 && t < y + this.BEFORE - 0.01)) gaps.push([x, y]);
+    for (const [x, y] of had) if (x > a && y < b) gaps.push([x, y]);
     const out = [];
     let from = a;
     for (const [x, y] of gaps.sort((p, q) => p[0] - q[0])) {
@@ -21,6 +22,16 @@ const Quiet = {
     }
     return [...out, [from, b]];
   },
+  // The parts with one end of part k (0: its in, 1: its out) moved to t: as far as the part beside it (right beside it
+  // they touch, and nothing is left out there), and not so far that nothing stays of its own.
+  moved(parts, k, end, t) {
+    const [a, b] = parts[k], least = Math.min(0.5, b - a), next = end ? parts[k + 1][0] : parts[k - 1][1];
+    t = end ? Math.min(next, Math.max(t, a + least)) : Math.max(next, Math.min(t, b - least));
+    if (Math.abs(next - t) < 0.1) t = next;
+    return parts.map((p, i) => i !== k ? p : end ? [a, +t.toFixed(2)] : [+t.toFixed(2), b]);
+  },
+  // The parts with gap g (between part g and the next) shown again.
+  joined: (parts, g) => [...parts.slice(0, g), [parts[g][0], parts[g + 1][1]], ...parts.slice(g + 2)],
   gaps: parts => parts.slice(1).map((p, i) => [parts[i][1], p[0]]),
   seconds: spans => spans.reduce((n, [a, b]) => n + b - a, 0),
   shows: (parts, t) => parts.some(([a, b]) => t >= a && t <= b),
