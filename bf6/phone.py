@@ -120,10 +120,10 @@ class Server(ThreadingHTTPServer):
 class Phone:
     """Phone access: off until `on`. The functions are what the home page's server does for it:
     build(name), cancel(name), job(name) -> the short's build as home.Job.view gives it, rename(name, new)
-    -> {"name": the new one}."""
+    -> {"name": the new one}, titles(name, do) -> the dice beside its title, as home.titles_by_phone gives it."""
 
-    def __init__(self, build, cancel, job, rename):
-        self.build, self.cancel, self.job, self.rename = build, cancel, job, rename
+    def __init__(self, build, cancel, job, rename, titles):
+        self.build, self.cancel, self.job, self.rename, self.titles = build, cancel, job, rename, titles
         self.lock = threading.RLock()
         self.server: Server | None = None
         self.signed_in: dict[str, SignedIn] = {}       # by what the cookie holds
@@ -302,10 +302,12 @@ THUMBNAIL = ("text", "font", "size", "color", "background", "opacity", "position
 
 
 def text_view(ph: Phone, who, q) -> dict:
-    """The title and description to copy: suggested, or what was made of them (own: which of the two)."""
+    """The title and description to copy: suggested, or what was made of them (own: which of the two). ideas: the
+    dice beside the title; there: the language model was downloaded, which is done on the PC."""
     name = short_named(q.get("name"))
+    ideas = ph.titles(name)              # first: what it says is done is in the texts then
     t, own = UP.for_short(name), UP.own_text(name)
-    return {**{k: t[k] for k in TEXTS}, "own": [k for k in TEXTS if k in own], "limits": {k: t["limits"][k] for k in TEXTS}}
+    return {**{k: t[k] for k in TEXTS}, "own": [k for k in TEXTS if k in own], "limits": {k: t["limits"][k] for k in TEXTS}, "ideas": ideas}
 
 
 def thumbnail_view(ph: Phone, who, q) -> dict:
@@ -422,6 +424,15 @@ def set_text(ph, who, data) -> dict:
         UP.save_text(name, {**got, "again": again})
         RV.text_by_phone(name)
         return text_view(ph, who, data)
+
+
+def another_title(ph, who, data) -> dict:
+    """The dice (do: roll), or the title before (back). Not holding `changing`: a new job takes the jobs' lock first."""
+    name, do = short_named(data.get("name")), data.get("do")
+    if do not in ("roll", "back"):
+        raise Sorry("Unknown action", 400)
+    ph.titles(name, do)
+    return text_view(ph, who, data)
 
 
 def set_thumbnail(ph, who, data) -> dict:
@@ -787,6 +798,7 @@ class Handler(Replies):
            "/api/build": lambda ph, who, q: build_view(ph, short_named(q.get("name")))}
     POST = {"/api/accept": accept, "/api/skip": skip, "/api/star": star, "/api/order": order, "/api/remove": remove, "/api/undo": undo,
             "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/make-sequel": sequel, "/api/look": set_look, "/api/text": set_text,
+            "/api/another-title": another_title,
             "/api/thumbnail": set_thumbnail, "/api/rename": rename}
     # Its pages' files. The last four are the PC's too: the style form with its preview, the thumbnail, the quiet parts, and the fonts.
     PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/phone-thumb.js": "phone-thumb.js",

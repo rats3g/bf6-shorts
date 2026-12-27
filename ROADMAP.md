@@ -438,7 +438,8 @@ Asked for by the owner: the suggested titles were formulaic. ~~A local language 
 
 Decided: the program ends after each batch, so it never holds the card's memory while you play; an idea is only the *suggested* title, your own goes before
 it; wrong numbers and weapons are thrown away, not corrected. Titles of the channel aren't read from YouTube: Google's review and the
-privacy policy say that the tool asks for nothing of that, so older ones are pasted. Not done: the dice on the phone, descriptions, ideas for automatic
+privacy policy say that the tool asks for nothing of that, so older ones are pasted. The phone has the dice and the
+arrow back; the download and the older titles are the PC's only. Not done: descriptions, ideas for automatic
 shorts before their page is opened, and an example set of titles that did well (with P55).
 
 ## Picked (2026-12-24)

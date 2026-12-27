@@ -828,16 +828,36 @@ def titles_action(name: str, do: str, data: dict) -> dict:
     return titles_status(name)
 
 
-def _next_title(name: str):
+def titles_by_phone(name: str, do: str = "") -> dict:
+    """The dice and the arrow back on the phone (do: roll, back; "": only how it is). An open review page shows the title too."""
+    if do == "back":
+        with RV.changing():
+            if TI.step(name, -1):
+                RV.text_by_phone(name)
+    elif do == "roll":
+        _next_title(name, by_phone=True)
+    job, now = JOBS.titles.get(name), TI.view(name)
+    return {"there": now["installed"], "back": now["back"], "job": {"id": job.id, "state": job.state, "error": job.error} if job else None}
+
+
+def _next_title(name: str, by_phone: bool = False):
+    def step() -> bool:
+        stepped = TI.step(name)
+        if stepped and by_phone:
+            RV.text_by_phone(name)
+        return stepped
+
     with RV.changing():
-        if TI.step(name):
+        if step():
             return
+    if by_phone and not TI.installed():
+        raise Refused("Title ideas aren't switched on yet: press the dice beside a short's title on the PC")
 
     def run(job):
         new = TI.write(name, cpu=SP.busy_card())
         with RV.changing():
             TI.add(name, new)
-            TI.step(name)
+            step()
     JOBS.start("titles", f"Writing titles for {name}", run, short=name, kind="titles")
 
 
@@ -1230,8 +1250,8 @@ def _build_of(name: str) -> dict | None:
     return job.view() if job else None
 
 
-# Its server gets these four and nothing else of this module.
-PHONE = PH.Phone(build=start_build, cancel=lambda name: JOBS.stop_build(name), job=_build_of, rename=rename_short)
+# Its server gets these five and nothing else of this module.
+PHONE = PH.Phone(build=start_build, cancel=lambda name: JOBS.stop_build(name), job=_build_of, rename=rename_short, titles=titles_by_phone)
 
 
 def phone_action(do: str, data: dict) -> dict:

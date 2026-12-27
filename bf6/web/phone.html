@@ -170,6 +170,9 @@
   body.barred main { padding-bottom: 110px; }
 
   textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 16px/1.4 system-ui, sans-serif; resize: none; display: block; margin: 8px 0; }
+  .titles { display: flex; gap: 10px; } .titles > * { min-width: 56px; } .titles > [data-copy] { flex: 1; } #tt-back { font-size: 24px; line-height: 1; } #tt-err { margin: 0 0 8px; }
+  .rolling svg { animation: roll 0.8s linear infinite; } @keyframes roll { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .rolling svg { animation: none; } }
   .plain[id^=t-] { margin-top: 4px; color: var(--accent); }
 
   /* The thumbnail (phone-thumb.js): the picture stays in view beside what changes it. */
@@ -263,7 +266,8 @@
       <div class="panel">
         <div class="split"><h2><label for="t-title">Title</label></h2><span class="sub" id="t-title-n"></span></div>
         <textarea id="t-title" rows="2" maxlength="1000" enterkeyhint="done"></textarea>
-        <button data-copy="t-title">Copy title</button>
+        <p class="sub bad" id="tt-err" role="alert"></p>
+        <div class="titles"><button id="tt-back" aria-label="The title before" hidden>&#8249;</button><button id="tt-dice" aria-label="Another title" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><g fill="currentColor"><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="16" cy="16" r="1.7"/></g></svg></button><button data-copy="t-title">Copy title</button></div>
         <button class="plain" id="t-title-again" hidden>Use the suggested title</button>
       </div>
       <div class="panel">

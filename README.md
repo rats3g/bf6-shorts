@@ -255,7 +255,8 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 - *Undo* takes back what you did on that phone, one step at a time.
 - **Video**: build, with progress and *Cancel*; then watch it, save it to the phone (the page says where
   to tap on yours) and copy the title and description. Tap either to change it: that is kept with the short, also
-  after a new build, and *Use the suggested title* (or *description*) goes back. *Change how it looks* opens the look of this short again.
+  after a new build, and *Use the suggested title* (or *description*) goes back. The dice
+  gives [another title](#reviewing), written on the PC, and **‹** the one before; it's there once title ideas are switched on on the PC. *Change how it looks* opens the look of this short again.
   Below that is the thumbnail, with the PC's options (of the fonts, the included ones) and the strip to pick its frame on. *Save thumbnail*, or *Make the
   picture* on an iPhone, puts it on the phone, and the page says how to set it in the YouTube Studio app.
 - **Sequel**, under the built video: a new short from the moments this one left over, as [on the PC](#sequels), but it
@@ -714,7 +715,7 @@ the game runs it leaves the graphics card alone.
 
 New titles go by the tone of those you uploaded from here or wrote yourself. *Titles you posted before…* under the title takes older ones, one a line
 (`titles.txt`). A title with a number or weapon that isn't in the short is thrown away, but read what you post: a joke can still
-be off. On the phone you see and change the title, without the dice.
+be off. The dice and **‹** are on [the phone](#on-your-phone) too, once the model has been downloaded here.
 
 **Thumbnail**: the biggest moment's last kill in the built video, with text over it. For another frame, drag along
 the strip under it, where red marks are the kills; ◀ and ▶ (or the arrow keys) move a little at a time, and *Suggested

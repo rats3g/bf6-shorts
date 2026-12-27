@@ -539,10 +539,47 @@ function renderVideo() {
 const TEXTS = {title: $('t-title'), description: $('t-desc')}, typed = {};       // typed: short -> {title, description}
 let texts = null, textTimer = null, textSays = {};      // texts: what the PC said last, of the short shown
 const unsent = (name, k) => k in (typed[name] || {});
+// The dice beside the title and the arrow back (texts.ideas): there once the PC has the language model. rolling: a tap on its way, or the
+// model writes; oldJob: the last time it wrote, which says nothing any more (-1: not known yet).
+let rolling = false, oldJob = -1, ideaBad = '', ideaTimer = null;
+const jobOf = t => (t && t.ideas.job) || {id: 0, state: ''};
+function showIdeas() {
+  const i = texts && texts.ideas, busy = rolling || jobOf(texts).state === 'running';
+  $('tt-dice').hidden = !i || !i.there; $('tt-back').hidden = !i || !i.there && !i.back;
+  $('tt-dice').disabled = busy; $('tt-back').disabled = busy || !i || !i.back;
+  $('tt-dice').classList.toggle('rolling', busy);
+  $('t-title-again').disabled = TEXTS.title.readOnly = busy;
+  $('tt-err').textContent = ideaBad;
+}
+// What the PC says of them, and asked again while the model writes.
+function takeIdeas(name) {
+  const j = jobOf(texts);
+  clearTimeout(ideaTimer);
+  const look = () => { if (shown === name && tab === 'video') { ideaTimer = setTimeout(look, 3000); loadText(true); } };      // (no answer: once more)
+  if (j.state === 'running') { oldJob = 0; ideaTimer = setTimeout(look, 600); }
+  else {
+    if (oldJob !== -1 && j.id !== oldJob) ideaBad = j.state === 'failed' ? j.error : '';
+    oldJob = j.id;
+  }
+}
+function anotherTitle(which) {
+  const name = shown;
+  if (rolling || !texts) return;
+  rolling = true; ideaBad = ''; textSays.title = '';
+  showTexts();
+  sendTexts();             // one just typed becomes a title to go back to
+  const sent = line.then(() => ask('/api/another-title', {name, do: which}));
+  line = sent.catch(() => {});
+  sent.then(t => { rolling = false; textSays.title = ''; takeTexts(name, {...t, name}); },
+            e => { rolling = false; if (shown === name) { if (e.said) ideaBad = e.message; showTexts(); } again(); });
+}
+$('tt-dice').onclick = () => anotherTitle('roll');
+$('tt-back').onclick = () => anotherTitle('back');
 function showTexts() {
+  showIdeas();
   for (const [k, f] of Object.entries(TEXTS)) {
     const n = f.value.length, max = texts && texts.limits[k], y = scrollY, count = $(f.id + '-n');
-    count.textContent = !max ? '' : [textSays[k], `${n} / ${max}`].filter(Boolean).join(' · ') + (n > max ? ': too long' : '');
+    count.textContent = !max ? '' : [k === 'title' && jobOf(texts).state === 'running' ? 'Writing titles…' : textSays[k], `${n} / ${max}`].filter(Boolean).join(' · ') + (n > max ? ': too long' : '');
     count.classList.toggle('bad', !!max && n > max);
     $(f.id + '-again').hidden = !texts || !texts.own.includes(k);
     f.style.height = ''; f.style.height = f.scrollHeight + 2 + 'px';
@@ -552,14 +589,15 @@ function showTexts() {
 function takeTexts(name, got) {
   if (shown !== name) return;
   texts = got;
+  takeIdeas(name);
   for (const [k, f] of Object.entries(TEXTS)) if (!unsent(name, k) && f.value !== got[k]) f.value = got[k];
   showTexts();
 }
-function loadText() {
-  loadThumb();             // phone-thumb.js
+function loadText(only) {        // only: not the thumbnail
+  if (!only) loadThumb();             // phone-thumb.js
   const name = shown;
   if (!texts || texts.name !== name) {           // another short's until the PC answers
-    texts = null; textSays = {};
+    texts = null; textSays = {}; ideaBad = ''; oldJob = -1;
     for (const [k, f] of Object.entries(TEXTS)) f.value = unsent(name, k) ? typed[name][k] : '';
     showTexts();
   }

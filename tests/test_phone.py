@@ -20,8 +20,10 @@ from bf6 import phone as PH
 from bf6 import review as RV
 from bf6 import shorts as R
 from bf6 import stars as ST
+from bf6 import titles as TI
 from bf6.util import ROOT
 from conftest import free_port, wait_until
+from dev.synthetic import fake_titles
 from test_home import call, data, jobs, server, slow_builds  # noqa: F401  (fixtures)
 
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1"
@@ -65,7 +67,7 @@ def access(server, monkeypatch):  # noqa: F811
     monkeypatch.setattr(PH, "HOME_NETS", [ipaddress.ip_network("127.0.0.0/8")])
     monkeypatch.setattr(PH, "PORT", free_port())
     monkeypatch.setattr(RV, "_changes", {})
-    ph = PH.Phone(build=H.start_build, cancel=lambda n: H.JOBS.stop_build(n), job=H._build_of, rename=H.rename_short)
+    ph = PH.Phone(build=H.start_build, cancel=lambda n: H.JOBS.stop_build(n), job=H._build_of, rename=H.rename_short, titles=H.titles_by_phone)
     monkeypatch.setattr(H, "PHONE", ph)
     (ROOT / "work" / "thumbs").mkdir(parents=True, exist_ok=True)
     (ROOT / "work" / "previews" / "c1_1000.jpg").write_bytes(b"picture")
@@ -177,11 +179,11 @@ def test_only_home_network_addresses(monkeypatch):
     assert {"192.168.1.20", "172.20.0.1"} <= set(got) and all(map(PH.is_home, got))
     monkeypatch.setattr(PH, "addresses", lambda: [])
     with pytest.raises(PH.Sorry, match="isn't on a home network"):
-        PH.Phone(None, None, None, None).on()
+        PH.Phone(None, None, None, None, None).on()
     monkeypatch.setattr(PH, "addresses", lambda: ["192.168.1.20"])
     for a in ("0.0.0.0", "8.8.8.8", "127.0.0.1"):
         with pytest.raises(PH.Sorry, match="isn't an address of this PC"):
-            PH.Phone(None, None, None, None).on(a)
+            PH.Phone(None, None, None, None, None).on(a)
 
 
 def test_a_visitor_from_outside_a_home_network_is_refused(phone, monkeypatch):
@@ -312,7 +314,7 @@ def test_a_phone_has_its_own_actions_only():
     """Adding one is a decision: no deleting, trimming, backups, updates or settings here. (make and look: tests/test_phone_new.py.)"""
     assert set(PH.Handler.GET) == {"/api/shorts", "/api/short", "/api/text", "/api/build", "/api/start", "/api/count", "/api/look", "/api/thumbnail"}
     assert set(PH.Handler.POST) == {"/api/accept", "/api/skip", "/api/star", "/api/order", "/api/remove", "/api/undo", "/api/build", "/api/cancel",
-                                     "/api/make", "/api/make-sequel", "/api/look", "/api/text", "/api/thumbnail", "/api/rename"}
+                                     "/api/make", "/api/make-sequel", "/api/look", "/api/text", "/api/another-title", "/api/thumbnail", "/api/rename"}
 
 
 SHARED = {"/style.js", "/thumb.js", "/quiet.js", "/fonts.css"}        # the style form, the thumbnail, the quiet parts and the fonts: the program's own files, the same for both
@@ -520,6 +522,41 @@ def test_changing_the_title_and_description(access, phone):
     for bad in ({"title": 5}, {"description": None}, {"again": True}, {"again": "tags"}, {"again": ["title"]}):
         assert phone.json("/api/text", {"name": "a", **bad})[0] == 400, bad
     assert files() == before
+
+
+def test_another_title(access, phone, tmp_path, monkeypatch):
+    R.save_cutlist("a", [cut("c2_1000")])
+    was = phone.json("/api/text?name=a")[1]
+    assert was["ideas"] == {"there": False, "back": False, "job": None}
+    before = files()
+    st, got = phone.json("/api/another-title", {"name": "a", "do": "roll"})            # the download is the PC's
+    assert st == 409 and "on the PC" in got["error"] and not H.JOBS.titles
+    for bad in (None, "", "enable", "cancel", "pasted", ["roll"]):
+        assert phone.json("/api/another-title", {"name": "a", "do": bad, "text": "x"})[0] == 400, bad
+    assert files() == before
+
+    monkeypatch.setattr(TI, "HOME", fake_titles(tmp_path / "titles"))
+    monkeypatch.setattr(TI, "NOW", tmp_path / "now")
+    engine = next((tmp_path / "titles").glob("engine-*"))
+    phone.json("/api/text", {"name": "a", "title": "Mine"})
+    page = call(access + "short/a/api/upload")[1]
+
+    def roll(do="roll"):
+        assert phone.json("/api/another-title", {"name": "a", "do": do})[0] == 200
+        wait_until(lambda: (phone.json("/api/text?name=a")[1]["ideas"]["job"] or {}).get("state") != "running", what="the titles")
+        return phone.json("/api/text?name=a")[1]
+    first = roll()
+    assert re.fullmatch(r"Idea [ABC] of Batch \w+", first["title"]) and first["own"] == [] and first["ideas"]["back"]
+    assert call(access + "short/a/api/upload")[1]["title"] == first["title"]
+    assert call(access + "short/a/api/build")[1]["phone_texts"] > page["phone_texts"]           # an open review page shows it
+    assert roll("back")["title"] == "Mine"
+    assert roll()["title"] == first["title"]
+
+    (engine / "fails").touch()
+    seen = {roll()["title"] for _ in range(3)}                     # the rest of the batch, and then it fails
+    end = phone.json("/api/text?name=a")[1]
+    assert end["title"] in seen and end["ideas"]["job"]["state"] == "failed" and "program failed" in end["ideas"]["job"]["error"]
+    assert str(tmp_path) not in json.dumps(end)
 
 
 def test_the_thumbnail(access, phone, monkeypatch):

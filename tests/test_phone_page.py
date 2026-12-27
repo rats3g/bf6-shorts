@@ -555,6 +555,70 @@ def test_changing_the_title_and_description(tool, page: Page, phone: Page):
     wait_until(lambda: kept() == {"description": "Line one\nLine two"}, what="the suggested title")
 
 
+IDEA = re.compile(r"^Idea [ABC] of Batch \w+$")
+
+
+@pytest.fixture
+def engine(tmp_path, monkeypatch):
+    """The stand-in for the language model. Asked for before `phone`, whose tool it is for."""
+    from dev.synthetic import fake_titles
+    monkeypatch.setenv("BF6_TITLES", str(fake_titles(tmp_path / "titles")))
+    return next((tmp_path / "titles").glob("engine-*"))
+
+
+def test_the_dice_and_back(engine, tool, page: Page, phone: Page):
+    m = phone
+    with_video(tool)
+    page.goto(tool.url + "short/demo/")                       # not its Video tab: that asks for a title by itself
+    open_short(m, "video")
+    title, dice, back = m.locator("#t-title"), m.locator("#tt-dice"), m.locator("#tt-back")
+    expect(title).to_have_value(re.compile("Battlefield 6"))
+    expect(dice).to_be_enabled()
+    expect(back).to_be_disabled()
+    (engine / "slow").write_text("1.5")
+    title.fill("My title")
+    dice.tap()                                                # before it was saved
+    expect(m.locator("#t-title-n")).to_contain_text("Writing titles…")
+    expect(title).not_to_be_editable()
+    expect(dice).to_be_disabled()
+    expect(title).to_have_value(IDEA)
+    expect(title).to_be_editable()
+    expect(m.locator("#t-title-n")).to_have_text(re.compile(r"^\d+ / 100$"))
+    first = title.input_value()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")                # the PC's page, left open, follows
+    expect(page.locator("#up-title")).to_have_value(first)
+    back.tap()
+    expect(title).to_have_value("My title")
+    dice.tap()
+    expect(title).to_have_value(first)
+    dice.tap()
+    expect(title).not_to_have_value(first)
+    expect(title).to_have_value(IDEA)
+    m.reload()
+    expect(title).to_have_value(IDEA)
+
+    # What went wrong is said once, not when the short is opened later.
+    (engine / "fails").touch()
+    for _ in range(3):
+        expect(dice).to_be_enabled()
+        dice.tap()
+        m.wait_for_function("() => !rolling && jobOf(texts).state !== 'running'")
+    expect(m.locator("#tt-err")).to_contain_text("The language model's program failed")
+    expect(dice).to_be_enabled()
+    m.reload()
+    expect(dice).to_be_enabled()
+    expect(m.locator("#tt-err")).to_be_hidden()
+
+
+def test_no_dice_without_the_language_model(tool, phones):
+    m = phones()
+    with_video(tool)
+    open_short(m, "video")
+    expect(m.locator("#t-title")).to_have_value(re.compile("Battlefield 6"))
+    for b in ("#tt-dice", "#tt-back"):
+        expect(m.locator(b)).to_be_hidden()
+
+
 def test_what_is_typed_while_the_pc_does_not_answer_is_saved_later(tool, phone: Page):
     m = phone
     with_video(tool)
@@ -709,7 +773,7 @@ SIZES = {"iPhone SE (1st)": (320, 454), "iPhone SE": (375, 553), "iPhone 14": (3
 
 
 @pytest.mark.parametrize("size", SIZES)
-def test_it_fits_common_phones(tool, phones, size):
+def test_it_fits_common_phones(engine, tool, phones, size):
     """Nothing sticks out sideways, every button can be reached, and Undo covers neither Accept nor Skip."""
     width, height = SIZES[size]
     m = phones(ANDROID if size.startswith(("Galaxy", "Pixel", "Android")) else IPHONE)
@@ -732,6 +796,9 @@ def test_it_fits_common_phones(tool, phones, size):
         assert m.evaluate(fits)
     expect(m.locator("#th-save")).to_be_enabled()
     assert m.evaluate(fits)
+    for el in m.locator(".titles button").all():
+        box = el.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["width"] >= 44 and box["height"] >= 44
     m.locator(".fstrip").tap()                                    # a frame picked: the button to go back is there too
     expect(m.get_by_role("button", name="Suggested frame")).to_be_visible()
     for el in m.locator("#th-body :is(canvas, textarea, select, input, button)").all():
