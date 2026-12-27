@@ -626,8 +626,12 @@ are, and so does the built video; the seconds are for the moments you accept fro
     says how much it saves; the same button puts it back. It stays one cut: one item in the list,
     with its length without those parts and how many are left out, that moves, goes and comes back as
     a whole. The timeline shows them hatched, *Play cut* and *Play all* go past them, and the kill
-    counter stays on. Its transition is at its ends; between the parts are plain cuts. Trim it, and
-    what is quiet follows; what you had already trimmed or split off stays out. To have it done for
+    counter stays on. Its transition is at its ends; between the parts are plain cuts.
+    To change what is left out: drag the thin handles beside a hatched part, which move where the
+    part before it ends and the one after it starts. Click a hatched part to pick it, and `Del` (or
+    *Put this one back*) plays that one again; so does dragging it shut. `U` undoes that.
+    Trim the cut, and what you set stays; what is quiet between kills that the trim brings in is
+    left out too, and what you had already trimmed or split off stays out. To have it done for
     every cut you accept, switch on *Leave out quiet parts* in the [recipe](#recipes).
   - **Split here** (`X`) makes two cuts of one at the playhead, to leave out other seconds: split,
     move on to where it gets interesting again and press `I`. The

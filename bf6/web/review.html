@@ -162,19 +162,25 @@
   .timeline .gap { position: absolute; top: 0; line-height: 26px; text-align: center; color: var(--warn); font-size: 12px; white-space: nowrap; overflow: hidden; }
   .timeline .quiet { position: absolute; inset: 0; pointer-events: none; }     /* what is left out of this cut */
   .timeline .quiet .gap { bottom: 0; color: var(--muted); background: repeating-linear-gradient(135deg, var(--panel2) 0 5px, #ffffff12 5px 7px), var(--panel2);
-                          border: solid rgba(79,140,255,.5); border-width: 0 2px; box-sizing: border-box; }
+                          border: solid rgba(79,140,255,.5); border-width: 0 2px; box-sizing: border-box; pointer-events: auto; }
+  .timeline .quiet .gap:hover { color: var(--text); }
+  .timeline .quiet .gap.on { color: var(--text); outline: 2px solid var(--warn); outline-offset: -1px; }
   .timeline .def { position: absolute; top: 26px; height: 6px; background: rgba(255,255,255,.15); }
   .timeline .kill { position: absolute; top: 4px; width: 2px; height: 18px; background: var(--bad); }
   .timeline .kill::before { content: ''; position: absolute; inset: -4px -5px; }   /* easier to hit */
   .timeline .hdl { position: absolute; top: -4px; bottom: -4px; width: 10px; margin-left: -5px; z-index: 2; cursor: ew-resize;
                    touch-action: none; background: var(--accent); border-radius: 3px; opacity: .85;
                    background-image: linear-gradient(90deg, transparent 3px, #fff8 3px, #fff8 4px, transparent 4px, transparent 6px, #fff8 6px, #fff8 7px, transparent 7px); }
+  /* The ends of what stays beside a quiet part: on their part's side, so that a short quiet part can still be clicked. */
+  .timeline .hdl.edge { width: 7px; top: -1px; bottom: -1px; margin-left: 0; opacity: .65;
+                        background-image: linear-gradient(90deg, transparent 3px, #fff8 3px, #fff8 4px, transparent 4px); }
+  .timeline .hdl.edge.to { margin-left: -7px; }
   .timeline .hdl:hover, .timeline .hdl.on { opacity: 1; box-shadow: 0 0 0 2px #fff6; }
   .timeline.dragging { cursor: ew-resize; }
-  .timeline .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
+  .timeline .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; pointer-events: none; }     /* it's where you just clicked: a second click is for what is under it */
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
   .controls .grp { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid var(--line); }
-  .controls .grp:last-child { border-right: 0; }
+  .controls .grp:last-of-type { border-right: 0; }      /* (what comes after the groups is a button: #gbtn) */
   .kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
   .times { display: flex; gap: 16px; color: var(--muted); font-size: 12px; margin-top: 4px; }
   .times b { color: var(--text); font-weight: 600; }
@@ -514,9 +520,10 @@ Keys.list([
   {title: 'Player', keys: [['A', 'accept, and on to the next'], ['S', 'skip, and on to the next'], ['F', 'star, or take the star away'], ['→ or N', 'next'], ['← or P', 'previous'],
     ['Space or Enter', 'play or pause'], ['Esc', 'close']]},
   {title: 'Cut list', keys: [['I', 'set In at the playhead'], ['O', 'set Out at the playhead'], ['X', 'split here'], ['P', 'play the cut'],
+    ['Delete or Backspace', 'put the picked quiet part back (click one on the timeline to pick it)'],
     ['Space', 'play or pause; on a button you went to with Tab: press it'], ['← →', 'a frame back or on'], ['Shift+← →', 'a second back or on'],
-    ['Esc', 'stop Play all']]},
-  {title: 'Every tab', keys: [['U or Ctrl+Z', 'undo the last accept, skip, removed or split cut, or style reset, until the next change'],
+    ['Esc', 'stop Play all, and let go of a picked quiet part']]},
+  {title: 'Every tab', keys: [['U or Ctrl+Z', 'undo the last accept, skip, removed or split cut, quiet part, or style reset, until the next change'],
     ['Esc', 'close the Export menu, or the questions before an upload']]},
   {title: 'In a field', keys: [['Enter or Esc', "done with the Weapon filter or a cut's text"], ['Enter', 'save the new name (Rename), or what the short picks (Change…)'],
     ['Esc', 'leave it as it was (Rename, Change…)']]},
@@ -1091,11 +1098,12 @@ const gapsIn = c => Quiet.gaps(partsIn(c)), secondsOf = c => Quiet.seconds(parts
 const showsIn = (c, t) => Quiet.shows(partsIn(c), t);
 const cutLine = c => `${fmt(c.in)} → ${fmt(c.out)} (${secondsOf(c).toFixed(1)} s)` + (c.parts ? `<br>${manyQuiet(c.parts.length - 1)} left out` : '');
 const manyQuiet = n => `${n} quiet part${n === 1 ? '' : 's'}`;
-// After a change to its In or Out: what is quiet in it now is left out. gaps: those it had. (`quiet` stays on while a
-// handle is dragged to where nothing is quiet, and back.)
-function refit(c, gaps) {
+// After a change to its In or Out: what is quiet in what came with it is left out too. was: asIs before the change.
+// (`quiet` stays on while a handle is dragged to where nothing is quiet, and back.)
+const asIs = c => { const ps = partsIn(c); return {in: ps[0][0], out: ps[ps.length - 1][1], gaps: Quiet.gaps(ps)}; };
+function refit(c, was) {
   if (!c.quiet) return;
-  const ps = Quiet.parts(c.in, c.out, c.kill_times, gaps);
+  const ps = Quiet.parts(c.in, c.out, c.kill_times, was);
   c.parts = ps.length > 1 ? ps : null;
 }
 // The short's length as the build makes it: the cuts minus each xfade's overlap (clamped like
@@ -1236,6 +1244,7 @@ function toIn(c) {
 function renderEditor() {
   const ed = $('editor');
   const c = sel !== null ? S.cutlist[sel] : null;
+  if (c !== edCut) gapOn = null;
   if (!c || c.missing) { ed.innerHTML = '<div class="empty">' + (c ? 'This moment no longer exists (clip re-analyzed?). Remove it.' : 'Select a cut to trim it.') + '</div>'; vid = edCut = null; return; }
   if (vid && ed.dataset.id === c.moment_id) {
     if (c !== edCut) {       // another part of a split cut: the same video, from this part's In
@@ -1252,7 +1261,7 @@ function renderEditor() {
       <canvas id="sv" role="img" aria-label="The cut in the short's style" title="How the short's style shows this cut. Click to play or pause" onclick="vid.paused ? vid.play() : vid.pause()"></canvas></div>
     <div class="stnote">Right: in the short's style, roughly. Transitions, sound settings, intro and outro are only in the build and the quick draft.</div>
     <div class="timeline" id="tl"></div>
-    <div class="times tabnum"><span>In <b id="tin"></b></span><span>Out <b id="tout"></b></span><span>Length <b id="tlen"></b></span><span>Playhead <b id="thead"></b></span></div>
+    <div class="times tabnum"><span>In <b id="tin"></b></span><span>Out <b id="tout"></b></span><span>Length <b id="tlen"></b></span><span>Playhead <b id="thead"></b></span><span id="tgap" hidden></span></div>
     <div class="controls">
       <div class="grp"><button class="b" onclick="setIn()">Set In<span class="kbd">I</span></button>
         <button class="b small" onclick="nudge('in',-0.5)">−0.5</button><button class="b small" onclick="nudge('in',0.5)">+0.5</button></div>
@@ -1262,6 +1271,7 @@ function renderEditor() {
         <button class="b" onclick="resetCut()">Reset</button>
         <button class="b" onclick="splitCut()" title="Make two cuts of this one at the playhead, so that what is between them can go">Split here<span class="kbd">X</span></button>
         <button class="b" id="qbtn" onclick="toggleQuiet()"></button></div>
+      <button class="b" id="gbtn" onclick="putBack()" title="Play the quiet part picked on the timeline again. The others stay left out" hidden></button>
     </div>
     <div class="warn" id="ewarn"></div>
     <div class="warn" id="twarn"></div>
@@ -1284,7 +1294,8 @@ function renderEditor() {
   });
   $('tl').addEventListener('click', e => {
     if (e.target.classList.contains('hdl') || dragged) return;   // the end of a handle's drag
-    const cc = S.cutlist[sel];
+    const cc = S.cutlist[sel], gap = e.target.closest('.quiet .gap');
+    pickGap(gap ? gapsIn(cc)[+gap.dataset.g] : null);            // and to there, to see what it is
     vid.currentTime = (e.target.classList.contains('kill') ? Math.max(cc.preview_start, +e.target.dataset.t - 1) : tlTime(e))
                       - cc.preview_start;   // a kill marker: 1 s before the kill
   });
@@ -1323,31 +1334,34 @@ function drawStage() {
 }
 window.addEventListener('resize', drawStage);
 drawStyled.again = drawStage;       // a font or picture it needed has loaded
-// The In and Out handles on the timeline drag with mouse, pen or touch: the video follows the
-// handle so you see the frame, and the cut is saved once, on release (clamped like Set In/Out).
+// The handles on the timeline drag with mouse, pen or touch: In and Out, and the ends of the parts beside what is
+// left out (edgesHtml). The video follows the handle so you see the frame, and the cut is saved once, on release
+// (clamped like Set In/Out).
 let dragged = false;
 function tlTime(e) {
   const c = S.cutlist[sel], r = $('tl').getBoundingClientRect();
   return c.preview_start + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (c.preview_end - c.preview_start);
 }
 function dragHandle(e) {
-  const h = e.target, which = h.classList.contains('hin') ? 'in' : h.classList.contains('hout') ? 'out' : null;
-  if (!which || e.button > 0) return;
+  const h = e.target, edge = h.classList.contains('edge');
+  if (!h.classList.contains('hdl') || e.button > 0) return;
   e.preventDefault();
-  const c = S.cutlist[sel], tl = $('tl'), gaps = gapsIn(c);
+  const c = S.cutlist[sel], tl = $('tl'), was = asIs(c);
+  if (edge) { dragEdge(e, h, c); return; }
+  const which = h.classList.contains('hin') ? 'in' : 'out';
   h.setPointerCapture(e.pointerId); h.classList.add('on'); tl.classList.add('dragging');
   vid.pause(); delete vid.dataset.loop;
   const move = ev => {
     const t = tlTime(ev);
     if (which === 'in') c.in = Math.max(c.preview_start, Math.min(t, c.out - 0.5));
     else c.out = Math.min(c.preview_end, Math.max(t, c.in + 0.5));
-    refit(c, gaps); placeRange(c);
+    refit(c, was); placeRange(c);
     vid.currentTime = c[which] - c.preview_start;
   };
   const up = () => {
     h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
     tl.classList.remove('dragging'); dragged = true; setTimeout(() => dragged = false);   // its click is no seek
-    clampSave(c, gaps);
+    clampSave(c, was);
     vid.currentTime = c[which] - c.preview_start;
   };
   h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
@@ -1356,6 +1370,7 @@ function placeRange(c) {   // the range, its handles and the times, without redr
   const tl = $('tl'), l = pct(c, c.in), w = `calc(${pct(c, c.out)} - ${l})`;
   Object.assign(tl.querySelector('.range').style, {left: l, width: w});
   tl.querySelector('.parts').innerHTML = partsHtml(c); tl.querySelector('.quiet').innerHTML = quietHtml(c);
+  tl.querySelector('.edges').innerHTML = edgesHtml(c);
   tl.querySelector('.hin').style.left = l; tl.querySelector('.hout').style.left = pct(c, c.out);
   sayTimes(c);
 }
@@ -1365,15 +1380,35 @@ function sayTimes(c) {
   b.textContent = (c.parts ? `Put the quiet part${gaps.length > 1 ? 's' : ''} back` : 'Leave out quiet parts') + (gaps.length ? ` (${Quiet.seconds(gaps).toFixed(1)} s)` : '');
   b.disabled = !gaps.length;
   b.title = gaps.length ? 'Quiet: more than 1 s after a kill and more than 1.5 s before the next one in this cut' : 'Nothing in this cut is more than 1 s after a kill and more than 1.5 s before the next one';
+  const g = gapsIn(c)[pickedGap(c)], len = g && (g[1] - g[0]).toFixed(1) + ' s';
+  $('tgap').hidden = $('gbtn').hidden = !g;
+  if (g) { $('tgap').innerHTML = `Left out <b>${fmt(g[0])} → ${fmt(g[1])}</b> (${len})`; $('gbtn').innerHTML = `Put this one back (${len})<span class="kbd">Del</span>`; }
+}
+// The quiet part picked on the timeline, as [from, to]: of the selected cut, and only while that has it.
+let gapOn = null;
+const pickedGap = c => gapOn ? gapsIn(c).findIndex(([a, b]) => a === gapOn[0] && b === gapOn[1]) : -1;
+function pickGap(gap) {
+  const c = S.cutlist[sel];
+  gapOn = gap;
+  if (!c || c.missing || !$('tl')) return;
+  $('tl').querySelector('.quiet').innerHTML = quietHtml(c); sayTimes(c);
 }
 const abs = () => S.cutlist[sel].preview_start + (vid ? vid.currentTime : 0);
 function pct(c, t) { return ((t - c.preview_start) / (c.preview_end - c.preview_start) * 100).toFixed(3) + '%'; }
 const placed = (c, a, b) => `left:${pct(c, a)};width:calc(${pct(c, b)} - ${pct(c, a)})`;
-function gapHtml(c, a, b) {
+function gapHtml(c, a, b, more = 'class="gap"') {
   const wide = (b - a) / (c.preview_end - c.preview_start) * $('tl').clientWidth > 56;
-  return `<div class="gap" style="${placed(c, a, b)}">${wide ? 'left out' : ''}</div>`;
+  return `<div ${more} style="${placed(c, a, b)}">${wide ? 'left out' : ''}</div>`;
 }
-const quietHtml = c => gapsIn(c).map(([a, b]) => gapHtml(c, a, b)).join('');
+function quietHtml(c) {
+  const on = pickedGap(c);
+  return gapsIn(c).map(([a, b], g) => gapHtml(c, a, b, `class="gap ${g === on ? 'on' : ''}" data-g="${g}" title="Left out: ${fmt(a)} → ${fmt(b)} (${(b - a).toFixed(1)} s). Click to pick it, then Del puts it back. Drag its ends to change it"`)).join('');
+}
+// A handle at each end that a part has beside a quiet one (the outer two are In and Out).
+function edgesHtml(c) {
+  const ps = partsIn(c), edge = (k, end) => `<div class="hdl edge ${end ? 'to' : 'from'}" data-part="${k}" data-end="${end}" style="left:${pct(c, ps[k][end])}" title="Drag to move where this part ${end ? 'ends' : 'starts'}"></div>`;
+  return ps.map((_, k) => (k ? edge(k, 0) : '') + (k < ps.length - 1 ? edge(k, 1) : '')).join('');
+}
 // A split cut's other parts, and what is left out between them.
 function partsHtml(c) {
   const ps = partsOf(c);
@@ -1391,7 +1426,7 @@ function cutWarning(c) {
   const kills = c.kill_times.filter(t => !others.some(p => showsIn(p, t)));
   if (kills.length && kills[0] - c.in < 0.5) return 'In point is at or after the first kill.';
   if (kills.length && c.out <= kills[kills.length - 1]) return 'Out point cuts off the last kill.';
-  if (kills.some(t => t > c.in && t < c.out && !showsIn(c, t))) return 'A kill found since is in a quiet part: put those back, then leave them out again.';
+  if (kills.some(t => t > c.in && t < c.out && !showsIn(c, t))) return 'A kill is in a part that is left out: drag an end of that part, or click it and put it back.';
   const mine = partsIn(c);
   return others.some(p => partsIn(p).some(([a, b]) => mine.some(([x, y]) => a < y && b > x))) ? 'Overlaps another part of this cut: those seconds play twice.' : '';
 }
@@ -1402,6 +1437,7 @@ function drawTimeline() {
     <div class="range" style="left:${pct(c, c.in)};width:calc(${pct(c, c.out)} - ${pct(c, c.in)})"></div>
     <div class="quiet">${quietHtml(c)}</div>
     ${c.kill_times.map(k => `<div class="kill" style="left:${pct(c, k)}" data-t="${k}" title="kill at ${fmt(k)}: click to play from 1 s before"></div>`).join('')}
+    <div class="edges">${edgesHtml(c)}</div>
     <div class="head" id="head"></div>
     <div class="hdl hin" style="left:${pct(c, c.in)}" title="Drag to move the In point"></div>
     <div class="hdl hout" style="left:${pct(c, c.out)}" title="Drag to move the Out point"></div>`;
@@ -1410,23 +1446,29 @@ function drawTimeline() {
   drawHead();
 }
 function drawHead() { const c = S.cutlist[sel], h = $('head'); if (!h || !vid) return; h.style.left = pct(c, abs()); $('thead').textContent = fmt(abs()); }
-function clampSave(c, gaps = gapsIn(c)) {
+function clampSave(c, was = asIs(c)) {
   c.in = Math.max(c.preview_start, Math.min(c.in, c.out - 0.5));
   c.out = Math.min(c.preview_end, Math.max(c.out, c.in + 0.5));
   c.in = +c.in.toFixed(2); c.out = +c.out.toFixed(2);
-  refit(c, gaps);
-  drawTimeline(); drawStage(); saveCut(); renderTotal();
+  refit(c, was);
+  showCut(c);
+}
+// The selected cut after a change to its times: shown and saved, without making the list again.
+function showCut(c) {
+  drawTimeline(); drawStage(); renderTotal();
   const li = document.querySelector(`.item[data-i="${sel}"] .sub`);
   if (li) li.innerHTML = cutLine(c);
+  return saveCut();
 }
-function setIn() { const c = S.cutlist[sel]; c.in = abs(); if (c.in >= c.out) c.out = Math.min(c.preview_end, c.in + 2); clampSave(c); }
-function setOut() { const c = S.cutlist[sel]; c.out = abs(); if (c.out <= c.in) c.in = Math.max(c.preview_start, c.out - 2); clampSave(c); }
-function nudge(which, d) { const c = S.cutlist[sel]; c[which] += d; clampSave(c); vid.currentTime = c[which] - c.preview_start; }
+function setIn() { const c = S.cutlist[sel], was = asIs(c); c.in = abs(); if (c.in >= c.out) c.out = Math.min(c.preview_end, c.in + 2); clampSave(c, was); }
+function setOut() { const c = S.cutlist[sel], was = asIs(c); c.out = abs(); if (c.out <= c.in) c.in = Math.max(c.preview_start, c.out - 2); clampSave(c, was); }
+function nudge(which, d) { const c = S.cutlist[sel], was = asIs(c); c[which] += d; clampSave(c, was); vid.currentTime = c[which] - c.preview_start; }
 function resetCut() {      // a part of a split cut: as far as the parts beside it
   const c = S.cutlist[sel], ps = partsOf(c), i = ps.indexOf(c);
   const a = Math.max(c.default_in, ...ps.slice(0, i).map(p => p.out)), b = Math.min(c.default_out, ...ps.slice(i + 1).map(p => p.in));
   if (b - a < 0.5) { status('No room between the other parts'); return; }
-  c.in = a; c.out = b; clampSave(c); vid.currentTime = c.in - c.preview_start;
+  const was = asIs(c);
+  c.in = a; c.out = b; clampSave(c, was); vid.currentTime = c.in - c.preview_start;
 }
 // Two cuts of the selected one at the playhead, played as one until something between them is
 // trimmed away. The second is selected with the playhead where it is: move on and Set In.
@@ -1463,9 +1505,46 @@ function toggleQuiet() {
   const ps = Quiet.parts(c.in, c.out, c.kill_times), gaps = was ? gapsIn(c) : Quiet.gaps(ps), what = about(c) + partText(c);
   if (!gaps.length) return;
   stopAll();
-  const set = parts => { const now = S.cutlist[i]; now.parts = parts; now.quiet = !!parts; renderCut(); return saveCut(); };
   const some = manyQuiet(gaps.length);
-  set(was ? null : ps).then(() => offerUndo(was ? `Put ${some} of ${what} back` : `Left ${some} out of ${what}`, () => set(was)));
+  setParts(i, was ? null : ps).then(() => offerUndo(was ? `Put ${some} of ${what} back` : `Left ${some} out of ${what}`, () => setParts(i, was)));
+}
+function setParts(i, parts) {
+  const c = S.cutlist[i];
+  c.parts = parts && parts.length > 1 ? parts : null; c.quiet = !!c.parts;
+  renderCut();
+  return saveCut();
+}
+// Plays the picked quiet part again: the parts beside it become one. was: the parts to undo to.
+function putBack(was) {
+  const c = S.cutlist[sel], i = sel, g = c && !c.missing ? pickedGap(c) : -1;
+  if (g < 0) return;
+  const what = about(c) + partText(c), parts = Quiet.joined(c.parts, g);
+  was = was || c.parts; gapOn = null;
+  stopAll();
+  setParts(i, parts).then(() => offerUndo(`Put 1 quiet part of ${what} back`, () => setParts(i, was)));
+}
+// Moves an end of a part beside a quiet one, which is picked as it goes: dragged onto the part next to it, that one
+// goes on without a gap, as with putBack.
+function dragEdge(e, h, c) {
+  const tl = $('tl'), k = +h.dataset.part, end = +h.dataset.end, g = end ? k : k - 1, was = c.parts, off = tlTime(e) - was[k][end];
+  const follow = () => vid.currentTime = c.parts[k][end] - c.preview_start;
+  h.setPointerCapture(e.pointerId); h.classList.add('on'); tl.classList.add('dragging');
+  vid.pause(); delete vid.dataset.loop;
+  pickGap(gapsIn(c)[g]);
+  const move = ev => {
+    c.parts = Quiet.moved(was, k, end, tlTime(ev) - off);
+    h.style.left = pct(c, c.parts[k][end]);
+    pickGap(gapsIn(c)[g]); follow();
+  };
+  const up = () => {
+    h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+    h.classList.remove('on'); tl.classList.remove('dragging'); dragged = true; setTimeout(() => dragged = false);
+    if (c.parts[k][end] === was[k][end]) return;       // only clicked: picked
+    follow();
+    const [x, y] = gapsIn(c)[g];
+    if (y - x < 0.01) putBack(was); else showCut(c);
+  };
+  h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
 }
 // A cut that plays from its In to its Out (Play cut, Play all, Solo) goes past what is left out of it. Space plays the recording.
 function jumpQuiet() {
@@ -2267,12 +2346,13 @@ function stepFrame(d) {
 document.addEventListener('keydown', e => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key === ' ' && tabbed && e.target.closest?.('button')) return;
-  if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); stopAll(); }
+  if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); stopAll(); if (gapOn) pickGap(null); }
   if (tab !== 'l' || sel === null || !vid) return;
   if (e.key === 'i' || e.key === 'I') setIn();
   else if (e.key === 'o' || e.key === 'O') setOut();
   else if (e.key === 'p' || e.key === 'P') playCut();
   else if (e.key === 'x' || e.key === 'X') { if (!e.repeat) splitCut(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') { if (gapOn && !e.repeat) { e.preventDefault(); putBack(); } }
   else if (e.key === ' ') { e.preventDefault(); vid.paused ? vid.play() : vid.pause(); }
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault(); e.stopPropagation();   // a focused video seeks on these itself, much further
