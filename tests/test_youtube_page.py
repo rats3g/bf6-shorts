@@ -176,6 +176,37 @@ def test_a_second_time_only_when_you_say_so(page: Page, signed_in):
     assert len(g.videos) == 2
 
 
+def test_schedule_it(page: Page, signed_in):
+    g = signed_in.google
+    dlg = ask(page)
+    expect(dlg).to_contain_text("The game itself can only be set in YouTube Studio")
+    dlg.get_by_label("No", exact=True).check()
+    go, when = dlg.locator("#ytd-go"), dlg.get_by_label("Day and time")
+    dlg.get_by_label("Scheduled").check()
+    expect(go).to_contain_text("Upload, public ")                      # tomorrow, unless you choose another time
+    when.fill("2020-01-01T10:00")
+    expect(go).to_be_disabled()
+    dlg.get_by_label("Private").check()
+    expect(go).to_be_enabled()
+    when.fill("2090-06-01T18:30")                                      # chooses Scheduled by itself
+    expect(dlg.get_by_label("Scheduled")).to_be_checked()
+    expect(go).to_contain_text("2090")
+    at = page.evaluate("new Date('2090-06-01T18:30').toISOString().replace('.000', '')")
+    go.click()
+    shown = page.locator("#yt-list li")
+    expect(shown).to_contain_text("Scheduled for", timeout=15000)
+    expect(shown).to_contain_text("2090")
+    expect(shown).to_contain_text("The game can only be set in YouTube Studio")
+    (v,) = g.videos.values()
+    assert v["about"]["status"] == {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "publishAt": at}
+    expect(shown).to_contain_text("With your thumbnail.", timeout=15000)
+    assert not (signed_in.short / "posted.json").exists()
+    page.locator("#yt-upload").click()
+    expect(page.locator(".ytd .note")).to_contain_text("scheduled for")
+    page.goto(signed_in.home)
+    expect(page.locator(".short[data-name=demo] .pst")).to_contain_text("On YouTube (scheduled for")
+
+
 def test_closing_the_dialog_uploads_nothing(page: Page, signed_in):
     dlg = ask(page)
     dlg.get_by_label("No", exact=True).check()

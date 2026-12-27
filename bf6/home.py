@@ -413,7 +413,7 @@ def serve(port: int = PORT, path: str = "/", open_browser: bool = True, analyse:
         except Refused as e:
             log(f"Not analyzing: {e}")
     AUTO.auto, closed = analyse, threading.Event()
-    for w in (WATCH, AUTO):
+    for w in (WATCH, AUTO, YOUTUBE):
         threading.Thread(target=w.keep, args=(lambda: bool(JOBS.blocked) or closed.is_set(),), daemon=True).start()
     if open_browser:
         webbrowser.open(url)

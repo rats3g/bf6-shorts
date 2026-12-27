@@ -13,6 +13,9 @@ phone page, not an automation. It goes in pieces: after a lost connection YouTub
 follows. That question is also what keeps a video from being uploaded twice, as the upload may have been complete when
 the answer got lost. What was uploaded is in the short's youtube.json, by what the file contains (`digest`).
 
+A scheduled video goes up as private, with the time YouTube makes it public (`publish_at`). Once that time is over, YouTube
+is asked whether it did (`Account.went_public`): only then does the short count as posted.
+
 The addresses, limits and errors are those of Google's documentation, December 2026:
   https://developers.google.com/identity/protocols/oauth2/native-app
   https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
@@ -72,6 +75,12 @@ LONGEST_WAIT = 30.0
 # Asking whether YouTube has processed the video, for half an hour (each costs one of the day's 10,000 units).
 LOOKS = [10, 15, 20, 30, 45, 60, *[90] * 18]
 THUMB_MAX = 50 << 20
+# Whether a scheduled video is public: how often to look for one whose time is over, and how long to leave YouTube alone after
+# asking (twice as long each time, up to the second).
+DUE_EVERY = 20
+ASK_AGAIN = (120, 3600)
+# After sending a thumbnail: when to look whether the video has it (seconds). In vain all these times: it's sent again, once for each list.
+THUMB_LOOKS = [(10, 30), (45, 60), (90, 120)]
 
 WITHDRAWN = "YouTube no longer lets bf6-shorts into your account: you withdrew access, or it has expired. Sign in again."
 SIGN_IN_FIRST = "Sign in to YouTube first."
@@ -80,7 +89,10 @@ NO_CHANNEL = ("This Google account has no YouTube channel yet. Make one on youtu
 UNREACHABLE = "Google can't be reached. Check the internet connection and try again."
 LOST = "The connection was lost for too long. Press Upload to YouTube again: it goes on from where it was."
 PARTLY = "bf6-shorts needs both boxes on Google's page: to upload videos, and to see which channel is yours. Sign in again and tick both."
+NOT_SCHEDULED = "It isn't scheduled: YouTube has no time at which it goes public. Set one in YouTube Studio."
 BY_HAND = "Set the thumbnail by hand, in YouTube Studio."
+UNSEEN = ("YouTube took the thumbnail, but doesn't show it for the video. Look in YouTube Studio, and set it by hand there if it's "
+          "missing.")
 MAYBE = ("The connection was lost at the very end of the last upload, so this build may be on YouTube already. "
          "Look in YouTube Studio first.")
 # What YouTube says is wrong, by its own names for it.
@@ -100,6 +112,7 @@ REFUSED = {
     "invalidDescription": "YouTube refused the description. It may be too long (letters with accents and emoji count for more), or hold < or >.",
     "invalidTags": "YouTube refused the tags. Change them and try again.",
     "invalidVideoMetadata": "YouTube refused the title, description or tags. Change them and try again.",
+    "invalidPublishAt": "YouTube refused the time to publish. Choose another one and try again.",
     "mediaBodyRequired": "YouTube got no video. Try again.",
 }
 # Of a video it has: videos.list's status.rejectionReason and failureReason.
@@ -336,6 +349,19 @@ def _change(video: str, **what):
                     return
 
 
+def _time(text) -> datetime | None:
+    """A moment as YouTube and the page write it (ISO 8601, with its time zone)."""
+    try:
+        at = datetime.fromisoformat(text)
+        return at.astimezone(timezone.utc) if at.tzinfo else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _utc(at: datetime) -> str:
+    return f"{at.astimezone(timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+
+
 def link(video: str) -> str:
     return f"https://www.youtube.com/shorts/{video}"
 
@@ -365,9 +391,9 @@ def uploads_of(what: str) -> list[dict]:
 
 
 def last_link(name: str) -> dict | None:
-    """{"link", "visibility"} of the short's last upload (for the home page's cards)."""
+    """{"link", "visibility", "publish_at"} of the short's last upload (for the home page's cards)."""
     ups = _record(name)["uploads"]
-    return {k: ups[-1].get(k) for k in ("link", "visibility")} if ups else None
+    return {k: ups[-1].get(k) or "" for k in ("link", "visibility", "publish_at")} if ups else None
 
 
 # ---------------------------------------------------------------- what to upload
@@ -390,9 +416,17 @@ def checked(data: dict) -> dict:
             raise Trouble(f"YouTube takes no < or > in the {what}.")
     if data.get("visibility") not in VISIBILITY:
         raise Trouble("Choose who can see the video.")
+    at = None
+    if data.get("publish_at"):
+        at = _time(data["publish_at"])
+        if not at or data["visibility"] != "private":        # YouTube schedules private videos only
+            raise Trouble("Choose the day and time at which the video goes public.")
+        if at <= datetime.now(timezone.utc):
+            raise Trouble("The time to publish is over already. Choose a later one.")
     if not isinstance(data.get("kids"), bool):
         raise Trouble("Say whether the video is made for kids.")
-    return {"title": text["title"].strip(), "description": text["description"], "tags": tags, "visibility": data["visibility"], "kids": data["kids"]}
+    return {"title": text["title"].strip(), "description": text["description"], "tags": tags, "visibility": data["visibility"], "kids": data["kids"],
+            "publish_at": _utc(at) if at else ""}
 
 
 def picture(data) -> bytes | None:
@@ -402,6 +436,17 @@ def picture(data) -> bytes | None:
     except ValueError:
         got = b""
     return got if got.startswith(b"\xff\xd8") and len(got) <= THUMB_MAX else None
+
+
+def _upright(jpeg: bytes) -> bool:
+    """Is the picture higher than wide, as only a Short's is? Yes when it doesn't say."""
+    at = 2
+    while at + 9 <= len(jpeg) and jpeg[at] == 0xFF:
+        if 0xC0 <= jpeg[at + 1] <= 0xCF and jpeg[at + 1] not in (0xC4, 0xC8, 0xCC):
+            high, wide = (int.from_bytes(jpeg[at + k:at + k + 2]) for k in (5, 7))
+            return high > wide
+        at += 2 + int.from_bytes(jpeg[at + 2:at + 4])
+    return True
 
 
 class _Piece:
@@ -453,6 +498,7 @@ class Account:
         self.problem = ""                    # why you are signed out
         self.said = (False, "")              # how the last sign-in went, for the page Google sends you to
         self.following: set[str] = set()     # videos that YouTube still processes
+        self.asked_of: dict[str, tuple[float, float]] = {}       # scheduled videos: when to ask again, and how long after that
         self._read: tuple = (None, "")
 
     # -- signing in and out
@@ -625,7 +671,7 @@ class Account:
         thumb = u.get("thumbnail") or ""
         if thumb == "waiting" and u["id"] not in self.following:
             thumb = f"bf6-shorts was closed before YouTube was ready for the thumbnail. {BY_HAND}"
-        return {**{k: u.get(k) or "" for k in ("id", "link", "visibility", "when", "title", "refused")}, "thumbnail": thumb,
+        return {**{k: u.get(k) or "" for k in ("id", "link", "visibility", "when", "title", "refused", "publish_at", "trouble")}, "thumbnail": thumb,
                 "studio": f"https://studio.youtube.com/video/{u['id']}/edit", "this_build": bool(now) and u.get("digest") == now}
 
     def look(self, name: str) -> dict:
@@ -637,7 +683,7 @@ class Account:
         self._was_it_finished(name)
         what = digest(name)
         before = uploads_of(what)
-        return {"channel": got, "before": [{k: u.get(k) or "" for k in ("short", "link", "visibility", "when")} for u in before],
+        return {"channel": got, "before": [{k: u.get(k) or "" for k in ("short", "link", "visibility", "when", "publish_at")} for u in before],
                 "maybe": MAYBE if not before and self._maybe(name, what) else "",
                 "stale": bool(built.get("stale"))}
 
@@ -671,6 +717,8 @@ class Account:
         about = {"snippet": {"title": what["title"], "description": what["description"], "tags": what["tags"], "categoryId": GAMING},
                  # Always said: left out, YouTube makes a video public.
                  "status": {"privacyStatus": what["visibility"], "selfDeclaredMadeForKids": what["kids"]}}
+        if what["publish_at"]:
+            about["status"]["publishAt"] = what["publish_at"]
         a = self._call("POST", SEND + "videos?uploadType=resumable&part=snippet,status", json.dumps(about).encode(),
                        {"Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)})
         at = a.headers.get("Location") or "" if a.headers else ""
@@ -719,9 +767,13 @@ class Account:
         vid = video.get("id")
         if not isinstance(vid, str) or not re.fullmatch(r"[\w-]{5,30}", vid):
             raise Trouble("YouTube took the video but didn't say where it is. Look in YouTube Studio.")
-        seen = (video.get("status") or {}).get("privacyStatus")       # YouTube may make it private, whatever was asked
+        st = video.get("status") or {}
+        seen = st.get("privacyStatus")       # YouTube may make it private, whatever was asked
         seen = seen if seen in VISIBILITY else un["visibility"]
         entry = {"id": vid, "link": link(vid), "visibility": seen, "when": _now(), "title": un["title"], "digest": un["digest"], "thumbnail": BY_HAND}
+        at = _time(st.get("publishAt")) or _time(un.get("publish_at"))
+        if at and seen == "private":
+            entry["publish_at"] = _utc(at)
         with RV.changing():
             rec = _record(name)
             if not any(u["id"] == vid for u in rec["uploads"]):
@@ -730,7 +782,7 @@ class Account:
             _forget_session(un["digest"])
             if seen != "private":
                 RV.set_posted(name, "", entry["link"])
-        log(f"Uploaded {name} to YouTube ({seen}): {entry['link']}")
+        log(f"Uploaded {name} to YouTube ({seen}{f', public from {at.astimezone():%Y-%m-%d %H:%M}' if 'publish_at' in entry else ''}): {entry['link']}")
         return entry
 
     # -- afterwards: the thumbnail, and whether YouTube takes the video after all
@@ -754,26 +806,88 @@ class Account:
             finally:
                 self.following.discard(video)
 
+    def _status(self, video: str) -> dict:
+        """What videos.list says of a video, {} when there is none (any more)."""
+        a = self._call("GET", API + "videos?" + urlencode({"part": "status,processingDetails", "id": video}))
+        if a.status != 200:
+            raise _trouble(a, "to say how the video is doing")
+        return next(iter(a.json().get("items") or []), {})
+
     def _processed(self, video: str, jpeg: bytes | None) -> dict:
         for seconds in LOOKS:
             time.sleep(_seconds(seconds))
             try:
-                a = self._call("GET", API + "videos?" + urlencode({"part": "status,processingDetails", "id": video}))
-                if a.status != 200:
-                    raise _trouble(a, "to say how the video is doing")
+                got = self._status(video)
             except Unreachable:
                 continue
-            items = a.json().get("items") or []
-            if not items:
+            if not got:
                 raise Trouble("The video isn't on YouTube any more.")
-            st, how = items[0].get("status") or {}, (items[0].get("processingDetails") or {}).get("processingStatus")
+            st, how = got.get("status") or {}, (got.get("processingDetails") or {}).get("processingStatus")
             if st.get("uploadStatus") in ("rejected", "failed") or how == "failed":
                 why = NOT_TAKEN.get(st.get("rejectionReason") or st.get("failureReason"), "YouTube Studio says why")
                 self._not_taken(video)
-                return {"refused": f"YouTube refused the video: {why}.", "thumbnail": ""}
-            if how in ("succeeded", "terminated") or (how is None and st.get("uploadStatus") == "processed"):
+                return {"refused": f"YouTube refused the video: {why}.", "thumbnail": "", "publish_at": ""}
+            # Not uploadStatus "processed": what a Short's thumbnail has to wait for is this one, as thumbnails.set says.
+            if how in ("succeeded", "terminated"):
+                self._scheduled(video, st)
                 return {"thumbnail": self._set_thumbnail(video, jpeg) if jpeg else BY_HAND}
         raise Trouble("YouTube took long to process the video.")
+
+    # -- a scheduled video
+    @staticmethod
+    def _scheduled(video: str, st: dict):
+        """What YouTube says of a video that has a time to go public: still to come (maybe another time by now), public, which
+        makes its short posted, or not scheduled (any more)."""
+        with RV.changing():
+            for name, rec in _all_records().items():
+                for u in rec["uploads"]:
+                    if u["id"] != video or not u.get("publish_at"):
+                        continue
+                    seen, at = st.get("privacyStatus"), _time(st.get("publishAt"))
+                    if seen in VISIBILITY and seen != "private":
+                        day = (_time(u["publish_at"]) or datetime.now(timezone.utc)).astimezone().date()
+                        u.update(visibility=seen, publish_at="")
+                        if not R.posted(name):
+                            RV.set_posted(name, min(day, datetime.now().date()).isoformat(), u["link"])
+                        log(f"{name} is {seen} on YouTube: {u['link']}")
+                    elif at:
+                        u["publish_at"] = _utc(at)
+                    else:
+                        u.update(publish_at="", trouble=NOT_SCHEDULED)
+                    _save_record(name, rec)
+                    return
+
+    def went_public(self):
+        """Asks YouTube about the scheduled videos whose time is over."""
+        if not there() or not self.signed_in:
+            return
+        now = time.monotonic()
+        due = [u["id"] for rec in _all_records().values() for u in rec["uploads"] if not u.get("refused") and u["id"] not in self.following
+               and (at := _time(u.get("publish_at"))) and at <= datetime.now(timezone.utc)]
+        for video in due:
+            at, wait = self.asked_of.get(video, (0.0, ASK_AGAIN[0]))
+            if now < at:
+                continue
+            self.asked_of[video] = (now + _seconds(wait), min(wait * 2, ASK_AGAIN[1]))
+            got = self._status(video)
+            if got:
+                self._scheduled(video, got.get("status") or {})
+            else:
+                _change(video, publish_at="", trouble="The video isn't on YouTube any more.")
+
+    def keep(self, over):
+        """Looks for scheduled videos that went public until over()."""
+        trouble = ""
+        while not over():
+            try:
+                self.went_public()
+                trouble = ""
+            except (Exception, SystemExit) as e:
+                said = str(e) if isinstance(e, Trouble) else type(e).__name__         # (another error's text could hold an answer)
+                if said != trouble:
+                    trouble = said
+                    log(f"Could not see whether a scheduled video is public: {said}")
+            time.sleep(DUE_EVERY)
 
     @staticmethod
     def _not_taken(video: str):
@@ -784,6 +898,35 @@ class Account:
                     RV.not_posted(name)
 
     def _set_thumbnail(self, video: str, jpeg: bytes) -> str:
+        """Sends it until YouTube says that the video has it: "set", or what to do. The answer to sending it says nothing. The first
+        real upload (2026-12-26) got a 200, and the Short had no thumbnail. Why isn't known: maybe it came too early, which YouTube's documentation warns of."""
+        for looks in THUMB_LOOKS:
+            self._send_thumbnail(video, jpeg)
+            for seconds in looks:
+                time.sleep(_seconds(seconds))
+                try:
+                    if self._has_thumbnail(video, _upright(jpeg)):
+                        return "set"
+                except Trouble:          # it can't say: no reason to send it again, but maybe the next look
+                    continue
+        return UNSEEN
+
+    def _has_thumbnail(self, video: str, a_short: bool) -> bool:
+        """Does YouTube show a thumbnail of your own for it (also one you set by hand meanwhile, which then stays)? A Short has a
+        picture of this name only then; whether `hasCustomThumbnail` is also true for one that was dropped isn't documented."""
+        a = self._call("GET", API + "videos?" + urlencode({"part": "snippet,contentDetails", "id": video}))
+        if a.status != 200:
+            raise _trouble(a, "to say how the video is doing")
+        got = next(iter(a.json().get("items") or []), {})
+        pictures = (got.get("snippet") or {}).get("thumbnails") or {}
+        own = (got.get("contentDetails") or {}).get("hasCustomThumbnail") is True
+        has = "shortsAspectRatio" in pictures or own and not a_short
+        if not has:
+            log(f"YouTube doesn't show the thumbnail yet (own thumbnail: {'yes' if own else 'no'}, "
+                f"sizes: {', '.join(k for k in pictures if re.fullmatch(r'[A-Za-z]{1,30}', k)) or 'none'})")
+        return has
+
+    def _send_thumbnail(self, video: str, jpeg: bytes):
         for more in (2, 1, 0):
             try:
                 a = self._call("POST", SEND + "thumbnails/set?" + urlencode({"videoId": video}), jpeg, {"Content-Type": "image/jpeg"})
@@ -791,7 +934,7 @@ class Account:
                     raise Trouble("YouTube lets this channel have no thumbnails of its own yet: verify it on youtube.com/verify.")
                 if a.status != 200:
                     raise _trouble(a, "the thumbnail")
-                return "set"
+                return
             except Unreachable:
                 if not more:
                     raise
@@ -812,6 +955,7 @@ class _Upload:
         # whole: all of the video may be there, though YouTube didn't say so
         was = _record(name)["unfinished"] or {}
         self.un = {"digest": what["digest"], "title": what["title"], "visibility": what["visibility"], "when": _now(),
+                   "publish_at": what["publish_at"],
                    "whole": bool(self.at and was.get("whole") and was.get("digest") == what["digest"])}
         self.sent, self.began = 0, None
 

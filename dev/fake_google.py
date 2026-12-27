@@ -20,6 +20,7 @@ import socket
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -46,6 +47,9 @@ class FakeGoogle:
         self.secrets: set[str] = {CLIENT["installed"]["client_secret"]}      # every one it gave away or was told
         self.processing = 1                       # how often videos.list says "processing" first
         self.refuse: dict = {}                    # what videos.list's status says instead, such as {"uploadStatus": "rejected"}
+        self.refuse_early: dict = {}              # the same while it still processes
+        self.short = True                         # the videos are Shorts, whose own thumbnail has a size by another name
+        self.drop = 0                             # so many thumbnails are taken (200), and the video doesn't get them
         self.slow = 0.0                           # seconds for each 64 KB of a video
         self.down = False                         # no answer to anything
         self._fails: dict[str, list] = {}
@@ -254,8 +258,10 @@ class _Handler(BaseHTTPRequestHandler):
         about = json.loads(body)
         sn, st = about["snippet"], about["status"]
         assert q == {"uploadType": "resumable", "part": "snippet,status"} and self.headers["X-Upload-Content-Type"] == "video/mp4"
-        assert set(st) == {"privacyStatus", "selfDeclaredMadeForKids"} and isinstance(st["selfDeclaredMadeForKids"], bool)
+        assert {"privacyStatus", "selfDeclaredMadeForKids"} <= set(st) <= {"privacyStatus", "selfDeclaredMadeForKids", "publishAt"} and isinstance(st["selfDeclaredMadeForKids"], bool)
         assert st["privacyStatus"] in ("private", "unlisted", "public") and sn["categoryId"] == "20"
+        if "publishAt" in st and (st["privacyStatus"] != "private" or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", st["publishAt"])):
+            return self.error(400, "invalidPublishAt")
         if not self.g.channel:
             return self.error(401, "youtubeSignupRequired")
         for k, most in (("title", 100), ("description", 5000)):
@@ -309,14 +315,26 @@ class _Handler(BaseHTTPRequestHandler):
         self.say(201 if n else 200, {"kind": "youtube#video", "id": s["video"], **s["about"]})
 
     # -- afterwards
+    @staticmethod
+    def seen(st: dict) -> dict:
+        """A scheduled video is private until its time, and public from then on."""
+        at = st.get("publishAt")
+        if at and datetime.fromisoformat(at) <= datetime.now(timezone.utc):
+            return {"privacyStatus": "public"}
+        return {"privacyStatus": st["privacyStatus"], **({"publishAt": at} if at else {})}
+
     def look(self, q):
-        assert q["part"] == "status,processingDetails"
+        assert q["part"] in ("status,processingDetails", "snippet,contentDetails")
         v = self.g.videos.get(q["id"])
         if not v:
             return self.say(200, {"items": []})
+        if q["part"] == "snippet,contentDetails":
+            sizes = ["default", "medium", "high"] + ["shortsAspectRatio"] * (v["thumbnail"] is not None and self.g.short)
+            return self.say(200, {"items": [{"id": q["id"], "snippet": {**v["about"]["snippet"], "thumbnails": {k: {"url": "https://i.ytimg.com/x.jpg"} for k in sizes}},
+                                             "contentDetails": {"hasCustomThumbnail": v["thumbnail"] is not None}}]})
         v["looks"] += 1
         ready = v["looks"] > self.g.processing
-        status = {"uploadStatus": "processed" if ready else "uploaded", "privacyStatus": v["about"]["status"]["privacyStatus"], **(self.g.refuse if ready else {})}
+        status = {"uploadStatus": "processed" if ready else "uploaded", **self.seen(v["about"]["status"]), **(self.g.refuse if ready else self.g.refuse_early)}
         self.say(200, {"items": [{"id": q["id"], "status": status, "processingDetails": {"processingStatus": "succeeded" if ready else "processing"}}]})
 
     def thumbnail(self, q, body):
@@ -325,7 +343,10 @@ class _Handler(BaseHTTPRequestHandler):
         if not v:
             return self.error(404, "videoNotFound")
         assert v["looks"] > self.g.processing, "a Short's thumbnail before the video was processed"
-        v["thumbnail"] = body
+        if self.g.drop:
+            self.g.drop -= 1
+        else:
+            v["thumbnail"] = body
         self.say(200, {"kind": "youtube#thumbnailSetResponse", "items": [{}]})
 
 

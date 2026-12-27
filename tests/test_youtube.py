@@ -12,7 +12,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -316,7 +316,7 @@ def test_a_private_upload(signed_in):
     assert u["thumbnail"] == "set" and v["thumbnail"] == JPEG            # after it was processed, which the stand-in checks
     assert R.posted("a") is None                                          # only you see it
     card = call(signed_in.url + "api/library")[1]["shorts"][0]
-    assert card["youtube"] == {"link": u["link"], "visibility": "private"} and card["posted"] is None
+    assert card["youtube"] == {"link": u["link"], "visibility": "private", "publish_at": ""} and card["posted"] is None
 
 
 @pytest.mark.parametrize("visibility", ["unlisted", "public"])
@@ -349,6 +349,145 @@ def test_a_thumbnail_that_cant_be_set(signed_in):
     u = signed_in.settled()
     assert "youtube.com/verify" in u["thumbnail"] and YT.BY_HAND in u["thumbnail"]
     assert signed_in.view()["job"]["state"] == "done"                      # the video is up all the same
+
+
+def test_a_thumbnail_that_youtube_took_and_dropped(signed_in):
+    """It answers 200 all the same, as it did to the first real upload."""
+    g = signed_in.google
+    g.drop = 1
+    signed_in.upload()
+    assert signed_in.settled()["thumbnail"] == "set" and signed_in.video["thumbnail"] == JPEG and g.asked.count("thumbnails.set") == 2
+    g.drop = 100
+    signed_in.upload(again=True)
+    wait_until(lambda: not signed_in.account.following, what="the thumbnail")
+    assert signed_in.view()["uploads"][0]["thumbnail"] == YT.UNSEEN and g.asked.count("thumbnails.set") == 2 + len(YT.THUMB_LOOKS)
+
+
+def test_a_thumbnail_set_by_hand_meanwhile_stays(signed_in, monkeypatch):
+    g = signed_in.google
+    g.drop = 1
+    send = YT.Account._send_thumbnail
+    def by_hand(self, video, jpeg):
+        send(self, video, jpeg)
+        g.videos[video]["thumbnail"] = b"mine"
+    monkeypatch.setattr(YT.Account, "_send_thumbnail", by_hand)
+    signed_in.upload()
+    assert signed_in.settled()["thumbnail"] == "set" and signed_in.video["thumbnail"] == b"mine" and g.asked.count("thumbnails.set") == 1
+
+
+def test_when_youtube_cant_say_whether_it_has_the_thumbnail(signed_in, monkeypatch):
+    monkeypatch.setattr(YT.Account, "_has_thumbnail", lambda *a: (_ for _ in ()).throw(YT.Trouble("no")))
+    signed_in.upload()
+    assert signed_in.settled()["thumbnail"] == YT.UNSEEN
+
+
+def test_the_thumbnail_of_a_video_on_its_side(signed_in):
+    """It is no Short, so its own thumbnail shows in another way."""
+    head = lambda high, wide: b"\xff\xd8\xff\xe0\x00\x04ab\xff\xc0\x00\x11\x08" + high.to_bytes(2) + wide.to_bytes(2) + b"rest"  # noqa: E731
+    assert YT._upright(head(3840, 2160)) and not YT._upright(head(2160, 3840)) and YT._upright(JPEG)
+    g = signed_in.google
+    g.short = False
+    signed_in.upload(thumbnail=base64.b64encode(head(2160, 3840)).decode())
+    assert signed_in.settled()["thumbnail"] == "set" and g.asked.count("thumbnails.set") == 1
+    signed_in.upload(again=True)                                          # upright: `hasCustomThumbnail` alone isn't believed
+    assert signed_in.settled()["thumbnail"] == YT.UNSEEN
+
+
+def test_the_thumbnail_waits_until_processing_succeeded(signed_in):
+    """uploadStatus says "processed" before that."""
+    g = signed_in.google
+    g.processing, g.refuse_early = 3, {"uploadStatus": "processed"}
+    signed_in.upload()
+    assert signed_in.settled()["thumbnail"] == "set" and signed_in.video["looks"] > 3
+
+
+# ---------------------------------------------------------------- a time to go public
+def soon(seconds: float) -> str:
+    return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
+
+
+def past(signed_in):
+    """The time of the scheduled video is over, there and here."""
+    was = YT._utc(datetime.now(timezone.utc) - timedelta(minutes=1))
+    for v in signed_in.google.videos.values():
+        v["about"]["status"]["publishAt"] = was
+    rec = YT._record("a")
+    rec["uploads"][-1]["publish_at"] = was
+    YT._save_record("a", rec)
+
+
+def test_a_scheduled_upload(signed_in):
+    at = soon(3600)
+    signed_in.upload(publish_at=at)
+    st = signed_in.video["about"]["status"]
+    assert st == {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "publishAt": YT._utc(datetime.fromisoformat(at))}
+    u = signed_in.settled()
+    assert (u["visibility"], u["publish_at"], u["trouble"], u["thumbnail"]) == ("private", st["publishAt"], "", "set")
+    assert R.posted("a") is None and signed_in.do("look")[1]["before"][0]["publish_at"] == st["publishAt"]
+    assert call(signed_in.url + "api/library")[1]["shorts"][0]["youtube"]["publish_at"] == st["publishAt"]
+    asked = len(signed_in.google.asked)
+    signed_in.account.went_public()                                       # not before its time
+    assert len(signed_in.google.asked) == asked
+    past(signed_in)
+    signed_in.account.went_public()
+    u = signed_in.view()["uploads"][0]
+    assert (u["visibility"], u["publish_at"]) == ("public", "") and R.posted("a")["link"] == u["link"]
+    asked = len(signed_in.google.asked)
+    signed_in.account.went_public()
+    assert len(signed_in.google.asked) == asked
+
+
+@pytest.mark.parametrize("change, says", [
+    ({"publish_at": soon(-60)}, "over already"), ({"publish_at": "2030-01-01T18:00"}, "Choose the day"), ({"publish_at": "tomorrow"}, "Choose the day"),
+    ({"publish_at": 5}, "Choose the day"), ({"publish_at": soon(3600), "visibility": "public"}, "Choose the day")])
+def test_a_time_that_is_no_good(signed_in, change, says):
+    code, got = signed_in.ask(**change)
+    assert code == 409 and says in got["error"] and "videos.insert" not in signed_in.google.asked
+
+
+def test_scheduled_for_another_time_or_no_more(signed_in):
+    """In YouTube Studio, meanwhile."""
+    signed_in.upload(publish_at=soon(3600))
+    signed_in.settled()
+    past(signed_in)
+    later = YT._utc(datetime.now(timezone.utc) + timedelta(days=2))
+    signed_in.video["about"]["status"]["publishAt"] = later
+    signed_in.account.went_public()
+    assert signed_in.view()["uploads"][0]["publish_at"] == later and R.posted("a") is None
+    past(signed_in)
+    del signed_in.video["about"]["status"]["publishAt"]
+    signed_in.account.asked_of.clear()
+    signed_in.account.went_public()
+    u = signed_in.view()["uploads"][0]
+    assert (u["publish_at"], u["trouble"], u["visibility"]) == ("", YT.NOT_SCHEDULED, "private") and R.posted("a") is None
+
+
+def test_a_scheduled_video_is_not_asked_about_all_the_time(signed_in):
+    signed_in.upload(publish_at=soon(3600))
+    signed_in.settled()
+    past(signed_in)
+    signed_in.video["about"]["status"]["publishAt"] = None                # it's late
+    g = signed_in.google
+    g.fail("videos.list", 503, "backendError")
+    with pytest.raises(YT.Unreachable):
+        signed_in.account.went_public()
+    asked = g.asked.count("videos.list")
+    signed_in.account.went_public()
+    assert g.asked.count("videos.list") == asked and signed_in.view()["uploads"][0]["publish_at"]
+    signed_in.account_do("sign-out")
+    signed_in.account.asked_of.clear()
+    signed_in.account.went_public()                                       # signed out: it waits
+    assert signed_in.view()["uploads"][0]["publish_at"]
+
+
+def test_a_scheduled_video_that_was_deleted(signed_in):
+    signed_in.upload(publish_at=soon(3600))
+    signed_in.settled()
+    past(signed_in)
+    signed_in.google.videos.clear()
+    signed_in.account.went_public()
+    u = signed_in.view()["uploads"][0]
+    assert u["publish_at"] == "" and "isn't on YouTube any more" in u["trouble"] and R.posted("a") is None
 
 
 def test_no_thumbnail_to_send(signed_in):

@@ -18,12 +18,16 @@ const Tube = (() => {
     .ytd dd { margin: 0; overflow-wrap: anywhere; }
     .ytd fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; margin: 0 0 12px; } .ytd legend { padding: 0 4px; color: var(--muted); }
     .ytd label { display: block; padding: 3px 0; cursor: pointer; } .ytd input { vertical-align: -2px; } .ytd label small { color: var(--muted); font-size: 12px; }
+    .ytd [type=datetime-local] { margin: 2px 0 4px 22px; background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: inherit; color-scheme: dark; }
     .ytd .two { display: flex; gap: 22px; } .ytd .note { border: 1px solid var(--warn); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; }
     .ytd .note p { margin: 0 0 6px; } .ytd .err { color: var(--bad); } .ytd .row { display: flex; justify-content: flex-end; gap: 8px; }`;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const SEEN = {private: 'Private', unlisted: 'Unlisted', public: 'Public'};
   const TERMS = `<a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube's Terms of Service</a>`;
+  // Of an upload: who sees it, or when it goes public.
+  const over = u => new Date(u.publish_at) <= new Date();
+  const seenBy = u => u.publish_at ? `${over(u) ? 'Was to go public' : 'Scheduled for'} ${day(u.publish_at)}` : SEEN[u.visibility] || '';
   const day = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}) + ', ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
   let page = null, Y = null, said = '', wrong = '', seen = null, sending = false, list = '';
 
@@ -53,6 +57,7 @@ const Tube = (() => {
     document.body.append(d);
     d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-do=close]')) close(); });
     d.addEventListener('change', ready);
+    d.addEventListener('input', e => { if (e.target.id === 'ytd-when') { d.querySelector('[value=scheduled]').checked = true; ready(); } });
     d.addEventListener('submit', e => { e.preventDefault(); send(); });
     // The page's own keys do nothing while the dialog is open.
     document.addEventListener('keydown', e => {
@@ -91,11 +96,15 @@ const Tube = (() => {
     $('yt-list').hidden = !html;
   }
   function item(u) {
-    const thumb = u.thumbnail === 'waiting' ? '<div class="say">The thumbnail goes along once YouTube has processed the video.</div>'
+    const thumb = u.thumbnail === 'waiting' ? '<div class="say">The thumbnail goes along once YouTube has processed the video. Leave bf6-shorts open until then.</div>'
       : u.thumbnail === 'set' ? '<div class="say">With your thumbnail.</div>' : u.thumbnail ? `<div class="say">${esc(u.thumbnail)}</div>` : '';
-    return `<li>${u.this_build ? '' : 'An earlier build: '}<b>${SEEN[u.visibility] || ''}</b> on YouTube since ${esc(day(u.when))}
+    const soon = !u.publish_at || !over(u) ? '' : `<div class="say">${Y.signed_in ? 'bf6-shorts asks YouTube whether it is public, and then marks the short as posted.'
+      : 'Sign in, and bf6-shorts asks YouTube whether it is public.'}</div>`;
+    // The API has nothing for the game (December 2026).
+    const game = u.this_build && !u.refused ? `<div class="say">The game can only be set in YouTube Studio: in the video's details, under the category.</div>` : '';
+    return `<li>${u.this_build ? '' : 'An earlier build: '}<b>${esc(seenBy(u))}</b>${u.publish_at ? ', uploaded' : ' on YouTube since'} ${esc(day(u.when))}
       · <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a> · <a href="${esc(u.studio)}" target="_blank" rel="noopener">YouTube Studio</a>
-      ${u.refused ? `<div class="bad">${esc(u.refused)}</div>` : thumb}</li>`;
+      ${u.refused ? `<div class="bad">${esc(u.refused)}</div>` : (u.trouble ? `<div class="warn">${esc(u.trouble)}</div>` : '') + soon + thumb + game}</li>`;
   }
 
   async function ask(url, body) {
@@ -137,7 +146,7 @@ const Tube = (() => {
   function open(got) {
     const T = page.text(), tags = T.tags.split(',').filter(t => t.trim()).length;
     seen = {...got, text: T};
-    const again = got.before.length ? got.before.map(u => `<p>This build is on YouTube already${u.short === page.short() ? '' : ` (as ${esc(u.short)})`}: ${(SEEN[u.visibility] || '').toLowerCase()},
+    const again = got.before.length ? got.before.map(u => `<p>This build is on YouTube already${u.short === page.short() ? '' : ` (as ${esc(u.short)})`}: ${esc(seenBy(u).replace(/^./, c => c.toLowerCase()))},
         since ${esc(day(u.when))}. <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a></p>`).join('') : got.maybe ? `<p>${esc(got.maybe)}
         <a href="https://studio.youtube.com" target="_blank" rel="noopener">Open YouTube Studio</a></p>` : '';
     $('ytdlg').innerHTML = `<form class="ytd" role="dialog" aria-modal="true" aria-labelledby="ytd-t">
@@ -145,13 +154,15 @@ const Tube = (() => {
       <dl><dt>Channel</dt><dd><b id="ytd-channel">${esc(got.channel.title)}</b></dd>
         <dt>Title</dt><dd id="ytd-title">${T.title.trim() ? esc(T.title) : '<span class="err">None yet: fill it in under Upload help</span>'}</dd></dl>
       <p class="say">The description (${T.description.length} characters), ${tags} tag${tags === 1 ? '' : 's'}${page.pictured() ? ' and the thumbnail' : ''} go along as they are under
-        <i>Upload help</i>, in YouTube's category Gaming.</p>
+        <i>Upload help</i>, in YouTube's category Gaming. The game itself can only be set in YouTube Studio, afterwards.</p>
       ${got.stale ? '<p class="warn">The cut list or style changed since this video was built: those changes are not in it.</p>' : ''}
       ${again ? `<div class="note">${again}<label><input type="checkbox" id="ytd-again"> Upload it once more, as a second video</label></div>` : ''}
       <fieldset><legend>Who can see it?</legend>
         <label><input type="radio" name="see" value="private" checked> Private <small>only you, until you change it in YouTube Studio</small></label>
         <label><input type="radio" name="see" value="unlisted"> Unlisted <small>everyone who has the link</small></label>
-        <label><input type="radio" name="see" value="public"> Public <small>everyone, right away</small></label></fieldset>
+        <label><input type="radio" name="see" value="public"> Public <small>everyone, right away</small></label>
+        <label><input type="radio" name="see" value="scheduled"> Scheduled <small>nobody but you sees it until</small></label>
+        <input type="datetime-local" id="ytd-when" aria-label="Day and time" value="${local(tomorrow())}" min="${local(new Date())}"></fieldset>
       <fieldset><legend>Is it made for kids?</legend><div class="two">
         <label><input type="radio" name="kids" value="no"> No</label><label><input type="radio" name="kids" value="yes"> Yes</label></div>
         <small class="say">YouTube wants to know this of every video. <a href="https://support.google.com/youtube/answer/9528076" target="_blank" rel="noopener">What counts as made for kids</a></small></fieldset>
@@ -164,21 +175,27 @@ const Tube = (() => {
     ready();
     $('ytdlg').querySelector('[name=see]').focus();
   }
+  const two = n => String(n).padStart(2, '0');
+  const local = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;       // as the field has it
+  const tomorrow = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 18); };
+  // The time in the field, null when it isn't one or is over.
+  const goesPublic = () => { const d = new Date($('ytd-when').value); return d > new Date() ? d : null; };
   const picked = name => (document.querySelector(`#ytdlg [name=${name}]:checked`) || {}).value;
   function ready() {
     if (!$('ytd-go')) return;
-    $('ytd-go').textContent = sending ? 'Starting…' : `Upload as ${picked('see')}`;
-    $('ytd-go').disabled = sending || !picked('kids') || !seen.text.title.trim() || !!$('ytd-again') && !$('ytd-again').checked;
-    $('ytd-go').title = picked('kids') ? '' : 'Say first whether it is made for kids';
+    const later = picked('see') === 'scheduled', at = goesPublic();
+    $('ytd-go').textContent = sending ? 'Starting…' : !later ? `Upload as ${picked('see')}` : at ? `Upload, public ${day(at)}` : 'Upload as scheduled';
+    $('ytd-go').disabled = sending || later && !at || !picked('kids') || !seen.text.title.trim() || !!$('ytd-again') && !$('ytd-again').checked;
+    $('ytd-go').title = later && !at ? 'Choose a time that is still to come' : picked('kids') ? '' : 'Say first whether it is made for kids';
   }
   function close() { const d = $('ytdlg'); if (d && d.classList.contains('on')) { d.classList.remove('on'); d.innerHTML = ''; seen = null; if (Y) $('yt-upload').focus(); } }
   async function send() {
     if (sending || !seen || $('ytd-go').disabled) return;
     sending = true; ready();
-    const now = seen, fail = t => { sending = false; if (seen !== now) return; $('ytd-err').textContent = t; $('ytd-err').hidden = false; ready(); };
+    const at = picked('see') === 'scheduled' ? goesPublic() : null, visibility = at ? 'private' : picked('see'), now = seen, fail = t => { sending = false; if (seen !== now) return; $('ytd-err').textContent = t; $('ytd-err').hidden = false; ready(); };
     try {
       const blob = await page.picture().catch(() => null);
-      const {ok, res} = await ask('api/youtube-upload', {...now.text, channel: now.channel.id, visibility: picked('see'), kids: picked('kids') === 'yes',
+      const {ok, res} = await ask('api/youtube-upload', {...now.text, channel: now.channel.id, visibility, publish_at: at ? at.toISOString() : '', kids: picked('kids') === 'yes',
                                                         again: !!$('ytd-again') && $('ytd-again').checked, thumbnail: blob ? await Thumb.base64(blob) : ''});
       if (res.again) { sending = false; close(); look(); return; }        // uploaded meanwhile, from another tab
       if (!ok) return fail(res.error || 'The upload could not start');

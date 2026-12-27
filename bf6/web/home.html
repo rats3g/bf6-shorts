@@ -905,7 +905,7 @@ function postedText(p) {
   return esc(t) + (p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener">Open video</a>` : '');
 }
 // Uploaded from here (the review page), but only for you to see, or no longer marked as posted.
-const uploadedText = u => `On YouTube (${esc(u.visibility)}) · <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a>`;
+const uploadedText = u => `On YouTube (${u.publish_at ? 'scheduled for ' + esc(new Date(u.publish_at).toLocaleString([], {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'})) : esc(u.visibility)}) · <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a>`;
 function askPosted(el) {
   const s = shortOf(el), p = s.posted;
   posting = s.name;

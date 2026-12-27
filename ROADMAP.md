@@ -100,7 +100,8 @@ Ideas under *Proposed* are not agreed yet.
 
    **Uploading straight to YouTube: built 2026-12-24, hidden, waiting for Google.** *Upload to YouTube* in the
    Video tab (`bf6/youtube.py`, `web/youtube.js`) shows only with a `google-client.json` next to `run.py`, and no
-   release has one. Tested against a stand-in for Google (`dev/fake_google.py`), not yet against Google itself.
+   release has one. Tested against a stand-in for Google (`dev/fake_google.py`); the owner's first real upload worked on 2026-12-26,
+   but the Short had no thumbnail, although YouTube had answered that it took it (48 s after the upload); the owner set it by hand.
 
    Done:
    - Signing in once, in your own browser (PKCE, 127.0.0.1), for two permissions: to upload, and to see which
@@ -110,8 +111,13 @@ Ideas under *Proposed* are not agreed yet.
      not an automation, not the phone.
    - In pieces, with progress and *Cancel*; goes on after a lost connection, also after a restart. The same build
      again only after a warning. Public and unlisted mark the short as posted; private keeps the link.
+   - A time to go public (*Scheduled* in the dialog, 2026-12-26): it goes up as private with YouTube's `publishAt`; once the time is over
+     YouTube is asked whether it is public, and the short is marked as posted. Another time later: in YouTube Studio (changing a
+     video needs a permission that the tool doesn't ask for).
    - The thumbnail goes along, once YouTube has processed the video (the API takes them for Shorts since
-     2026-11-03). If YouTube doesn't take it, the page says to set it by hand.
+     2026-11-03). If YouTube doesn't take it, the page says to set it by hand. Since the first real upload the tool
+     looks whether the video has it, and sends it again up to twice when not. To be seen with the next real upload: that it
+     arrives, and that YouTube says so as its documentation has it (`shortsAspectRatio`); the log says what it saw.
    - For Google's reviews: the website (`docs/`: homepage, privacy policy, terms) and `google-review/`: the owner's
      steps, answers for both forms, the script of the demo video. Nothing is published or sent.
 
@@ -137,7 +143,9 @@ Ideas under *Proposed* are not agreed yet.
    - [The audit](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits) is only how to get more quota.
    - [Verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification):
      first the branding (domain, homepage, privacy policy), then the two "sensitive" permissions, with a video.
-   Not done: choosing a playlist, a time to publish or another category than Gaming; seeing later whether a video
+   Not possible: setting the game (*Battlefield 6*). [The API](https://developers.google.com/youtube/v3/docs/videos) has only the category,
+   Gaming, which is set; the page says to choose the game in YouTube Studio (looked up 2026-12-26).
+   Not done: choosing a playlist or another category than Gaming; seeing later whether a video
    was made public in YouTube Studio (a private one is marked as posted by hand).
 7. ~~**Stats page.**~~ Done 2026-12-18 (`/stats/`, `bf6/stats.py`; *Stats* in the home page
    header): three views as tabs, Dashboard (the default: headline numbers, kills per session,
