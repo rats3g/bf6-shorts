@@ -1343,12 +1343,15 @@ drawStyled.again = drawStage;       // a font or picture it needed has loaded
 // The handles on the timeline drag with mouse, pen or touch: In and Out, and the ends of the parts beside what is
 // left out (edgesHtml). The video follows the handle so you see the frame, and the cut is saved once, on release
 // (clamped like Set In/Out).
+// `dragged`: the click that comes now is a drag's own. Until the next press, not on a timer: on a busy PC that runs
+// only after the next click, which then did nothing.
 let dragged = false;
 function tlTime(e) {
   const c = S.cutlist[sel], r = $('tl').getBoundingClientRect();
   return c.preview_start + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (c.preview_end - c.preview_start);
 }
 function dragHandle(e) {
+  dragged = false;
   const h = e.target, edge = h.classList.contains('edge');
   if (e.button > 0) return;
   if (!h.classList.contains('hdl')) { scrub(e); return; }
@@ -1367,7 +1370,7 @@ function dragHandle(e) {
   };
   const up = () => {
     h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
-    tl.classList.remove('dragging'); dragged = true; setTimeout(() => dragged = false);   // its click is no seek
+    tl.classList.remove('dragging'); dragged = true;   // its click is no seek
     clampSave(c, was);
     vid.currentTime = c[which] - c.preview_start;
   };
@@ -1387,7 +1390,7 @@ function scrub(e) {
   const up = () => {
     removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
     if (!on) return;
-    tl.classList.remove('dragging'); dragged = true; setTimeout(() => dragged = false);
+    tl.classList.remove('dragging'); dragged = true;
     if (played && vid === v) { if (playing) playHere(); else v.play().catch(() => {}); }
   };
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
@@ -1564,7 +1567,7 @@ function dragEdge(e, h, c) {
   };
   const up = () => {
     h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
-    h.classList.remove('on'); tl.classList.remove('dragging'); dragged = true; setTimeout(() => dragged = false);
+    h.classList.remove('on'); tl.classList.remove('dragging'); dragged = true;
     if (c.parts[k][end] === was[k][end]) return;       // only clicked: picked
     follow();
     const [x, y] = gapsIn(c)[g];

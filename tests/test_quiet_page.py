@@ -353,6 +353,20 @@ def test_drag_the_playhead(page: Page, slow_review):
     assert file(review) == was                                            # none of it is a change
 
 
+def test_a_click_right_after_a_drag(page: Page, slow_review):
+    """It was taken for the end of the drag when the PC was busy: the page's timers ran after it."""
+    review = slow_review
+    taken_out(page, review)
+    page.evaluate("() => { const soon = setTimeout; window.setTimeout = (f, ms = 0, ...a) => soon(f, ms + 1000, ...a); }")
+    px, mid = scale(page), page.locator("#tl").bounding_box()["y"] + 17
+    picked = page.locator("#tl .quiet .gap.on")
+    for handle, by, t in (("#head", 2, 17), ("#tl .hin", 1, 22), ("#tl .hdl.edge >> nth=0", -1, 27)):
+        drag(page, page.locator(handle), by * px)
+        page.mouse.click(x_of(page, t), mid)
+        expect(picked).to_have_count(1)
+        assert abs(playhead(page) - t) < 0.1, handle
+
+
 def test_split_by_hand_too(page: Page, slow_review):
     """The parts are cards of their own, before or after: each with its own quiet parts, and nothing quiet comes back."""
     review = slow_review
