@@ -159,6 +159,9 @@ Windows paths and Edge above and below:
 - A rendered cut (`work/cuts/`) can be the only copy of a clip that's gone, and is found by its name:
   raising `RENDER_VERSION` or changing what `build.cut_file` hashes loses it, unless `plan_short` also
   looks for the old name (see `before_v012`, and `last_build` for corrected weapons).
+- Building with the graphics card (bf6/encode.py, `build_on_card`, off at first): its cuts have a name of their own (`cut_file(card=True)`),
+  so look a rendered cut up with `build.cut_to_use`, and encode a short's picture through `build.encoded` (it knows when the processor
+  must do it). Quality is matched to x264's `crf` by `encode.EXTRA`, measured: measure again after a change to `card_args`.
 - A quick draft (`build.draft_short`) must never be taken for the built short: it writes in `work/drafts/` only, its jobs are in
   `JOBS.drafts`, not `builds`, and its style has `output.draft_of`, which makes `cut_file` keep its cuts there. A setting that is a fixed number
   of pixels in any size of video goes through `build.pixels`, or a draft shows it too big (tests/test_draft.py).

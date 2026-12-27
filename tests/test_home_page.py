@@ -221,6 +221,35 @@ def test_kills_found_after_the_others_were_named_are_suggested_again(page: Page,
     expect(dialog).to_be_visible()
 
 
+def test_the_tick_to_build_with_the_graphics_card(page: Page, make_home):
+    home = make_home()
+    answers, asked, saved = [(409, {"error": "No graphics card here makes video faster than the processor."}), (200, {"on": True, "name": "NVIDIA"})], [], {}
+
+    def status(route):
+        got = json.loads(route.fetch().text())
+        got["config"]["card"].update(saved)
+        route.fulfill(json=got)
+
+    def answer(route):
+        asked.append(route.request.post_data_json)
+        code, got = answers.pop(0)
+        saved.update(got if code == 200 else {})
+        route.fulfill(status=code, json=got)
+    page.route("**/api/home*", status)
+    page.route("**/api/build-on-card", answer)
+    page.goto(home.url)
+    box, says = page.get_by_label("Build shorts with the graphics card"), page.locator("#card-s")
+    expect(says).to_contain_text("While the game runs, the processor builds.")
+    expect(box).not_to_be_checked()
+    box.click()
+    expect(says).to_have_text("No graphics card here makes video faster than the processor.")
+    expect(box).not_to_be_checked()
+    box.click()
+    expect(says).to_contain_text("Uses the NVIDIA card.")
+    expect(box).to_be_checked()
+    assert asked == [{"on": True}] * 2
+
+
 def test_every_kill_of_a_weapon(page: Page, make_home):
     home = make_home()
     page.goto(home.url)

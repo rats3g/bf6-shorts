@@ -44,6 +44,7 @@ from . import auto as AU
 from . import backup as BK
 from . import build as B
 from . import disk as D
+from . import encode as E
 from . import export as EX
 from . import kill_review as KR
 from . import kills as K
@@ -453,12 +454,13 @@ def config_problem() -> str:
 def config_status() -> dict:
     """What the page shows of config.yaml. "setup": the name (and perhaps the folders) must be given first."""
     problem = config_problem()
-    out = {"problem": problem, "path": str(CONFIG), "setup": False, "name": "", "folders": []}
+    out = {"problem": problem, "path": str(CONFIG), "setup": False, "name": "", "folders": [], "card": {"on": False, "name": ""}}
     try:
         cfg = load_config()
     except Exception:        # the problem says what's wrong with it
         return out
-    return {**out, "setup": not SE.is_set(cfg), "name": cfg["player_name"].strip(), "folders": [str(s) for s in cfg["clip_sources"]]}
+    return {**out, "setup": not SE.is_set(cfg), "name": cfg["player_name"].strip(), "folders": [str(s) for s in cfg["clip_sources"]],
+            "card": {"on": cfg["build_on_card"] is True, "name": E.known()}}
 
 
 def stop_finding():
@@ -1293,6 +1295,8 @@ class Handler(Replies):
                 return self._json(found_names())
             if path == "/api/settings/save":
                 return self._json(save_settings(data))
+            if path == "/api/build-on-card":
+                return self._json(SE.build_on_card(data.get("on")))
             if path == "/api/new":
                 return self._json(new_short(data))
             if path == "/api/check-update":

@@ -137,7 +137,8 @@ The console window prints the same lines, so you can also follow it there.
   *Edit* and *New* beside the recipe and the style open them on the recipes and styles
   page; *Back to New short* returns with what you saved picked.
 - **Recipes and styles**: a page to change them or make new ones with a form (see
-  [Recipes](#recipes) and [Styles](#styles)).
+  [Recipes](#recipes) and [Styles](#styles)). *Build shorts with the graphics card* is a tick here too, see
+  [Building with the graphics card](#building-with-the-graphics-card).
 - A recipe, style or short with a mistake in its file (after editing it by hand) is left out of the
   lists and named, with what's wrong and on which line.
 - **Stats** (top of the page): kills by weapon, multi-kills, sessions over time, kills per
@@ -345,7 +346,8 @@ The home page sets `clip_sources` and `player_name` (next section); the rest is 
 Optional settings: `moment_gap` (8 s, the BF6 multi-kill window), `pad_before` (3 s), `pad_after` (2 s),
 `preview_margin` (10 s), `sample_fps` (3), `low_confidence` (0.7), `hwaccel` (auto), `hud_sway` (auto),
 `auto_analyze` (true), `game_process` (bf6.exe) and `notify` (true; all three: see [While you play](#while-you-play)),
-`update_check` (true; Windows release only, see [Updating](#updating)).
+`update_check` (true; Windows release only, see [Updating](#updating)), `build_on_card` (false; see
+[Building with the graphics card](#building-with-the-graphics-card)).
 
 `hud_sway`: some players' HUD sways with their movement, so kill-feed lines wobble by a few
 pixels. Detection measures that for each clip and follows lines differently when they sway.
@@ -891,6 +893,19 @@ encoding adds peaks of its own). Gain and limiter are adjusted until the encoded
 within 0.3 LU of the target with true peaks at or below −1 dBTP, YouTube's recommended
 maximum. Very dynamic game audio can end slightly under −14 LUFS to keep peaks there; the
 build says so.
+
+### Building with the graphics card
+
+The processor makes the video, unless you tick *Build shorts with the graphics card* under *Recipes and styles* on the
+home page (`build_on_card: true` in `config.yaml`). The tool then tries the encoder of your NVIDIA, Intel or AMD card, and
+says so when there is none that beats the processor. On a PC with an RTX 5070 Ti and a Ryzen 7 9800X3D, a 4K short of 35 s
+took 19 s instead of 87 s.
+
+- The picture is about as good (a style's `crf` counts for both), but the files are bigger: 5 to 25 % at 1080p, about half in 4K.
+  A style's `preset` is only for the processor.
+- The processor still does it while the game runs, for quick drafts, and when the card fails.
+- Cuts that were rendered before are used as they are, whichever made them. After you take the tick away, the
+  processor renders the card's cuts again at the next build.
 
 ## Disk use
 

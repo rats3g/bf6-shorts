@@ -59,6 +59,7 @@ DEFAULTS = {
     "auto_analyze": True,
     "game_process": "bf6.exe",
     "notify": True,
+    "build_on_card": False,
 }
 
 

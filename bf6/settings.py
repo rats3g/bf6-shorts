@@ -5,8 +5,9 @@ player's name (`clip_sources` and `player_name` in config.yaml).
   browse()      a folder's folders, for the page's folder picker
   find_names()  the names the newest clips show next to the kill feed's marker (names.suggest)
   save()        writes both into config.yaml; the rest of the file and its comments stay
+  build_on_card()  the home page's tick to build shorts with the graphics card (bf6/encode.py)
 
-The page's own form decides what is asked: nothing here changes config.yaml but save().
+The page's own form decides what is asked: nothing here changes config.yaml but the last two.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from pathlib import Path
 import cv2
 import yaml
 
+from . import encode as E
 from . import names as N
 from .inventory import being_written, in_source, probe_info
 from .serving import Refused
@@ -259,6 +261,19 @@ def save(name, folders) -> dict:
         atomic_write_text(CONFIG, new)
         log(f"Saved in {CONFIG.name}: player_name {name}, clip_sources {', '.join(folders)}")
     return {"name": name, "folders": folders, "renamed": before if before and before != name else ""}
+
+
+def build_on_card(on) -> dict:
+    """Switches building with the graphics card on, when this PC has one that is worth it, or off."""
+    if not isinstance(on, bool):
+        raise Refused("Send on: true or false")
+    if on and not E.find():
+        raise Refused("No graphics card here makes video faster than the processor. (The log says what was tried.)")
+    text = CONFIG.read_text(encoding="utf-8")
+    if on != (load_config()["build_on_card"] is True):
+        atomic_write_text(CONFIG, with_setting(text, "build_on_card", on))
+        log(f"Shorts are built with the {f'{E.known()} graphics card' if on else 'processor'} from now on")
+    return {"on": on, "name": E.known()}
 
 
 def with_setting(text: str, key: str, value) -> str:
