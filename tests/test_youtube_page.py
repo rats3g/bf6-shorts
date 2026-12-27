@@ -11,6 +11,8 @@ import sys
 import urllib.request
 from types import SimpleNamespace
 
+import cv2
+import numpy as np
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -128,7 +130,11 @@ def test_the_frame_picked_just_before_goes_along(page: Page, signed_in):
     expect(page.locator("#yt-list li")).to_contain_text("With your thumbnail.", timeout=15000)
     assert json.loads((signed_in.short / "thumbnail.json").read_text())["frame"]
     (v,) = signed_in.google.videos.values()
-    assert v["thumbnail"] == drawn() != before
+    # Compared as pictures: drawn twice, the browser's file can differ in a few bytes.
+    look = lambda jpeg: cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR).astype(int)  # noqa: E731
+    sent, now, was = look(v["thumbnail"]), look(drawn()), look(before)
+    same, other = abs(sent - now).mean(), abs(sent - was).mean()
+    assert same < 0.5 and other > 10 * max(same, 0.1), (same, other)
 
 
 def test_the_panel_goes_with_the_built_video(page: Page, signed_in):
