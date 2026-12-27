@@ -227,7 +227,7 @@ function makeForm(choices) {
     $(id).parentElement.innerHTML = `<label class="sw"><span></span><input type="checkbox" role="switch" id="${id}" data-file="${k}"></label><div class="sub"></div>`;
   }
   $('s-out').closest('.f').querySelector('.full').textContent = 'Intro, outro, music and a picture are files on your PC. Pick them there; here you can switch them off and on for this short.';
-  for (const id of ['s-pi', 's-tc', 's-kc']) $(id + '-f').insertAdjacentHTML('beforebegin', `<div class="sub" data-off="${id}">Off. The switch is at the top.</div>`);
+  for (const id of ['s-pi', 's-tc', 's-kc', 's-su']) $(id + '-f').insertAdjacentHTML('beforebegin', `<div class="sub" data-off="${id}">Off. The switch is at the top.</div>`);
   for (const el of $('l-form').querySelectorAll('input[type=number]')) el.inputMode = 'decimal';
 }
 function lookShown() {
@@ -249,7 +249,7 @@ function lookShown() {
     sub.textContent = !f ? 'None. It can be picked on the PC.' : f.works ? '' : "The PC can't find or read this file any more.";
   }
   const std = c => c && (!c.font || c.font === StyleForm.choices.fonts[0]);
-  $('l-font').hidden = !(d.title_cards.enabled && std(d.title_cards) || d.overlays.kill_counter.enabled && std(d.overlays.kill_counter)
+  $('l-font').hidden = !(d.title_cards.enabled && std(d.title_cards) || d.overlays.kill_counter.enabled && std(d.overlays.kill_counter) || d.subtitles.enabled && std(d.subtitles)
     || d.overlays.watermark && !d.overlays.watermark.picture && std(d.overlays.watermark));
   $('stage').classList.toggle('wide', size > 1);
   $('film').style.width = size > 1 ? `min(100%, calc(var(--film) * ${size}))` : `min(46vw, calc(var(--film) * ${size}))`;
@@ -318,7 +318,7 @@ lv.addEventListener('emptied', () => { hasPlayed = false; });
 function drawLook() {
   if (!L || $('v-look').hidden) return;
   const s = L.sample || {label: 'triple', kills: 3, weapons: 'M4A1', text: ''};
-  const cut = {in: s.from, out: s.to, kill_times: s.kill_times, label: s.label, kills: s.kills, weapons: s.weapons, text: s.text, offset: 0, continues: false};
+  const cut = {in: s.from, out: s.to, kill_times: s.kill_times, label: s.label, kills: s.kills, weapons: s.weapons, text: s.text, offset: 0, continues: false, sample: true};
   if (L.sample && hasPlayed) { drawStyled($('lc'), lv, L.data, Quiet.piece(cut, s.parts, lv.currentTime), lv.currentTime); return; }
   drawStyled($('lc'), still.naturalWidth ? still : plain, L.data, {...cut, in: 0, out: 4, kill_times: [0.05]}, 0.1);
 }

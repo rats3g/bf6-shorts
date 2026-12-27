@@ -107,6 +107,34 @@ const StyleForm = {
   </div>
 </fieldset>
 <fieldset>
+  <legend><label><input type="checkbox" id="s-su" data-k="subtitles.enabled"> Subtitles</label></legend>
+  <div class="f" id="s-su-f">
+    <div class="full sub">What is said on two tracks of the recording. YouTube's own texts cover about the bottom 380 pixels of a Short.</div>
+    <label for="s-sus">Text size</label>
+    <div><input type="number" id="s-sus" data-k="subtitles.size" min="8" max="400" step="2"></div>
+    <label for="s-sufont">Font</label>
+    <div><select id="s-sufont" data-k="subtitles.font" class="font"></select></div>
+    <div class="full suv">Voice 1</div>
+    <label for="s-su1t">Audio track</label>
+    <div><input type="text" id="s-su1t" data-k="subtitles.voice_1.track" placeholder="none" spellcheck="false" maxlength="80"><div class="sub">Its name in your recordings, such as Mic</div></div>
+    <label for="s-su1c">Color</label>
+    <div><input type="color" id="s-su1c" data-k="subtitles.voice_1.color"></div>
+    <label for="s-su1p">Position</label>
+    <div><select id="s-su1p" data-k="subtitles.voice_1.position" class="pos"></select></div>
+    <label for="s-su1x">Margin</label>
+    <div class="inl">x <input type="number" id="s-su1x" data-k="subtitles.voice_1.margin.x" min="0" step="4"> y <input type="number" id="s-su1y" data-k="subtitles.voice_1.margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
+    <div class="full suv">Voice 2</div>
+    <label for="s-su2t">Audio track</label>
+    <div><input type="text" id="s-su2t" data-k="subtitles.voice_2.track" placeholder="none" spellcheck="false" maxlength="80"><div class="sub">Its name in your recordings, such as Discord; empty for one voice only</div></div>
+    <label for="s-su2c">Color</label>
+    <div><input type="color" id="s-su2c" data-k="subtitles.voice_2.color"></div>
+    <label for="s-su2p">Position</label>
+    <div><select id="s-su2p" data-k="subtitles.voice_2.position" class="pos"></select></div>
+    <label for="s-su2x">Margin</label>
+    <div class="inl">x <input type="number" id="s-su2x" data-k="subtitles.voice_2.margin.x" min="0" step="4"> y <input type="number" id="s-su2y" data-k="subtitles.voice_2.margin.y" min="0" step="4"><span class="hint">pixels at 1080p</span></div>
+  </div>
+</fieldset>
+<fieldset>
   <legend><label><input type="checkbox" id="s-wm"> Watermark</label></legend>
   <div class="f" id="s-wm-f">
     <label for="s-wmt" class="wmt">Text</label>
@@ -216,6 +244,7 @@ const StyleForm = {
     show('.tct', d.title_cards.enabled);
     show('.tcown', !!texts);
     this.$('s-kc-f').hidden = !d.overlays.kill_counter.enabled;
+    this.$('s-su-f').hidden = !d.subtitles.enabled;
     this.$('s-wm-f').hidden = !this.$('s-wm').checked;
     const wm = d.overlays.watermark || {};
     show('.wmt', !wm.picture);
@@ -311,19 +340,67 @@ function blurred(g, W, H, px, place) {
 blurred.filters = 'filter' in CanvasRenderingContext2D.prototype;
 blurred.smaller = [];
 
+// Subtitles, as the build has them (bf6/speech.py `shown`, bf6/looks.py `wrap`, bf6/build.py `subtitle_filters`): which
+// lines show at a time, and their rows. In whole thousandths of the text's size, so that both break at the same word.
+const VOICES = ['voice_1', 'voice_2'];
+function subtitlesAt(lines, a, b, t) {
+  const out = [];
+  for (const v of VOICES) {
+    const mine = lines.filter(x => x.voice === v).sort((x, y) => x.start - y.start);
+    mine.forEach((x, i) => {
+      const from = Math.max(x.start, a), to = Math.min(x.end, b, i + 1 < mine.length ? mine[i + 1].start : Infinity);
+      if (to - from >= 0.15 && t >= from - 0.001 && t < to) out.push(x);
+    });
+  }
+  return out;
+}
+const WIDTHS = {};               // font -> character -> its width
+function wrapRows(text, wide, room) {
+  const words = text.split(/\s+/).filter(Boolean), size = words.map(w => [...w].reduce((n, c) => n + wide(c), 0)), space = wide(' ');
+  const rows = limit => {
+    const out = []; let length = 0;
+    words.forEach((w, i) => {
+      if (out.length && length + space + size[i] <= limit) { out[out.length - 1].push(w); length += space + size[i]; }
+      else { out.push([w]); length = size[i]; }
+    });
+    return out.map(r => r.join(' '));
+  };
+  const best = rows(room);
+  let lo = Math.max(0, ...size), hi = room;
+  while (lo < hi) {              // the narrowest that takes no more rows
+    const mid = Math.floor((lo + hi) / 2);
+    if (rows(mid).length <= best.length) hi = mid; else lo = mid + 1;
+  }
+  return hi <= room ? rows(hi) : best;
+}
+// How wide a character is in a font, in thousandths of its size (g: any canvas' context).
+function charWidths(g, font) {
+  const known = WIDTHS[font] = WIDTHS[font] || {};
+  return c => {
+    if (known[c] === undefined) {
+      const was = g.font;
+      g.font = font ? `1000px "T ${font}"` : `bold 1000px ${STYLE_FONT}`;
+      known[c] = Math.floor(g.measureText(c).width + 0.5);
+      g.font = was;
+    }
+    return known[c];
+  };
+}
+
 // Draws the video's current frame on the canvas as build.py would render it: framing_filters'
 // framing, punch_filters' zoom on a kill, then cut_filters' title card, kill counter and watermark, in output pixels.
 // cut: {in, out, kill_times, label, kills, weapons, offset: kills counted before this cut, continues:
 // the next part of a split cut, counted: whose counter stays on from the part before (shorts.without_quiet), text: the
-// cut's own, in place of the title card}, t: the time in the clip.
-// Returns what shows at that time: {title, counter, punch}, and of the title, wide: it runs off the picture,
+// cut's own, in place of the title card, subtitles: the clip's lines, sample: draw an example when the style has
+// subtitles on and there are no lines}, t: the time in the clip.
+// Returns what shows at that time: {title, counter, punch, subtitle}, and of the title, wide: it runs off the picture,
 // standIn: it isn't in the chosen font.
 // A font or picture that isn't loaded yet is left out, and drawStyled.again() called once it is.
 // In place of the video an image or a canvas will do (the phone page, until the video plays).
 const FEED_BOX = [0.72, 0.035, 0.995, 0.19];     // build.FEED_BOX
 const STYLE_FONT = '"Segoe UI", "DejaVu Sans", Arial, sans-serif';     // build.FONT_CANDIDATES, bold
 function drawStyled(canvas, video, d, cut, t) {
-  const shown = {title: false, counter: false, punch: false, wide: false, standIn: false};
+  const shown = {title: false, counter: false, punch: false, subtitle: false, wide: false, standIn: false};
   const vw = video.videoWidth || video.naturalWidth || (video.getContext ? video.width : 0), vh = video.videoHeight || video.naturalHeight || video.height;
   if (!vw || video.readyState < 2) return shown;    // jumping to another time: keep the picture
   const out = d.output, W = +out.width || 1080, H = +out.height || 1920, s = Math.min(W, H) / 1080;
@@ -383,6 +460,27 @@ function drawStyled(canvas, video, d, cut, t) {
   if (kc.enabled && (n || cut.counted) && rel > -0.05) {
     text('x' + (cut.offset + n), kc, 64, 48, {border: Math.max(2, Math.trunc(3 * s)), stroke: 'rgba(0,0,0,.8)'});
     shown.counter = true;
+  }
+  const su = d.subtitles, there = cut.subtitles || [];
+  if (su && su.enabled) {
+    const size = Math.max(1, Math.trunc((Math.trunc(+su.size) || 52) * s)), row = Math.round(size * 1.2), border = Math.max(2, Math.trunc(4 * s));
+    const example = () => VOICES.filter(v => String(su[v].track || '').trim()).map(v => ({voice: v, text: `What is said on ${String(su[v].track).trim()}`}));
+    for (const x of there.length || !cut.sample ? subtitlesAt(there, cut.in, cut.out, t) : example()) {
+      const look = su[x.voice], str = x.text.trim(), font = textFont(su, str), m = look.margin || {}, pos = look.position;
+      g.font = font ? `${size}px "T ${font}"` : `bold ${size}px ${STYLE_FONT}`;
+      if (!str) continue;
+      if (font && !document.fonts.check(g.font)) { document.fonts.load(g.font).then(f => f.length && drawStyled.again(), () => {}); continue; }
+      const mx = Math.trunc(Math.trunc(+m.x || 0) * s), my = Math.trunc(Math.trunc(+m.y || 0) * s);
+      const rows = wrapRows(str, charWidths(g, font), Math.trunc((W - 2 * mx) * 1000 / size)), high = row * rows.length;
+      const top = pos.startsWith('top') ? my : pos.startsWith('bottom') ? H - my - high : Math.floor((H - high) / 2);
+      g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.lineWidth = 2 * border; g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = look.color || '#ffffff';
+      rows.forEach((r, i) => {
+        const [left] = spot({...look, margin: {x: Math.trunc(+m.x || 0), y: 0}}, g.measureText(r).width, 0, 0), y = top + i * row + Math.round(size * 0.95);
+        g.strokeText(r, left, y); g.fillText(r, left, y);
+      });
+      shown.subtitle = true;
+    }
   }
   const a = !wm || wm.opacity === undefined || wm.opacity === '' ? 0.6 : Math.min(1, Math.max(0, +wm.opacity));
   if (wm && wm.picture) {       // in place of the text

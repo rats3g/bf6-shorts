@@ -15,7 +15,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 - Ask before pushing, tagging or releasing. Releases: the `release` skill.
 - The owner wants to be involved as little as possible: decide what has a sensible default,
   then report what you decided.
-- The owner's real data lives next to run.py: `config.yaml`, `kills.csv` (with hand
+- The owner's real data lives next to run.py: `config.yaml`, `voice-tracks.json`, `kills.csv` (with hand
   corrections, manual=true), `moments.csv`, `stars.txt`, `automations.json`, `clips.json`, `work/`, `shorts/`. Don't
   overwrite it to test something. Use a sandbox (below), or back up first
   (`work/backup-<date>/`) when the real data must change, e.g. re-running detection.
@@ -162,6 +162,11 @@ Windows paths and Edge above and below:
 - A quick draft (`build.draft_short`) must never be taken for the built short: it writes in `work/drafts/` only, its jobs are in
   `JOBS.drafts`, not `builds`, and its style has `output.draft_of`, which makes `cut_file` keep its cuts there. A setting that is a fixed number
   of pixels in any size of video goes through `build.pixels`, or a draft shows it too big (tests/test_draft.py).
+- Subtitles (`bf6/speech.py`): nothing of it ships. The model and its program are downloaded to `work/speech/` (or `BF6_SPEECH`) when someone enables them, and
+  run in a process of their own (`run.py hear`): the exe has to hold every module of Python's own that the downloaded package imports (listed in `hear`; after another
+  `VERSION`, compare, and run the built exe with it). Never download in a test: `dev/synthetic.py fake_speech` stands in. A cut's name has subtitles in it only when it shows lines.
+  The rows and places are worked out three times the same: `looks.wrap` / `speech.shown` / `build.subtitle_filters`, and in `web/style.js` for the preview
+  (`wrapRows`, `subtitlesAt`): change them together (tests/test_subtitles_page.py compares them). Fluffalufugas's January recording has wrong track names.
 - A split cut is several cut list rows with one moment id (the review page's *Split here*): never
   look a cut up by moment id alone, and count its kills once (`upload._cuts`). In `review.html`
   `edCut` tells the parts apart, which share a player.

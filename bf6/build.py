@@ -25,6 +25,7 @@ from pathlib import Path
 from . import audio as A
 from . import looks as L
 from . import shorts as R
+from . import speech as SP
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
@@ -322,6 +323,32 @@ def punch_filters(style: dict, seg: dict, W: int, H: int) -> list[str]:
     return [f"scale=w='{W}*{z}':h='{H}*{z}':eval=frame", f"crop={W}:{H}", "setsar=1"]
 
 
+SUBTITLE_ROW, SUBTITLE_BASE = 1.2, 0.95         # a row's height, and where in it the letters stand, in its text sizes
+
+
+def subtitle_filters(style: dict, seg: dict, W: int, H: int) -> list[str]:
+    """What is said in a cut, on the picture: a drawtext per row, so that each stands exactly where the preview has it
+    (web/style.js, subtitles), whatever letters are in it."""
+    if not seg.get("subtitles"):
+        return []
+    look, s, vf = L.subtitles(style), min(W, H) / 1080, []
+    size, out = max(1, int(int(look["size"]) * s)), style.get("output") or {}
+    row, border = int(size * SUBTITLE_ROW + 0.5), pixels(max(2, int(4 * out.get("draft_of", min(W, H)) / 1080)), out, W, H)
+    for x in seg["subtitles"]:
+        voice = {**look[x["voice"]], "font": look["font"]}
+        mx, my = margins(voice, 0, s)
+        font = L.font_for(voice, x["text"])
+        wide = L.advances(font_path().replace(r"\:", ":") if font == L.STANDARD else L.font_file(font))
+        rows = L.wrap(x["text"], wide, int((W - 2 * mx) * 1000 / size))
+        pos, high = voice["position"], row * len(rows)
+        top = my if pos.startswith("top") else H - my - high if pos.startswith("bottom") else (H - high) // 2
+        at = f"gte(t,{x['start'] - seg['in']:.3f})*lt(t,{x['end'] - seg['in']:.3f})"
+        for i, text in enumerate(rows):
+            vf.append(f"{drawn_in({**voice, 'font': font}, text)}:fontsize={size}:borderw={border}:bordercolor=black@0.85"
+                      f":x={pos_xy(pos, mx, 0)[0]}:y={top + i * row + int(size * SUBTITLE_BASE + 0.5)}:y_align=baseline:enable='{at}'")
+    return vf
+
+
 def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool,
                 tags: tuple[str, str] = ("", "")) -> str:
     """tags: color_tags of the recording, when the texts have colors."""
@@ -367,6 +394,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
                 vf.append(f"{drawn_in(kc, f'x{base + k + 1}')}:fontsize={size}"
                           f":borderw={border}:bordercolor=black@0.8:x={x}:y={y}"
                           f":enable='between(t,{max(0, t0):.2f},{t1:.2f})'")
+        vf += subtitle_filters(style, seg, W, H)
         wm = (style.get("overlays") or {}).get("watermark") or None
         if wm and wm.get("picture"):        # in place of the text
             f = picture_file(wm["picture"], int(int(wm.get("picture_size", L.PICTURE_SIZE)) * s), float(wm.get("opacity", 0.6)))
@@ -411,6 +439,10 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
         key["text"] = seg["text"]       # in place of the title card, also on a split cut's next part
     elif seg.get("continues") and overlays and (style.get("title_cards") or {}).get("enabled"):
         key["continues"] = True         # no title card
+    if seg.get("subtitles") and overlays:
+        look = L.subtitles(style)
+        key["subtitles"] = {**{k: look[k] for k in ("size", "font", *sorted({x["voice"] for x in seg["subtitles"]}))},
+                            "lines": [[x["voice"], round(x["start"] - seg["in"], 2), round(x["end"] - seg["in"], 2), x["text"]] for x in seg["subtitles"]]}
     top = DRAFT_CUTS if out.get("draft_of") else CUTS
     return top / f"{hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]}.mp4"
 
@@ -425,7 +457,7 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
         return dst
     dst.parent.mkdir(parents=True, exist_ok=True)
     dur = seg["out"] - seg["in"]
-    tags = color_tags(seg["src"]) if overlays and L.colored(style) else ("", "")
+    tags = color_tags(seg["src"]) if overlays and (L.colored(style) or seg.get("subtitles")) else ("", "")
     vf = cut_filters(style, seg, fps, W, H, overlays, tags)
     af = f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={float(audio.get('game_volume', 1.0))}"
     cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{seg['in']:.3f}", "-t", f"{dur:.3f}",
@@ -528,7 +560,7 @@ def join_all(files: list[Path], trans: list[tuple[str, float]], dst: Path, style
 
 
 # What a cut was rendered with that a correction on the kill page can change (cut_file covers them).
-AS_RENDERED = ("label", "weapons", "kill_times")
+AS_RENDERED = ("label", "weapons", "kill_times", "subtitles")
 
 
 def write_timeline(name: str, cuts: list[dict], starts: list[float], made_from: dict | None = None):
@@ -658,6 +690,7 @@ def plan_short(name: str, quiet: bool = False) -> dict:
     short_mode = counter.get("mode", "cut") in ("short", "reel")
     default_audio = load_config().get("audio_tracks")
     before = None
+    said = SP.load(name)["clips"] if L.subtitles(style)["enabled"] else {}
 
     segs, skipped, total_kills = [], [], 0
     left_out: set[int] = set()
@@ -695,10 +728,13 @@ def plan_short(name: str, quiet: bool = False) -> dict:
                "clip_gone": gone}
         if prev and prev["n"] == n and (prev.get("counted") or any(prev["in"] <= t <= prev["out"] for t in kt)):
             seg["counted"] = True           # quiet time left out: the counter stays, as in the whole cut
+        if lines := SP.shown((said.get(m["clip"]) or {}).get("lines") or [], a, b):
+            seg["subtitles"] = lines
         seg["file"] = cut_file(seg, style)
         if gone and not seg["file"].exists():       # what an older version rendered is all there is,
             seg["file"] = cut_file(seg, style, before_v012=True)
         if gone and not seg["file"].exists():       # or what was rendered before a kill was corrected
+            seg.pop("subtitles", None)
             seg.update({k: was[k] for k in AS_RENDERED if k in was})      # (kept so by the next build)
             seg["file"] = cut_file(seg, style)
         if gone and not seg["file"].exists():
@@ -837,6 +873,7 @@ def _steps(plan: dict) -> Progress:
 
 def build_short(name: str) -> Path:
     """Renders the short; returns the finished file."""
+    SP.fill(name, cpu=SP.busy_card())
     made_from = R.fingerprint(name)     # before reading them: a change from here on isn't in the video
     plan, trans = _planned(name)
     style, segs = plan["style"], plan["segs"]
@@ -869,6 +906,7 @@ def draft_short(name: str) -> Path:
     """A quick draft of the short: what build_short would make, small. It writes in work/drafts/ only (and the texts to
     draw, in work/cuts/text/), and never says that the short is built. A cut whose recording is gone comes from its
     rendered cut, as in the build. Returns the file."""
+    SP.fill(name, cpu=SP.busy_card())
     made_from = R.fingerprint(name)
     plan, trans = _planned(name)
     style = draft_style(plan["style"])

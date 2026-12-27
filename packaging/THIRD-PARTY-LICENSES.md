@@ -26,6 +26,13 @@ The corresponding FFmpeg source code is available from the links above.
 | Fonts for thumbnails and the texts on a short: Anton, Bangers, Bebas Neue, Montserrat, Open Sans, Oswald, Roboto | SIL Open Font License 1.1; license texts in `_internal/bf6/web/fonts/` | https://fontsource.org |
 | PyInstaller bootloader | GPL 2.0 with an exception that allows distribution with any program | https://pyinstaller.org |
 
+## Downloaded only when you enable subtitles, to `work/speech/`
+
+| Component | License | Source |
+|---|---|---|
+| transcribe.cpp 0.6.0 (`transcribe-cpp`, `transcribe-cpp-native`) | MIT; license text in its folder | https://github.com/handy-computer/transcribe.cpp |
+| Parakeet Ultra, a speech model by Moondream, further trained from NVIDIA's Parakeet; made smaller (8 bits) by handy-computer | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | https://huggingface.co/moondream/parakeet-ultra, as https://huggingface.co/handy-computer/parakeet-ultra-gguf |
+
 ## YouTube's logo
 
 `_internal/bf6/web/youtube-logo.png` is YouTube's own logo, made smaller, used under YouTube's

@@ -50,6 +50,7 @@ STYLE_DEFAULTS = {
                          "size": 64, "font": L.STANDARD, "color": L.WHITE},
         "watermark": None,
     },
+    "subtitles": L.SUBTITLES,
     "audio": {"game_volume": 1.0, "music": None, "music_volume": 0.8, "duck": 0.35, "loudnorm": True,
               "target_lufs": -14},
 }
@@ -111,6 +112,9 @@ COMMENTS = {
         "overlays.watermark": ([], "e.g. {text: rats3g, position: bottom-right, margin: 36, size: 32, opacity: 0.6}"),
         "overlays.watermark.picture": ([], "path to a PNG, JPG, WebP or BMP, shown in place of the text"),
         "overlays.watermark.picture_size": ([], "the picture's height"),
+        "subtitles": (["What is said, as text on the video; made on this PC once subtitles are enabled on a short's review page."], ""),
+        "subtitles.enabled": ([], "also in the shorts that automations make"),
+        "subtitles.voice_1": (["Two voices, each on an audio track of the recording (its name, '' = none), with its own color and place."], ""),
         "audio.music": ([], "path to a music track; game audio is lowered under it"),
         "audio.duck": ([], "game audio level while music plays (0-1)"),
         "audio.loudnorm": ([], "EBU R128 loudness normalization"),
@@ -143,13 +147,15 @@ def normalized(kind: str, data: dict) -> dict:
     ov = data["overlays"]
     if isinstance(ov.get("watermark"), dict):
         ov["watermark"] = merged(WATERMARK_DEFAULTS, ov["watermark"])
-    for d in (data["title_cards"], ov["kill_counter"], ov.get("watermark")):
+    su = data["subtitles"]
+    su["font"] = su.get("font") or L.STANDARD
+    for d in (data["title_cards"], ov["kill_counter"], ov.get("watermark"), *(su[v] for v in L.VOICES)):
         if not isinstance(d, dict):
             continue
         if not isinstance(d.get("margin"), dict):
             m = d.get("margin", 48)
             d["margin"] = {"x": m, "y": m}
-        for k in ("font", "color"):       # none, or a color written without quotes: a comment to YAML
+        for k in ("color",) if "track" in d else ("font", "color"):       # none, or a color written without quotes: a comment to YAML
             d[k] = d.get(k) or L.ADDED[k]
         d["color"] = str(d["color"]).lower()
     if ov["kill_counter"].get("mode") == "reel":
@@ -277,6 +283,10 @@ def _clip(v, what: str):
 
 def _look(d: dict, what: str):
     _choice(d, "font", f"{what} font", [L.STANDARD, *L.FONTS])
+    _color(d, what)
+
+
+def _color(d: dict, what: str):
     try:
         d["color"] = L.color(d)
     except SystemExit:
@@ -409,6 +419,16 @@ def check_style(s: dict) -> dict:
             _num(wm, "picture_size", "Watermark picture height", 8, 2000, integer=True)
             _look(wm, "Watermark")
             _num(wm, "opacity", "Watermark opacity", 0, 1)
+    su = s["subtitles"]
+    _flag(su, "enabled")
+    _num(su, "size", "Subtitle text size", 8, 400, integer=True)
+    _choice(su, "font", "Subtitle font", [L.STANDARD, *L.FONTS])
+    for i, v in enumerate(L.VOICES, 1):
+        what = f"Voice {i}"
+        su[v]["track"] = str(su[v].get("track") or "").strip()
+        _choice(su[v], "position", f"{what} position", POSITIONS)
+        _margin(su[v], what)
+        _color(su[v], what)
     au = s["audio"]
     _num(au, "game_volume", "Game volume", 0, 4)
     au["music"] = _clip(au.get("music"), "Music")

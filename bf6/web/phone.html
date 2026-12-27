@@ -159,10 +159,11 @@
   #l-form fieldset { border: 0; border-top: 1px solid var(--line); margin: 14px 0 0; padding: 12px 0 0; min-width: 0; }
   #l-form legend { float: left; width: 100%; font-weight: 600; padding: 0; margin-bottom: 8px; } #l-form legend ~ * { clear: both; }
   #l-form legend label { display: flex; align-items: center; gap: 10px; min-height: 32px; }
-  #l-form #s-pi, #l-form #s-tc, #l-form #s-kc { display: none; }        /* the switches on top */
+  #l-form #s-pi, #l-form #s-tc, #l-form #s-kc, #l-form #s-su { display: none; }        /* the switches on top */
   #l-form .f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; } #l-form .f > label { color: var(--muted); font-size: 14px; margin-top: 8px; }
   #l-form .inl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } #l-form .inl label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
   #l-form .hint { display: block; width: 100%; text-align: left; color: var(--muted); font-size: 14px; margin-top: 2px; }
+  #l-form .suv { font-weight: 600; margin-top: 14px; }
   #l-form .chg { color: var(--accent) !important; }
   .rst { min-height: 36px; min-width: 44px; padding: 0; margin-left: 4px; background: none; border: 0; color: var(--accent); font-size: 20px; }
   #l-form input:out-of-range { border-color: var(--bad); }
@@ -217,6 +218,7 @@
         <select id="l-style" aria-label="Style"></select>
         <label class="sw"><span>Title card</span><input type="checkbox" role="switch" data-for="s-tc"></label>
         <label class="sw"><span>Kill counter</span><input type="checkbox" role="switch" data-for="s-kc"></label>
+        <label class="sw"><span>Subtitles</span><input type="checkbox" role="switch" data-for="s-su"></label>
         <label class="sw"><span>Punch-in</span><input type="checkbox" role="switch" data-for="s-pi"></label>
       </div>
     </div>

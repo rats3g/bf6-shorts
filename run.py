@@ -233,6 +233,10 @@ def main(ask: bool = False):
         from bf6.update import current
         print(f"bf6-shorts {current()}")
         return
+    if args[:1] == ["hear"]:         # speech to text, started by the tool itself (bf6/speech.py)
+        from bf6.speech import hear
+        hear(args[1])
+        return
     home = ask and not args
     if FROZEN and args[:1] != ["update"] and not {"-h", "--help"} & set(args):
         from bf6.update import startup

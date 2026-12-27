@@ -8,6 +8,7 @@ deaths.csv
 moments.csv
 stars.txt
 automations.json
+voice-tracks.json
 work/
 shorts/
 # uploading to YouTube (bf6/youtube.py): which program this is to Google (also as Google's console names it), and your sign-in

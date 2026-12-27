@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 import yaml
 
 from . import deaths as DT
+from . import looks as L
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import with_streaks
@@ -246,6 +247,11 @@ def style_file(name: str) -> Path:
 # can be switched on again there: a file on the PC can't be picked from a phone (bf6/phone.py).
 def switched_off_file(name: str) -> Path:
     return short_dir(name) / "switched-off.json"
+
+
+# What is said, as text on the video: made and changed by bf6/speech.py.
+def subtitles_file(name: str) -> Path:
+    return short_dir(name) / "subtitles.json"
 
 
 def style_changes(name: str) -> dict:
@@ -912,11 +918,18 @@ def fingerprint(name: str) -> dict:
     """What those files hold now, {file: hash}, and "style": a hash of the settings the short builds
     with (None: they can't be read). A build keeps the one it was made from."""
     from .presets import build_settings
+    said = {}
     try:
-        style = build_settings(short_style(name, load_yaml(short_dir(name) / "recipe.yaml")))
+        settings = short_style(name, load_yaml(short_dir(name) / "recipe.yaml"))
+        style = build_settings(settings)
+        if L.subtitles(settings)["enabled"]:        # else it builds the same with other ones
+            lines = {cid: [[x["voice"], x["start"], x["end"], x["text"]] for x in c.get("lines") or []]
+                     for cid, c in (read_made(subtitles_file(name), {}) or {}).get("clips", {}).items()}
+            if any(lines.values()):
+                said = {subtitles_file(name).name: hashlib.sha1(json.dumps(lines, sort_keys=True).encode()).hexdigest()}
     except (Exception, SystemExit):
         style = None
-    return {**{p.name: hashlib.sha1(p.read_bytes()).hexdigest() for p in _inputs(name)},
+    return {**{p.name: hashlib.sha1(p.read_bytes()).hexdigest() for p in _inputs(name)}, **said,
             "style": style and hashlib.sha1(style.encode()).hexdigest()}
 
 

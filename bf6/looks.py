@@ -7,7 +7,9 @@ drawn in them, and the same reading of a picture.
 from __future__ import annotations
 
 import hashlib
+import math
 import re
+import struct
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,6 +27,24 @@ PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 PICTURE_SIZE = 120          # a picture's height in pixels at 1080p
 # Settings styles didn't have up to v0.12, with the values that look the same as without them.
 ADDED = {"font": STANDARD, "color": WHITE, "picture": None, "picture_size": PICTURE_SIZE}
+
+# Subtitles (bf6/speech.py): two voices, each with the track it's on, a color and a place of its own, so that two people
+# talking at once are two lines that don't jump. The bottom of a Short is under YouTube's own texts, about a fifth of it.
+VOICES = ("voice_1", "voice_2")
+SUBTITLES = {"enabled": False, "size": 52, "font": STANDARD,
+             "voice_1": {"track": "Mic", "color": "#ffd54a", "position": "bottom", "margin": {"x": 70, "y": 440}},
+             "voice_2": {"track": "Discord", "color": "#6ec1ff", "position": "bottom", "margin": {"x": 70, "y": 600}}}
+
+
+def subtitles(style: dict) -> dict:
+    """A style's subtitle settings, each there."""
+    own = style.get("subtitles") or {}
+    out = {**SUBTITLES, **{k: v for k, v in own.items() if v is not None}}
+    for v in VOICES:
+        out[v] = {**SUBTITLES[v], **{k: x for k, x in (own.get(v) or {}).items() if x is not None}}
+        m = out[v]["margin"]
+        out[v]["margin"] = {"x": m.get("x", 0), "y": m.get("y", 0)} if isinstance(m, dict) else {"x": m, "y": m}
+    return out
 
 
 def as_before(cfg):
@@ -51,6 +71,72 @@ def font_for(cfg: dict, text: str) -> str:
     if font != STANDARD and font not in FONTS:
         raise SystemExit(f"Unknown font {font!r} in the style; use one of {', '.join([STANDARD, *FONTS])}")
     return font if re.search(FONT_CHARS, text) else STANDARD
+
+
+@lru_cache(maxsize=16)
+def _advances(path: str, mtime: int) -> dict[int, int]:
+    """How wide a font's characters are, in thousandths of its size: {code point: width}. Of a TrueType or OpenType
+    file's own tables; {} for one that has them some other way."""
+    try:
+        data = Path(path).read_bytes()
+        at = struct.unpack(">I", data[12:16])[0] if data[:4] == b"ttcf" else 0       # a collection: its first font
+        tables = {data[i:i + 4]: struct.unpack(">I", data[i + 8:i + 12])[0]
+                  for i in range(at + 12, at + 12 + 16 * struct.unpack(">H", data[at + 4:at + 6])[0], 16)}
+        em, = struct.unpack(">H", data[tables[b"head"] + 18:][:2])
+        n, = struct.unpack(">H", data[tables[b"hhea"] + 34:][:2])
+        wide = [struct.unpack(">H", data[tables[b"hmtx"] + 4 * g:][:2])[0] for g in range(n)]
+        cmap, out = tables[b"cmap"], {}
+        for i in range(struct.unpack(">H", data[cmap + 2:cmap + 4])[0]):
+            sub = cmap + struct.unpack(">I", data[cmap + 4 + 8 * i + 4:][:4])[0]
+            if struct.unpack(">H", data[sub:sub + 2])[0] != 4:         # the format every font has for these characters
+                continue
+            segs = struct.unpack(">H", data[sub + 6:sub + 8])[0] // 2
+            part = lambda k, sign="H": struct.unpack(f">{segs}{sign}", data[sub + 14 + 2 * segs * k + (2 if k else 0):][:2 * segs])  # noqa: E731, B023
+            for j, (end, start, delta, ro) in enumerate(zip(part(0), part(1), part(2, "h"), part(3))):
+                for c in range(start, min(end, 0xFFFE) + 1):
+                    g = c
+                    if ro:
+                        where = sub + 16 + 6 * segs + 2 * j + ro + 2 * (c - start)
+                        g, = struct.unpack(">H", data[where:where + 2])
+                    if g or not ro:
+                        out[c] = math.floor(wide[min((g + delta) % 65536, n - 1)] * 1000 / em + 0.5)
+            return out
+    except (OSError, KeyError, IndexError, struct.error):
+        pass
+    return {}
+
+
+def advances(path) -> dict[int, int]:
+    return _advances(str(path), Path(path).stat().st_mtime_ns)
+
+
+def wrap(text: str, wide: dict[int, int], room: int) -> list[str]:
+    """The rows of a subtitle: as few as fit in `room` (thousandths of the text's size), and about as long as each other.
+    A word that doesn't fit is a row of its own. (web/style.js wrapRows is the same: whole numbers, so both pages and build
+    break a text at the same words.)"""
+    words = text.split()
+    size = [sum(wide.get(ord(c), 600) for c in w) for w in words]
+    space = wide.get(32, 250)
+
+    def rows(limit: int) -> list[str]:
+        out, length = [], 0
+        for w, n in zip(words, size):
+            if out and length + space + n <= limit:
+                out[-1].append(w)
+                length += space + n
+            else:
+                out.append([w])
+                length = n
+        return [" ".join(r) for r in out]
+    best = rows(room)
+    lo, hi = max(size, default=0), room
+    while lo < hi:                      # the narrowest that takes no more rows
+        mid = (lo + hi) // 2
+        if len(rows(mid)) <= len(best):
+            hi = mid
+        else:
+            lo = mid + 1
+    return rows(hi) if hi <= room else best
 
 
 def color(cfg: dict) -> str:

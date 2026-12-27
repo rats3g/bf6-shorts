@@ -74,6 +74,7 @@
   #pv .feed.pasted { left: auto; top: auto; }
   #pv .ov { position: absolute; color: #fff; line-height: 1; white-space: nowrap; font-family: "Segoe UI", sans-serif; }
   #pv .tc { background: rgba(0,0,0,.55); }
+  #pv .su { font-weight: 700; } .suv { font-weight: 600; margin-top: 6px; }
   #pv .kc { text-shadow: 0 0 2px #000, 0 0 2px #000; }
   .pvwrap .sub { max-width: 300px; text-align: center; }
 </style>
@@ -365,6 +366,9 @@ function preview(d) {
     html += `<div class="ov tc" style="${place(tc.position, tc.margin)};font-size:${px((+tc.size || 48) * s)};${look(tc, text)};box-shadow:0 0 0 ${pad} rgba(0,0,0,.55)">${esc(text)}</div>`;
   }
   if (kc.enabled) html += `<div class="ov kc" style="${place(kc.position, kc.margin)};font-size:${px((+kc.size || 64) * s)};${look(kc, 'x3')}">x3</div>`;
+  const su = d.subtitles;
+  if (su.enabled) for (const v of VOICES.filter(v => String(su[v].track || '').trim()))
+    html += `<div class="ov kc su" style="${place(su[v].position, su[v].margin)};font-size:${px((+su.size || 52) * s)};${look({...su[v], font: su.font}, '')}">${esc(su[v].track)}: what is said</div>`;
   const pic = wm && wm.picture && pictureUrl(wm.picture);
   if (pic)
     html += `<img class="ov" alt="" src="${esc(pic)}" style="${place(wm.position, wm.margin)};height:${px((+wm.picture_size || 120) * s)};opacity:${+wm.opacity}">`;

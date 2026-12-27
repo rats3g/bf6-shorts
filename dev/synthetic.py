@@ -56,6 +56,50 @@ def make_clip(path: Path, seconds: float, labels: list[str | None], crf: int = 3
     os.utime(path, (time.time() - 3600,) * 2)      # a file changed just now counts as still being written
 
 
+def fake_speech(home: Path) -> Path:
+    """A stand-in for the speech model and its program (bf6/speech.py): for BF6_SPEECH, so that nothing is downloaded. It
+    "hears" the pitch of a track's tone, so what a line says tells which track was listened to: at 1 s and every 5 s from there."""
+    from bf6 import speech as SP
+    pkg = home / f"engine-{SP.VERSION}" / "transcribe_cpp"
+    pkg.mkdir(parents=True)
+    (home / SP.MODEL).write_text("no model", encoding="utf-8")
+    (pkg / "__init__.py").write_text('''import types
+import numpy as np
+
+
+class Model:
+    def __init__(self, path, backend="auto"):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+    def supports(self, what):
+        return what == "vocabulary"
+
+    def session(self, n_threads=0):
+        return Session()
+
+
+class Session(Model):
+    def __init__(self):
+        pass
+
+    def run(self, pcm, vocabulary=()):
+        x = pcm[:16000]
+        hz = int(np.abs(np.fft.rfft(x)).argmax() * 16000 / len(x) + 0.5)
+        words = []
+        for at in range(1, int(len(pcm) / 16000) - 1, 5):
+            for i, w in enumerate(["Tone", "of", str(hz), "hertz."]):
+                words.append(types.SimpleNamespace(t0_ms=at * 1000 + i * 300, t1_ms=at * 1000 + i * 300 + 250, text=w))
+        return types.SimpleNamespace(words=words, text=" ".join(w.text for w in words))
+''', encoding="utf-8")
+    return home
+
+
 def tool(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
     """Runs run.py with BF6_ROOT=root."""
     env = {**os.environ, "BF6_ROOT": str(root), "PYTHONIOENCODING": "utf-8"}

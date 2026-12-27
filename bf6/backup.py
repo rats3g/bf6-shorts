@@ -5,7 +5,7 @@ and otherwise the first analysis of a day (pipeline.run_all), unless nothing cha
 last one. Each is a folder
 work/backup-<date>-<time>/ holding, by their place in the tool's folder:
 
-  kills.csv, deaths.csv, clips.json, stars.txt, automations.json, config.yaml, recipes/ and styles/ (the yaml files), icons/
+  kills.csv, deaths.csv, clips.json, stars.txt, automations.json, voice-tracks.json, config.yaml, recipes/ and styles/ (the yaml files), icons/
   shorts/<name>/ (the small files of SHORT_FILES; never the video)
   backup.json    when and why it was made, and what's in it (INFO)
 
@@ -18,7 +18,7 @@ Going back (restore) first makes a backup of how things are now, so it can be ta
           keep theirs. moments.csv is rebuilt.
   icons   those of then are put back under their names of then; icons saved since stay. (Older
           backups hold none: icons/ stays as it is.)
-  files   config.yaml, stars.txt, automations.json, recipes, styles and shorts of then are put back.
+  files   config.yaml, stars.txt, automations.json, voice-tracks.json, recipes, styles and shorts of then are put back.
           Recipes, styles and shorts made since stay; so do built videos, and your stars and automations
           when the backup has none (it's from before there were any), and what each short's youtube.json says was
           uploaded: that has happened, whatever is gone back to.
@@ -39,7 +39,7 @@ from . import kills as K
 from . import weapons as W
 from .inventory import load_clips, save_clips
 from .moments import NOT_KILLS, run_moments
-from .util import (AUTOMATIONS_JSON, CLIPS_JSON, CONFIG, DEATHS_CSV, ICONS, KILLS_CSV, RECIPES, ROOT, SHORTS, STARS_TXT, STYLES, WORK,
+from .util import (AUTOMATIONS_JSON, CLIPS_JSON, CONFIG, DEATHS_CSV, ICONS, KILLS_CSV, RECIPES, ROOT, SHORTS, STARS_TXT, STYLES, VOICE_TRACKS_JSON, WORK,
                    atomic_write_bytes, delete_file, load_config, locked, log, read_csv, read_json, replace_file)
 
 KEEP = 10
@@ -48,7 +48,7 @@ NAME = re.compile(r"backup-\d{8}-\d{6}(-\d+)?")
 PART = re.compile(NAME.pattern + r"\.part")     # being made, or being deleted
 # What is by hand in a short's folder; a file that wasn't there then is removed on going back.
 SHORT_HAND = ("recipe.yaml", "cutlist.csv", "skipped.txt", "used.txt", "style.yaml", "thumbnail.json",
-              "upload.json", "posted.json", "switched-off.json")
+              "upload.json", "posted.json", "switched-off.json", "subtitles.json")
 # auto.json: which automation made the short (bf6/auto.py).
 SHORT_FILES = (*SHORT_HAND, "timeline.json", "auto.json", "youtube.json")
 # Put back only where there is none: they are about the built video and about what was uploaded (bf6/youtube.py).
@@ -64,7 +64,7 @@ class Unreadable(Exception):
 # ---------------------------------------------------------------- making one
 def _sources() -> dict[str, Path]:
     """What a backup holds: place in it -> file."""
-    files = [KILLS_CSV, DEATHS_CSV, CLIPS_JSON, STARS_TXT, AUTOMATIONS_JSON, CONFIG, *sorted(ICONS.glob("*.png"))]
+    files = [KILLS_CSV, DEATHS_CSV, CLIPS_JSON, STARS_TXT, AUTOMATIONS_JSON, VOICE_TRACKS_JSON, CONFIG, *sorted(ICONS.glob("*.png"))]
     for d in (RECIPES, STYLES):
         files += sorted(d.glob("*.y*ml"))
     if SHORTS.exists():
@@ -274,7 +274,7 @@ def restore(name: str) -> dict:
             if parts[2] in AS_IT_IS and (ROOT / rel).exists():
                 continue
             _put(rel, data)
-        elif rel in ("config.yaml", "stars.txt", "automations.json") or (parts[0] in ("recipes", "styles") and len(parts) == 2):
+        elif rel in ("config.yaml", "stars.txt", "automations.json", "voice-tracks.json") or (parts[0] in ("recipes", "styles") and len(parts) == 2):
             _put(rel, data)
     for s in shorts:
         for n in SHORT_HAND:

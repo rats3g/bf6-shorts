@@ -172,6 +172,26 @@
   .timeline .hdl:hover, .timeline .hdl.on { opacity: 1; box-shadow: 0 0 0 2px #fff6; }
   .timeline.dragging { cursor: ew-resize; }
   .timeline .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
+  .lanes { position: relative; margin: 6px 0; touch-action: none; } .lanes.off { opacity: .5; }       /* subtitles, a lane for each voice */
+  .lane { position: relative; height: 20px; margin-top: 3px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
+  .sblk { position: absolute; top: 0; bottom: 0; box-sizing: border-box; background: color-mix(in srgb, var(--c) 30%, var(--panel2)); border: 1px solid var(--c); border-radius: 4px; cursor: grab; }
+  .sblk.out { opacity: .4; } .sblk.on { background: color-mix(in srgb, var(--c) 55%, var(--panel2)); box-shadow: inset 0 0 0 1px #fff; }
+  .sblk span { display: block; margin: 0 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; line-height: 18px; pointer-events: none; }
+  .sblk i { position: absolute; top: 0; bottom: 0; width: min(7px, 30%); cursor: ew-resize; } .sblk i:first-child { left: -1px; } .sblk i:last-child { right: -1px; }
+  .lhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
+  .subs { font-size: 13px; }
+  .shd { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 6px; } .shd label { display: inline-flex; gap: 6px; align-items: center; } .shd[hidden] { display: none; }
+  .subs .grow { flex: 1; } .subs select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font: inherit; font-size: 13px; }
+  .subs .note { color: var(--muted); font-size: 12px; margin-bottom: 8px; } .subs .shd .note { margin: 0; } .subs .note.warn { color: var(--warn); } .subs a { color: var(--accent); }
+  .sbad { color: var(--bad); margin-bottom: 6px; }
+  .dot, .sv { background: var(--c); border: 1px solid #0008; border-radius: 50%; width: 14px; height: 14px; padding: 0; flex: none; box-sizing: border-box; } .sv { cursor: pointer; }
+  #slist { margin: 4px 0 10px; }
+  .srow { display: grid; grid-template-columns: 14px 1fr 24px; gap: 4px 8px; align-items: center; padding: 7px 8px; margin-bottom: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  .srow.now { border-color: #6b7482; } .srow.on { border-color: var(--accent); }
+  .srow .stl { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; color: var(--muted); }
+  .srow input { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; font: inherit; padding: 3px 6px; min-width: 0; }
+  .srow .stm { width: 64px; text-align: right; font-size: 12px; padding: 2px 6px; } .srow .stl .b { padding: 1px 6px; font-size: 12px; } .srow:not(.on) .stl .b { visibility: hidden; }
+  .srow .sx { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; } .srow .sx:hover { color: var(--bad); }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
   .controls .grp { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid var(--line); }
   .controls .grp:last-child { border-right: 0; }
@@ -311,6 +331,7 @@
   #f-style input[type=number] { width: 72px; }
   #f-style input[type=text] { width: 100%; }
   #f-style input[type=color] { width: 44px; height: 26px; padding: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; }
+  #f-style .suv { font-weight: 600; margin-top: 6px; }
   #f-style label.chg { color: var(--accent); }
   .rst { background: none; border: 0; color: var(--accent); font: inherit; font-size: 15px; line-height: 1; padding: 0 5px; cursor: pointer; }
   .rst:hover { color: var(--text); }
@@ -401,7 +422,9 @@
     <div class="cutwrap">
       <div>
         <div class="side"><button id="side-c" class="on" onclick="showSide('c')">Cuts</button>
-          <button id="side-s" onclick="showSide('s')" title="How this short looks and sounds">Style<span id="nst"></span></button></div>
+          <button id="side-s" onclick="showSide('s')" title="How this short looks and sounds">Style<span id="nst"></span></button>
+          <button id="side-u" onclick="showSide('u')" title="What is said, as text on the video">Subtitles</button></div>
+        <div id="subside" hidden><div class="subs" id="subs"></div></div>
         <div id="cutside"><div class="cuthead"><div class="cuttotal" id="cuttotal"></div>
         <button class="b small" id="playall" onclick="playAll()" hidden
                 title="Plays the cuts back to back in the short's style; transitions, music, intro and outro are only in the build and the quick draft">&#9654; Play all</button></div>
@@ -506,6 +529,7 @@
 <script src="/quiet.js"></script>
 <script src="/keys.js"></script>
 <script src="/youtube.js"></script>
+<script src="/subtitles.js"></script>
 <script>
 let S = null, sel = null, tab = 'c';
 Keys.list([
@@ -582,6 +606,7 @@ async function load() {
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
   if (picks) countPicks();
+  Subs.load().catch(() => {});
   if (seq === stSeq) fillStyle();   // not over an edit made meanwhile
 }
 // The short's data. While it can't be read (a mistake in a file edited by hand) the page says why and asks
@@ -1243,7 +1268,7 @@ function renderEditor() {
       if (c !== playing) { vid.pause(); delete vid.dataset.loop; }
       toIn(c);
     }
-    drawTimeline(); renderAudio(); drawStage(); return;
+    drawTimeline(); renderAudio(); Subs.render(); drawStage(); return;
   }
   ed.dataset.id = c.moment_id; edCut = c;
   const last = $('sv');       // keeps the last cut's picture until this one's first frame
@@ -1252,6 +1277,7 @@ function renderEditor() {
       <canvas id="sv" role="img" aria-label="The cut in the short's style" title="How the short's style shows this cut. Click to play or pause" onclick="vid.paused ? vid.play() : vid.pause()"></canvas></div>
     <div class="stnote">Right: in the short's style, roughly. Transitions, sound settings, intro and outro are only in the build and the quick draft.</div>
     <div class="timeline" id="tl"></div>
+    <div class="lanes" id="lanes" hidden></div>
     <div class="times tabnum"><span>In <b id="tin"></b></span><span>Out <b id="tout"></b></span><span>Length <b id="tlen"></b></span><span>Playhead <b id="thead"></b></span></div>
     <div class="controls">
       <div class="grp"><button class="b" onclick="setIn()">Set In<span class="kbd">I</span></button>
@@ -1270,6 +1296,7 @@ function renderEditor() {
   if (last) $('sv').replaceWith(last);
   vid = $('ev');
   sizeStage();
+  $('lanes').addEventListener('pointerdown', e => Subs.drag(e));
   for (const ev of ['loadeddata', 'seeked', 'play', 'pause']) vid.addEventListener(ev, drawStage);
   renderAudio();
   const v = vid;
@@ -1289,7 +1316,7 @@ function renderEditor() {
                       - cc.preview_start;   // a kill marker: 1 s before the kill
   });
   $('tl').addEventListener('pointerdown', dragHandle);
-  drawTimeline();
+  drawTimeline(); Subs.render();
 }
 // The cut in the short's style, beside the recording: every frame while it plays, else on a
 // seek or a change to the style, the cut or the order (the counter can count across cuts).
@@ -1313,7 +1340,7 @@ function drawStage() {
     drawStage.on = true; jumpQuiet();
     requestAnimationFrame(() => { drawStage.on = false; drawStage(); });
   }
-  const shown = drawStyled(cv, vid, own.data, Quiet.piece({...c, offset, continues}, partsIn(c), abs()), abs());
+  const shown = drawStyled(cv, vid, own.data, Quiet.piece({...c, offset, continues, subtitles: Subs.forCut(c), sample: side === 's'}, partsIn(c), abs()), abs());
   // What the picture beside it can't show, or could be missed: said while the text shows.
   if (shown.title || !c.text) $('twarn').textContent = !shown.title ? ''
     : /\p{Emoji_Presentation}|\uFE0F/u.test(c.text || '') ? "Emoji don't show in the built video."
@@ -1407,9 +1434,9 @@ function drawTimeline() {
     <div class="hdl hout" style="left:${pct(c, c.out)}" title="Drag to move the Out point"></div>`;
   sayTimes(c);
   $('ewarn').textContent = cutWarning(c);
-  drawHead();
+  drawHead(); Subs.render();
 }
-function drawHead() { const c = S.cutlist[sel], h = $('head'); if (!h || !vid) return; h.style.left = pct(c, abs()); $('thead').textContent = fmt(abs()); }
+function drawHead() { const c = S.cutlist[sel], h = $('head'); if (!h || !vid) return; h.style.left = pct(c, abs()); $('thead').textContent = fmt(abs()); Subs.follow(); }
 function clampSave(c, gaps = gapsIn(c)) {
   c.in = Math.max(c.preview_start, Math.min(c.in, c.out - 0.5));
   c.out = Math.min(c.preview_end, Math.max(c.out, c.in + 0.5));
@@ -1631,6 +1658,7 @@ async function savedForBuild() {      // it reads the cut list and style as save
   await flushStyle();
   if (stErr) { openStyle(); return false; }
   if (txTimer) saveText();
+  await Subs.flush();
   await saving;
   if (!S.cutlist.length) status('Accept some moments first');
   return S.cutlist.length > 0;
@@ -1685,6 +1713,7 @@ async function pollBuild() {
   clearTimeout(pollBuild.t);
   const was = building() && S.job.id, dr = drafting() && S.draft.job.id;
   await refreshBuild().catch(() => {});        // no answer: again until there is one
+  if ((was || dr) && !building() && !drafting()) Subs.load().catch(() => {});      // it makes the subtitles that are missing
   clearTimeout(pollBuild.t);
   if (busy() || Tube.busy()) pollBuild.t = setTimeout(pollBuild, busy() ? 700 : Tube.busy());
   if (dr && !drafting() && S.draft.job && S.draft.job.id === dr && S.draft.job.state === 'done') pickVideo('draft');
@@ -2136,11 +2165,12 @@ let stTimer = null, stSeq = 0, stBusy = Promise.resolve(), stErr = '';
 function renderSide() {
   $('cutside').hidden = side !== 'c'; $('styleside').hidden = side !== 's';
   $('side-c').classList.toggle('on', side === 'c'); $('side-s').classList.toggle('on', side === 's');
+  $('subside').hidden = side !== 'u'; $('side-u').classList.toggle('on', side === 'u');
 }
 function showSide(s) {
   side = s;
   const first = S.cutlist.findIndex(c => !c.missing);
-  if (s === 's' && first >= 0 && (sel === null || S.cutlist[sel].missing)) sel = first;   // a cut to preview it on
+  if (s !== 'c' && first >= 0 && (sel === null || S.cutlist[sel].missing)) sel = first;   // a cut to preview it on
   renderSide(); renderCut();
 }
 function openStyle() {
@@ -2164,7 +2194,7 @@ function fillStyle() {
 function styleShown() {      // everything that follows the settings
   StyleForm.refresh(own.data, hasTexts());
   StyleForm.mark(own.paths, resetSettings);
-  renderStyleHead(); sizeStage(); drawStage();
+  renderStyleHead(); sizeStage(); Subs.render(); drawStage();
 }
 function renderStyleHead() {
   if (!own) return;
@@ -2195,6 +2225,9 @@ function styleEdited(e) {
   else if (id.startsWith('s-kc') && d.overlays.kill_counter.enabled && !shown.counter || id.startsWith('s-pi') && d.punch_in.enabled && !shown.punch) {
     const ks = c.kill_times.filter(t => t >= c.in && t < c.out);
     if (ks.length) at(ks[ks.length - 1] + 0.05);
+  } else if (id.startsWith('s-su') && d.subtitles.enabled && !shown.subtitle) {
+    const x = Subs.forCut(c).find(x => showsIn(c, x.start) && (!/s-su[12]/.test(id) || x.voice === 'voice_' + id[4]));
+    if (x) at(x.start + 0.05);
   }
 }
 function queueStyle() { stSeq++; clearTimeout(stTimer); stTimer = setTimeout(saveStyle, 400); }
@@ -2216,6 +2249,7 @@ function saveStyle() {      // one at a time, in order
     if (r.ok) {
       S.own_style = res.own_style; S.default_transition = res.default_transition; S.transition_duration = res.transition_duration;
       renderCut();                  // the cuts' default transition and the length
+      Subs.styleSaved();
       if (S.built || S.draft.made) refreshBuild();
     }
     renderStyleHead();
@@ -2223,6 +2257,7 @@ function saveStyle() {      // one at a time, in order
 }
 window.addEventListener('pagehide', () => {
   if (deleted) return;
+  Subs.leave();
   if (stTimer) leaveWith('api/style_changes', {seen: S.changes, changes: own.changes});
   flushStyle();
 });

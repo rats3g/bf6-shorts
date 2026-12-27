@@ -729,6 +729,35 @@ Only the changed settings are written, to the short's `style.yaml`; the style it
 shorts stay as they are. The rest keeps following the style, and picking another style keeps the
 changes on top of it.
 
+### Subtitles
+
+What you and your friends say, as text on the video: your microphone in one color, the voice chat in another. It's made on
+your PC, and no sound or text leaves it. It needs a recording with your voice or the voice chat on an audio track of its
+own (OBS can do that; see [Audio tracks](#audio-tracks)).
+
+1. In the **Subtitles** tab over the cut list, press **Enable subtitles**, once. That downloads the speech model
+   [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by Moondream (CC BY 4.0) and
+   [the program](https://github.com/handy-computer/transcribe.cpp) that runs it, 724 MB together, to `work/speech/`. *Disk use*
+   can delete them again; the subtitles you have stay.
+2. **Make for this cut**, or for all of them. That takes a second or two per cut with a graphics card. Without one, or while
+   the game runs, the processor does it, more slowly. It knows 25 European languages, and expects the names of weapons.
+3. Correct what's wrong: names and shouting often are. The lines are in the list, and as blocks under the cut's timeline.
+   - Click a line to go to it, and change its text or its times (arrow up and down: 0.1 s). *Start here* and *End here* take
+     the time of the playhead, *Play* plays just that line.
+   - Drag a block to move it, or its ends to make it longer or shorter.
+   - The colored dot gives a line to the other voice, × removes it (*Undo* brings it back), *Add line* adds one of your own.
+
+**Font, colors, position…** goes to the style's *Subtitles*: text size, font, and for each of the two voices the track's name,
+color and place, live in the preview. Making subtitles switches them on for this short. Switched on in a style (*Recipes and
+styles*), they are also made for each new cut when a short is built, those of [automatic shorts](#automatic-shorts) too.
+
+- **Wrong track?** Some recorders give their tracks the wrong names, so that "Discord" is really the game. Then pick the right track
+  for the voice in the *Subtitles* tab (*Solo* under the timeline plays one track). All recordings with the same track names use it from then on.
+- What you correct stays, also after another build. Only *Make again* replaces it, and asks first. The lines belong to the
+  recording: trimming or splitting a cut doesn't move them.
+- Everyone in a voice chat is on one track, so they share a color. A song in the voice chat gives lines too.
+- What your friends say ends up as text in a public video: make sure they're fine with that.
+
 ### Sequels
 
 A recipe often matches many more moments than fit in one short. **Sequel**, on a built short's
@@ -892,7 +921,7 @@ python run.py disk --clean    # delete what nothing needs any more
 ```
 
 The *Disk use* page (from the home page's corner) shows the same and has the buttons.
-Most of `work/` is caches the tool makes again when they're needed: moment previews,
+The speech model for [subtitles](#subtitles) is there too, with a button to delete it. Most of `work/` is caches the tool makes again when they're needed: moment previews,
 rendered cuts, quick drafts, audio mixes, upload thumbnails and kill images. *Clean up* deletes the files
 of these that nothing uses now:
 
@@ -963,9 +992,10 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
 | `stars.txt` | The moments you starred, by id, one a line |
 | `automations.json` | Your [automations](#automatic-shorts), in the order they run; not there while you have only the examples |
+| `voice-tracks.json` | The tracks you picked for [subtitles](#subtitles), for each set of track names |
 | `icons/` | Named weapon icon templates (`<weapon>.png`, variants `<weapon> (2).png`) |
 | `work/` | Crops, snapshots, previews, cut cache (see [Disk use](#disk-use)), name templates, [backups](#backups) |
-| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from); `<name>-thumbnail.jpg` once you save the thumbnail; once exported, `<name>.xml`, `cuts/` and `export.json` (what was exported last) |
+| `shorts/<name>/` | A short: `recipe.yaml`, `cutlist.csv`, `skipped.txt`, `used.txt` (a sequel), `subtitles.json` (what is said, with your corrections), `thumbnail.json` and `upload.json` (your texts for YouTube), `posted.json` (once marked as posted), the built `<name>.mp4` and its `timeline.json` (where each cut starts in it, and what it was made from); `<name>-thumbnail.jpg` once you save the thumbnail; once exported, `<name>.xml`, `cuts/` and `export.json` (what was exported last) |
 
 `victim` is read by OCR on a best-effort basis and is often garbled on bright backgrounds.
 

@@ -53,6 +53,7 @@ GROUPS = {
     "mixes": ("Audio mixes", "a cut's picked audio tracks, for the review page", "made again when played"),
     "upload": ("Upload thumbnails", "thumbnail frames for upload help", "made again when shown"),
     "drafts": ("Quick drafts", "drafts of shorts and their cuts (review page)", "made again by Quick draft"),
+    "speech": ("Subtitles", "the speech model and its program, downloaded when you enabled subtitles", "downloaded again when you enable them again"),
     "build": ("Unfinished builds", "what a build left when it stopped", "not needed"),
     "kills": ("Kill images", "kill feed crops and snapshots (kill page)", "made again by re-detecting the clip"),
     "backups": ("Backups", "copies of your weapon names, icons, shorts and settings (work/backup-*)", "the last 10 are kept"),
@@ -143,6 +144,10 @@ def classify(p: Path, facts: Facts) -> tuple[str, str]:
         return "mixes", "unused" if partial else facts.moment_state(name.rsplit("_", 1)[0], needs_cut=True)
     if top == "upload" and (len(rel) == 2 or len(rel) == 3 and rel[1] == "strip"):      # upload.STRIPS
         return "upload", "used" if p.stem in facts.shorts and not partial else "unused"
+    if top == "speech":
+        return "speech", "kept"
+    if top == "speech-now":              # sound that was being listened to
+        return "build", "unused"
     if top in ("build", "drafts"):
         return top, "unused"
     if top in KILL_DIRS and len(rel) == 3:
@@ -237,12 +242,12 @@ def clean() -> dict:
             n += 1
         except OSError:
             failed += 1
-    for sub in ("build", "drafts", "cuts/text", *KILL_DIRS):       # folders left empty
+    for sub in ("build", "drafts", "speech-now", "cuts/text", *KILL_DIRS):       # folders left empty
         top = WORK / sub
         if not top.is_dir():
             continue
         for d in sorted((d for d in top.rglob("*") if d.is_dir()), key=lambda d: -len(d.parts)) + \
-                ([top] if sub in ("build", "drafts") else []):
+                ([top] if sub in ("build", "drafts", "speech-now") else []):
             try:
                 d.rmdir()
             except OSError:

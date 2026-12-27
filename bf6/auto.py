@@ -526,6 +526,12 @@ def _files(name: str) -> dict[str, str]:
     return {n: hashlib.sha1((d / n).read_bytes()).hexdigest() for n in SHORT_HAND if (d / n).is_file()}
 
 
+def as_made(name: str):
+    """The tool itself changed a file of a short that was `untouched` (its subtitles are made just before a build)."""
+    if got := of_short(name):
+        atomic_write_json(R.short_dir(name) / SHORT_JSON, {**got, "files": _files(name)})
+
+
 def untouched(name: str) -> bool:
     """Is a short still as an automation made it: not changed, renamed, posted, exported or given a file, and no sequel to it?"""
     got = of_short(name)
