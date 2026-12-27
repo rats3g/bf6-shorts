@@ -432,7 +432,8 @@ are the 24 regression recordings (`tests/eval/expected.csv`: 46 multi-kills). Ti
   video; the timeline for DaVinci Resolve has a clip per part. Not done: a button for it on the phone, or for all the cuts of a
   short at once; other seconds than these.
   Since 2026-12-27 what is left out can be changed by hand (asked for by the owner): handles on every part, and a quiet part that
-  is clicked can be put back on its own (`Del`). Trimming the cut keeps both.
+  is clicked can be put back on its own (`Del`). Trimming the cut keeps both. *Play from here* (`H`, same day, also asked for) plays from the
+  playhead, which can be dragged, as the short will be. Not in it, as in *Play all*: transitions, music, intro and outro.
   ![Five kills in 25 seconds, and in 15](docs/ideas/leave-out-quiet-parts.jpg)
 
 ~~**P41. Recordings you're done with.**~~ Done 2026-12-24 (`bf6/recordings.py`, `bf6/recycle.py`): the *Disk use* page says what the

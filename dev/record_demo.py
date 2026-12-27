@@ -406,6 +406,43 @@ def quiet_edit(d: Demo):
     d.wait(1.5)
 
 
+def play_here(d: Demo):
+    """Dragging the playhead, and playing from there as the short will be, after changes to a cut"""
+    def drag(x: float, y: float, to: float, wait: float = 1):
+        d.page.mouse.move(x, y, steps=14)
+        d.wait(0.3)
+        d.page.mouse.down()
+        for i in range(1, 41):
+            d.page.mouse.move(x + (to - x) * i / 40, y)
+            d.wait(0.03)
+        d.wait(0.3)
+        d.page.mouse.up()
+        d.wait(wait)
+
+    def at(t: float) -> float:
+        return d.page.evaluate("t => { const r = $('tl').getBoundingClientRect(), c = S.cutlist[sel]; return r.left + (t - c.preview_start) / (c.preview_end - c.preview_start) * r.width; }", t)
+
+    def top() -> float:
+        return d.page.evaluate("$('tl').getBoundingClientRect().top")
+    open_cut_list(d)
+    d.click("#qbtn", 1)
+    d.caption("A cut with its quiet parts left out. Change where a part ends...", 0.5)
+    b = d.page.locator("#tl .hdl.edge").nth(4).bounding_box()
+    drag(b["x"] + 3, b["y"] + 17, b["x"] + 3 + at(22) - at(21))
+    d.caption("New: drag the playhead by its grip, to just before the change", 0.5)
+    drag(at(22), top() - 7, at(19.5))
+    d.caption("New: Play from here (H) plays it as the short will be, past the gap")
+    d.click("#herebtn", 6)
+    d.caption("Drag anywhere on the timeline: it plays on from where you let go")
+    drag(at(24.5), top() + 17, at(30), 2)
+    d.caption("...and on into the next cut")
+    d.page.wait_for_function("() => sel === 1")
+    d.wait(3)
+    d.caption("H again stops there")
+    d.page.keyboard.press("h")
+    d.wait(2)
+
+
 def quiet_parts(d: Demo):
     """A penta before and after its quiet parts are left out"""
     def play():
@@ -430,9 +467,9 @@ def quiet_parts(d: Demo):
 kill_undo.setup = unnamed_kills       # what the scene needs in its library
 automations.setup = play_sessions
 draft_and_cancel.setup = slides
-quiet_parts.setup = quiet_edit.setup = slow_multikill
+quiet_parts.setup = quiet_edit.setup = play_here.setup = slow_multikill
 SCENES = {"style-live": style_live, "style-flow": style_flow, "kill-undo": kill_undo, "automations": automations,
-          "draft-cancel": draft_and_cancel, "quiet-parts": quiet_parts, "quiet-edit": quiet_edit}
+          "draft-cancel": draft_and_cancel, "quiet-parts": quiet_parts, "quiet-edit": quiet_edit, "play-here": play_here}
 
 
 # ---------------------------------------------------------------- running

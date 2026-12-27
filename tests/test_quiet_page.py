@@ -256,6 +256,103 @@ def test_a_picked_part_is_let_go_with_its_cut(page: Page, slow_review):
     assert spans(review)[:5] == PARTS
 
 
+def x_of(page: Page, t: float) -> float:
+    """Where a second of the clip is on the timeline, in the window."""
+    return page.evaluate("t => { const r = $('tl').getBoundingClientRect(), c = S.cutlist[sel]; return r.left + (t - c.preview_start) / (c.preview_end - c.preview_start) * r.width; }", t)
+
+
+def watch_it(page: Page):
+    """Collects [cut, second] of what plays, at twice the speed."""
+    page.evaluate("""() => { window.seen = []; HTMLMediaElement.prototype.play = (f => function () { this.playbackRate = 2; return f.call(this); })(HTMLMediaElement.prototype.play);
+      (function f() { if (vid && !vid.paused && !vid.seeking) seen.push([sel, abs()]); requestAnimationFrame(f); })(); }""")
+
+
+def test_play_from_the_playhead(page: Page, slow_review):
+    """As the short will be: past what is left out, on into the next cut, and to the end."""
+    review = slow_review
+    taken_out(page, review)
+    page.evaluate("() => { S.cutlist[0].in = 7; S.cutlist[0].out = 16; clampSave(S.cutlist[0]); S.cutlist[1].out = 43; S.cutlist.splice(2); renderCut(); }")
+    watch_it(page)
+    here, playing = page.locator("#herebtn"), page.locator(".item.playing")
+    expect(here).to_have_text("▶ Play from hereH")
+    seek(page, 10.2)
+    page.keyboard.press("h")
+    expect(here).to_have_text("■ StopH")
+    page.wait_for_function("() => sel === 1 && !playing", timeout=20000)
+    seen = page.evaluate("seen")
+    first, second = [t for n, t in seen if n == 0], [t for n, t in seen if n == 1]
+    assert 10.1 < min(first) < 10.6 and max(first) > 15.7 and not [t for t in first if 11.25 < t < 13.4]
+    assert min(second) < 42.4 and abs(playhead(page) - 43) < 0.3
+    expect(here).to_have_text("▶ Play from hereH")
+    expect(playing).to_have_count(0)
+    page.keyboard.press("h")                                              # nothing after it
+    expect(page.locator("#status")).to_contain_text("The short ends here")
+
+    for t, want in ((12, 13.5), (3, 7)):                                  # in what is left out, and before the In: from what comes next
+        page.locator(".item").nth(0).click(position=BLANK)
+        page.wait_for_function("() => sel === 0 && vid.readyState >= 1")
+        seek(page, t)
+        page.evaluate("seen.length = 0")
+        here.click()
+        page.wait_for_function("() => seen.length > 3")
+        here.click()                                                      # and it stops where it is
+        page.wait_for_function("() => vid.paused && !playing")
+        assert want - 0.05 < page.evaluate("seen[0][1]") < want + 0.5
+        assert want < playhead(page) < want + 3
+    assert spans(review)[:2] == [("7.00", "11.00"), ("13.50", "16.00")]
+
+
+def test_play_from_the_other_part_of_a_split_cut(page: Page, slow_review):
+    review = slow_review
+    accept_all(review)
+    open_cut(page, review, 0)
+    seek(page, 12)
+    page.keyboard.press("x")
+    expect(page.locator(".item")).to_have_count(4)
+    page.locator(".item").nth(0).click(position=BLANK)
+    seek(page, 20)                                                        # in the second part, with the first selected
+    page.keyboard.press("h")
+    expect(page.locator(".item").nth(1)).to_have_class(re.compile(r"\bplaying\b"))
+    page.wait_for_function("() => abs() > 20.3")
+    page.keyboard.press("Escape")
+    assert page.evaluate("sel") == 1 and playhead(page) < 23
+
+
+def test_drag_the_playhead(page: Page, slow_review):
+    review = slow_review
+    taken_out(page, review)
+    was, box = file(review), page.locator("#tl").bounding_box()
+    top, mid = box["y"] - 8, box["y"] + 17
+
+    def pull(t: float, y: float, to: float, hold=lambda: None):
+        page.mouse.move(x_of(page, t), y)
+        page.mouse.down()
+        page.mouse.move((x_of(page, t) + x_of(page, to)) / 2, y, steps=4)
+        page.mouse.move(x_of(page, to), y, steps=4)
+        hold()
+        page.mouse.up()
+    seek(page, 9)
+    pull(9, top, 20, lambda: expect(page.locator("#thead")).to_have_text("0:20.0"))       # by its grip, above the timeline
+    assert abs(playhead(page) - 20) < 0.1
+    pull(17, mid, 22)                                                     # from a quiet part: moves it, and picks nothing
+    assert abs(playhead(page) - 22) < 0.1
+    expect(page.locator("#tl .quiet .gap.on")).to_have_count(0)
+    pull(22, top, 500)                                                    # not past the end
+    assert playhead(page) > 41
+    page.mouse.click(x_of(page, 17), mid)                                 # a click is still a click
+    expect(page.locator("#tl .quiet .gap.on")).to_have_count(1)
+    assert abs(playhead(page) - 17) < 0.1
+
+    page.keyboard.press("h")                                              # while it plays: on from where it is let go
+    page.wait_for_function("() => !vid.paused && abs() > 18.6")
+    pull(page.evaluate("abs()"), top, 29, lambda: page.wait_for_function("() => vid.paused"))
+    page.wait_for_function("() => !vid.paused && playing && abs() > 29.2")
+    page.keyboard.press("h")
+    page.wait_for_function("() => vid.paused && !playing")
+    assert 29 < playhead(page) < 31.9
+    assert file(review) == was                                            # none of it is a change
+
+
 def test_split_by_hand_too(page: Page, slow_review):
     """The parts are cards of their own, before or after: each with its own quiet parts, and nothing quiet comes back."""
     review = slow_review

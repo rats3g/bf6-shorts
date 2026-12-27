@@ -155,7 +155,7 @@
   .item.playing .n { color: var(--ok); }
   .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; position: sticky; top: calc(var(--head) + 12px); }
   .editor video { width: 100%; background: #000; border-radius: 6px; display: block; max-height: 60vh; }
-  .timeline { position: relative; height: 34px; margin: 12px 0 4px; background: var(--panel2); border-radius: 5px; cursor: pointer; }
+  .timeline { position: relative; height: 34px; margin: 16px 0 4px; background: var(--panel2); border-radius: 5px; cursor: pointer; user-select: none; touch-action: pan-y; }
   .timeline .range { position: absolute; top: 0; bottom: 0; background: rgba(79,140,255,.28); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
   .timeline .parts { position: absolute; inset: 0; pointer-events: none; }     /* a split cut's other parts */
   .timeline .part { position: absolute; top: 0; bottom: 0; background: rgba(79,140,255,.12); border: solid rgba(79,140,255,.5); border-width: 0 2px; }
@@ -177,9 +177,12 @@
   .timeline .hdl.edge.to { margin-left: -7px; }
   .timeline .hdl:hover, .timeline .hdl.on { opacity: 1; box-shadow: 0 0 0 2px #fff6; }
   .timeline.dragging { cursor: ew-resize; }
-  .timeline .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; pointer-events: none; }     /* it's where you just clicked: a second click is for what is under it */
+  .timeline .head { position: absolute; top: -3px; bottom: -3px; width: 2px; z-index: 3; background: #fff; pointer-events: none; }     /* it's where you just clicked: a second click is for what is under it */
+  .timeline .head::before { content: ''; position: absolute; left: -6px; top: -11px; width: 14px; height: 12px; background: #fff; pointer-events: auto;     /* its grip, above the timeline */
+                            clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%); cursor: ew-resize; touch-action: none; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
   .controls .grp { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid var(--line); }
+  #herebtn { min-width: 146px; text-align: left; }
   .controls .grp:last-of-type { border-right: 0; }      /* (what comes after the groups is a button: #gbtn) */
   .kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
   .times { display: flex; gap: 16px; color: var(--muted); font-size: 12px; margin-top: 4px; }
@@ -519,10 +522,10 @@ Keys.list([
     ['F', 'star, or take the star away'], ['Space or Enter', 'open it in the player']]},
   {title: 'Player', keys: [['A', 'accept, and on to the next'], ['S', 'skip, and on to the next'], ['F', 'star, or take the star away'], ['→ or N', 'next'], ['← or P', 'previous'],
     ['Space or Enter', 'play or pause'], ['Esc', 'close']]},
-  {title: 'Cut list', keys: [['I', 'set In at the playhead'], ['O', 'set Out at the playhead'], ['X', 'split here'], ['P', 'play the cut'],
+  {title: 'Cut list', keys: [['I', 'set In at the playhead'], ['O', 'set Out at the playhead'], ['X', 'split here'], ['H', 'play from the playhead on, as the short will be, or stop that'], ['P', 'play the cut'],
     ['Delete or Backspace', 'put the picked quiet part back (click one on the timeline to pick it)'],
     ['Space', 'play or pause; on a button you went to with Tab: press it'], ['← →', 'a frame back or on'], ['Shift+← →', 'a second back or on'],
-    ['Esc', 'stop Play all, and let go of a picked quiet part']]},
+    ['Esc', 'stop Play all or Play from here, and let go of a picked quiet part']]},
   {title: 'Every tab', keys: [['U or Ctrl+Z', 'undo the last accept, skip, removed or split cut, quiet part, or style reset, until the next change'],
     ['Esc', 'close the Export menu, or the questions before an upload']]},
   {title: 'In a field', keys: [['Enter or Esc', "done with the Weapon filter or a cut's text"], ['Enter', 'save the new name (Rename), or what the short picks (Change…)'],
@@ -1267,8 +1270,9 @@ function renderEditor() {
         <button class="b small" onclick="nudge('in',-0.5)">−0.5</button><button class="b small" onclick="nudge('in',0.5)">+0.5</button></div>
       <div class="grp"><button class="b" onclick="setOut()">Set Out<span class="kbd">O</span></button>
         <button class="b small" onclick="nudge('out',-0.5)">−0.5</button><button class="b small" onclick="nudge('out',0.5)">+0.5</button></div>
-      <div class="grp"><button class="b" onclick="playCut()">Play cut<span class="kbd">P</span></button>
-        <button class="b" onclick="resetCut()">Reset</button>
+      <div class="grp"><button class="b" id="herebtn" onclick="playHere()" title="Plays from the playhead on as the short will be: past what is left out, and on into the next cuts. Drag the playhead to where you want to start"></button>
+        <button class="b" onclick="playCut()" title="Plays this cut from its In to its Out">Play cut<span class="kbd">P</span></button></div>
+      <div class="grp"><button class="b" onclick="resetCut()">Reset</button>
         <button class="b" onclick="splitCut()" title="Make two cuts of this one at the playhead, so that what is between them can go">Split here<span class="kbd">X</span></button>
         <button class="b" id="qbtn" onclick="toggleQuiet()"></button></div>
       <button class="b" id="gbtn" onclick="putBack()" title="Play the quiet part picked on the timeline again. The others stay left out" hidden></button>
@@ -1281,6 +1285,8 @@ function renderEditor() {
   vid = $('ev');
   sizeStage();
   for (const ev of ['loadeddata', 'seeked', 'play', 'pause']) vid.addEventListener(ev, drawStage);
+  for (const ev of ['play', 'pause']) vid.addEventListener(ev, sayPlaying);
+  sayPlaying();
   renderAudio();
   const v = vid;
   v.addEventListener('loadedmetadata', () => { if (vid !== v) return; toIn(edCut); drawTimeline(); });
@@ -1293,7 +1299,7 @@ function renderEditor() {
     if (cc && multi(cc)) followVideo();
   });
   $('tl').addEventListener('click', e => {
-    if (e.target.classList.contains('hdl') || dragged) return;   // the end of a handle's drag
+    if (e.target.classList.contains('hdl') || e.target.id === 'head' || dragged) return;   // the end of a drag
     const cc = S.cutlist[sel], gap = e.target.closest('.quiet .gap');
     pickGap(gap ? gapsIn(cc)[+gap.dataset.g] : null);            // and to there, to see what it is
     vid.currentTime = (e.target.classList.contains('kill') ? Math.max(cc.preview_start, +e.target.dataset.t - 1) : tlTime(e))
@@ -1344,7 +1350,8 @@ function tlTime(e) {
 }
 function dragHandle(e) {
   const h = e.target, edge = h.classList.contains('edge');
-  if (!h.classList.contains('hdl') || e.button > 0) return;
+  if (e.button > 0) return;
+  if (!h.classList.contains('hdl')) { scrub(e); return; }
   e.preventDefault();
   const c = S.cutlist[sel], tl = $('tl'), was = asIs(c);
   if (edge) { dragEdge(e, h, c); return; }
@@ -1365,6 +1372,25 @@ function dragHandle(e) {
     vid.currentTime = c[which] - c.preview_start;
   };
   h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+}
+// The playhead follows the pointer: dragged by its grip, or from anywhere else on the timeline (a click there only
+// goes to it, see renderEditor). What played plays on from where it's let go.
+function scrub(e) {
+  const c = S.cutlist[sel], v = vid, tl = $('tl'), grip = e.target.id === 'head', off = grip ? tlTime(e) - abs() : 0;
+  let on = false, played = false;
+  const move = ev => {
+    if (vid !== v || !on && !grip && Math.abs(ev.clientX - e.clientX) < 4) return;
+    if (!on) { on = true; played = !v.paused; v.pause(); tl.setPointerCapture(e.pointerId); tl.classList.add('dragging'); }
+    v.currentTime = Math.max(c.preview_start, Math.min(c.preview_end, tlTime(ev) - off)) - c.preview_start;
+    drawHead();
+  };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    if (!on) return;
+    tl.classList.remove('dragging'); dragged = true; setTimeout(() => dragged = false);
+    if (played && vid === v) { if (playing) playHere(); else v.play().catch(() => {}); }
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }
 function placeRange(c) {   // the range, its handles and the times, without redrawing the timeline
   const tl = $('tl'), l = pct(c, c.in), w = `calc(${pct(c, c.out)} - ${l})`;
@@ -1438,7 +1464,7 @@ function drawTimeline() {
     <div class="quiet">${quietHtml(c)}</div>
     ${c.kill_times.map(k => `<div class="kill" style="left:${pct(c, k)}" data-t="${k}" title="kill at ${fmt(k)}: click to play from 1 s before"></div>`).join('')}
     <div class="edges">${edgesHtml(c)}</div>
-    <div class="head" id="head"></div>
+    <div class="head" id="head" title="Drag to move the playhead"></div>
     <div class="hdl hin" style="left:${pct(c, c.in)}" title="Drag to move the In point"></div>
     <div class="hdl hout" style="left:${pct(c, c.out)}" title="Drag to move the Out point"></div>`;
   sayTimes(c);
@@ -1546,7 +1572,7 @@ function dragEdge(e, h, c) {
   };
   h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
 }
-// A cut that plays from its In to its Out (Play cut, Play all, Solo) goes past what is left out of it. Space plays the recording.
+// A cut that plays from its In to its Out (Play cut, Play all, Play from here, Solo) goes past what is left out of it. Space plays the recording.
 function jumpQuiet() {
   const c = S.cutlist[sel];
   if (!vid || vid.paused || vid.seeking || !c || !c.parts || !(vid.dataset.loop || playing === c)) return;
@@ -1559,7 +1585,24 @@ function playCut() { stopAll(); solo = null; renderAudio(); const c = S.cutlist[
 // transitions only show in the build. Stop, Esc or picking a cut ends it.
 let playing = null;   // the cut playing (its object: the list can change meanwhile)
 function playAll() { if (playing) stopAll(); else playFrom(0); }
-function playFrom(i) {
+// Play all, but from the playhead: in the part of the cut it is on, else from what plays next after it. Paused on the way
+// (Space, or a handle that was dragged), it goes on from where the playhead is now.
+function playHere() {
+  if (!vid) return;
+  if (playing && !vid.paused) { stopAll(); return; }
+  const t = abs(), c = S.cutlist[sel], isOn = o => !o.missing && o.moment_id === c.moment_id && t >= o.in && t < o.out - 0.03;
+  const i = isOn(c) ? sel : S.cutlist.findIndex(isOn);       // on another part of a split cut: that one
+  if (i >= 0) playFrom(i, t);
+  else if (t < c.in) playFrom(sel);
+  else if (S.cutlist.slice(sel + 1).some(o => !o.missing)) playFrom(sel + 1);
+  else status('The short ends here: move the playhead back');
+}
+function sayPlaying() {
+  const b = $('herebtn');
+  if (b) b.innerHTML = (playing && !vid.paused ? '&#9632; Stop' : '&#9654; Play from here') + '<span class="kbd">H</span>';
+}
+// at: where in the first cut to start, else at its In.
+function playFrom(i, at = null) {
   while (i < S.cutlist.length && S.cutlist[i].missing) i++;
   if (i >= S.cutlist.length) { stopAll(); return; }
   const c = playing = S.cutlist[i];
@@ -1567,7 +1610,9 @@ function playFrom(i) {
   document.querySelector('.item.sel').scrollIntoView({block: 'nearest'});
   $('playall').innerHTML = '&#9632; Stop';
   delete vid.dataset.loop;
-  const v = vid, go = () => { if (playing !== c) return; toIn(c); v.play().catch(() => {}); watch(); };
+  if (at !== null) at = Quiet.jump(partsIn(c), at) ?? at;
+  const v = vid, start = () => { if (at === null) toIn(c); else if (Math.abs(abs() - at) > 0.02) v.currentTime = at - c.preview_start; };
+  const go = () => { if (playing !== c) return; start(); v.play().catch(() => {}); watch(); };
   if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, {once: true});
   function watch() {   // every frame: on to the next cut at this one's Out
     if (playing !== c || vid !== v) return;
@@ -1582,7 +1627,7 @@ function stopAll() {
   playing = null;
   if (vid) vid.pause();
   $('playall').innerHTML = '&#9654; Play all';
-  renderCut();
+  renderCut(); sayPlaying();
 }
 
 // ------------------------------------------------------------ audio tracks
@@ -2351,6 +2396,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'i' || e.key === 'I') setIn();
   else if (e.key === 'o' || e.key === 'O') setOut();
   else if (e.key === 'p' || e.key === 'P') playCut();
+  else if (e.key === 'h' || e.key === 'H') { if (!e.repeat) playHere(); }
   else if (e.key === 'x' || e.key === 'X') { if (!e.repeat) splitCut(); }
   else if (e.key === 'Delete' || e.key === 'Backspace') { if (gapOn && !e.repeat) { e.preventDefault(); putBack(); } }
   else if (e.key === ' ') { e.preventDefault(); vid.paused ? vid.play() : vid.pause(); }

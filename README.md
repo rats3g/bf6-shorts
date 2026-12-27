@@ -625,7 +625,7 @@ are, and so does the built video; the seconds are for the moments you accept fro
     1.5 seconds before the next one in the cut, where that saves half a second or more. The button
     says how much it saves; the same button puts it back. It stays one cut: one item in the list,
     with its length without those parts and how many are left out, that moves, goes and comes back as
-    a whole. The timeline shows them hatched, *Play cut* and *Play all* go past them, and the kill
+    a whole. The timeline shows them hatched, *Play cut*, *Play all* and *Play from here* go past them, and the kill
     counter stays on. Its transition is at its ends; between the parts are plain cuts.
     To change what is left out: drag the thin handles beside a hatched part, which move where the
     part before it ends and the one after it starts. Click a hatched part to pick it, and `Del` (or
@@ -644,7 +644,11 @@ are, and so does the built video; the seconds are for the moments you accept fro
     shows it as you type, and the page says so when it's too wide. Each part of a split cut can
     have its own; splitting a cut leaves its text on the first part. No emoji: the build can't
     draw them.
-  - Play cut (`P`). Space plays and pauses (on a button you went to with Tab it presses that
+  - **Play from here** (`H`) plays from the playhead on as the short will be: past what is left out,
+    and on into the next cuts, like *Play all*. Drag the playhead (by the grip on top, or from
+    anywhere on the timeline) to just before what you changed, and press `H`; `H` again stops there.
+    Dragged while something plays, it plays on from where you let go.
+  - Play cut (`P`) plays this cut alone, from its In. Space plays and pauses the recording as it is (on a button you went to with Tab it presses that
     button); ←/→ step one frame of the recording, Shift+←/→ step one second.
   - Per cut, you can override the transition into it or remove the cut. **Undo** (`U`, in the
     note that shows, until the next change) puts a removed cut back where it was, with its
