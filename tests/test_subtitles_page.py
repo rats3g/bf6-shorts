@@ -13,7 +13,7 @@ from playwright.sync_api import Page, expect
 
 from bf6 import looks as L
 from bf6 import speech as SP
-from conftest import serve_review, wait_until
+from conftest import answer, serve_review, wait_until
 from dev.synthetic import fake_speech, ffmpeg
 from test_review_page import accept_all, api
 
@@ -154,7 +154,6 @@ def test_a_track_with_the_wrong_name(page: Page, said):
     accept_all(said)
     open_subtitles(page, said)
     make(page)
-    page.once("dialog", lambda d: d.accept())
     page.locator("[data-track=voice_1]").select_option("2")
     wait_until(lambda: {x["text"] for x in lines(said) if x["voice"] == "voice_1"} == {"Tone of 440 hertz."}, what="the other track's lines")
     expect(page.locator("[data-track=voice_1]")).to_have_value("2")
@@ -166,11 +165,11 @@ def test_a_track_with_the_wrong_name(page: Page, said):
     page.get_by_role("button", name="The cut before").click()
     page.locator(".srow .stx").first.fill("mine")
     wait_until(lambda: any(x["text"] == "mine" for x in lines(said)), what="the text")
-    page.once("dialog", lambda d: d.dismiss())
     page.get_by_role("button", name="Make again").click()
+    answer(page, yes=False)
     assert any(x["text"] == "mine" for x in lines(said))
-    page.once("dialog", lambda d: d.accept())
     page.get_by_role("button", name="Make again").click()
+    answer(page)
     wait_until(lambda: not any(x["text"] == "mine" for x in lines(said)), what="new lines")
 
 

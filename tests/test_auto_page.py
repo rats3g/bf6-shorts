@@ -12,7 +12,7 @@ import urllib.request
 import pytest
 from playwright.sync_api import Page, expect
 
-from conftest import REPO, free_port, late, wait_until
+from conftest import REPO, answer, free_port, late, wait_until
 
 pytestmark = pytest.mark.browser
 LAST = "2026-12-15"         # the day of the last session
@@ -111,8 +111,8 @@ def test_making_naming_and_renaming_one(page: Page, tool):
     expect(page.locator("#stat")).to_contain_text("letters, digits")
     page.click("#brevert")
     expect(page.locator("#name")).to_have_value("Best marauder")
-    page.once("dialog", lambda d: d.accept())
     page.click("#bdel")
+    assert "Delete the automation “Best marauder”?" in answer(page)
     expect(page.locator("#list li")).to_have_count(0)
     assert tool.autos() == []
 
@@ -181,10 +181,8 @@ def test_the_order_they_run_in(page: Page, tool):
     page.uncheck("#noreuse")
     expect(first).to_have_text(["7"])
 
-    page.once("dialog", lambda d: d.dismiss())
-    with page.expect_event("dialog") as asked:                     # it can come after the click has returned
-        page.get_by_role("link", name="Rest").click()              # not saved yet: it asks, and stays
-    assert asked.value.message == "Leave without saving your changes?"
+    page.get_by_role("link", name="Rest").click()                  # not saved yet: it asks, and stays
+    assert answer(page, yes=False).startswith("Leave without saving?")
     expect(page.locator("#name")).to_have_value("Best")
 
 
@@ -234,17 +232,17 @@ def test_more_shorts_from_one_session(page: Page, tool):
 def test_run_on_all_sessions(page: Page, tool):
     write(tool.root, {"name": "Best", "recipe": "marauders"}, {"name": "Rest", "recipe": "marauders"})
     page.goto(tool("--no-analyze").url + "auto/#a1")
-    stat, asked = page.locator("#stat"), []
+    stat = page.locator("#stat")
     expect(page.locator(".s").first).to_be_visible()
     slide(page, "#shorts", 2)                                                   # not saved yet
-    page.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
     page.click("#brunall")
+    asked = answer(page, yes=False)
     expect(stat).to_have_text("Not saved yet")
-    assert "Make 12 shorts, " in asked[0] and "From 7 of the 8 sessions" in asked[0]
-    assert "Best comes first in the list" in asked[0] and "Your changes are saved first." in asked[0]
+    assert "Make 12 shorts and build them?" in asked and " of video in all." in asked and "From 7 of the 8 sessions" in asked
+    assert "Best comes first in the list" in asked and "Your changes are saved first." in asked
     assert tool.shorts() == [] and "shorts" not in tool.autos()[1]
-    page.once("dialog", lambda d: d.accept())
     page.click("#brunall")
+    answer(page)
     expect(stat).to_contain_text("Made 12 shorts. They are being built", timeout=20_000)
     assert len(tool.shorts()) == 12 and tool.autos()[1]["shorts"] == 2
     page.click("#brunall")

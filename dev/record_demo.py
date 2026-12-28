@@ -205,8 +205,9 @@ def style_flow(d: Demo):
     d.caption("...and Undo brings them back")
     d.click("#toast button", 1.8)
     d.caption("Save as a new style for other shorts")
-    d.page.once("dialog", lambda q: q.accept("my-look"))
-    d.click("#stsave", 2.2)
+    d.click("#stsave", 0.8)
+    d.page.locator("dialog.ask input").fill("my-look")
+    d.click("dialog.ask .accept", 2.2)
     d.caption("Build the short")
     d.click("#buildbtn", 3)
     with d.skip():

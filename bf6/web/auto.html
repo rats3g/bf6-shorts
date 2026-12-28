@@ -166,9 +166,19 @@ async function move(id, up) {
 
 // ------------------------------------------------------------ opening one
 const dirty = () => !!cur && state() !== snap;
-function route() {
+let asking = false;
+async function route() {
   if (location.hash === lastHash) return;
-  if (dirty() && !confirm('Leave without saving your changes?')) { history.replaceState(null, '', lastHash || location.pathname); return; }
+  if (dirty()) {
+    const to = location.hash;
+    history.replaceState(null, '', lastHash || location.pathname);
+    if (asking) return;
+    asking = true;
+    const go = await Ask.leave();
+    asking = false;
+    if (!go) return;
+    history.replaceState(null, '', to || location.pathname);
+  }
   const id = location.hash.slice(1), a = L.automations.find(a => a.id === id) || (id !== 'new' && L.automations[0]);
   if (a && a.id !== id) history.replaceState(null, '', '#' + a.id);
   lastHash = location.hash;
@@ -328,11 +338,11 @@ async function runAll() {      // every session it has made nothing of: what tha
   const names = n.unnamed ? `${many(n.unnamed, 'kill')} in these sessions ${n.unnamed === 1 ? 'has' : 'have'} no weapon name yet, so clips can be missed.` : '';
   if (!n.shorts) { say(`Nothing to make: ${n.sessions === 1 ? 'the session it has made nothing from yet doesn’t have enough' : `none of the ${n.sessions} sessions it has made nothing from yet has enough`}. ${names}`, 'warn'); return; }
   const length = n.seconds < 90 ? `${Math.round(n.seconds)} seconds` : `${Math.round(n.seconds / 60)} minutes`;
-  if (!confirm([`Make ${many(n.shorts, 'short')}, ${length} of video in all, and build ${n.shorts === 1 ? 'it' : 'them'}?`,
+  if (!await Ask.yes(`Make ${many(n.shorts, 'short')} and build ${n.shorts === 1 ? 'it' : 'them'}?`, [`${length[0].toUpperCase() + length.slice(1)} of video in all.`,
     `From ${n.of} of the ${many(n.sessions, 'session')} it has made nothing from yet.` + (n.shorts > 1 ? ' They are built one after the other, and that waits while you play.' : ''),
     names && names + ' You can name them first.',
     n.above.length && `${n.above.join(', ')} ${n.above.length === 1 ? 'comes' : 'come'} first in the list, and can’t have the clips this one takes. To keep that order, run ${n.above.length === 1 ? 'that one' : 'those'} on all sessions first.`,
-    unsaved && 'Your changes are saved first.'].filter(Boolean).join('\n\n'))) { say(unsaved ? 'Not saved yet' : '', 'warn'); return; }
+    unsaved && 'Your changes are saved first.'].filter(Boolean).join('\n\n'), {yes: 'Make and build'})) { say(unsaved ? 'Not saved yet' : '', 'warn'); return; }
   if (unsaved && !await save()) return;
   busy(true);
   say(`Making ${many(n.shorts, 'short')}…`);
@@ -345,7 +355,7 @@ async function runAll() {      // every session it has made nothing of: what tha
 }
 function revert() { open(L.automations.find(a => a.id === cur.id)); }
 async function del() {
-  if (!confirm(`Delete the automation “${L.automations.find(a => a.id === cur.id).name}”? The shorts it made stay.`)) return;
+  if (!await Ask.yes(`Delete the automation “${L.automations.find(a => a.id === cur.id).name}”?`, 'The shorts it made stay.', {yes: 'Delete', danger: true})) return;
   const {ok, res} = await postJSON('api/delete', {id: cur.id});
   if (!ok) { say(esc(res.error || 'Could not delete it'), 'bad'); return; }
   cur = null; L = res; lastHash = null;
@@ -354,7 +364,7 @@ async function del() {
 }
 
 window.addEventListener('hashchange', route);
-window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+Nav.unsaved = dirty;
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 's' && cur) { e.preventDefault(); if (!$('bsave').disabled) save(); }
 });

@@ -99,12 +99,7 @@
   .form a.ed:hover { color: var(--text); }
   .form .go { grid-column: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .modal video { max-width: 90vw; max-height: 85vh; border-radius: 8px; background: #000; }
-  .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
-  .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; max-width: 460px; }
-  .dialog h3 { margin: 0 0 8px; font-size: 17px; }
-  .dialog p { color: var(--muted); margin: 0 0 14px; }
-  .dialog p b { color: var(--text); font-weight: 600; }
-  .dialog .row { justify-content: flex-end; }
+  .modal .x .i { width: 26px; height: 26px; } .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
   #notesdlg .dialog { width: min(720px, 92vw); max-width: none; max-height: 86vh; display: flex; flex-direction: column; }
   #nt-list { outline: 0; overflow-y: auto; overflow-wrap: anywhere; margin: 4px -20px 14px 0; padding-right: 20px; }
   #nt-list section { padding: 14px 0; border-top: 1px solid var(--line); }
@@ -609,20 +604,20 @@ function renderUnreadable() {
 }
 async function showClip(el) {
   const {ok, res} = await postJSON('/api/open-clip', {clip: el.dataset.clip});
-  if (!ok) alert(res.error || 'Could not open the folder');
+  if (!ok) Ask.say(res.error || 'Could not open the folder');
 }
 async function analyseAnyway() {
   const {ok, res} = await postJSON('/api/analyse-anyway');
-  if (!ok) { alert(res.error || 'Could not continue'); return; }
+  if (!ok) { Ask.say(res.error || 'Could not continue'); return; }
   poll();
 }
 async function analyse(mode) {
   const n = H.counts.clips;
-  if (mode === 'redetect' && !confirm(`Find the kills in all ${plural(n, 'clip')} again? This takes about as long as the first analysis.\n\n`
-      + 'Weapon names you corrected are kept. A moment whose first kill moves gets a new id, so cut lists may show it as missing.')) return;
-  if (mode === 'weapons' && !confirm("Match every kill's weapon icon against your saved icons again? Weapon names you corrected are kept.")) return;
+  if (mode === 'redetect' && !await Ask.yes(`Find the kills in all ${plural(n, 'clip')} again?`, 'This takes about as long as the first analysis.\n\n'
+      + 'Weapon names you corrected are kept. A moment whose first kill moves gets a new id, so cut lists may show it as missing.', {yes: 'Find them again'})) return;
+  if (mode === 'weapons' && !await Ask.yes('Name the weapons again?', "Matches every kill's weapon icon against your saved icons. Weapon names you corrected are kept.", {yes: 'Name them again'})) return;
   const {ok, res} = await postJSON('/api/analyse', {mode});
-  if (!ok) { alert(res.error || 'Could not start'); return; }
+  if (!ok) { Ask.say(res.error || 'Could not start'); return; }
   $('logbox').open = $('logbox').open || mode !== 'new';
   poll();
 }
@@ -702,7 +697,7 @@ function renderBroken() {
 }
 async function showShort(el) {
   const {ok, res} = await postJSON('/api/open', {short: el.dataset.name});
-  if (!ok) alert(res.error || 'Could not open the folder');
+  if (!ok) Ask.say(res.error || 'Could not open the folder');
 }
 function openFromHash() {
   // #new&recipe=..&style=..: back from the recipe and style page, New short open with those picked.
@@ -843,7 +838,7 @@ async function buildShort(el, e) {
   if (e.detail > 1) return;      // a double-click must not take it out of the line again
   const name = shortOf(el).name;
   const {ok, res} = await postJSON(shortUrl(name) + (waiting(H.builds[name]) ? 'api/build-cancel' : 'api/build'));
-  if (!ok) { alert(res.error || 'Could not start the build'); return; }
+  if (!ok) { Ask.say(res.error || 'Could not start the build'); return; }
   poll();
 }
 // Stops the build that runs, or the short's draft. The tool answers once it has stopped, or that it's too late.
@@ -853,10 +848,10 @@ async function cancelBuild(el) {
   stopping.add(id); renderBuilds();
   const {ok, res} = await postJSON(shortUrl(name) + (build ? 'api/build-cancel' : 'api/draft-cancel'));
   stopping.delete(id);
-  if (!ok) alert(res.error || 'Could not cancel the build');
+  if (!ok) Ask.say(res.error || 'Could not cancel the build');
   else {
     const now = build ? res.job : res.draft.job;
-    if (now && now.id === id && now.state === 'done') alert(`Too late to cancel: it was just ${build ? 'built' : 'made'}`);
+    if (now && now.id === id && now.state === 'done') Ask.say(`Too late to cancel: it was just ${build ? 'built' : 'made'}`);
   }
   poll();
 }
@@ -865,7 +860,7 @@ async function openFolder(el) { await postJSON('/api/open', {short: shortOf(el).
 async function sequel(el) {
   el.disabled = true;
   const {ok, res} = await postJSON('/api/sequel', {short: shortOf(el).name});
-  if (!ok) { el.disabled = false; alert(res.error || 'Could not make a sequel'); return; }
+  if (!ok) { el.disabled = false; Ask.say(res.error || 'Could not make a sequel'); return; }
   location.href = res.url;
 }
 // Deleting: the short's folder goes to the Recycle Bin (shorts/.deleted/ when the tool runs
@@ -935,7 +930,7 @@ async function savePosted() {
 }
 async function takeBack(name) {
   const {ok, res} = await postJSON('/api/posted', {short: name, posted: false});
-  if (!ok) { alert(res.error || 'Could not take it back'); return; }
+  if (!ok) { Ask.say(res.error || 'Could not take it back'); return; }
   if (posting === name) closePosted();
   await loadLibrary();
   $('sstat').hidden = false;
@@ -1205,7 +1200,7 @@ function inlineHtml(s) {
 }
 async function update() {
   const tag = H.update.available;
-  if (!confirm(`Install bf6-shorts ${tag} now? Your clips, kills, shorts and settings are kept.\n\nThe tool restarts, and this page reloads when it's back.`)) return;
+  if (!await Ask.yes(`Install bf6-shorts ${tag} now?`, "Your clips, kills, shorts and settings are kept. The tool restarts, and this page reloads when it's back.", {yes: 'Install'})) return;
   const {ok, res} = await postJSON('/api/update');
   if (!ok) { $('ustat').className = 'bad'; $('ustat').textContent = res.error || 'Could not update'; return; }
   poll();

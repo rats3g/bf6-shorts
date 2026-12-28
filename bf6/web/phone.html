@@ -32,8 +32,9 @@
   /* Near the top: the keyboard takes the lower half. */
   dialog { width: calc(100% - 24px); max-width: 420px; margin: calc(12px + env(safe-area-inset-top)) auto auto; padding: 16px; color: var(--text); background: var(--panel); border: 1px solid #46505e; border-radius: 14px; }
   dialog::backdrop { background: rgba(0,0,0,.6); }
-  dialog h2 { margin: 0 0 8px; font-size: 16px; } dialog p { margin: 10px 0 0; } dialog .two > * { min-height: 48px; font-size: 16px; }
-  .yes { background: #1f4d34; border-color: #2c6b48; } .go { background: #1d3b6e; border-color: #2d5598; } .no { background: #4a2226; border-color: #6d3036; }
+  dialog h2, dialog h3 { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; } dialog p { margin: 10px 0 0; } dialog .two > * { min-height: 48px; font-size: 16px; }
+  .ask p { color: var(--muted); } .ask .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-top: 16px; }
+  .yes, .go, .ask .accept { background: #1f4d34; border-color: #2c6b48; } .no, .ask .danger { background: #4a2226; border-color: #6d3036; }
   main { padding: 12px max(12px, env(safe-area-inset-right)) 24px max(12px, env(safe-area-inset-left)); max-width: 640px; margin: 0 auto; }
   #v-pick { overflow-x: clip; margin: 0 -12px; padding: 0 12px; }      /* a card flying off makes the page no wider */
   body.tabbed main { padding-bottom: calc(var(--bar) + 20px); }

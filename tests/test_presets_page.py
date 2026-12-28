@@ -7,7 +7,7 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
-from conftest import double_click, late
+from conftest import answer, double_click, late
 
 pytestmark = pytest.mark.browser
 
@@ -114,21 +114,20 @@ def test_save_as_new_leaves_the_one_it_started_from(page: Page, presets):
     presets.open("#recipe=multi-kills")
     before = presets.file("recipe", "multi-kills")
     page.fill("#r-before", "5")
-    asked = []
-    page.once("dialog", lambda d: (asked.append((d.message, d.default_value)), d.accept("doubles")))
     page.locator("#bcopy").click()
+    expect(page.locator("dialog.ask input")).to_have_value("multi-kills-2")
+    assert "Save as a new recipe" in answer(page, typed="doubles")
     expect(page.locator("#estat")).to_have_text("Saved as doubles; multi-kills is unchanged")
     expect(page.locator("#etitle")).to_have_text("Recipe: doubles")
     expect(page).to_have_url(presets.url + "#recipe=doubles")
-    assert asked == [("A name for the new recipe (letters, digits, - and _):", "multi-kills-2")]
     assert presets.file("recipe", "multi-kills") == before
     assert presets.file("recipe", "doubles") == {**before, "padding": {**before["padding"], "before": 5}}
 
-    page.once("dialog", lambda d: d.accept("all"))          # taken
     page.locator("#bcopy").click()
+    answer(page, typed="all")                               # taken
     expect(page.locator("#estat")).to_have_text("There is already a recipe called 'all'")
-    page.once("dialog", lambda d: d.dismiss())
     page.locator("#bcopy").click()
+    answer(page, yes=False)
     expect(page.locator("#etitle")).to_have_text("Recipe: doubles")
 
 
@@ -156,15 +155,13 @@ def test_a_new_recipe_starts_from_another_and_keeps_the_name_typed(page: Page, p
 def test_leaving_with_unsaved_changes_asks_first(page: Page, presets):
     presets.open("#recipe=all")
     page.fill("#r-after", "4")
-    said = []
-    page.once("dialog", lambda d: (said.append(d.message), d.dismiss()))
     page.locator('#lrecipes a[data-name="multi-kills"]').click()
+    assert answer(page, yes=False).startswith("Leave without saving?")
     expect(page).to_have_url(presets.url + "#recipe=all")                # stayed, with the change
     expect(page.locator("#r-after")).to_have_value("4")
-    assert said == ["Leave without saving your changes?"]
 
-    page.once("dialog", lambda d: d.accept())
     page.locator('#lrecipes a[data-name="multi-kills"]').click()
+    answer(page)
     expect(page.locator("#etitle")).to_have_text("Recipe: multi-kills")
     page.locator("#lrecipes a").first.click()                            # nothing changed: no question
     expect(page.locator("#etitle")).to_have_text("Recipe: all")
@@ -173,11 +170,11 @@ def test_leaving_with_unsaved_changes_asks_first(page: Page, presets):
 
 def test_deleting_a_recipe_opens_the_first(page: Page, presets):
     presets.open("#recipe=marauders")
-    page.once("dialog", lambda d: d.dismiss())
     page.locator("#bdel").click()
+    answer(page, yes=False)
     assert (presets.root / "recipes" / "marauders.yaml").exists()
-    page.once("dialog", lambda d: d.accept())
     page.locator("#bdel").click()
+    assert "Delete the recipe “marauders”?" in answer(page)
     expect(page.locator("#etitle")).to_have_text("Recipe: all")
     expect(page.locator('#lrecipes a[data-name="marauders"]')).to_have_count(0)
     assert not (presets.root / "recipes" / "marauders.yaml").exists()

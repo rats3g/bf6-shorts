@@ -73,6 +73,26 @@ def pytest_runtest_teardown(item):
         page.unroute_all(behavior="ignoreErrors")
 
 
+def answer(page, yes: bool = True, typed: str | None = None) -> str:
+    """Answer the question that the page asks (Ask in web/common.js): the button that does it, or Cancel. What it asked."""
+    from playwright.sync_api import expect
+    asks = page.locator("dialog.ask")
+    expect(asks).to_be_visible()
+    said = asks.inner_text()
+    if typed is not None:
+        asks.get_by_role("textbox").fill(typed)
+    buttons = asks.get_by_role("button")
+    (buttons.last if yes else buttons.first).click()
+    expect(asks).to_have_count(0)
+    return said
+
+
+def from_menu(card, name: str):
+    """Press one of the lines in the "…" menu of a short on the home page."""
+    card.get_by_role("button", name="More for ").click()
+    card.get_by_role("menuitem", name=name, exact=True).click()
+
+
 def late(page, address: str):
     """Answers to `address` only after what the test types meanwhile. Returns a function that waits until the page has
     such an answer, and lets later ones through at once. (Not page.unroute: that breaks an answer still on its way.)"""

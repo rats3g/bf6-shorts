@@ -87,8 +87,8 @@ function render() {
   if (tab === 'cuts') renderCuts();
   if (tab === 'video') renderVideo();
 }
-$('back').onclick = () => {
-  if (tab === 'look' && shown !== NEW && !leaveLook()) return;
+$('back').onclick = async () => {
+  if (tab === 'look' && shown !== NEW && !await leaveLook()) return;
   if (history.state && history.state.deeper) history.back();
   else go(tab !== 'look' || !shown ? '#/' : shown === NEW ? '#/new' : `#/s/${encodeURIComponent(shown)}/video`);
 };
@@ -632,9 +632,9 @@ for (const [k, f] of Object.entries(TEXTS)) {
     clearTimeout(textTimer); textTimer = setTimeout(sendTexts, 600);
   };
   f.onblur = () => { if (unsent(shown, k)) sendTexts(); };
-  $(f.id + '-again').onclick = () => {
-    if (!confirm(`Replace your ${k} with the suggested one?`)) return;
+  $(f.id + '-again').onclick = async () => {
     const name = shown;
+    if (!await Ask.yes(`Replace your ${k}?`, 'You get the suggested one back. What you typed is lost.', {yes: 'Replace', danger: true})) return;
     if (typed[name]) delete typed[name][k];
     const sent = line.then(() => ask('/api/text', {name, again: k}));
     line = sent.catch(() => {});

@@ -185,9 +185,19 @@ function renderList() {
 function go(h) { location.hash = h + (fromNew() ? '&back=new' : ''); }
 function dirty() { return !!cur && state() !== snap; }
 let lastHash = null;   // never a hash: the first route() runs even when the page has none
+let asking = false;
 async function route() {
   if (location.hash === lastHash) return;
-  if (dirty() && !confirm('Leave without saving your changes?')) { history.replaceState(null, '', lastHash || location.pathname); return; }
+  if (dirty()) {
+    const to = location.hash;
+    history.replaceState(null, '', lastHash || location.pathname);
+    if (asking) return;
+    asking = true;
+    const go = await Ask.leave();
+    asking = false;
+    if (!go) return;
+    history.replaceState(null, '', to || location.pathname);
+  }
   lastHash = location.hash;
   const a = hashArgs();
   backLink();
@@ -376,7 +386,7 @@ async function save() {
   await reopen(cur.kind, saved, sent, cur.isNew ? `Saved as ${saved}` : 'Saved');
 }
 async function saveAs() {
-  const name = (prompt(`A name for the new ${kindWord(cur.kind)} (letters, digits, - and _):`, cur.name + '-2') || '').trim();
+  const name = await Ask.text(`Save as a new ${kindWord(cur.kind)}`, `Its name: letters, digits, - and _. “${cur.name}” stays as it is.`, cur.name + '-2');
   if (!name) return;
   const sent = state(), saved = await send(name, true, cur.name);
   if (!saved) return;
@@ -392,7 +402,7 @@ async function reopen(kind, name, sent, msg) {
 }
 function revert() { if (cur.isNew) openNew(cur.kind, cur.base || ''); else openItem(cur.kind, cur.name); }
 async function del() {
-  if (!confirm(`Delete the ${kindWord(cur.kind)} ${cur.name}? Shorts already made keep working.`)) return;
+  if (!await Ask.yes(`Delete the ${kindWord(cur.kind)} “${cur.name}”?`, 'Shorts already made keep working.', {yes: 'Delete', danger: true})) return;
   const {ok, res} = await postJSON('api/delete', {kind: cur.kind, name: cur.name});
   if (!ok) { say(res.error || 'Could not delete it', 'bad'); return; }
   await loadList();
@@ -404,7 +414,7 @@ async function del() {
 }
 
 window.addEventListener('hashchange', route);
-window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+Nav.unsaved = dirty;
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 's' && cur) { e.preventDefault(); if (!$('bsave').disabled) save(); }
 });

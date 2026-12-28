@@ -371,8 +371,8 @@ def test_edit_a_recipe_from_new_short(page: Page, make_home):
     expect(page.locator("#bsave")).to_be_disabled()
     page.fill("#r-kills", "4")
     expect(page.locator("#estat")).to_have_text("Not saved yet")
-    page.once("dialog", lambda d: d.dismiss())                            # "Leave without saving?" No
     page.locator("aside a", has_text="marauders").click()
+    answer(page, yes=False)                                               # "Leave without saving?" No
     expect(page.locator("#etitle")).to_have_text("Recipe: multi-kills")
     expect(page.locator("#r-kills")).to_have_value("4")
     page.fill("#r-kills", "0")
@@ -434,8 +434,8 @@ def test_a_new_style_from_new_short(page: Page, make_home):
 
     page.goto(home.url + "presets/#style=shorts-mine")
     expect(page.locator("#enote")).to_have_text("Used by short mine. Those shorts change the next time they are built.")
-    page.once("dialog", lambda d: d.accept())
     page.get_by_role("button", name="Delete").click()
+    answer(page)
     expect(page.locator("#estat")).to_have_text("Style 'shorts-mine' is used by short mine: pick another style there first")
 
 
@@ -464,8 +464,8 @@ def test_recipes_and_styles_open_without_a_hash(page: Page, make_home):
 
     page.locator("aside a", has_text="marauders").click()                 # deleting one opens the first again
     expect(page.locator("#etitle")).to_have_text("Recipe: marauders")
-    page.once("dialog", lambda d: d.accept())
     page.get_by_role("button", name="Delete").click()
+    answer(page)
     expect(page.locator("#etitle")).to_have_text("Recipe: all")
     expect(page).to_have_url(home.url + "presets/#recipe=all")
     expect(page.locator("aside a", has_text="marauders")).to_have_count(0)
@@ -1138,16 +1138,14 @@ def test_redetecting_asks_first(page: Page, make_home):
     first = status(home)["jobs"]["analyse"]["id"]
     page.goto(home.url)
     expect(page.locator("#a-redetect")).to_be_enabled()
-    page.once("dialog", lambda d: d.dismiss())
     page.locator("#a-redetect").click()
+    assert "Find the kills in all 2 clips again?" in answer(page, yes=False)
     page.wait_for_timeout(500)
     assert status(home)["jobs"]["analyse"]["id"] == first
 
-    messages = []
-    page.once("dialog", lambda d: messages.append(d.message) or d.accept())
     page.locator("#a-weapons").click()
+    assert "Weapon names you corrected are kept" in answer(page)
     wait_until(lambda: status(home)["jobs"]["analyse"]["id"] != first, what="the new analysis")
-    assert "Weapon names you corrected are kept" in messages[0]
     expect(page.locator("#astate")).to_have_text("Up to date", timeout=30000)
     assert status(home)["jobs"]["analyse"]["title"] == "Re-identifying weapons"
 
@@ -1171,8 +1169,8 @@ def test_the_update_button(page: Page, make_home):
     page.goto(home.url)
     expect(page.locator("#ubtn")).to_have_text("Update to v0.6.0")
     expect(page.locator("#unotes")).to_have_attribute("href", "https://example.invalid/notes")
-    page.once("dialog", lambda d: d.accept())
     page.locator("#ubtn").click()
+    assert "Install bf6-shorts v0.6.0 now?" in answer(page)
     expect(page.locator("#ustat")).to_have_text("Updating to v0.6.0: Downloading v0.6.0 (245 MB) ...")
     expect(page.locator("#ubtn")).to_be_hidden()
     expect(page.locator("#a-new")).to_be_disabled()
@@ -1604,10 +1602,10 @@ def test_the_page_loads_again_after_an_update(page: Page, make_home, sees_done):
 
     page.route("**/api/home*", fake)
     page.route("**/api/update", start)
-    page.on("dialog", lambda d: d.accept())
     page.goto(home.url)
     page.evaluate("window.oldPage = true")
     page.click("#ubtn")
+    answer(page)
     expect(page.locator("#ustat")).to_contain_text("Installing ...")
     if sees_done:
         state["phase"] = "done"

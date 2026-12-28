@@ -16,7 +16,7 @@ from playwright.sync_api import Page, expect
 
 from bf6.home import WEB
 from bf6.util import read_csv
-from conftest import REPO, free_port, wait_until
+from conftest import REPO, answer, free_port, wait_until
 from test_home import call
 from test_phone import read_code
 
@@ -547,8 +547,8 @@ def test_changing_the_title_and_description(tool, page: Page, phone: Page):
 
     title.fill("x" * 101)
     expect(m.locator("#t-title-n")).to_have_text(re.compile("101 / 100: too long"))
-    m.once("dialog", lambda d: d.accept())
     m.locator("#t-title-again").tap()
+    assert "Replace your title?" in answer(m)
     expect(title).to_have_value(suggested)
     expect(m.locator("#t-title-again")).to_be_hidden()
     expect(desc).to_have_value("Line one\nLine two")
@@ -1063,13 +1063,11 @@ def test_changing_how_a_short_looks_later(tool, phone: Page):
     m.get_by_role("button", name="Reset text size").tap()
     expect(m.locator("#s-tcs")).to_have_value("48")
     switch(m, COUNTER)
-    asked = []
-    m.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
     m.locator("#back").tap()
+    assert answer(m, yes=False).startswith("Leave without saving?")
     expect(m.locator("#film")).to_be_visible()
-    assert asked == ["Leave without saving the changes?"]
-    m.once("dialog", lambda d: d.accept())
     m.locator("#back").tap()
+    answer(m)
     expect(m.locator("#b-go")).to_be_visible()
     assert "kill_counter" not in (tool.short / "style.yaml").read_text(encoding="utf-8")
     assert {p: p.read_bytes() for d in ("recipes", "styles") for p in (tool.root / d).iterdir()} == before

@@ -206,9 +206,9 @@ async function openLook(style) {
 }
 function lookBlank() { L = null; stop(lv); $('l-body').hidden = true; bar(); }      // nothing to touch until it's there
 // Leaving a short's look by the back button: not without a word when something was changed.
-function leaveLook() {
+async function leaveLook() {
   if (!L || JSON.stringify([L.style, lookDiff().changes, L.on]) === L.saved) return true;
-  return confirm('Leave without saving the changes?');
+  return await Ask.leave();
 }
 function showLook() {
   $('l-named').hidden = shown !== NEW;

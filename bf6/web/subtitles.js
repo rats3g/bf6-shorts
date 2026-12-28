@@ -75,7 +75,7 @@ const Subs = {
     if (redo) {
       const mine = S.cutlist.filter(c => !c.missing && moments.includes(c.moment_id)).flatMap(c =>
         this.lines(c).filter(x => x.hand && x.end > Math.min(c.preview_start, c.in) && x.start < Math.max(c.preview_end, c.out)));
-      if (mine.length && !confirm(`Make them again? The ${mine.length === 1 ? 'line' : new Set(mine).size + ' lines'} you changed or added by hand will be lost.`)) return;
+      if (mine.length && !await Ask.yes('Make them again?', `The ${mine.length === 1 ? 'line' : new Set(mine).size + ' lines'} you changed or added by hand will be lost.`, {yes: 'Make again', danger: true})) return;
     }
     this.turnOn();
     await flushStyle();
@@ -86,7 +86,7 @@ const Subs = {
   async pickTrack(voice, n) {
     const c = this.cut(), had = S.cutlist.filter(x => !x.missing && Object.values(this.clip(x).voices).some(v => v.made.length));
     const mine = this.lines(c).filter(x => x.voice === voice && x.hand).length;
-    if (mine && !confirm(`Listen to another track for ${this.called(voice)}? The lines of this recording that you changed by hand will be lost.`)) { this.render(true); return; }
+    if (mine && !await Ask.yes(`Listen to another track for ${this.called(voice)}?`, 'The lines of this recording that you changed by hand will be lost.', {yes: 'Listen again', danger: true})) { this.render(true); return; }
     await flushStyle();
     if (!await this.ask('track', {clip: c.clip, voice, track: n})) { this.render(true); return; }
     const again = had.filter(x => this.made(x) === false).map(x => x.moment_id);

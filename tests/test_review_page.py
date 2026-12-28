@@ -20,7 +20,7 @@ import yaml
 from playwright.sync_api import Page, expect
 
 from bf6 import audio as A
-from conftest import REPO, double_click, wait_until
+from conftest import REPO, answer, double_click, wait_until
 from dev.synthetic import CLIPS, ffmpeg, make_clip
 
 pytestmark = pytest.mark.browser
@@ -1048,8 +1048,8 @@ def test_save_the_shorts_style_as_a_new_one(page: Page, review):
     accept_all(review)
     page.goto(review.url + "#cut/0/style")
     page.select_option("#s-framing", "blur")
-    page.on("dialog", lambda d: d.accept("mine"))
     page.locator("#stsave").click()
+    answer(page, typed="mine")
     expect(page.locator("#bstyle")).to_have_value("mine")
     expect(page.locator("#bchg")).to_have_text("Customize")
     assert own_style(review) == {}
@@ -1415,11 +1415,11 @@ def test_skipped_moments_can_be_restored(page: Page, review):
     expect(page.locator("#nc")).to_have_text("(2)")
     restore = page.get_by_role("button", name="Restore 1 skipped")
     expect(restore).to_be_visible()
-    page.once("dialog", lambda d: d.dismiss())                            # asks first
     restore.click()
+    answer(page, yes=False)                                               # asks first
     expect(page.locator("#nc")).to_have_text("(2)")
-    page.once("dialog", lambda d: d.accept())
     restore.click()
+    answer(page)
     expect(page.locator("#nc")).to_have_text("(3)")
     expect(restore).to_have_count(0)
     assert (review.short / "skipped.txt").read_text().split() == []

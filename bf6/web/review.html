@@ -1097,7 +1097,7 @@ document.addEventListener('keydown', e => {
   }
 });
 async function unskipAll() {
-  if (!confirm(`Show the ${S.skipped} skipped moment${S.skipped > 1 ? 's' : ''} as candidates again?`)) return;
+  if (!await Ask.yes(`Show the ${S.skipped} skipped moment${S.skipped > 1 ? 's' : ''} as candidates again?`, '', {yes: 'Show'})) return;
   await post('api/unskip_all', {}); await load();
 }
 document.addEventListener('click', () => document.querySelectorAll('.split.open').forEach(e => e.classList.remove('open')));
@@ -2416,7 +2416,7 @@ async function resetStyle() {
 async function saveStyleAs() {
   await flushStyle();
   if (stErr) return;
-  const name = (prompt('A name for the new style (letters, digits, - and _). This short will use it:', S.style + '-2') || '').trim();
+  const name = await Ask.text('Save as a new style', 'Its name: letters, digits, - and _. This short will use it.', S.style + '-2');
   if (!name) return;
   const r = await req('api/style_save_as', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
   const res = await r.json();
