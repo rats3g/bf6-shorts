@@ -1032,7 +1032,7 @@ def test_a_damaged_data_file_is_said_and_a_backup_can_be_gone_back_to(page: Page
     expect(page.locator("#err")).to_contain_text("clips.json can't be read: ")
     page.locator("#blist tr").last.get_by_role("button", name="Go back to this…").click()
     page.locator("#mgo").click()
-    expect(page.locator("#done")).to_contain_text("Went back to Today")
+    expect(page.locator("#done")).to_contain_text("Went back to today")
     expect(page.locator("#err")).to_be_hidden()
     expect(page.locator("#total")).not_to_have_text("Not measured")
     page.goto(home.url)
@@ -1054,14 +1054,14 @@ def test_go_back_to_a_backup(page: Page, make_home):
     key = json.load(urllib.request.urlopen(home.url + "kills/api/kills?weapon=M67"))["kills"][0]["key"]
     post(home, "kills/api/decide", {"key": key, "weapon": "WRONG"})
     rows.get_by_role("button", name="Go back to this…").click()
-    expect(page.locator("#mt")).to_contain_text("Go back to Today")
+    expect(page.locator("#mt")).to_contain_text("Go back to today")
     expect(page.locator("#mp")).to_contain_text("8 kills, 0 named by you")
     page.get_by_role("button", name="Cancel").click()
     assert "WRONG" in (home.root / "kills.csv").read_text(encoding="utf-8")
 
     rows.get_by_role("button", name="Go back to this…").click()
     page.locator("#mgo").click()
-    expect(page.locator("#done")).to_contain_text("Went back to Today")
+    expect(page.locator("#done")).to_contain_text("Went back to today")
     expect(rows).to_have_count(2)                                   # how it was before can be gone back to
     expect(rows.first).to_contain_text("before going back to an older backup")
     expect(rows.first).to_contain_text("8 kills, 1 named by you, 1 short")
@@ -1718,7 +1718,7 @@ def test_going_back_to_a_backup_leaves_another_question_open(page: Page, make_ho
     page.click("#mgo")
     page.keyboard.press("Escape")
     page.get_by_role("button", name="Go back to this…").click()
-    expect(page.locator("#done")).to_contain_text("Went back to Today")
+    expect(page.locator("#done")).to_contain_text("Went back to today")
     expect(page.locator("#modal")).to_be_visible()
 
 

@@ -80,7 +80,7 @@ def test_candidates_accept_and_skip(page: Page, review):
     expect(cards.first.locator(".badge")).to_have_text("triple")
     expect(cards.first.locator("img")).to_have_js_property("naturalWidth", 480)   # the thumbnail loads
     # Clip A's triple and single are one life (a streak of 4); clip B's quad is a life by itself.
-    expect(cards.first.locator(".sub").last).to_have_text("3 kills · streak of 4")
+    expect(cards.first.locator(".sub").last).to_have_text(re.compile(r"^Dec 15(, 2026)?, 9:46 PM · 3 kills · streak of 4$"))
     expect(cards.last.locator(".sub").last).not_to_contain_text("streak")
 
     cards.first.get_by_role("button", name="Accept", exact=True).click()
@@ -2089,7 +2089,7 @@ def test_change_what_the_short_picks(page: Page, review):
     expect(says).to_have_text("1 moment matches (3 now)")
     page.get_by_role("button", name="Save", exact=True).click()
     expect(panel).to_be_hidden()
-    expect(text).to_have_text("2+ kills · B36A4 · from 2026-12-15 22:00 Change… Restore 1 skipped")
+    expect(text).to_have_text(re.compile(r"^2\+ kills · B36A4 · from Dec 15(, 2026)?, 10:00 PM Change… Restore 1 skipped$"))
     expect(page.locator(".card .badge")).to_have_text(["quad"])
     r = yaml.safe_load(f.read_text(encoding="utf-8"))
     assert (r["kills_min"], r["weapons"], r["padding"], r["end_before_death"]) == (2, ["B36A4"], {"before": 3, "after": 1.5}, True)
@@ -2108,7 +2108,7 @@ def test_the_change_panel_keeps_settings_you_dont_touch(page: Page, review):
     f.write_text("recorded: {from: '2026-12-15T21:46:58', to: '2026-12-15T23:59:59'}\nconfidence_min: 0.8\nweapons: M4A1\n", encoding="utf-8")
     page.set_viewport_size({"width": 900, "height": 700})
     page.goto(review.url)
-    expect(page.locator("#filter")).to_have_text("M4A1 · confidence 0.8+ · from 2026-12-15 21:46:58 · to 2026-12-15 23:59:59 Change…")
+    expect(page.locator("#filter")).to_have_text(re.compile(r"^M4A1 · confidence 0\.8\+ · from Dec 15(, 2026)?, 9:46 PM · to Dec 15(, 2026)?, 11:59 PM Change…$"))
     text, change = page.locator("#picktext").bounding_box(), page.locator("#pickbtn").bounding_box()
     assert text["height"] > 25 and change["x"] >= text["x"] + text["width"]       # it wraps, with the button still beside it
     assert text["y"] < change["y"] + change["height"] / 2 < text["y"] + text["height"]
@@ -2132,18 +2132,18 @@ def test_filter_candidates_by_session(page: Page, review):
     f.write_text(json.dumps(clips), encoding="utf-8")
     page.reload()
     options = menu.locator("option")
-    expect(options).to_have_text(["All sessions", "16 Dec 2026, 00:47 (1)", "15 Dec 2026, 21:46 (2)"])
+    expect(options).to_have_text(["All sessions", "Dec 16, 2026, 12:47 AM (1)", "Dec 15, 2026, 9:46 PM (2)"])
     menu.select_option(index=2)
     expect(badges).to_have_text(["triple", "single"])
     expect(page.locator("#shown")).to_have_text("Showing 2 of 3")
     expect(page.locator("#sizes button")).to_have_text(["Single 1", "Triple 1"])      # each filter counts within the others
     page.locator("#sizes button").filter(has_text="Single").click()
-    expect(options).to_have_text(["All sessions", "15 Dec 2026, 21:46 (1)"])
+    expect(options).to_have_text(["All sessions", "Dec 15, 2026, 9:46 PM (1)"])
     page.reload()                                                         # kept in this browser
     expect(badges).to_have_text(["single"])
     page.locator(".card").get_by_role("button", name="Skip").click()      # its last one: still says what is picked
     expect(page.locator("#grid")).to_contain_text("No candidates match the filter")
-    expect(menu.locator("option:checked")).to_have_text("15 Dec 2026, 21:46 (0)")
+    expect(menu.locator("option:checked")).to_have_text("Dec 15, 2026, 9:46 PM (0)")
     page.locator(".toolbar").get_by_role("button", name="Clear").click()
     expect(badges).to_have_text(["triple", "quad"])
 

@@ -195,7 +195,7 @@ function show(i) {
     <div class="top">
       <div>
         <div class="media" id="media"><img src="${k.snapshot}" alt="frame after the kill"></div>
-        <div class="meta"><b>${esc(k.clip_name)}</b> @ ${fmt(k.timestamp)} · ${esc(k.recorded_at.replace('T', ' '))}
+        <div class="meta"><b>${esc(k.clip_name)}</b> @ ${fmt(k.timestamp)} · ${esc(When.at(k.recorded_at))}
           ${k.moment ? ' · moment: ' + esc(k.moment) : ''}${k.victim ? ' · victim (OCR): ' + esc(k.victim) : ''}</div>
         <div class="feed"><img src="${k.line}" alt="kill-feed line"></div>
       </div>

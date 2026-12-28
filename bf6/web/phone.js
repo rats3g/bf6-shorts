@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-const when = t => { const d = new Date(t); return d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
+const when = t => When.at(t, true);
 const len = t => t < 60 ? `${Math.round(t)} s` : `${Math.floor(Math.round(t) / 60)}:${String(Math.round(t) % 60).padStart(2, '0')}`;
 const weapons = m => m.weapons.split(/;\s*/).join(', ');
 const UA = navigator.userAgent, APPLE = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);

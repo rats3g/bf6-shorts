@@ -27,8 +27,7 @@ const Tube = (() => {
   const TERMS = `<a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube's Terms of Service</a>`;
   // Of an upload: who sees it, or when it goes public.
   const over = u => new Date(u.publish_at) <= new Date();
-  const seenBy = u => u.publish_at ? `${over(u) ? 'Was to go public' : 'Scheduled for'} ${day(u.publish_at)}` : SEEN[u.visibility] || '';
-  const day = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}) + ', ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
+  const seenBy = u => u.publish_at ? `${over(u) ? 'Was to go public' : 'Scheduled for'} ${When.at(u.publish_at, true)}` : SEEN[u.visibility] || '';
   let page = null, Y = null, said = '', wrong = '', seen = null, sending = false, list = '';
 
   // page: {root, req, text() -> {title, description, tags}, saved() waits for edits, picture() -> the thumbnail's Blob or null,
@@ -91,7 +90,7 @@ const Tube = (() => {
       bar.firstElementChild.style.width = n == null ? '' : n * 100 + '%';
     }
     const html = (Y.cut_off && !run ? `<li class="warn">${Y.cut_off.whole ? 'The connection was lost at the very end of the last upload' : 'The last upload was cut off'}
-        (${esc(day(Y.cut_off.when))}). Upload it again to go on from there.</li>` : '') + Y.uploads.map(item).join('');
+        (${esc(When.at(Y.cut_off.when, true))}). Upload it again to go on from there.</li>` : '') + Y.uploads.map(item).join('');
     if (html !== list) { $('yt-list').innerHTML = html; list = html; }      // not at every look: a link keeps its focus
     $('yt-list').hidden = !html;
   }
@@ -102,7 +101,7 @@ const Tube = (() => {
       : 'Sign in, and bf6-shorts asks YouTube whether it is public.'}</div>`;
     // The API has nothing for the game (December 2026).
     const game = u.this_build && !u.refused ? `<div class="say">The game can only be set in YouTube Studio: in the video's details, under the category.</div>` : '';
-    return `<li>${u.this_build ? '' : 'An earlier build: '}<b>${esc(seenBy(u))}</b>${u.publish_at ? ', uploaded' : ' on YouTube since'} ${esc(day(u.when))}
+    return `<li>${u.this_build ? '' : 'An earlier build: '}<b>${esc(seenBy(u))}</b>${u.publish_at ? ', uploaded' : ' on YouTube since'} ${esc(When.at(u.when, true))}
       · <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a> · <a href="${esc(u.studio)}" target="_blank" rel="noopener">YouTube Studio</a>
       ${u.refused ? `<div class="bad">${esc(u.refused)}</div>` : (u.trouble ? `<div class="warn">${esc(u.trouble)}</div>` : '') + soon + thumb + game}</li>`;
   }
@@ -147,7 +146,7 @@ const Tube = (() => {
     const T = page.text(), tags = T.tags.split(',').filter(t => t.trim()).length;
     seen = {...got, text: T};
     const again = got.before.length ? got.before.map(u => `<p>This build is on YouTube already${u.short === page.short() ? '' : ` (as ${esc(u.short)})`}: ${esc(seenBy(u).replace(/^./, c => c.toLowerCase()))},
-        since ${esc(day(u.when))}. <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a></p>`).join('') : got.maybe ? `<p>${esc(got.maybe)}
+        since ${esc(When.at(u.when, true))}. <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a></p>`).join('') : got.maybe ? `<p>${esc(got.maybe)}
         <a href="https://studio.youtube.com" target="_blank" rel="noopener">Open YouTube Studio</a></p>` : '';
     $('ytdlg').innerHTML = `<form class="ytd" role="dialog" aria-modal="true" aria-labelledby="ytd-t">
       <h3 id="ytd-t">Upload to YouTube</h3>
@@ -184,7 +183,7 @@ const Tube = (() => {
   function ready() {
     if (!$('ytd-go')) return;
     const later = picked('see') === 'scheduled', at = goesPublic();
-    $('ytd-go').textContent = sending ? 'Starting…' : !later ? `Upload as ${picked('see')}` : at ? `Upload, public ${day(at)}` : 'Upload as scheduled';
+    $('ytd-go').textContent = sending ? 'Starting…' : !later ? `Upload as ${picked('see')}` : at ? `Upload, public ${When.at(at, true)}` : 'Upload as scheduled';
     $('ytd-go').disabled = sending || later && !at || !picked('kids') || !seen.text.title.trim() || !!$('ytd-again') && !$('ytd-again').checked;
     $('ytd-go').title = later && !at ? 'Choose a time that is still to come' : picked('kids') ? '' : 'Say first whether it is made for kids';
   }

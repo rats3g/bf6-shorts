@@ -36,7 +36,7 @@ function picksShown() {
   $('w-about').textContent = r.about;
   const times = [...(r.own_time ? [['recipe', "The recipe's"]] : []), ...(s ? [['session', 'Last session']] : []), ['7d', '7 days'], ['30d', '30 days'], ['all', 'All']];
   chips($('w-when'), times.map(([k, text]) => ({text, on: draft.when === k, tap: () => { draft.when = k; picksShown(); }})));
-  const day = t => new Date(t).toLocaleDateString([], {day: 'numeric', month: 'short'}), hour = t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  const day = t => When.day(t), hour = t => When.time(t);
   $('w-time').textContent = draft.when !== 'session' ? '' : day(s.from) === day(s.to) ? `${day(s.from)}, ${hour(s.from)} to ${hour(s.to)}` : `${when(s.from)} to ${when(s.to)}`;
   $('w-kills').textContent = draft.kills;
   $('w-less').disabled = draft.kills <= 1; $('w-more').disabled = draft.kills >= 99;

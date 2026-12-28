@@ -586,8 +586,8 @@ async function load() {
   if (r.weapons && r.weapons !== 'any') f.push([].concat(r.weapons).join(', '));
   if (r.confidence_min > 0) f.push('confidence ' + r.confidence_min + '+');
   const rec = r.recorded || {};
-  if (rec.from || rec.since) f.push('from ' + String(rec.from || rec.since).replace('T', ' '));
-  if (rec.to) f.push('to ' + String(rec.to).replace('T', ' '));
+  if (rec.from || rec.since) f.push('from ' + When.said(rec.from || rec.since));
+  if (rec.to) f.push('to ' + When.said(rec.to));
   $('filter').innerHTML = [`<span id="picktext">${esc(f.join(' · ')) || 'All moments'}</span> <button class="b small" id="pickbtn" onclick="askPicks()" title="Change which moments this short picks">Change…</button>`,
     S.skipped ? `<button class="lnk" onclick="unskipAll()" title="Show the skipped moments as candidates again">Restore ${S.skipped} skipped</button>` : '',
     S.used ? `<span id="used" title="This is a sequel: moments in the shorts before it are not offered again">${S.used} used before</span>` : '',
@@ -870,7 +870,7 @@ function renderFilters() {
   S.candidates.filter(m => passes(m, bySession)).forEach(m => per[m.session] = (per[m.session] || 0) + 1);
   const known = S.sessions.some(s => s.start === F.session) || !F.session ? S.sessions : S.sessions.concat({start: F.session});
   const sess = '<option value="">All sessions</option>' + known.filter(s => per[s.start] || s.start === F.session)
-    .map(s => `<option value="${esc(s.start)}">${esc(sessionName(s.start, s.end))} (${per[s.start] || 0})</option>`).join('');
+    .map(s => `<option value="${esc(s.start)}">${esc(When.span(s.start, s.end))} (${per[s.start] || 0})</option>`).join('');
   if ($('sessf').innerHTML !== sess) $('sessf').innerHTML = sess;
   $('sessf').value = F.session;
   $('sessf').hidden = S.sessions.length < 2 && !F.session;
@@ -886,12 +886,6 @@ function renderFilters() {
   $('shown').hidden = $('fclear').hidden = !on;
   $('shown').textContent = `Showing ${V.length} of ${S.candidates.length}`;
 }
-// "15 Dec 2026, 21:46–22:07", as the stats page calls a session.
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function sessionName(start, end) {
-  const [y, m, d] = start.slice(0, 10).split('-'), t = s => s.slice(11, 16);
-  return `${+d} ${MON[m - 1]} ${y}, ${t(start)}` + (end && t(end) !== t(start) ? '–' + t(end) : '');
-}
 // "posted in friday, used in monday": the other shorts that have this moment, each a link to its
 // page; first those marked as posted on the home page.
 const isPosted = n => Object.hasOwn(S.posted, n);
@@ -900,6 +894,8 @@ const usedIn = m => [['posted in ', m.used_in.filter(isPosted)], ['used in ', m.
     `<a href="/short/${encodeURIComponent(n)}/" target="_blank" onclick="event.stopPropagation()">${esc(n)}</a>`).join(', ')).join(', ');
 const usedTip = m => 'Already in the cut list of ' + m.used_in.map(n =>
   n + (!isPosted(n) ? '' : S.posted[n] ? ` (posted ${S.posted[n]})` : ' (posted)')).join(', ');
+// A clip's name says something of its own, unless it is only the recorder's date and time.
+const ownName = m => !m.clip_name.includes(m.recorded_at.slice(0, 10));
 function renderGrid() {
   const g = $('grid');
   V = S.candidates.filter(m => passes(m));
@@ -918,8 +914,8 @@ function renderGrid() {
       </div>
       <div class="meta">
         <div class="w" title="${esc(confTip(m))}">${esc(m.weapons)}</div>
-        <div class="sub">${esc(m.recorded_at.replace('T', ' '))} · ${esc(m.clip_name)}</div>
-        <div class="sub line"><span${m.multi ? ` title="${esc(multiTip(m))}"` : ''}>${multiText(m)}${m.kills} kill${m.kills > 1 ? 's' : ''}${m.streak > m.kills ? ` · streak of ${m.streak}` : ''}</span>${confWarn(m)}</div>
+        ${ownName(m) ? `<div class="sub ell" title="${esc(m.clip_name)}">${esc(m.clip_name)}</div>` : ''}
+        <div class="sub line"><span title="${esc((m.multi ? multiTip(m) + ' ' : '') + m.clip_name)}">${esc(When.at(m.recorded_at))} · ${multiText(m)}${m.kills} kill${m.kills > 1 ? 's' : ''}${m.streak > m.kills ? ` · streak of ${m.streak}` : ''}</span>${confWarn(m)}</div>
         ${m.used_in.length ? `<div class="usedin" title="${esc(usedTip(m))}">&#9679; ${usedIn(m)}</div>` : ''}
       </div>
       <div class="actions">
@@ -969,7 +965,7 @@ function renderPlayer() {
   $('mbadge').className = 'badge ' + kcls(killsOf(m)); $('mbadge').textContent = labelOf(m); $('mbadge').title = m.multi ? multiTip(m) : '';
   $('mweap').textContent = m.weapons; $('mweap').title = confTip(m);
   $('mpos').textContent = `${pi + 1} / ${V.length}`;
-  $('msub').innerHTML = esc(`${m.recorded_at.replace('T', ' ')} · ${m.clip_name} · ${multiText(m)}${m.kills} kill${m.kills > 1 ? 's' : ''}` +
+  $('msub').innerHTML = esc(`${When.at(m.recorded_at)} · ${m.clip_name} · ${multiText(m)}${m.kills} kill${m.kills > 1 ? 's' : ''}` +
     (m.streak > m.kills ? ` · streak of ${m.streak}` : '')) + (lowConf(m) ? ' · ' + confWarn(m) : '') +
     (m.used_in.length ? ` · <span class="usedin">${usedIn(m)}</span>` : '');
   $('pprev').disabled = pi === 0; $('pnext').disabled = pi === V.length - 1;
@@ -1777,7 +1773,7 @@ function followVideo() {
 // and then plays the video it wrote (shorts/<name>/<name>.mp4).
 const building = () => !!S.job && ['running', 'waiting'].includes(S.job.state);
 const inLine = n => n === 1 ? 'Next in line' : `Waiting (${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'} in line)`;
-const when = t => { const d = new Date(t); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
+const when = t => When.at(t, true);
 const exporting = () => Object.values(S.exports).some(x => x.job && ['running', 'waiting'].includes(x.job.state));
 const drafting = () => !!S.draft.job && ['running', 'waiting'].includes(S.draft.job.state);
 const busy = () => building() || drafting() || exporting();

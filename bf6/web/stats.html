@@ -149,8 +149,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const pct = x => `${Math.round(x * 100)}%`;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const day = s => { if (!s) return ''; const d = new Date(s); return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`; };
-const dayShort = s => { if (!s) return ''; const d = new Date(s); return `${d.getDate()} ${MON[d.getMonth()]}`; };
+const day = s => s ? When.day(s, true) : '';
+const dayShort = s => s ? When.day(s) : '';
 const media = p => p ? '/media/' + p.split('/').map(encodeURIComponent).join('/') : '';
 const capLabel = l => l ? l[0].toUpperCase() + l.slice(1) : '';
 
@@ -254,7 +254,7 @@ function monthRow(sessions) {
 }
 function sessionTip(s) {
   const kd = s.deaths ? (s.kills / s.deaths).toFixed(1) : '–';
-  return `<b>${day(s.start)}</b> <span class="m">${s.start.slice(11, 16)}–${s.end.slice(11, 16)}</span><br>` +
+  return `<b>${day(s.start)}</b> <span class="m">${When.time(s.start)}–${When.time(s.end)}</span><br>` +
     `${plural(s.kills, 'kill')} · ${plural(s.deaths, 'death')} · K/D ${kd}<br>` +
     `<span class="m">Multi-kills:</span> ${s.multis} · <span class="m">best:</span> ${plural(s.best_moment, 'kill')} · <span class="m">streak:</span> ${s.best_streak || '–'}<br>` +
     `<span class="m">${plural(s.clips, 'clip')}, ${s.minutes.toFixed(1)} min</span><br>` +
@@ -310,7 +310,7 @@ const WCOLS = [
   ['trend', 'Kills per session', w => spark(w.by_session), 0, true],
 ];
 const SCOLS = [
-  ['start', 'Date', s => `${day(s.start)} <span class="sub">${s.start.slice(11, 16)}</span>`, 0],
+  ['start', 'Date', s => `${day(s.start)} <span class="sub">${When.time(s.start)}</span>`, 0],
   ['clips', 'Clips', s => s.clips, 1],
   ['minutes', 'Video', s => `${s.minutes.toFixed(1)} min`, 1],
   ['kills', 'Kills', s => s.kills, 1],

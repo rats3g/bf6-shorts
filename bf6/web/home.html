@@ -392,7 +392,7 @@ let H = null, L = null, logSeq = 0, seen = {}, pollT = null, restarting = false,
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const plural = (n, w, ws) => `${n.toLocaleString()} ${n === 1 ? w : (ws || w + 's')}`;
-const when = t => { const d = new Date(t); return d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
+const when = t => When.at(t, true);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const running = j => j && j.state === 'running';
 const waiting = j => j && j.state === 'waiting';
@@ -630,7 +630,7 @@ function renderAuto() {
   const a = H.auto, last = a.last, el = $('auto');
   const old = !L || lastRun() !== libraryRun;       // what it made isn't in the page's list of shorts yet: that's on its way
   $('autonext').hidden = !a.at;
-  if (a.at) $('autonext').textContent = `Your automations run at about ${new Date(a.at * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}, unless you go on playing.`;
+  if (a.at) $('autonext').textContent = `Your automations run at about ${When.time(a.at * 1000)}, unless you go on playing.`;
   if (last && old) return;
   el.hidden = !last || localStorage.getItem('bf6.autoHidden') === last.at;
   if (el.hidden) return;
@@ -717,8 +717,8 @@ function recipeSummary(r, auto) {
   if ((r.streak_min || 0) > 1) f.push('streaks of ' + r.streak_min + '+');
   if (r.weapons && r.weapons !== 'any') f.push([].concat(r.weapons).join(', '));
   const rec = !auto && r.recorded || {};       // (an automatic one says of which session it is)
-  if (rec.from || rec.since) f.push('from ' + String(rec.from || rec.since).replace('T', ' '));
-  if (rec.to) f.push('to ' + String(rec.to).replace('T', ' '));
+  if (rec.from || rec.since) f.push('from ' + When.said(rec.from || rec.since));
+  if (rec.to) f.push('to ' + When.said(rec.to));
   f.push('style ' + (r.style || 'vertical-1080p'));
   return f.join(' · ');
 }
@@ -896,12 +896,10 @@ async function deleteShort() {
 // Posted: a date (today, unless changed) and a link if you want one, in the short's posted.json.
 let posting = null;
 function postedText(p) {
-  const d = p.date ? new Date(p.date + 'T00:00') : null;
-  const t = 'Posted' + (d ? ' ' + d.toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}) : '');
-  return esc(t) + (p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener">Open video</a>` : '');
+  return esc('Posted' + (p.date ? ' ' + When.day(p.date, true) : '')) + (p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener">Open video</a>` : '');
 }
 // Uploaded from here (the review page), but only for you to see, or no longer marked as posted.
-const uploadedText = u => `On YouTube (${u.publish_at ? 'scheduled for ' + esc(new Date(u.publish_at).toLocaleString([], {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'})) : esc(u.visibility)}) · <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a>`;
+const uploadedText = u => `On YouTube (${u.publish_at ? 'scheduled for ' + esc(When.at(u.publish_at, true)) : esc(u.visibility)}) · <a href="${esc(u.link)}" target="_blank" rel="noopener">Open video</a>`;
 function askPosted(el) {
   const s = shortOf(el), p = s.posted;
   posting = s.name;

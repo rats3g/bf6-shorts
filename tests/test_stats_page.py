@@ -123,7 +123,7 @@ def test_a_new_short_from_a_weapon_or_a_session(page: Page, home):
 
     page.goto(home + "stats/#v=b&d=30")                                  # the days the table counts
     row.click()
-    expect(page.locator("tr.detail .new .sub")).to_have_text("opens New short with SCW-10 and 15 Dec 2026 picked")
+    expect(page.locator("tr.detail .new .sub")).to_have_text("opens New short with SCW-10 and Dec 15, 2026 picked")
     new.click()
     expect(page.locator("#nrange")).to_have_value("custom")
     expect(page.locator("#nfrom")).to_have_value("2026-12-15")
