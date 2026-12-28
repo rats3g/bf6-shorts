@@ -1,16 +1,16 @@
 // The home page's form for the clip folders and your name (bf6/settings.py). It opens by itself until a
-// name is set ("first"), and from "Change…" in the Clips panel later on. Uses home.html's $, esc, plural,
+// name is set ("first"), and from "Change…" in the Clips panel later on, then with the default sound too. Uses home.html's $, esc, plural,
 // postJSON and poll. Nothing is saved before Save.
 const Settings = (() => {
-  let mode = null, folders = [], suggested = [], found = null, touched = false, asked = 0, timer = null, saved = false;
+  let mode = null, folders = [], suggested = [], found = null, touched = false, asked = 0, timer = null, saved = false, audio = null;
   const videos = n => n ? plural(n, 'clip') : 'no clips';
   const gone = () => { $('st-err').textContent = "The tool isn't answering. Is its window still open?"; };
 
   async function open(how) {
     mode = how;
-    folders = []; suggested = []; found = null; touched = false;
+    folders = []; suggested = []; found = null; touched = false; audio = null;
     $('setup').hidden = false;
-    $('st-t').textContent = how === 'first' ? 'Before the first analysis' : 'Clip folders and name';
+    $('st-t').textContent = how === 'first' ? 'Before the first analysis' : 'Clip folders, name and sound';
     $('st-cancel').hidden = how === 'first';
     $('st-save').textContent = how === 'first' ? 'Save and find my kills' : 'Save';
     $('st-err').textContent = '';
@@ -22,6 +22,7 @@ const Settings = (() => {
     if (!got.ok) { $('st-err').textContent = got.res.error || 'Could not read the settings'; return; }
     ({folders, suggested} = got.res);
     if (!touched) $('st-name').value = got.res.name;
+    if (how !== 'first') audio = got.res.audio;
     render();
     if (how === 'first') await follow();
     else { $('setup').scrollIntoView({block: 'start'}); $('st-name').focus({preventScroll: true}); }
@@ -125,7 +126,18 @@ const Settings = (() => {
       <button type="button" class="lnk" data-once data-drop="${i}" aria-label="Take out ${esc(f.path)}">Take out</button></div>`).join('');
     $('st-suggest').innerHTML = suggested.length ? '<span class="sub">Also on this PC:</span>' + suggested.map((f, i) =>
       `<button type="button" class="b small" data-once data-use="${i}" title="Add this folder">+ ${esc(f.path)} <span class="muted">${videos(f.clips)}</span></button>`).join('') : '';
+    renderSound();
     renderName();
+  }
+  function renderSound() {
+    $('st-sound').hidden = !audio || !audio.length;
+    if ($('st-sound').hidden) return;
+    $('st-tracks').innerHTML = audio.map((t, i) => `<label><input type="checkbox" data-track="${i}"${t.on ? ' checked' : ''}> ${esc(typeof t.pick === 'number' ? `Track ${t.pick}` : t.pick)}</label>`).join('');
+    soundHint();
+  }
+  function soundHint() {
+    $('st-sound-s').textContent = (audio.some(t => t.on) ? 'Ticked tracks are mixed.' : "None ticked: each recording's first track is used.")
+      + ' For previews and every cut without its own pick on the review page.';
   }
   function renderName() {
     const busy = found && found.state === 'running', name = $('st-name').value.trim(), names = found ? found.names : [];
@@ -159,14 +171,15 @@ const Settings = (() => {
     $('st-save').disabled = true;
     $('st-err').textContent = '';
     let got;
-    try { got = await ask('/api/settings/save', {name: $('st-name').value, folders: folders.map(f => f.path)}); }
+    try { got = await ask('/api/settings/save', {name: $('st-name').value, folders: folders.map(f => f.path), audio: audio && audio.filter(t => t.on).map(t => t.pick)}); }
     catch (e) { gone(); $('st-save').disabled = false; return; }
     if (!got.ok) { $('st-err').textContent = got.res.error || 'Could not save'; $('st-save').disabled = false; return; }
     saved = true;
     close();
-    const {renamed, name, analyzing, why} = got.res;
+    const {renamed, name, analyzing, why, sound} = got.res;
     const say = [analyzing ? '' : `Saved, but not analyzing: ${why}`,
-      renamed && H.counts.clips ? `New clips are searched for ${name}. Clips analyzed before keep the kills found for ${renamed}: Re-detect all kills looks for ${name} in them too.` : ''].filter(Boolean);
+      renamed && H.counts.clips ? `New clips are searched for ${name}. Clips analyzed before keep the kills found for ${renamed}: Re-detect all kills looks for ${name} in them too.` : '',
+      sound ? 'The default sound is changed. Shorts built before keep theirs until you build them again.' : ''].filter(Boolean);
     $('st-note').hidden = !say.length;
     $('st-note').textContent = say.join(' ');
     poll();
@@ -179,6 +192,7 @@ const Settings = (() => {
     on('st-suggest', 'click', pressed('use', use));
     on('st-names', 'click', pressed('name', pick));
     on('st-name', 'input', () => { touched = true; renderName(); });
+    on('st-tracks', 'change', e => { audio[+e.target.dataset.track].on = e.target.checked; soundHint(); });
     on('st-find', 'click', find);
     on('st-add', 'click', openPicker);
     on('st-form', 'submit', e => { e.preventDefault(); save(); });

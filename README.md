@@ -370,6 +370,8 @@ writes them to `config.yaml`, keeps the rest of that file and its comments, and 
 - **Your name**: the tool reads what stands after the "▸" marker in up to 12 of your newest clips (30 while
   it finds none) and stops when it is sure, usually after three. It shows the name with a picture
   of the kill feed to compare it with. Correct it or type another: what is in the field counts.
+- **Default sound** (only under *Change…*): which [audio tracks](#audio-tracks) are used. Previews are made again with
+  them; shorts built before keep their sound until you build them again.
   Capital letters and a wrong letter or two don't matter to the analysis. A name without any letter from
   a to z or digit can't be found.
 
@@ -813,8 +815,9 @@ press it on the latest one to keep going.
 ### Audio tracks
 
 Recorders such as OBS can save several audio tracks per recording, one per source (for
-example Full Mix, Battlefield, Discord, Mic). Pick the default in `config.yaml` by the
-names the recorder gave them, or by number for unnamed tracks (1 = first):
+example Full Mix, Battlefield, Discord, Mic). Tick the default ones on the home page: *Change…* in its
+Clips panel, under *Default sound* (there once a recording with several tracks is analyzed). Or write them in
+`config.yaml` by the names the recorder gave them, or by number for unnamed tracks (1 = first):
 
 ```yaml
 audio_tracks: [Battlefield, Mic]

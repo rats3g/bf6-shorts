@@ -48,6 +48,40 @@ def pc(monkeypatch, tmp_path):
     return make
 
 
+# ---------------------------------------------------------------- the default sound
+def test_the_default_tracks_are_saved_and_taken_away(config):
+    before = config.read_text(encoding="utf-8")
+    assert "sound" not in SE.save("me", ["a"]) and "sound" not in SE.save("me", ["a"], [])      # nothing was set
+    assert SE.save("me", ["a"], ["Battlefield", 4])["sound"] is True
+    assert load_config()["audio_tracks"] == ["Battlefield", 4]
+    text = config.read_text(encoding="utf-8")
+    assert "sound" not in SE.save("me", ["a"], [4, "battlefield"]) and config.read_text(encoding="utf-8") == text
+    SE.save("me", ["a"])                                 # a page that says nothing of them
+    assert load_config()["audio_tracks"] == ["Battlefield", 4]
+    assert SE.save("me", ["a"], [])["sound"] is True
+    assert load_config()["audio_tracks"] == []
+    kept = [line for line in before.splitlines() if line.startswith("#")]
+    assert [line for line in config.read_text(encoding="utf-8").splitlines() if line.startswith("#")] == kept
+
+
+@pytest.mark.parametrize("audio", ["Mic", [""], [0], [True], [None], {"a": 1}])
+def test_what_are_no_tracks(config, audio):
+    with pytest.raises(Refused):
+        SE.save("me", ["a"], audio)
+
+
+def test_the_tracks_to_pick_from(monkeypatch, tmp_path):
+    have = {"new": ["Full Mix", "Mic", ""], "old": ["mic", "Same", "Same"], "one": ["Alone"]}
+    for f in have:
+        (tmp_path / f).write_bytes(b"x")
+    monkeypatch.setattr(SE, "load_clips", lambda: {f: {"path": str(tmp_path / f), "recorded_at": f"2026-0{9 - i}"} for i, f in enumerate(have)})
+    monkeypatch.setattr(SE.A, "tracks", lambda p: [{"n": i, "label": x} for i, x in enumerate(have[os.path.basename(p)], 1)])
+    got = SE.audio_choices({"audio_tracks": ["MIC", "Gone"]})
+    assert [(t["pick"], t["on"]) for t in got] == [("Full Mix", False), ("Mic", True), (3, False), (2, False), ("Gone", True)]
+    monkeypatch.setattr(SE, "load_clips", dict)
+    assert SE.audio_choices({}) == []
+
+
 # ---------------------------------------------------------------- config.yaml
 def test_both_are_written_and_the_rest_of_the_file_stays(config):
     got = SE.save("  NightOwl_77 ", ["C:/Users/me/Videos/Battlefield 6", "D:/More #1"])

@@ -514,7 +514,7 @@ def save_settings(data: dict) -> dict:
     """Saves the name and the clip folders, and analyzes. Not while analysis runs: it began with others."""
     if JOBS.running("analyse"):
         raise Refused("Wait until the analysis has finished")
-    got = SE.save(data.get("name"), data.get("folders"))
+    got = SE.save(data.get("name"), data.get("folders"), data.get("audio"))
     stop_finding()
     try:
         start_analysis("new").anyway = True      # asked for, also while a game runs

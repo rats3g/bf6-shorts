@@ -126,6 +126,7 @@
         font: inherit; text-align: left; cursor: pointer; max-width: 100%; }
   .nm:hover { border-color: var(--edge); } .nm[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .nm img { height: 42px; max-width: 100%; object-fit: cover; object-position: left; border-radius: 4px; } .nm .sub { margin-left: 8px; }
+  #st-tracks { gap: 6px 18px; margin-bottom: 6px; }
   #st-hint { font-size: 13px; margin-top: 6px; min-height: 18px; } #st-err { margin-left: 4px; }
   #pickdlg .dialog { width: min(620px, 92vw); max-width: none; }
   #pk-form { display: flex; gap: 8px; margin-bottom: 10px; } #pk-path { flex: 1; min-width: 0; }
@@ -172,6 +173,11 @@
           <button type="button" class="b" id="st-find">Find it in my clips</button>
         </div>
         <div id="st-hint"></div>
+      </div>
+      <div class="step" id="st-sound" role="group" aria-labelledby="st-sound-t" hidden>
+        <b id="st-sound-t">Default sound: the audio tracks to use</b>
+        <div class="row" id="st-tracks"></div>
+        <div class="sub" id="st-sound-s"></div>
       </div>
       <div class="row">
         <button class="b accept" id="st-save">Save</button>
