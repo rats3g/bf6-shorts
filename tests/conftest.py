@@ -38,6 +38,20 @@ expect.set_options(timeout=15_000)
 socketserver.BaseServer.serve_forever.__defaults__ = (0.02,)
 
 
+def pytest_addoption(parser):
+    parser.addoption("--shard", metavar="I/N", help="only the I-th of N parts of the tests, for as many computers (CI)")
+
+
+def pytest_collection_modifyitems(config, items):
+    """--shard: every N-th test, so the slow files are spread over all parts."""
+    if part := config.getoption("--shard"):
+        i, n = map(int, part.split("/"))
+        if not 1 <= i <= n:
+            raise pytest.UsageError(f"--shard {part}: from 1/{n} to {n}/{n}")
+        config.hook.pytest_deselected(items=[t for k, t in enumerate(items) if k % n != i - 1])
+        items[:] = items[i - 1::n]
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

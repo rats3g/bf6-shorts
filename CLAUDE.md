@@ -29,7 +29,7 @@ updates itself from GitHub Releases. README.md documents the tool for users.
 .venv\Scripts\python run.py home                  # home page: analyzes on start; serves every page
 .venv\Scripts\python run.py                       # analyze (stages 1-6, resumable)
 .venv\Scripts\python -m pytest -n 4 --dist worksteal   # all tests, in parallel; without -n: one by one
-.venv\Scripts\python -m pytest -m "not browser and not media"   # unit tests only (seconds)
+.venv\Scripts\python -m pytest -n 4 --dist worksteal -m "not browser and not media"   # unit tests only (about a minute)
 .venv\Scripts\python dev\demo_review.py           # review page on synthetic clips (demo-review skill)
 .venv\Scripts\python dev\phone_here.py          # home page whose phone page stays on this PC (BF6_ROOT=<sandbox>)
 .venv\Scripts\python dev\fake_google.py          # a stand-in for Google, to try uploading: says which BF6_GOOGLE to set
@@ -86,8 +86,13 @@ Windows paths and Edge above and below:
   update both together.
 - `dev/explore.py` (the explore skill, which the owner runs to look for bugs and ideas): test copies of the tool for
   scripts, in a folder with an awkward name; proof that a test fails without its fix; now/proposed pictures.
-- Add a test with every fix or feature. CI (.github/workflows/tests.yml) runs everything on
-  push; the release workflow also runs the unit tests and the exe update test.
+- Add a test with every fix or feature. CI (.github/workflows/tests.yml) runs everything on a
+  push to `main`, unless that same commit already passed on its branch: so merge by fast-forward when you can. It splits
+  the tests over four computers (`--shard`, conftest.py) and tries a failed one once more. "Failed the first time" is a warning on
+  the run's page: look at it, as it can be a real bug that only shows on a busy PC. The release workflow also runs the unit
+  tests and the exe update test.
+- A check on a page waits 15 s (conftest.py): don't give one a shorter time. Take a place on the page (`bounding_box`) with `wait_until`:
+  there is none while the page draws itself again.
 
 ## Things that bite
 

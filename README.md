@@ -1084,7 +1084,7 @@ in `work/names/`; only the "▸" marker images in `assets/` ship with the projec
 ```powershell
 .venv\Scripts\python -m pip install -r requirements-dev.txt   # pytest and Playwright
 .venv\Scripts\python -m pytest -n 4 --dist worksteal          # all tests, four at a time
-.venv\Scripts\python -m pytest -m "not browser and not media" # unit tests only
+.venv\Scripts\python -m pytest -n 4 --dist worksteal -m "not browser and not media" # unit tests only
 ```
 
 - Tests never touch your data: they set `BF6_ROOT` (the folder the tool keeps its data in) to
@@ -1092,7 +1092,9 @@ in `work/names/`; only the "▸" marker images in `assets/` ship with the projec
   a small library of test-pattern clips with named audio tracks.
 - `browser` tests drive the pages in Microsoft Edge with Playwright, `media` tests make
   and measure video with ffmpeg (e.g. the shorts' loudness and true peaks).
-- [Tests](.github/workflows/tests.yml) run on every push and pull request.
+- [Tests](.github/workflows/tests.yml) run on every push to `main` and pull request, on four computers that each take a
+  quarter (`--shard 1/4`). A test that fails gets one more try there: if it passes then, the run is green with a warning.
+  A commit that already passed on its branch isn't tested again on `main`.
 
 ### Detection regression check
 

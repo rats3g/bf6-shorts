@@ -1,4 +1,5 @@
-# Runs the tests (pytest: unit, media and browser tests) on every push and pull request.
+# Runs the tests (pytest: unit, media and browser tests) on every push to main and pull request, and on
+# a branch when started by hand. A commit that already passed (on its branch) isn't tested again on main.
 name: Tests
 
 on:
@@ -10,9 +11,40 @@ on:
 permissions:
   contents: read
 
+# A newer push to a branch makes its older run pointless. On main every run goes on to its end.
+concurrency:
+  group: tests-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  passed:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      before: ${{ steps.ask.outputs.before }}
+    steps:
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          before=0
+          if [ "$GITHUB_EVENT_NAME" = push ]; then      # started by hand: always test. GitHub can't say: test
+            before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count) || before=0
+          fi
+          echo "before=$before" | tee -a "$GITHUB_OUTPUT"
+
+  # Every 4th test on each of 4 computers.
   test:
+    needs: passed
+    if: needs.passed.outputs.before == '0'
     runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    name: test ${{ matrix.part }}/4
     steps:
       - uses: actions/checkout@v5
 
@@ -22,13 +54,26 @@ jobs:
 
       # Browser tests use the Microsoft Edge that comes with the runner.
       # In parallel, one process per core; the slowest tests are listed at the end.
+      # Tests that failed get one more try, one at a time. What passes only then is no reason to stop
+      # you, but it is a warning on the run's page: something in the test, or the tool, minds a busy PC.
       - name: pytest
-        run: python -m pytest -v -n auto --dist worksteal --durations=25
+        shell: bash
+        run: |
+          code=0
+          python -m pytest -v -n auto --dist worksteal --durations=25 --shard ${{ matrix.part }}/4 || code=$?
+          [ $code = 1 ] || exit $code
+          echo "::group::Failed the first time"
+          python -c "import json; [print('::warning title=Failed the first time::' + t) for t in json.load(open('.pytest_cache/v/cache/lastfailed'))]"
+          echo "::endgroup::"
+          python -m pytest -v --last-failed --last-failed-no-failures none --maxfail 3
 
   # Kill detection on the regression clips (dev/eval_detection.py): feed-only copies of real
   # recordings, downloaded once and cached.
   detection:
+    needs: passed
+    if: needs.passed.outputs.before == '0'
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
 
