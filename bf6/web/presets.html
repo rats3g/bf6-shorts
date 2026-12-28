@@ -25,6 +25,8 @@
   fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 14px 0 0; padding: 10px 14px 12px; }
   legend { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 0 6px; }
   legend label { color: var(--text); text-transform: none; letter-spacing: 0; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  #f-style fieldset:has(> legend input) { padding-top: 9px; padding-bottom: 9px; margin-top: 8px; }
+  #f-style fieldset:has(> legend input) > legend { float: left; width: 100%; padding: 0; } #f-style fieldset > legend + * { clear: both; } #f-style fieldset:has(> legend input) > legend + :not([hidden]) { padding-top: 10px; }
   .f { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 12px; align-items: center; }
   .f > label { color: var(--muted); font-size: 13px; }
   .f .full { grid-column: 1 / -1; }

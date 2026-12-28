@@ -499,7 +499,7 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     page.wait_for_function("() => { const v = document.getElementById('bv'); return v.readyState >= 1; }", timeout=15000)
     assert 4.5 < page.evaluate("document.getElementById('bv').duration") < 5.5
     expect(page.locator("#vname")).to_have_text("demo.mp4")
-    expect(page.locator("#bstat")).to_contain_text("Built ")
+    expect(page.locator("#bstat")).to_have_text("Built")
     expect(page.locator("#buildbtn")).to_have_text("Build again")
     assert (home.root / "shorts" / "demo" / "demo.mp4").stat().st_size > 10000
 
@@ -507,8 +507,8 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     page.get_by_role("button", name="Cut list").click()
     page.locator(".item").first.click(position={"x": 60, "y": 8})      # no button there
     page.locator(".controls .grp").nth(0).get_by_role("button", name="+0.5").click()
-    expect(page.locator("#bstat")).to_have_text("Changed since the last build")
-    expect(page).to_have_title("demo")
+    expect(page.locator("#bstat")).to_have_text("Changed")
+    expect(page).to_have_title("demo · bf6-shorts")
 
     page.get_by_role("link", name="Home").click()
     card = page.locator(".short", has_text="demo")
@@ -693,7 +693,7 @@ def test_cancel_a_build_on_the_home_and_review_page(page: Page, make_home):
     expect(page.locator("#said")).to_have_text("Build cancelled")
     expect(cancel).to_be_hidden()
     expect(page.locator("#buildbtn")).to_have_text("Build again")
-    expect(page.locator("#bstat")).to_have_text("Changed since the last build")
+    expect(page.locator("#bstat")).to_have_text("Changed")
     assert {f.name: (f.read_bytes(), f.stat().st_mtime_ns) for f in folder.iterdir()} == before
     assert not status(home)["jobs"]["build"] or status(home)["jobs"]["build"]["state"] != "running"
     left = [f for d in ("cuts", "build") for f in (home.root / "work" / d).rglob("*.part.*")]        # (a thumbnail may be on its way)
@@ -773,7 +773,7 @@ def test_a_quick_draft(page: Page, make_home):
     page.locator("#vpick").get_by_role("button", name="Built video").click()
     expect(page.locator("#vname")).to_have_text("demo.mp4")
     expect(page).to_have_url(home.url + "short/demo/#video")
-    expect(page.locator("#bstat")).to_contain_text("Built ")
+    expect(page.locator("#bstat")).to_have_text("Built")
 
     post(home, "disk/api/clean", {})                                               # Clean up took the draft
     page.locator("#vpick").get_by_role("button", name="Draft").click()

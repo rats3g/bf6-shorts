@@ -294,7 +294,7 @@ function outOfRange() {
     const v = el.validity;
     if (el.value && !v.rangeUnderflow && !v.rangeOverflow && !v.badInput) continue;
     const box = el.closest('.f'), row = el.closest('.f > div'), label = row && row.previousElementSibling;
-    const what = [box.closest('fieldset').querySelector('legend').textContent, label ? label.textContent : ''].map(t => t.replace('↺', '').trim()).join(', ');
+    const what = [box.closest('fieldset').querySelector('legend').textContent, label ? label.textContent : ''].map(t => t.trim()).join(', ');
     return `${what}: ${el.max ? `from ${el.min} to ${el.max}` : `${el.min} or more`}`;
   }
   return '';

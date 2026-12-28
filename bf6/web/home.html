@@ -58,11 +58,12 @@
   .short .meta { padding: 10px 12px 4px; flex: 1; }
   .short .n { font-weight: 600; word-break: break-word; }
   .short .actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 12px; }
-  .short .actions .del { margin-left: auto; padding: 3px 2px; background: none; border-color: transparent; color: var(--muted); }
-  .short .actions .del:hover:not(:disabled) { color: var(--bad); border-color: #5a2a2a; }
-  .b.wait { border-color: var(--warn); }
-  .b.danger { background: #5a2020; border-color: #7a2c2c; }
-  .b.danger:hover { border-color: #a03a3a; }
+  .more { margin-left: auto; position: relative; } .more > .b { padding: 3px 7px; }
+  .more .menu { display: none; position: absolute; right: 0; bottom: calc(100% + 4px); z-index: 4; min-width: 170px; padding: 4px; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 6px 20px #0008; }
+  .more.open .menu { display: block; }
+  .more .menu button { display: block; width: 100%; padding: 6px 10px; background: none; border: 0; border-radius: 4px; color: var(--text); font: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
+  .more .menu button:hover:not(:disabled) { background: var(--panel2); } .more .menu button:disabled { opacity: .4; cursor: default; }
+  .more .menu .del { margin-top: 5px; border-top: 1px solid var(--line); border-radius: 0 0 4px 4px; color: var(--bad); }
   #sstat { margin: -4px 0 10px; }
   .short .bar { margin: 6px 0 2px; }
   .short .thumb .tag.posted { background: var(--on); }
@@ -82,7 +83,7 @@
   .unread .lnk { margin-left: 8px; text-decoration: none; }
   .unread .lnk:hover { text-decoration: underline; }
   #sunread { margin: 0 0 12px; }
-  .empty { color: var(--muted); padding: 24px; text-align: center; }
+  .empty { grid-column: 1 / -1; color: var(--muted); padding: 24px; text-align: center; }
   .form { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 14px;
           display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 12px; align-items: center; }
   .form[hidden] { display: none; }

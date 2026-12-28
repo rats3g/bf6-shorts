@@ -21,8 +21,8 @@
   .seg button:last-child { border-right: 0; }
   .seg button.on { background: var(--on); color: var(--text); }
   .seg button:hover:not(.on) { color: var(--text); }
-  .note { color: var(--muted); font-size: 12px; margin-top: -6px; }
-  .cols2 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+  .note { color: var(--muted); font-size: 12px; }
+  .cols2 { align-items: start; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
   .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   @media (max-width: 900px) { .cols2 { grid-template-columns: minmax(0, 1fr); } }
   .empty { color: var(--muted); padding: 24px; text-align: center; }
@@ -258,7 +258,7 @@ function sessionTip(s) {
     `${plural(s.kills, 'kill')} · ${plural(s.deaths, 'death')} · K/D ${kd}<br>` +
     `<span class="m">Multi-kills:</span> ${s.multis} · <span class="m">best:</span> ${plural(s.best_moment, 'kill')} · <span class="m">streak:</span> ${s.best_streak || '–'}<br>` +
     `<span class="m">${plural(s.clips, 'clip')}, ${s.minutes.toFixed(1)} min</span><br>` +
-    `<span class="m">Weapons:</span> ${s.weapons.map(([w, n]) => `${esc(w)} ${n}`).join(', ')}`;
+    `<span class="m">Weapons:</span> ${s.weapons.map(([w, n]) => `${esc(w)} ×${n}`).join(', ')}`;
 }
 const sessionsChart = ss => {
   const avg = ss.length ? ss.reduce((a, s) => a + s.kills, 0) / ss.length : 0;
@@ -282,17 +282,18 @@ function renderA() {
     ['Sessions', t.sessions, t.first ? `${dayShort(t.first)} – ${day(t.last)}` : ''],
   ];
   const streaks = S.streaks.slice(0, 5).map((s, i) => `<div class="mitem"><span class="rank">${s.streak}</span>${thumb(s)}
-      <div><div class="ell">${s.weapons.map(([w, n]) => `${esc(w)} ${n}`).join(', ')}</div>
+      <div><div class="ell">${s.weapons.map(([w, n]) => `${esc(w)} ×${n}`).join(', ')}</div>
       <div class="sub">${day(s.recorded_at)} · best moment ${plural(s.best, 'kill')} · ${Math.round(s.end - s.start)} s</div></div></div>`).join('');
+  const few = S.weapons.length < 10, longest = `<section class="panel"><h2>Longest streaks</h2><div class="mlist">${streaks || '<div class="empty">No streaks yet</div>'}</div></section>`;       // the two columns about as long
   return `${caveat}
     <div class="tiles">${tiles.map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>
     <section class="panel"><h2>Kills per session <span class="right">hover a column for that session</span></h2>${sessionsChart(S.sessions)}</section>
     <div class="cols2">
-      <section class="panel"><h2>Kills by weapon <span class="right">${plural(S.weapons.length, 'weapon')}</span></h2>${hbars(S.weapons, 20)}</section>
+      <div class="stack"><section class="panel"><h2>Kills by weapon <span class="right">${plural(S.weapons.length, 'weapon')}</span></h2>${hbars(S.weapons, 20)}</section>${few ? longest : ''}</div>
       <div class="stack">
         <section class="panel"><h2>Moments by kills</h2>${cols(S.multis, { value: m => m.moments, label: m => m.kills, tipOf: m => `<b>${capLabel(m.label)}</b><br>${plural(m.moments, 'moment')}` })}</section>
         <section class="panel"><h2>Streak lengths <span class="right">kills in one life</span></h2>${cols(S.streak_lengths, { value: x => x[1], label: x => x[0], tipOf: x => `<b>${x[0]}-kill streak</b><br>${plural(x[1], 'life', )}`.replace('lifes', 'lives') })}</section>
-        <section class="panel"><h2>Longest streaks</h2><div class="mlist">${streaks || '<div class="empty">No streaks yet</div>'}</div></section>
+        ${few ? '' : longest}
       </div>
     </div>`;
 }
@@ -319,7 +320,7 @@ const SCOLS = [
   ['multis', 'Multi-kills', s => s.multis, 1],
   ['best_moment', 'Best moment', s => s.best_moment, 1],
   ['best_streak', 'Best streak', s => s.best_streak || '–', 1],
-  ['weapons', 'Main weapons', s => esc(s.weapons.map(([w, n]) => `${w} ${n}`).join(', ')), 0, true],
+  ['weapons', 'Main weapons', s => esc(s.weapons.map(([w, n]) => `${w} ×${n}`).join(', ')), 0, true],
 ];
 function sorted(rows, key, dir) {
   const get = r => key === 'kd' ? (r.deaths ? r.kills / r.deaths : Infinity) : r[key];
@@ -368,7 +369,7 @@ function renderB() {
   if (state.tab === 'weapons') body = table('weapons', S.weapons, WCOLS, weaponDetail);
   else if (state.tab === 'sessions') body = table('sessions', S.sessions.map(s => ({ ...s, kd: 0 })), SCOLS, sessionDetail);
   else if (state.tab === 'streaks') body = `<table><thead><tr><th class="num">Kills</th><th>Weapons</th><th class="num">Best moment</th><th class="num">Length</th><th>Date</th><th>Clip</th></tr></thead><tbody>` +
-    S.streaks.map(s => `<tr><td class="num"><b>${s.streak}</b></td><td>${esc(s.weapons.map(([w, n]) => `${w} ${n}`).join(', '))}</td><td class="num">${s.best}</td><td class="num">${Math.round(s.end - s.start)} s</td><td>${day(s.recorded_at)}</td><td class="sub ell" style="max-width:280px">${esc(s.clip_name)}</td></tr>`).join('') + '</tbody></table>';
+    S.streaks.map(s => `<tr><td class="num"><b>${s.streak}</b></td><td>${esc(s.weapons.map(([w, n]) => `${w} ×${n}`).join(', '))}</td><td class="num">${s.best}</td><td class="num">${Math.round(s.end - s.start)} s</td><td>${day(s.recorded_at)}</td><td class="sub ell" style="max-width:280px">${esc(s.clip_name)}</td></tr>`).join('') + '</tbody></table>';
   else body = `<table><thead><tr><th>Moment</th><th class="num">Count</th><th class="num">Share of moments</th><th class="num">Kills</th></tr></thead><tbody>` +
     S.multis.map(m => `<tr><td>${capLabel(m.label)}</td><td class="num">${m.moments}</td><td class="num"><span class="share"><i style="width:${m.moments / Math.max(...S.multis.map(x => x.moments)) * 80}px"></i>${pct(m.moments / (t.moments || 1))}</span></td><td class="num">${m.moments * m.kills}</td></tr>`).join('') + '</tbody></table>';
   return `${caveat}

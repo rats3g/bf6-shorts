@@ -8,14 +8,8 @@
 <link rel="stylesheet" href="/icons.css">
 <link rel="stylesheet" href="/base.css">
 <style>
-  :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
-          --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel);
-           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
-  #progress { color: var(--muted); font-size: 13px; }
+  .pick-row input { flex: 1; min-width: 0; }
+  .what { padding: 4px 2px 10px; } .what h1 { margin: 0; font-size: 16px; font-weight: 600; } #about:not(:empty)::after { content: ' · '; }
   #status { margin-left: auto; font-size: 12px; color: var(--muted); }
   .wrap { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - var(--head)); }
   aside { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
@@ -62,13 +56,7 @@
   .cand .k { color: var(--muted); font-size: 12px; text-align: center; border: 1px solid var(--line); border-radius: 3px; }
   .cand .n { font-weight: 600; } .cand .s { color: var(--muted); font-size: 12px; }
   .pick-row { display: flex; gap: 8px; margin: 12px 0; }
-  input[type=text] { flex: 1; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; font: inherit; cursor: pointer; }
-  button:hover { border-color: #46505e; }
-  button.ok { background: #1f4d34; border-color: #2c6b48; }
-  button.bad { background: #4d1f24; border-color: #6b2c33; }
-  .kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 6px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .actions .wide { grid-column: 1 / -1; }
   .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; display: flex; gap: 14px;
            align-items: center; background: var(--panel2); border: 1px solid var(--edge); border-radius: 8px;
@@ -79,15 +67,14 @@
 </head>
 <body>
 <header>
-  <a class="home" href="/" title="Home page">&#8592; Home</a>
-  <h1 id="title">Kill review</h1>
-  <span id="progress"></span>
+  <nav class="nav" id="nav" aria-label="Pages"></nav><script src="/common.js"></script><script>Nav.draw(document.getElementById('nav'))</script>
   <span id="status"></span>
   <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
 </header>
 <div class="wrap">
   <aside>
     <div class="search">
+      <div class="what"><h1 id="title">Kills</h1><div class="sub"><span id="about"></span><span id="progress"></span></div></div>
       <div class="sr"><input type="search" id="find" placeholder="Search clip, weapon, moment, time" autocomplete="off"
              title="Clip name, weapon, moment (penta) or time (0:41). Every word must match. Esc clears."><span id="count"></span><span class="kbd">/</span></div>
       <label class="tog"><input type="checkbox" id="todo"> Not checked</label>
@@ -120,7 +107,8 @@ async function load() {
   try { const r = await fetch('api/kills' + location.search); got = await r.json(); ok = r.ok; } catch (e) { /* said below */ }
   if (!ok) { $('main').innerHTML = `<div class="empty">The kills can't be shown: ${esc(got.error)}<br><br><a href="/">Back to the home page</a></div>`; return; }
   D = got;
-  $('title').textContent = D.title;
+  const [, what, about] = D.title.match(/^(.*?)(?: \((.*)\))?$/);
+  $('title').textContent = what; $('about').textContent = about ? about[0].toUpperCase() + about.slice(1) : '';
   $('weapons').innerHTML = D.weapons.map(w => `<option value="${esc(w)}">`).join('');
   readFilter(); renderQueue(); show(vis.length ? vis[0] : 0);
 }
@@ -203,7 +191,7 @@ function show(i) {
         <div class="current">
           <div class="c">Current label</div>
           <div class="w">${esc(k.decision ?? (k.weapon || 'none'))}</div>
-          <div class="c ${k.confidence < D.low_confidence ? 'low' : ''}">confidence ${k.confidence.toFixed(2)} · detection ${k.detect_conf.toFixed(2)} · ${esc(k.method || '')}${k.manual ? ' · manual' : ''}</div>
+          <div class="c ${k.confidence < D.low_confidence ? 'low' : ''}">confidence ${k.confidence.toFixed(2)} · detection ${k.detect_conf.toFixed(2)}${k.method ? ' · ' + esc(k.method) : ''}${k.manual ? ' · manual' : ''}</div>
           ${k.auto && !done(k) ? '<div class="c">Named from ' + (k.weapon_text ? 'weapon text' : 'an icon') + ' you confirmed on this page.</div>' : ''}
         </div>
         <h3>${k.weapon_text ? "This kill's weapon text" : "This kill's icon"}</h3>
@@ -213,13 +201,11 @@ function show(i) {
         <div class="pick-row"><input type="text" id="wpn" list="weapons" value="${esc(pick ?? '')}" placeholder="Weapon name"
              oninput="pick=this.value; picked=true; markPick()"></div>
         <div class="actions">
-          <button class="ok" data-once onclick="confirmKill()">Confirm weapon<span class="kbd">Enter</span></button>
-          <button class="bad" data-once onclick="notAKill()">Not a kill<span class="kbd">N</span></button>
-          ${k.preview ? '<button onclick="play()">Play<span class="kbd">P</span></button>' : ''}
-        </div>
-        <div class="actions" style="margin-top:8px">
-          <button onclick="step(-1)">◀ Prev<span class="kbd">←</span></button>
-          <button onclick="step(1)">Next ▶<span class="kbd">→</span></button>
+          <button class="b accept wide" data-once onclick="confirmKill()">Confirm weapon<span class="kbd">Enter</span></button>
+          <button class="b danger" data-once onclick="notAKill()">Not a kill<span class="kbd">N</span></button>
+          <button class="b" onclick="play()" ${k.preview ? '' : 'disabled'}><i class="i i-play"></i>Play<span class="kbd">P</span></button>
+          <button class="b" onclick="step(-1)">Previous<span class="kbd">←</span></button>
+          <button class="b" onclick="step(1)">Next<span class="kbd">→</span></button>
         </div>
         <div class="note" id="msg"></div>
       </div>

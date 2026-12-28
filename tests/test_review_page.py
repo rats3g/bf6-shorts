@@ -1575,7 +1575,7 @@ def test_filter_candidates_by_size_and_weapon(page: Page, review):
 
 
 def test_the_header_fits_in_half_a_screen(page: Page, review):
-    """Two lines, with Build and Sequel, the filter text and Restore skipped all in view."""
+    """Two lines, with Build again, the filter text and Restore skipped all in view."""
     accept_all(review)
     items = api(review, "api/state")["cutlist"]
     api(review, "api/cutlist", {"items": [items[0], items[2]]})
@@ -1584,15 +1584,14 @@ def test_the_header_fits_in_half_a_screen(page: Page, review):
     f.write_text("kills_min: 1\nstreak_min: 2\nweapons: [M4A1, B36A4, SCW-10]\nstyle: vertical-1080p\n", encoding="utf-8")
     page.set_viewport_size({"width": 900, "height": 500})
     open_cut(page, review, 0)
-    # As once it's built: the date, Build again and Sequel make the header its widest.
+    # As once it's built: the word for it and Build again make the header its widest.
     page.evaluate("applyBuild({job: null, video: null, built: {built: '2026-12-23T02:25:00', file: 'demo.mp4', size: 1, stale: false}, draft: S.draft, exports: S.exports})")
     page.evaluate("$('tab-v').hidden = false")
     box = lambda s: page.locator(s).bounding_box()  # noqa: E731
     restore = page.locator("#filter").get_by_role("button", name="Restore 1 skipped")
     expect(page.locator("#filter")).to_contain_text("streaks of 2+ · M4A1, B36A4, SCW-10")
-    expect(page.locator("#bstat")).to_contain_text("Built ")
-    expect(page.locator("#sequelbtn")).to_be_visible()
-    for b in (box("#buildbtn"), box("#sequelbtn"), box("#filter"), box("#bstyle"), restore.bounding_box()):
+    expect(page.locator("#bstat")).to_have_text("Built")
+    for b in (box("#buildbtn"), box("#expbtn"), box("#filter"), box("#bstyle"), restore.bounding_box()):
         assert b["x"] >= 0 and b["x"] + b["width"] <= 900 and b["y"] + b["height"] <= box("header")["height"], b
     assert box("#tab-c")["y"] == box("#tab-l")["y"] == box("#tab-v")["y"]          # side by side
     assert box("header")["height"] < 110                                         # two lines
