@@ -36,7 +36,7 @@ from . import shorts as R
 from . import stats as ST
 from . import upload as UP
 from .inventory import load_clips
-from .moments import used_weapons, with_streaks
+from .moments import used_weapons, whole, with_streaks
 from .serving import Refused, Replies
 from .shorts import merged
 from .util import ROOT, SHORTS, WORK, atomic_write_json, delete_file, log, parse_since, read_json
@@ -267,7 +267,7 @@ def _moment(m: dict) -> dict:
     a, b = m.get("in", m["default_in"]), m.get("out", m["default_out"])
     t0, end = m["preview_start"], m["preview_end"]
     parts = (m.get("parts") if "in" in m else m.get("default_parts")) or [(a, b)]
-    return {"label": m["label"], "kills": m["kills"], "weapons": m["weapons"], "recorded_at": m["recorded_at"],
+    return {"label": m["label"], "multi": m.get("multi") or None, "kills": m["kills"], "weapons": m["weapons"], "recorded_at": m["recorded_at"],
             "seconds": round(sum(y - x for x, y in parts), 1), "parts": [[round(max(0.0, x - t0), 2), round(min(y, end) - t0, 2)] for x, y in parts],
             "from": round(max(0.0, a - t0), 2), "to": round(min(b, end) - t0, 2),
             "kill_times": [round(t - t0, 2) for t in m["kill_times"] if any(x <= t <= y for x, y in parts)],
@@ -343,9 +343,11 @@ def accept(ph, who, data) -> dict:
         if not isinstance(mid, str) or "error" in RV.post(name, "accept", {"id": mid}):
             raise Sorry("That moment is gone: its clip was analyzed again")
         cuts = _cuts(name)
-        if len(cuts) > len(before):          # else it was in there already (accepted on the PC)
+        new = cuts[len(before):]             # several of a multi-kill that goes on in the next recording
+        if new:                              # else it was in there already (accepted on the PC)
             RV.changed_by_phone(name)
-            _remember(who, name, "accept", "Accepted " + _about(with_streaks().get(mid)), cut=cuts[-1])
+            by_id = with_streaks()
+            _remember(who, name, "accept", "Accepted " + _about(whole([by_id[c["moment_id"]] for c in new])), cuts=new)
         return short_view(ph, who, data)
 
 
@@ -470,10 +472,12 @@ def undo(ph, who, data) -> dict:
             RV.post(name, "unskip", {"id": u["moment"]})
             RV.changed_by_phone(name)
         elif u["what"] == "accept":
-            at = next((i for i in reversed(range(len(cuts))) if same(cuts[i], u["cut"])), None)
-            if at is None:
-                raise changed
-            _save(name, cuts[:at] + cuts[at + 1:])
+            for cut in reversed(u["cuts"]):
+                at = next((i for i in reversed(range(len(cuts))) if same(cuts[i], cut)), None)
+                if at is None:
+                    raise changed
+                cuts = cuts[:at] + cuts[at + 1:]
+            _save(name, cuts)
         elif u["what"] == "order":
             if rev(cuts) != u["after"]:
                 raise changed

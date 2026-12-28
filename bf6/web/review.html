@@ -857,7 +857,12 @@ function setSort(key) {
 // over): per short, in this browser, like the Sort menu.
 const FILTER_KEY = 'bf6-filter:' + location.pathname;
 const SIZES = [[1, 'Single'], [2, 'Double'], [3, 'Triple'], [4, 'Quad'], [5, 'Penta+']];
-const sizeOf = m => Math.min(m.kills, 5), weaponsOf = m => m.weapons ? m.weapons.split('; ') : [];
+// A multi-kill that goes on in the next recording is a card for each, which counts as all of it.
+const killsOf = m => m.multi ? m.multi.kills : m.kills, labelOf = m => m.multi ? m.multi.label : m.label;
+const multiTip = m => `This multi-kill goes on in another recording: ${m.multi.kills} kills in ${m.multi.of} recordings. Accept adds all its parts that you didn't skip, one after the other.`;
+const together = m => m.multi ? S.candidates.filter(c => c.multi && c.multi.id === m.multi.id) : [m];      // what Accept adds
+const multiText = m => m.multi ? `part ${m.multi.part} of ${m.multi.of}: ` : '';
+const sizeOf = m => Math.min(killsOf(m), 5), weaponsOf = m => m.weapons ? m.weapons.split('; ') : [];
 const F = {sizes: [], weapon: '', session: '', starred: false, hideUsed: false};      // session: when it began
 try { Object.assign(F, JSON.parse(localStorage.getItem(FILTER_KEY))); } catch (e) {}
 let V = [];   // the candidates the grid shows, in its order
@@ -933,7 +938,7 @@ function renderGrid() {
     <div class="card ${m.used_in.length ? 'used' : ''}" id="c-${m.id}">
       <div class="media" onclick="openModal('${m.id}')" onmouseenter="hoverPlay(this,'${m.id}')" onmouseleave="hoverStop(this)">
         <img src="${m.thumb}" loading="lazy" alt="">
-        <span class="badge ${kcls(m.kills)}">${esc(m.label)}</span>
+        <span class="badge ${kcls(killsOf(m))}"${m.multi ? ` title="${esc(multiTip(m))}"` : ''}>${esc(labelOf(m))}${m.multi ? ` · ${m.multi.part}/${m.multi.of}` : ''}</span>
         <div class="play"><span>&#9654;</span></div>
         <button class="star" aria-pressed="${m.starred}" aria-label="Star" onclick="event.stopPropagation(); star('${m.id}')"
                 title="${m.starred ? 'Starred: click to take the star away' : 'Star it, to find it again later in any short'} (F)">${m.starred ? '&#9733;' : '&#9734;'}</button>
@@ -941,11 +946,11 @@ function renderGrid() {
       <div class="meta">
         <div class="w" title="${esc(confTip(m))}">${esc(m.weapons)}</div>
         <div class="sub">${esc(m.recorded_at.replace('T', ' '))} · ${esc(m.clip_name)}</div>
-        <div class="sub line"><span>${m.kills} kill${m.kills > 1 ? 's' : ''}${m.streak > m.kills ? ` · streak of ${m.streak}` : ''}</span>${confWarn(m)}</div>
+        <div class="sub line"><span${m.multi ? ` title="${esc(multiTip(m))}"` : ''}>${multiText(m)}${m.kills} kill${m.kills > 1 ? 's' : ''}${m.streak > m.kills ? ` · streak of ${m.streak}` : ''}</span>${confWarn(m)}</div>
         ${m.used_in.length ? `<div class="usedin" title="${esc(usedTip(m))}">&#9679; ${usedIn(m)}</div>` : ''}
       </div>
       <div class="actions">
-        <button class="b accept" data-once onclick="accept('${m.id}')">Accept</button>
+        <button class="b accept" data-once onclick="accept('${m.id}')"${m.multi ? ` title="${esc(multiTip(m))}"` : ''}>Accept${together(m).length > 1 ? ` all ${together(m).reduce((n, c) => n + c.kills, 0)}` : ''}</button>
         ${m.whole_streak ? `<div class="split" onclick="event.stopPropagation()">
           <button class="b accept" data-once onclick="acceptStreak('${m.streak_id}', false)"
                   title="Accept this streak's moments, each as its own cut">Accept streak</button>
@@ -988,10 +993,10 @@ function playAt(i) {
 }
 function renderPlayer() {
   const m = V[pi];
-  $('mbadge').className = 'badge ' + kcls(m.kills); $('mbadge').textContent = m.label;
+  $('mbadge').className = 'badge ' + kcls(killsOf(m)); $('mbadge').textContent = labelOf(m); $('mbadge').title = m.multi ? multiTip(m) : '';
   $('mweap').textContent = m.weapons; $('mweap').title = confTip(m);
   $('mpos').textContent = `${pi + 1} / ${V.length}`;
-  $('msub').innerHTML = esc(`${m.recorded_at.replace('T', ' ')} · ${m.clip_name} · ${m.kills} kill${m.kills > 1 ? 's' : ''}` +
+  $('msub').innerHTML = esc(`${m.recorded_at.replace('T', ' ')} · ${m.clip_name} · ${multiText(m)}${m.kills} kill${m.kills > 1 ? 's' : ''}` +
     (m.streak > m.kills ? ` · streak of ${m.streak}` : '')) + (lowConf(m) ? ' · ' + confWarn(m) : '') +
     (m.used_in.length ? ` · <span class="usedin">${usedIn(m)}</span>` : '');
   $('pprev').disabled = pi === 0; $('pnext').disabled = pi === V.length - 1;
@@ -1033,16 +1038,16 @@ async function star(id) {
     if (playerOn() && !V.some(c => c.id === pid)) playOneOf(next);      // only the starred ones are shown
   } finally { star.busy = false; }
 }
-const about = m => m ? m.label + (m.weapons ? ' · ' + m.weapons : '') : 'moment';
+const about = m => m ? labelOf(m) + (m.weapons ? ' · ' + m.weapons : '') : 'moment';
 async function accept(id) {
-  const m = byId(id), before = itemsForSave();
+  const m = byId(id), before = itemsForSave(), n = m ? together(m).length : 1;
   await post('api/accept', {id}); await load();
-  offerUndo('Accepted ' + about(m), () => post('api/cutlist', {items: before}), id);
+  offerUndo('Accepted ' + (m && m.multi && n < m.multi.of ? `${n} of ${m.multi.of} parts of ` : '') + about(m), () => post('api/cutlist', {items: before}), id);
 }
 async function skip(id) {
   const m = byId(id);
   await post('api/skip', {id}); await load();
-  offerUndo('Skipped ' + about(m), () => post('api/unskip', {id}), id);
+  offerUndo('Skipped ' + (m && m.multi ? `part ${m.multi.part} of ` : '') + about(m), () => post('api/unskip', {id}), id);
 }
 async function acceptStreak(streak_id, as_one) {
   const m = S.candidates.find(c => c.streak_id === streak_id), before = itemsForSave();
@@ -1174,11 +1179,14 @@ function renderTotal() {
 }
 // A split cut (splitCut) is several cuts of one moment: all of them in the order of their time.
 const partsOf = c => S.cutlist.filter(o => o.moment_id === c.moment_id && !o.missing).sort((a, b) => a.in - b.in);
+function multiPart(c) { return c.multi ? ` (part ${c.multi.part} of ${c.multi.label})` : ''; }
 function partText(c) { const ps = partsOf(c); return ps.length > 1 ? ` (${ps.indexOf(c) + 1} of ${ps.length})` : ''; }
-// The cut goes on from the cut before it: the next part of a split cut (as build.plan_short).
+// The cut goes on from the cut before it: the next part of a split cut, or of a multi-kill in the next recording (as build.plan_short).
+const nextPart = (a, b) => !!a.multi && !!b.multi && a.multi.id === b.multi.id && a.multi.part + 1 === b.multi.part;
+const follows = (a, b) => a.moment_id === b.moment_id || nextPart(a, b);
 function goesOn(i) {
   const c = S.cutlist[i], before = S.cutlist.slice(0, i).filter(p => !p.missing).pop();
-  return !!before && !c.missing && before.moment_id === c.moment_id;
+  return !!before && !c.missing && follows(before, c);
 }
 let moving = null;     // the cut being dragged (its place in the list)
 function renderCut() {
@@ -1194,7 +1202,7 @@ function renderCut() {
       <div class="n" title="Drag to reorder">${c === playing ? '&#9654;' : i + 1}</div>
       ${c.missing ? '<div></div>' : `<img src="${c.thumb}" alt="">`}
       <div>
-        <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons) + partText(c)}</b></div>
+        <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons) + partText(c) + multiPart(c)}</b></div>
         <div class="sub tabnum" style="color:var(--muted);font-size:12px">${cutLine(c)}</div>
         ${(c.tracks || []).length > 1 ? `<div style="color:var(--muted);font-size:12px">Audio: ${esc(audioSummary(c))}</div>` : ''}
         <div class="row" onclick="event.stopPropagation()">
@@ -1358,14 +1366,23 @@ function sizeStage() {
   const a = (+own.data.output.width || 1080) / (+own.data.output.height || 1920);
   cv.style.width = `min(50%, calc(56vh * ${a}))`; cv.style.aspectRatio = a;
 }
+// What the title card of cut i says: the whole multi-kill when its parts in the next recordings play right after it.
+function wholeTitle(i) {
+  const ps = [S.cutlist[i]];
+  for (const c of S.cutlist.slice(i + 1)) if (nextPart(ps[ps.length - 1], c)) ps.push(c); else if (c.moment_id !== ps[ps.length - 1].moment_id) break;
+  if (ps.length === 1) return {};
+  const kills = ps.reduce((n, c) => n + c.kills, 0);
+  return {kills, label: ['', 'single', 'double', 'triple', 'quad', 'penta', 'hexa'][kills] || `${kills}-kill`,
+          weapons: [...new Set(ps.flatMap(c => c.weapons.split('; ')).filter(Boolean))].join('; ')};
+}
 function drawStage() {
   const cv = $('sv'), c = S.cutlist[sel];
   if (!cv || !vid || !own || !c || c.missing) return {};
-  // A split cut's next part goes on where the one before it stopped (as build.plan_short): no
+  // A split cut's next part (or a multi-kill's, in the next recording) goes on where the one before it stopped (as build.plan_short): no
   // second title card (a text of its own does show), and the counter counts on.
   const before = S.cutlist.slice(0, sel).filter(p => !p.missing);
   let run = before.length;
-  while (run && before[run - 1].moment_id === c.moment_id) run--;
+  while (run && follows(before[run - 1], before[run] || c)) run--;
   const continues = run < before.length;
   const offset = (own.data.overlays.kill_counter.mode === 'short' ? before : before.slice(run))
     .reduce((n, p) => n + p.kill_times.filter(t => showsIn(p, t)).length, 0);
@@ -1373,7 +1390,7 @@ function drawStage() {
     drawStage.on = true; jumpQuiet();
     requestAnimationFrame(() => { drawStage.on = false; drawStage(); });
   }
-  const shown = drawStyled(cv, vid, own.data, Quiet.piece({...c, offset, continues, subtitles: Subs.forCut(c), sample: side === 's'}, partsIn(c), abs()), abs());
+  const shown = drawStyled(cv, vid, own.data, Quiet.piece({...c, ...wholeTitle(sel), offset, continues, subtitles: Subs.forCut(c), sample: side === 's'}, partsIn(c), abs()), abs());
   // What the picture beside it can't show, or could be missed: said while the text shows.
   if (shown.title || !c.text) $('twarn').textContent = !shown.title ? ''
     : /\p{Emoji_Presentation}|\uFE0F/u.test(c.text || '') ? "Emoji don't show in the built video."

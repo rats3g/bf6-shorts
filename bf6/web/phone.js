@@ -299,8 +299,8 @@ function renderPick() {
   starShown(m);
   if (now && now.id === m.id) return;
   now = m;
-  $('p-n').textContent = [cap(m.label), weapons(m)].filter(Boolean).join(' · ');
-  $('p-s').textContent = [when(m.recorded_at), `${m.seconds} s`, m.streak ? `streak of ${m.streak}` : ''].filter(Boolean).join(' · ');
+  $('p-n').textContent = [cap(m.multi ? m.multi.label : m.label), weapons(m)].filter(Boolean).join(' · ');
+  $('p-s').textContent = [when(m.recorded_at), `${m.seconds} s`, m.multi ? `part ${m.multi.part} of ${m.multi.of}, in ${m.multi.of} recordings` : '', m.streak ? `streak of ${m.streak}` : ''].filter(Boolean).join(' · ');
   const used = [m.posted_in.length ? 'posted in ' + m.posted_in.join(', ') : '', m.used_in.length ? 'used in ' + m.used_in.join(', ') : ''].filter(Boolean).join(', ');
   $('p-u').textContent = cap(used);        // on a small phone this one is cut short, so Skip and Accept stay in view
   $('p-x').textContent = !m.unsure ? '' : used ? ' · weapon uncertain' : 'The weapon name may be wrong';
@@ -361,7 +361,7 @@ function decide(yes) {
   if (!m || card.className === 'away' || onTheirWay.has(m.id)) return;       // the card still shows the one just decided
   onTheirWay.add(m.id);
   // The next one shows at once; the PC hears of it meanwhile.
-  S.moments = S.moments.filter(x => x.id !== m.id);
+  S.moments = S.moments.filter(x => x.id !== m.id && !(yes && m.multi && x.multi && x.multi.id === m.multi.id));      // its other parts come with it
   card.className = 'away';
   card.style.transform = `translateX(${yes ? 110 : -110}%) rotate(${yes ? 8 : -8}deg)`;
   setTimeout(() => { card.className = ''; card.style.transform = ''; stamps(0); if (S && tab === 'pick') render(); }, 180);
@@ -439,7 +439,7 @@ function renderCuts() {
       <div class="grip" aria-hidden="true">&#8801;</div>
       <button class="open" aria-expanded="${i === opened}" ${c.missing ? 'disabled data-off' : ''}>
         <span class="pic">${c.missing ? '?' : `<img src="${esc(c.thumb)}" alt="">`}</span>
-        <span class="meta"><span class="n">${i + 1}. ${c.missing ? 'Missing moment' : esc(cap(c.label))}</span><br>
+        <span class="meta"><span class="n">${i + 1}. ${c.missing ? 'Missing moment' : esc(cap(c.label) + (c.multi ? ` (part ${c.multi.part} of ${c.multi.label})` : ''))}</span><br>
           <span class="sub">${esc([c.missing ? '' : weapons(c), c.seconds + ' s'].filter(Boolean).join(' · '))}</span>${!c.missing && c.parts.length > 1 ? `<br><span class="sub">${plural(c.parts.length - 1, 'quiet part')} left out</span>` : ''}${c.text ? `<br><span class="sub">“${esc(c.text)}”</span>` : ''}</span>
       </button>
       <button class="plain rm" aria-label="Remove cut ${i + 1}">&#10005;</button>

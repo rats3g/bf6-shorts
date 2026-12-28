@@ -147,6 +147,25 @@ def slow(library, tmp_path_factory) -> Path:
     return made_once(tmp_path_factory, "slow", make)
 
 
+@pytest.fixture(scope="session")
+def twice(library, tmp_path_factory) -> Path:
+    """The synthetic library with a multi-kill that goes on in the next recording (dev/synthetic.py saved_twice)."""
+    from dev.synthetic import saved_twice
+
+    def make(root: Path) -> Path:
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(library, root)
+        saved_twice(root)
+        return root
+    return made_once(tmp_path_factory, "twice", make)
+
+
+@pytest.fixture
+def twice_review(twice, tmp_path):
+    """A review server for short 'demo' on a copy of `twice`."""
+    yield from serve_review(twice, tmp_path)
+
+
 @pytest.fixture
 def review(library, tmp_path):
     """A review server for short 'demo' on a fresh copy of the synthetic library."""

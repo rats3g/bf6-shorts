@@ -67,6 +67,14 @@ Ideas under *Proposed* are not agreed yet.
   one that is read the same twice, and never as the listed one, is kept as written and flagged instead of
   silently becoming the listed weapon. No kill in the regression set's text clips is flagged by it.
 
+- **Multi-kills that go on in the next recording** (2026-12-27): a replay saved too soon and another right after it
+  are parts of one multi-kill (`moments.one_after_another`, `multi...` in `moments.csv`). The time in a replay's name
+  is when it was *saved*, and saving empties NVIDIA's buffer, so the next one begins where it ended: in the owner's library
+  such recordings meet to within 1.1 s. 13 multi-kills there, the biggest a quad, a double and a penta (11 kills).
+  Accepting one part accepts all; recipes, automatic shorts, statistics and titles count them as one. Not done: a kill
+  *streak* over several recordings (its one cut would be of several files); `recorded_at` of a kill in a replay is still the
+  time it was saved plus the kill's time in it, so up to the replay's length (2 minutes) late.
+
 ## Later
 
 4. ~~**Analyze new clips automatically, without disturbing games.**~~ Done 2026-12-23 (`bf6/watch.py`,

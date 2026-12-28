@@ -19,7 +19,7 @@ from . import deaths as DT
 from . import looks as L
 from .inventory import load_clips
 from .moments import load as load_moments
-from .moments import with_streaks
+from .moments import by_multi, goes_on, part, whole, with_streaks
 from .recycle import NoBin, recycle
 from .util import (CMD, RECIPES, SHORTS, STYLES, WORK, atomic_write_text, delete_file, log, parse_dt, parse_end, parse_since,
                    read_csv, read_ids, read_made, replace_file, text_of, write_csv)
@@ -626,9 +626,17 @@ def select(recipe: dict, moments: list[dict] | None = None, order: str | None = 
     moments = load_moments() if moments is None else moments
     clips = load_clips() if clips is None else clips
     recorded = resolve_recorded(recipe.get("recorded")) if moments else None         # once: thousands of moments
-    out = [m for m in moments if matches(recipe, m, recorded) and not clips.get(m["clip"], {}).get("missing")]
+    there = [m for m in moments if not clips.get(m["clip"], {}).get("missing")]
+    # The parts of a multi-kill in several recordings match and sort as one, but each has a streak of its own.
+    one = {m["id"]: whole(parts) for parts in by_multi(there) if len(parts) > 1 for m in parts}
+    as_one = lambda m: {**one[m["id"]], "streak": m.get("streak"), "streak_id": m.get("streak_id")} if m["id"] in one else m  # noqa: E731
+    out = [m for m in there if matches(recipe, as_one(m), recorded)]
     _, key, rev = ORDERS[order if order in ORDERS else order_of(recipe)]
-    out.sort(key=key or _streak_key(out), reverse=rev)
+    if key:
+        out.sort(key=part)         # stays so where the next leaves them equal
+        out.sort(key=lambda m: key(as_one(m)), reverse=rev)
+    else:
+        out.sort(key=_streak_key(out), reverse=rev)
     return out
 
 
@@ -678,6 +686,24 @@ def without_quiet(a: float, b: float, kill_times: list[float]) -> list[tuple[flo
 def default_parts(recipe: dict, a: float, b: float, kill_times: list[float]) -> list[tuple[float, float]]:
     """What a cut from a to b that is accepted now shows: all of it, or without its quiet parts."""
     return without_quiet(a, b, kill_times) if recipe.get("leave_out_quiet") is True else [(a, b)]
+
+
+def ends_of(recipe: dict, moments: list[dict], clips: dict | None = None,
+            deaths: dict[str, list[float]] | None = None) -> dict[str, tuple[float, float]]:
+    """default_in_out of moments that are accepted together, by id. A multi-kill that goes on in the next recording is
+    cut where the one ends and the other begins, so that it plays on, unless the recipe leaves out what is quiet there."""
+    clips = load_clips() if clips is None else clips
+    out = {m["id"]: default_in_out(recipe, m, clips, deaths) for m in moments}
+    for m, then in zip(moments, moments[1:]):
+        end = float(clips.get(m["clip"], {}).get("duration") or 0)
+        if not end or not goes_on(m, then):
+            continue
+        last, first, start = float(m["kill_times"].split(";")[-1]), float(then["kill_times"].split(";")[0]), 0.0
+        if recipe.get("leave_out_quiet") is True and end - last + first > QUIET_AFTER + QUIET_BEFORE + QUIET_MIN - 0.001:
+            end, start = min(end, last + QUIET_AFTER), max(0.0, first - QUIET_BEFORE)
+        out[m["id"]] = (out[m["id"]][0], round(end, 2))
+        out[then["id"]] = (round(start, 2), out[then["id"]][1])
+    return out
 
 
 def new_cut(recipe: dict, m: dict, in_out: tuple[float, float], prev: dict | None, by_id: dict) -> dict:
@@ -763,10 +789,13 @@ def join_overlap(prev: dict | None, item: dict, by_id: dict) -> dict:
     """A new cut that starts inside the cut before it (same clip, later on) starts where that
     one ends instead, without a transition, so no second is shown twice and the two play as
     one. Moments are more than moment_gap apart, so this only happens with padding beyond it
-    (recipe padding, or a cut trimmed longer)."""
+    (recipe padding, or a cut trimmed longer). The next part of a multi-kill, in the next
+    recording, has no transition either."""
     if not prev:
         return item
     pm, m = by_id.get(prev["moment_id"]), by_id.get(item["moment_id"])
+    if goes_on(pm, m):
+        return {**item, "transition": "cut"}
     if not pm or not m or pm["clip"] != m["clip"]:
         return item
     a, b, pa, pb = float(item["in"]), float(item["out"]), float(prev["in"]), float(prev["out"])

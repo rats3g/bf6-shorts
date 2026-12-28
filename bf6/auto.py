@@ -6,7 +6,7 @@ session. They run in the order of the list, once a session is over (Runner), or 
 every session that one has made nothing from yet).
 
 What one picks from a session (pick):
-  a clip      a moment that matches the recipe; for a recipe of streaks (streak_min) a whole life, all its
+  a clip      a moment that matches the recipe, with its parts in the next recordings when it goes on there; for a recipe of streaks (streak_min) a whole life, all its
               matching moments together, in order: a 12-kill streak is one clip, not one of its kills. Each
               moment is a cut, so the quiet time between them is left out
   the best    most kills, then the fastest, then the longest streak. One that doesn't fit is passed over for
@@ -269,13 +269,9 @@ def _times(m: dict) -> list[float]:
     return [float(t) for t in m["kill_times"].split(";")]
 
 
-def _span(m: dict) -> float:
-    ts = _times(m)
-    return ts[-1] - ts[0]
-
-
 def _units(recipe: dict, found: list[dict]) -> list[list[dict]]:
-    """The clips there are to pick from, the best first: each one moment, or for streaks one life's."""
+    """The clips there are to pick from, the best first: each one multi-kill (in parts when it's in several recordings),
+    or for streaks one life's moments."""
     if int(recipe.get("streak_min") or 0) > 1:
         lives: dict[str, list[dict]] = {}
         for m in found:
@@ -283,7 +279,8 @@ def _units(recipe: dict, found: list[dict]) -> list[list[dict]]:
         units = [sorted(ms, key=lambda m: float(m["start"])) for ms in lives.values()]
         return sorted(units, key=lambda u: (-int(u[0].get("streak") or 0), -sum(int(m["kills"]) for m in u),
                                             _times(u[-1])[-1] - _times(u[0])[0], R._when(u[0])))
-    return [[m] for m in sorted(found, key=lambda m: (-int(m["kills"]), _span(m), -int(m.get("streak") or 0), R._when(m)))]
+    return sorted(M.by_multi(found), key=lambda u: (-sum(int(m["kills"]) for m in u), M.seconds_of(u),
+                                                    -max(int(m.get("streak") or 0) for m in u), R._when(u[0])))
 
 
 @lru_cache(maxsize=8192)
@@ -385,7 +382,7 @@ def pick(auto: dict, moments: list[dict], used: set[str], lib: Library) -> dict:
     least = min(least, LEAST_MAX[auto["by"]])        # (one saved before there was a limit)
     longest = LONGEST if clips else min(most, LONGEST)
     fps = float((style.get("output") or {}).get("fps") or 60)
-    ends = {m["id"]: R.default_in_out(recipe, m, lib.clips, lib.deaths) for u in free for m in u}
+    ends = {i: ab for u in free for i, ab in R.ends_of(recipe, u, lib.clips, lib.deaths).items()}
 
     def made_of(units):
         rows = _cuts(_in_order(units, auto["order"]), ends, lib.by_id, recipe)
@@ -495,7 +492,7 @@ def _same(gots: list[dict], names: list[str], had: dict[str, set[str]]) -> dict[
 def _block(unit: list[dict], got: dict) -> dict:
     ids = {m["id"] for m in unit}
     weapons = dict.fromkeys(w for m in unit for w in m["weapons"].split("; ") if w)
-    return {"kills": sum(int(m["kills"]) for m in unit), "moments": len(unit), "weapons": ", ".join(weapons),
+    return {"kills": sum(int(m["kills"]) for m in unit), "moments": len(M.by_multi(unit)), "weapons": ", ".join(weapons),
             "seconds": round(sum(r["out"] - r["in"] for r in got["cuts"] if r["moment_id"] in ids), 1)}
 
 

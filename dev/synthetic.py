@@ -236,6 +236,33 @@ def slow_kills(root: Path):
     tool(root, "--stage", "6")
 
 
+def saved_twice(root: Path):
+    """A multi-kill that goes on in the next recording: the second clip is a replay saved 45 s (its length) after the first. Three
+    kills at the end of the one, two at the start of the other, and a single later on."""
+    from datetime import datetime
+    sys.path.insert(0, str(REPO))
+    from bf6.kills import FIELDS
+    clips = json.loads((root / "clips.json").read_text(encoding="utf-8"))
+    ids = {c["name"]: cid for cid, c in clips.items()}
+    rows = []
+    for (name, *_), saved, kills in zip(CLIPS, ("2026-12-15T21:46:58", "2026-12-15T21:47:43"),
+                                        ([(50, "M4A1"), (54, "M4A1"), (57, "M67")], [(2, "M4A1"), (5, "SCW-10"), (30, "B36A4")])):
+        cid = ids[name]
+        at = int(datetime.fromisoformat(saved).timestamp())
+        os.utime(root / "clips" / name, (at, at))
+        clips[cid].update(recorded_at=saved, recorded_at_source="filename", mtime=at)
+        rows += [{"clip": cid, "timestamp": f"{t:.2f}", "recorded_at": saved, "weapon": w, "method": "template", "confidence": "0.90",
+                  "manual": "false", "victim": "", "detect_conf": "0.90", "weapon_text": ""} for t, w in kills]
+    (root / "clips.json").write_text(json.dumps(clips, indent=2), encoding="utf-8")
+    with open(root / "kills.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    (root / "work" / "kills_auto.json").unlink(missing_ok=True)      # not hand edits
+    tool(root, "--stage", "4")
+    tool(root, "--stage", "6")
+
+
 # ---------------------------------------------------------------- a kill feed that detection reads
 WHITE, RED, BLUE = (245, 245, 245), (60, 80, 240), (235, 170, 60)      # BGR: my name, enemies, teammates
 FEED_LIFE = 9.5         # s a line stays; a new one enters at the bottom and pushes the others up

@@ -203,7 +203,7 @@ it, or delete it.
 - **What it picks**: the best that match, up to "at most". The best has the most kills, then the fastest, then the
   longest streak. One that doesn't fit is passed over for the next. With a recipe for kill streaks (`streak_min`), a
   whole streak is one clip: its moments, one after the other, without the quiet time between them (more than
-  `moment_gap`, 8 s, from one kill to the next). A fight that is in two recordings counts once. If the recipe leaves out
+  `moment_gap`, 8 s, from one kill to the next). A fight that is in two recordings counts once, and a multi-kill that goes on in the next recording is one clip. If the recipe leaves out
   quiet parts, the clips come without them, and their length counts so.
 - **Order**: the best last, unless you pick another.
 - **Shorts**: one from each session, or up to 20. After the first it makes another from the clips that are left, as long as
@@ -403,6 +403,12 @@ This runs the analysis stages and only does slow work for clips it hasn't finish
    moment is a multi-kill: kills at most `moment_gap` seconds apart (double, triple, …).
    Its `streak` is the kill streak it belongs to: all your kills in that life, within the
    clip (a life that began before the clip started counts from the clip's start).
+   A multi-kill can go on in the next recording: you saved a replay too soon, and another one
+   right after it. When a recording begins where the one before it ended, and the kills on both
+   sides are at most `moment_gap` apart, their moments are the parts of one multi-kill: a quad,
+   a double and a penta in three recordings are an 11-kill. It needs recordings with the time in
+   their name (as NVIDIA and OBS give them) that weren't changed since. Recordings that overlap
+   aren't joined: the later one has the same kills again.
 5. **Low-confidence review**: kills below 0.7 confidence are listed in `work/lowconf/`.
 6. **Previews**: a thumbnail and a 360p preview per moment, in `work/`.
 
@@ -604,6 +610,11 @@ are, and so does the built video; the seconds are for the moments you accept fro
   the filters, shows only those. Stars are for all your shorts (`stars.txt`), and stay when you
   accept or skip the moment. Detecting a clip's kills again can give a moment a new id, which
   loses its star.
+  A multi-kill that goes on in the next recording has a card for each recording, side by side:
+  "11-kill · 1/3". It counts as all of its kills for the recipe, the sort and the size chips.
+  **Accept all 11**, on any of them, adds its parts, joined where one recording ends and the
+  next begins, except those you skipped. Together they get one title card, one count of kills
+  and one line in the suggested title and description.
   A moment that is part of a longer kill streak also has **Accept streak**: it adds all the
   streak's moments, each as its own cut, in order, also those the recipe leaves out (fewer
   kills than `kills_min`, say), but not those already accepted or skipped. Its menu (▾)
@@ -1025,7 +1036,7 @@ so going back can be undone the same way. Not while analysis or a build runs.
 | `clips.json` | Each clip by fingerprint: path, source, duration, resolution, fps, `recorded_at`, finished stages |
 | `kills.csv` | One row per kill: `clip, timestamp, recorded_at, weapon, method, confidence, manual, victim, detect_conf, weapon_text` |
 | `deaths.csv` | One row per death: `clip, timestamp, recorded_at, respawn, detect_conf`; `respawn` is when you spawned after it, empty when you were revived (or the clip ended first) |
-| `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment) |
+| `moments.csv` | Rebuilt every run; never holds review decisions. `streak`: kills in the moment's life; `streak_id`: that life (the id of its first moment). `multi`, `multi_id`, `multi_part`, `multi_at`: of a multi-kill that goes on in the next recording, all its kills, the id of its first moment, which part this is ("2/3") and how many seconds after the first kill it starts |
 | `stars.txt` | The moments you starred, by id, one a line |
 | `titles.txt` | Titles you posted before, one a line: new title ideas go by their tone |
 | `automations.json` | Your [automations](#automatic-shorts), in the order they run; not there while you have only the examples |

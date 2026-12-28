@@ -66,7 +66,7 @@ from . import upload as UP
 from . import watch as WA
 from . import youtube as YT
 from .inventory import load_clips
-from .moments import NOT_KILLS, load as load_moments, tally, used_weapons
+from .moments import NOT_KILLS, load as load_moments, tally, used_weapons, wholes
 from .serving import Refused, Replies
 from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS_CSV, LOG_SINKS, MOMENTS_CSV,
                    PROGRESS_SINKS, ROOT, SHORTS, WORK, Pause, Stop, Stopped, atomic_write_json, atomic_write_text, give_way,
@@ -564,7 +564,7 @@ def what_was_found(clips: set[str], unnamed: int) -> dict:
     title = (f"{kills or 'No'} kill{'s' if kills != 1 else ''} in {len(clips)} new clip{'s' if len(clips) != 1 else ''}")
     naming = f"{unnamed} kill{'s need' if unnamed != 1 else ' needs'} a weapon name" if unnamed else ""
     return {"at": datetime.now().isoformat(timespec="seconds"), "clips": len(clips), "kills": kills, "title": title,
-            "text": tally(ms), "naming": naming}
+            "text": tally(wholes(ms)), "naming": naming}
 
 
 def tell(cfg: dict, found: dict):

@@ -31,7 +31,7 @@ from . import shorts as R
 from . import speech as SP
 from .inventory import load_clips
 from .moments import load as load_moments
-from .moments import with_streaks
+from .moments import goes_on, whole, with_streaks
 from .shorts import parse_transition, timeline
 from .util import (CMD, ROOT, WORK, CommandFailed, Progress, atomic_imwrite, atomic_write_bytes, atomic_write_json, delete_file, find_tool,
                    finishing, fmt_time, load_config, log, making, part_file, read_made, replace_file, run)
@@ -731,7 +731,19 @@ def plan_short(name: str, quiet: bool = False) -> dict:
         if n not in left_out:
             left_out.add(n)
             skipped.append((mid, why))
-    for n, r in R.numbered(cut):
+    titles = (style.get("title_cards") or {}).get("enabled")
+
+    def played_on(m: dict, i: int) -> list[dict]:
+        """The moment of row i and the parts of its multi-kill in the next recordings that play right after it."""
+        out = [m]
+        for r in cut[i + 1:]:
+            then = moments.get(r["moment_id"])
+            if goes_on(out[-1], then):
+                out.append(then)
+            elif then is not out[-1]:
+                break
+        return out
+    for i, (n, r) in enumerate(R.numbered(cut)):
         m = moments.get(r["moment_id"])
         if not m:
             skip(n, r["moment_id"], "the moment no longer exists")
@@ -749,22 +761,31 @@ def plan_short(name: str, quiet: bool = False) -> dict:
         if notes and not quiet:
             log(f"  {r['moment_id']}: {'; '.join(notes)} (tracks: {A.describe(info['path'])})")
         # The next part of a split cut goes on where the one before it stopped: no second title
-        # card (a text of its own does show), and the counter counts on.
-        prev = segs[-1] if segs and segs[-1]["id"] == m["id"] else None
+        # card (a text of its own does show), and the counter counts on. So does a multi-kill in the next recording.
+        prev = segs[-1] if segs and (segs[-1]["id"] == m["id"] or goes_on(moments.get(segs[-1]["id"]), m)) else None
         offset = total_kills if short_mode else 0
         if prev and counter.get("enabled") and not short_mode:
-            offset = prev["counter_offset"] + sum(1 for t in kt if prev["in"] <= t <= prev["out"])
+            offset = prev["counter_offset"] + sum(1 for t in (kt if prev["id"] == m["id"] else prev["kill_times"]) if prev["in"] <= t <= prev["out"])
         seg = {"n": n, "src": info.get("path", ""), "src_id": m["clip"], "in": a, "out": b, "label": m["label"],
                "audio": picked, "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
                "transition": r.get("transition") or "", "text": r.get("text") or "", "counter_offset": offset, "continues": prev is not None,
                "clip_gone": gone}
         if prev and prev["n"] == n and (prev.get("counted") or any(prev["in"] <= t <= prev["out"] for t in kt)):
             seg["counted"] = True           # quiet time left out: the counter stays, as in the whole cut
+        alone = {k: seg[k] for k in ("label", "kills", "weapons", "counter_offset", "continues")}
+        if titles and not prev and len(parts := played_on(m, i)) > 1:       # its title card is of the whole multi-kill
+            title = whole(parts)
+            seg.update(label=title["label"], kills=int(title["kills"]), weapons=title["weapons"])
         if lines := SP.shown((said.get(m["clip"]) or {}).get("lines") or [], a, b):
             seg["subtitles"] = lines
         seg["file"] = cut_to_use(seg, style, card=card or gone)
         if gone and not seg["file"].exists():       # what an older version rendered is all there is,
             seg["file"] = cut_file(seg, style, before_v012=True)
+        if gone and not seg["file"].exists() and m.get("multi_id"):       # or from before it went on in the next recording
+            first = not prev or prev["id"] != m["id"]
+            as_was = {**seg, **alone, **({"counter_offset": total_kills if short_mode else 0, "continues": False} if first else {})}
+            if (f := cut_to_use(as_was, style, card=True)).exists():
+                seg = {**as_was, "file": f}
         if gone and not seg["file"].exists():       # or what was rendered before a kill was corrected
             seg.pop("subtitles", None)
             seg.update({k: was[k] for k in AS_RENDERED if k in was})      # (kept so by the next build)

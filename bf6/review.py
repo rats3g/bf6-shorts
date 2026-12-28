@@ -21,7 +21,7 @@ from .inventory import load_clips
 from . import previews as P
 from . import upload as UP
 from .moments import load as load_moments
-from .moments import streak_cut_id, with_streaks
+from .moments import by_multi, label_for, part, streak_cut_id, with_streaks
 from .util import WORK, find_tool, load_config, log, low_confidence, making, run
 
 WEB = Path(__file__).parent / "web"
@@ -123,6 +123,7 @@ def _state(name: str, order: str | None) -> dict:
         times = [float(t) for t in m["kill_times"].split(";")]
         return {"id": m["id"], "clip": m["clip"], "clip_name": m.get("clip_name", ""), "recorded_at": m["recorded_at"],
                 "kills": int(m["kills"]), "label": m["label"], "weapons": m["weapons"],
+                "multi": multi_of(m),
                 "streak": int(m["streak"]) if m.get("streak") else None, "streak_id": m.get("streak_id") or "",
                 # Part of a longer streak that can be accepted whole (its moments, or one cut).
                 # Not when a short before this sequel used some of it: one cut would repeat that.
@@ -171,6 +172,12 @@ def _state(name: str, order: str | None) -> dict:
             "styles": R.styles(), "own_style": own, "style_choices": PR.CHOICES,
             "watermark_defaults": PR.WATERMARK_DEFAULTS, "changes": changes(name)[0],
             "phone_stars": phone_stars()}
+
+
+def multi_of(m: dict) -> dict | None:
+    """Of a part of a multi-kill that is in several recordings: all its kills, what they are called, which part it is and of how many."""
+    n, of = part(m)
+    return {"id": m["multi_id"], "kills": int(m["multi"]), "label": label_for(int(m["multi"])), "part": n, "of": of} if of > 1 else None
 
 
 def default_transition(style: dict) -> dict:
@@ -236,8 +243,16 @@ def _post(name: str, action: str, data: dict) -> dict:
         m = by_id.get(data.get("id"))
         if not m:
             return {"error": "unknown moment"}
-        if m["id"] not in R.taken_ids(items, by_id):    # else a double-click, or another tab
-            items.append(cut(m, len(items)))
+        taken = R.taken_ids(items, by_id)
+        if m["id"] not in taken:    # else a double-click, or another tab
+            # With the other parts of a multi-kill that goes on in the next recording, not those skipped or used.
+            clips = load_clips()
+            taken |= set(short["skipped"]) | set(short["used"])
+            together = next(ms for ms in by_multi([o for o in by_id.values() if o is m or "moments" not in o and o["id"] not in taken
+                                                   and not clips.get(o["clip"], {}).get("missing")]) if any(o is m for o in ms))
+            ends = R.ends_of(recipe, together, clips)
+            for o in together:
+                items.append(R.new_cut(recipe, o, ends[o["id"]], items[-1] if items else None, by_id))
             R.save_cutlist(name, items)
     elif action == "accept_streak":
         plain = load_moments()

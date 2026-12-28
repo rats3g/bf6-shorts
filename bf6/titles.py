@@ -174,7 +174,7 @@ def facts(name: str) -> dict:
     """What there is to say about a short: {"text" (for the model), "weapons", "numbers" (that a title may have), "most" (kills in
     one cut), "cuts" (how many)}. No names of victims: they are roughly read, and people."""
     rows, by_id = UP._rows(name)[0], with_streaks()
-    cuts, _ = UP._cuts(rows, by_id, UP._weapon_of())
+    cuts = UP._as_one(UP._cuts(rows, by_id, UP._weapon_of())[0])
     total, numbers, lines = sum(len(c["shown"]) for c in cuts), set(), []
     yours = []                       # your own words: a number in them may be in a title too
     for i, c in enumerate(cuts, 1):

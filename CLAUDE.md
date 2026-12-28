@@ -202,6 +202,10 @@ Windows paths and Edge above and below:
   left for the next run: a test or script that makes clips sets their time back (`make_clip` does).
 - Moment ids are `<clip>_<first kill in centiseconds>`: re-detection that moves a first
   kill changes the id, and cut lists that use it show "missing moment".
+- A multi-kill can be several moments, one per recording (`multi_id`, `multi_part` in moments.csv, `moments.one_after_another`): count, sort or
+  match multi-kills with `moments.wholes` / `by_multi`, not `m["kills"]`, and cut parts that are accepted together with `shorts.ends_of`.
+  `build.plan_short` (one title card, the counter counts on) and the review page's `follows` / `wholeTitle` do the same: change them together
+  (tests/test_multi_page.py). The time in a recording's name is its begin or its end: only `inventory.recorded_span` says which.
 - detect.py runs two trackers side by side (steady and swaying HUD) and picks per clip.
   Every detection change: run dev/eval_detection.py (the eval-detection skill); for bigger
   ones also re-run the owner's library in a sandbox (BF6_ROOT=build/eval-lib, copies of

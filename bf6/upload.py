@@ -30,7 +30,7 @@ from . import kills as K
 from . import shorts as R
 from .inventory import load_clips
 from .looks import FONTS
-from .moments import LABELS, NOT_KILLS, with_streaks
+from .moments import LABELS, NOT_KILLS, goes_on, with_streaks
 from .util import (ROOT, WORK, atomic_write_bytes, atomic_write_json, delete_file, find_tool, log, making, parse_dt, part_file, read_json,
                    replace_file, run)
 
@@ -111,6 +111,23 @@ def _cuts(rows: list[dict], by_id: dict, weapon_of: dict | None = None) -> tuple
                     "times": shown if trimmed else times, "shown": shown, "when": when,
                     "weapons": _weapons(m, None if "" in used else used)})       # "": not known, so all of them
     return out, len(missing)
+
+
+def _as_one(cuts: list[dict]) -> list[dict]:
+    """The cuts (_cuts), with a multi-kill that plays on in the next recording as one: all its kills, their times from its first moment on."""
+    out: list[dict] = []
+    for c in cuts:
+        m = c["moment"]
+        if out and goes_on(out[-1]["last"], m):
+            into = out[-1]
+            later = float(m["multi_at"]) - float(m["kill_times"].split(";")[0]) + into["from"]
+            into.update(rows=into["rows"] + c["rows"], kills=into["kills"] + c["kills"], last=m,
+                        times=into["times"] + [t + later for t in c["times"]], shown=into["shown"] + [t + later for t in c["shown"]],
+                        weapons=list(dict.fromkeys(into["weapons"] + c["weapons"])))
+        else:
+            zero = float(str(m["kill_times"]).split(";")[0] or 0) - float(m.get("multi_at") or 0)
+            out.append({**c, "last": m, "from": zero})
+    return out
 
 
 def _ranked_weapons(cuts: list[dict]) -> list[str]:
@@ -298,6 +315,7 @@ def suggest(rows: list[dict], by_id: dict, weapon_of: dict | None = None) -> dic
     """Title, description and tags for a short of these cuts (cut list rows: moment_id, in,
     out) of these moments (moments.with_streaks), with the weapon of each kill (kills.key)."""
     cuts, missing = _cuts(rows, by_id, weapon_of)
+    cuts = _as_one(cuts)
     weapons = _ranked_weapons(cuts)
     total = sum(len(c["shown"]) for c in cuts)
     tags = _tags(cuts, weapons)

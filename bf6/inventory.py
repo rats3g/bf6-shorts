@@ -156,6 +156,26 @@ def recorded_at(path: Path, probe: dict) -> tuple[str, str]:
     return datetime.fromtimestamp(path.stat().st_mtime).replace(microsecond=0).isoformat(), "mtime"
 
 
+NAME_WITHIN = 3.0       # seconds between the time in a recording's name and the file's own, at most
+
+
+def recorded_span(entry: dict) -> tuple[float, float] | None:
+    """When a clip's recording began and ended (seconds since 1970, to about a second). The time in its name is when
+    it began, or, for a replay, when it was saved: the file's own time, written at the end, says which. None when that
+    can't be told: a name without a time, or a file that was changed since."""
+    length = float(entry.get("duration") or 0)
+    if entry.get("recorded_at_source") != "filename" or not entry.get("mtime") or not length:
+        return None
+    try:
+        named = datetime.fromisoformat(entry["recorded_at"]).timestamp()
+    except (KeyError, TypeError, ValueError, OSError):
+        return None
+    saved, began = abs(entry["mtime"] - named), abs(entry["mtime"] - named - length)
+    if min(saved, began) > NAME_WITHIN:
+        return None
+    return (named - length, named) if saved <= began else (named, named + length)
+
+
 def ffprobe(path: Path) -> dict:
     """ffprobe's streams and format, and what it complained about ("error")."""
     p = run([find_tool("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path],

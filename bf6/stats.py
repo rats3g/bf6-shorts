@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from . import kills as K
 from .inventory import load_clips
-from .moments import NOT_KILLS
+from .moments import NOT_KILLS, by_multi, wholes
 from .util import DEATHS_CSV, MOMENTS_CSV, parse_dt, read_csv
 
 SESSION_GAP = timedelta(hours=3)   # clips further apart than this are another session
@@ -81,7 +81,11 @@ def compute(kills: list[dict] | None = None, moments: list[dict] | None = None,
         for t in (m.get("kill_times") or "").split(";"):
             if t.strip():
                 moment_of[_key(m["clip"], t)] = m
-    mk = lambda r: int((moment_of.get(_key(r["clip"], r["timestamp"])) or {}).get("kills") or 1)
+    # A multi-kill that goes on in the next recording is a moment in each, and counts as one.
+    multi_kills = wholes(moments)
+    whole_of = {m["id"]: w for ms, w in zip(by_multi(moments), multi_kills) for m in ms}
+    big = lambda r: whole_of.get((moment_of.get(_key(r["clip"], r["timestamp"])) or {}).get("id")) or {}  # noqa: E731
+    mk = lambda r: int(big(r).get("kills") or 1)
 
     # streaks: one per life (streak_id); the moments of a life share its streak
     lives: dict[str, dict] = {}
@@ -112,7 +116,7 @@ def compute(kills: list[dict] | None = None, moments: list[dict] | None = None,
         e["in_multi"] += n >= 2
         if n > e["best_moment"] or "top" not in e:
             e["best_moment"] = n
-            m = moment_of.get(_key(r["clip"], r["timestamp"])) or {}
+            m = big(r)
             e["top"] = {"id": m.get("id", ""), "label": m.get("label", ""), "thumbnail": m.get("thumbnail", ""),
                         "preview": m.get("preview", ""), "clip_name": m.get("clip_name", "")}
         d = r.get("recorded_at", "")
@@ -144,7 +148,7 @@ def compute(kills: list[dict] | None = None, moments: list[dict] | None = None,
     for r in deaths:
         if (n := sess_of.get(r["clip"])) is not None:
             sess[n]["deaths"] += 1
-    for m in moments:
+    for m in multi_kills:
         if (n := sess_of.get(m["clip"])) is not None:
             k = int(m["kills"])
             e = sess[n]
@@ -161,11 +165,11 @@ def compute(kills: list[dict] | None = None, moments: list[dict] | None = None,
         e["weapons"] = e["weapons"].most_common(3)
 
     # multi-kill moments
-    labels = Counter(m["label"] for m in moments)
+    labels = Counter(m["label"] for m in multi_kills)
     order = LABELS + sorted((l for l in labels if l not in LABELS), key=lambda l: int(l.split("-")[0]))
     multis = [{"label": l, "kills": i + 1 if i < len(LABELS) else int(l.split("-")[0]), "moments": labels[l]}
               for i, l in enumerate(order) if labels[l] or l in LABELS]
-    top_moments = sorted(moments, key=lambda m: (-int(m["kills"]), float(m["end"]) - float(m["start"])))[:12]
+    top_moments = [m for _, m in sorted(zip(by_multi(moments), multi_kills), key=lambda x: (-int(x[1]["kills"]), sum(float(m["end"]) - float(m["start"]) for m in x[0])))][:12]
 
     total_k, total_d = len(kills), len(deaths)
     clip_min = sum(float(c.get("duration") or 0) for c in clips.values()) / 60
@@ -179,13 +183,13 @@ def compute(kills: list[dict] | None = None, moments: list[dict] | None = None,
     return {
         "totals": {
             "kills": total_k, "deaths": total_d, "clips": len(clips), "minutes": round(clip_min, 1),
-            "moments": len(moments), "multis": sum(1 for m in moments if int(m["kills"]) >= 2),
+            "moments": len(multi_kills), "multis": sum(1 for m in multi_kills if int(m["kills"]) >= 2),
             "kills_in_multis": sum(1 for r in kills if mk(r) >= 2),
             "kpd": round(total_k / total_d, 2) if total_d else None,
             "kills_per_min": round(total_k / clip_min, 2) if clip_min else None,
             "lives": lives_n, "kills_per_life": round(sum(s["streak"] for s in lives.values()) / lives_n, 1) if lives_n else None,
             "longest_streak": streaks[0]["streak"] if streaks else 0,
-            "best_moment": max((int(m["kills"]) for m in moments), default=0),
+            "best_moment": max((int(m["kills"]) for m in multi_kills), default=0),
             "weapons_used": len(weapons), "sessions": len(sessions),
             "first": min((s["start"] for s in sessions if s["start"]), default=None),
             "last": max((s["end"] for s in sessions if s["end"]), default=None),
