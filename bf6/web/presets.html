@@ -2,21 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Recipes and styles</title>
+<title>Recipes and styles · bf6-shorts</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/icons.css">
+<link rel="stylesheet" href="/base.css">
 <style>
-  :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
-          --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b; }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; background: var(--panel);
-           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
-  header a.home { color: var(--muted); text-decoration: none; }
-  header a.home:hover { color: var(--text); }
   .wrap { max-width: 1280px; margin: 0 auto; padding: 18px; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
   aside { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; position: sticky; top: 64px; }
   aside h2 { font-size: 12px; color: var(--muted); font-weight: 600; margin: 8px 6px 6px; text-transform: uppercase; letter-spacing: .04em;
@@ -25,7 +17,7 @@
   aside ul { list-style: none; margin: 0 0 10px; padding: 0; }
   aside li a { display: block; padding: 6px 8px; border-radius: 6px; color: var(--text); text-decoration: none; }
   aside li a:hover { background: var(--panel2); }
-  aside li a.on { background: #1d3b6e; }
+  aside li a.on { background: var(--on); }
   aside li .sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
   .editor h2 { margin: 0 0 4px; font-size: 18px; }
@@ -36,29 +28,18 @@
   .f { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 12px; align-items: center; }
   .f > label { color: var(--muted); font-size: 13px; }
   .f .full { grid-column: 1 / -1; }
-  .b { display: inline-flex; align-items: center; gap: 6px; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-       border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
-  .b:hover { border-color: #46505e; }
-  .b.accept { background: #1f4d34; border-color: #2c6b48; }
-  .b.danger:hover { border-color: var(--bad); color: var(--bad); }
-  .b.small { padding: 2px 8px; font-size: 12px; }
-  .b:disabled { opacity: .4; cursor: default; }
-  select, input[type=text], input[type=number], input[type=datetime-local] { background: var(--bg); color: var(--text); border: 1px solid var(--line);
-          border-radius: 6px; padding: 5px 8px; font: inherit; max-width: 100%; }
   input[type=number] { width: 90px; }
   input[type=color] { width: 48px; height: 28px; padding: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
   input.wide { width: 100%; max-width: 560px; }
-  .muted, .sub { color: var(--muted); } .sub { font-size: 12px; }
-  .bad { color: var(--bad); } .warn { color: var(--warn); } .ok { color: var(--ok); }
   .hint { color: var(--muted); font-size: 12px; margin-left: 6px; }
-  .note { border-left: 3px solid var(--accent); background: #17233a; padding: 8px 12px; border-radius: 6px; margin-top: 10px; font-size: 13px; }
-  .note.warn { border-color: var(--warn); background: #2a2416; color: var(--text); }
+  .note { border-left: 3px solid var(--accent); background: var(--info-bg); padding: 8px 12px; border-radius: 6px; margin-top: 10px; font-size: 13px; }
+  .note.warn { border-color: var(--warn); background: var(--warn-bg); color: var(--text); }
   .inl { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   @media (max-width: 760px) { .wrap { grid-template-columns: minmax(0, 1fr); } aside { position: static; } }
   .wchip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
            padding: 2px 4px 2px 10px; font-size: 13px; }
   .wchip button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 15px; line-height: 1; padding: 0 4px; }
-  .wchip button:hover { color: var(--text); }
+  .wchip button:hover { color: var(--text); } .wchip .i { width: 12px; height: 12px; vertical-align: -1px; }
   .bar { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 16px -18px -16px; padding: 12px 18px;
          background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; }
   .bar .spacer { flex: 1; }
@@ -81,9 +62,9 @@
 </head>
 <body>
 <header>
-  <a class="home" id="back" href="/">&#8592; Home</a>
-  <h1>Recipes and styles</h1>
-  <button class="keysbtn" style="margin-left:auto" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
+  <nav class="nav" id="nav" aria-label="Pages"></nav><script src="/common.js"></script><script>Nav.draw(document.getElementById('nav'))</script><a class="home" id="back" href="/" hidden></a>
+  <h1 class="vh">Recipes and styles</h1><span class="spacer"></span>
+  <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
 </header>
 <div class="wrap">
   <aside>
@@ -221,12 +202,13 @@ async function route() {
 function backLink() {
   // Opened from New short: back to it, with what was edited here picked.
   const b = $('back');
-  if (!fromNew()) { b.href = '/'; b.innerHTML = '&#8592; Home'; return; }
+  b.hidden = !fromNew();
+  if (b.hidden) return;
   const q = new URLSearchParams({new: ''});
   if (cur && !cur.isNew && cur.kind === 'recipe') q.set('recipe', cur.name);
   if (cur && !cur.isNew && cur.kind === 'style') q.set('style', cur.name);
   b.href = '/#' + q.toString().replace('new=', 'new');
-  b.innerHTML = '&#8592; Back to New short';
+  b.innerHTML = '<i class="i i-back"></i>Back to New short';
 }
 
 // ------------------------------------------------------------ opening

@@ -274,16 +274,16 @@ def test_play_from_the_playhead(page: Page, slow_review):
     page.evaluate("() => { S.cutlist[0].in = 7; S.cutlist[0].out = 16; clampSave(S.cutlist[0]); S.cutlist[1].out = 43; S.cutlist.splice(2); renderCut(); }")
     watch_it(page)
     here, playing = page.locator("#herebtn"), page.locator(".item.playing")
-    expect(here).to_have_text("▶ Play from hereH")
+    expect(here).to_have_text("Play from hereH")
     seek(page, 10.2)
     page.keyboard.press("h")
-    expect(here).to_have_text("■ StopH")
+    expect(here).to_have_text("StopH")
     page.wait_for_function("() => sel === 1 && !playing", timeout=20000)
     seen = page.evaluate("seen")
     first, second = [t for n, t in seen if n == 0], [t for n, t in seen if n == 1]
     assert 10.1 < min(first) < 10.6 and max(first) > 15.7 and not [t for t in first if 11.25 < t < 13.4]
     assert min(second) < 42.4 and abs(playhead(page) - 43) < 0.3
-    expect(here).to_have_text("▶ Play from hereH")
+    expect(here).to_have_text("Play from hereH")
     expect(playing).to_have_count(0)
     page.keyboard.press("h")                                              # nothing after it
     expect(page.locator("#status")).to_contain_text("The short ends here")

@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Kill review</title>
+<title>Kills · bf6-shorts</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/icons.css">
+<link rel="stylesheet" href="/base.css">
 <style>
   :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
           --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b; }
@@ -15,7 +17,7 @@
   header h1 { font-size: 16px; margin: 0; font-weight: 600; }
   #progress { color: var(--muted); font-size: 13px; }
   #status { margin-left: auto; font-size: 12px; color: var(--muted); }
-  .wrap { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 49px); }
+  .wrap { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - var(--head)); }
   aside { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
   #queue { flex: 1; overflow-y: auto; }
   .search { padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -54,7 +56,7 @@
   .icon-me img { width: 100%; display: block; image-rendering: pixelated; }
   .cand { display: grid; grid-template-columns: 22px 120px 1fr; gap: 10px; align-items: center; padding: 6px 8px;
           border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; cursor: pointer; background: var(--panel); }
-  .cand:hover { border-color: #46505e; }
+  .cand:hover { border-color: var(--edge); }
   .cand.pick { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .cand img { width: 120px; height: 28px; object-fit: cover; object-position: left; border-radius: 3px; background: #000; }
   .cand .k { color: var(--muted); font-size: 12px; text-align: center; border: 1px solid var(--line); border-radius: 3px; }
@@ -69,12 +71,9 @@
   .kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 6px; }
   .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; display: flex; gap: 14px;
-           align-items: center; background: var(--panel2); border: 1px solid #46505e; border-radius: 8px;
+           align-items: center; background: var(--panel2); border: 1px solid var(--edge); border-radius: 8px;
            padding: 10px 12px 10px 18px; box-shadow: 0 8px 24px #000a; white-space: nowrap; }
   .toast[hidden] { display: none; }
-  .toast button { padding: 6px 12px; }
-  a.home { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
-  a.home:hover { color: var(--text); }
   .empty a { color: var(--accent); }
 </style>
 </head>
@@ -84,7 +83,6 @@
   <h1 id="title">Kill review</h1>
   <span id="progress"></span>
   <span id="status"></span>
-  <a class="home" id="wlink" href="/weapons/" title="Rename a weapon, or merge two spellings of one">Weapons</a>
   <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
 </header>
 <div class="wrap">
@@ -98,7 +96,7 @@
   </aside>
   <main id="main"><div class="empty">Loading…</div></main>
 </div>
-<div class="toast" id="toast" hidden><span id="toastt"></span><button onclick="undoLast()">Undo<span class="kbd">U</span></button></div>
+<div class="toast" id="toast" hidden><span id="toastt"></span><button class="b small" onclick="undoLast()">Undo<span class="kbd">U</span></button></div>
 <datalist id="weapons"></datalist>
 
 <script src="/keys.js"></script>
@@ -164,7 +162,7 @@ function setFilter() {
 function renderTitle() {
   const left = D.kills.filter(k => !settled(k)), unnamed = left.filter(k => !k.weapon).length;
   const n = unnamed || left.length;
-  document.title = location.search ? D.title : n ? `${n} kill${n === 1 ? '' : 's'} to ${unnamed ? 'name' : 'check'}` : '✓ Kills checked';
+  document.title = (location.search ? D.title : n ? `${n} kill${n === 1 ? '' : 's'} to ${unnamed ? 'name' : 'check'}` : '✓ Kills checked') + ' · bf6-shorts';
 }
 function renderQueue() {
   if (!D) return;

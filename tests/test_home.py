@@ -911,7 +911,7 @@ def test_a_failed_delete_keeps_the_short(server, monkeypatch):
 def test_a_deleted_shorts_review_page_says_so(server):
     # The page loads (it says the short is gone); its requests answer 404 with no_short.
     r = raw_get(server, "/short/gone/")
-    assert r.status == 200 and b"<title>Short review</title>" in r.read()
+    assert r.status == 200 and b"<title>Short \xc2\xb7 bf6-shorts</title>" in r.read()
     for path, body in (("short/gone/api/state", None), ("short/gone/api/build", None), ("short/gone/api/accept", {})):
         st, res = call(server + path, body)
         assert st == 404 and res == {"error": "no short 'gone'", "no_short": True}, path
@@ -924,8 +924,8 @@ def test_routes(server):
     assert raw_get(server, "/short/demo").getheader("Location") == "/short/demo/"
     assert raw_get(server, "/kills?weapon=M4A1").getheader("Location") == "/kills/?weapon=M4A1"
     assert raw_get(server, "/presets").getheader("Location") == "/presets/"
-    for path, marker in (("/", b"<title>bf6-shorts</title>"), ("/short/demo/", b"<title>Short review</title>"),
-                         ("/kills/", b"<title>Kill review</title>"), ("/presets/", b"<title>Recipes and styles</title>")):
+    for path, marker in (("/", b"<title>bf6-shorts</title>"), ("/short/demo/", b"<title>Short \xc2\xb7 bf6-shorts</title>"),
+                         ("/kills/", b"<title>Kills \xc2\xb7 bf6-shorts</title>"), ("/presets/", b"<title>Recipes and styles \xc2\xb7 bf6-shorts</title>")):
         r = raw_get(server, path)
         assert r.status == 200 and marker in r.read()
     assert call(server + "short/nope/api/state")[0] == 404

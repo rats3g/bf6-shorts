@@ -202,7 +202,7 @@ def test_star_streak_and_posted_on_the_card(tool, page: Page, phone: Page):
     star = m.locator("#star")
     expect(star).to_have_attribute("aria-pressed", "false")
     star.tap()
-    expect(star).to_have_text("★")
+    expect(star.locator(".i-star-on")).to_be_visible()
     wait_until(lambda: first in (tool.root / "stars.txt").read_text(encoding="utf-8") if (tool.root / "stars.txt").exists() else False, what="the star")
     assert m.evaluate("pv.paused") and cuts(tool) == []                        # it neither plays nor picks
     page.evaluate("window.dispatchEvent(new Event('focus'))")                  # back at the PC
@@ -211,7 +211,7 @@ def test_star_streak_and_posted_on_the_card(tool, page: Page, phone: Page):
     expect(star).to_have_attribute("aria-pressed", "true")
     star.tap()
     wait_until(lambda: first not in (tool.root / "stars.txt").read_text(encoding="utf-8"), what="the star to go")
-    expect(star).to_have_text("☆")
+    expect(star.locator(".i-star")).to_be_visible()
     m.locator("#skip").tap()
     expect(m.locator("#p-n")).to_contain_text("Single")
     m.locator("#skip").tap()
@@ -499,7 +499,7 @@ def test_build_cancel_watch_save_and_copy(tool, phone: Page):
     for what in ("title", "desc"):
         b = m.locator(f"[data-copy=t-{what}]")
         b.tap()
-        expect(b).to_have_text("✓ Copied")
+        expect(b).to_have_text("Copied")
         # Pasted into a field, as on YouTube's page.
         m.evaluate("document.body.insertAdjacentHTML('beforeend', '<textarea id=paste></textarea>')")
         m.locator("#paste").focus()
@@ -1130,9 +1130,9 @@ def test_the_blurred_frame_without_a_canvas_filter(tool, phones):
 
 
 def test_the_page_counts_on_nothing_that_needs_https():
-    js = "".join((WEB / f).read_text(encoding="utf-8") for f in ("phone.js", "phone-new.js", "phone-thumb.js", "thumb.js", "style.js", "quiet.js")) + (WEB / "phone-sign-in.js").read_text(encoding="utf-8")
+    js = "".join((WEB / f).read_text(encoding="utf-8") for f in ("common.js", "phone.js", "phone-new.js", "phone-thumb.js", "thumb.js", "style.js", "quiet.js")) + (WEB / "phone-sign-in.js").read_text(encoding="utf-8")
     html = (WEB / "phone.html").read_text(encoding="utf-8")
     assert not re.findall(r"navigator\.(clipboard|share|canShare|serviceWorker|wakeLock)|crypto\.(subtle|randomUUID)|showSaveFilePicker", js)
     videos = re.findall(r"<video[^>]*>", html)
     assert len(videos) == 3 and all(" playsinline" in v for v in videos) and "cv.playsInline = true" in js
-    assert not re.findall(r"\son\w+=", html + "".join((WEB / f).read_text(encoding="utf-8") for f in ("style.js", "thumb.js", "phone-thumb.js")))                  # its Content-Security-Policy refuses those
+    assert not re.findall(r"\son\w+=", html + "".join((WEB / f).read_text(encoding="utf-8") for f in ("common.js", "style.js", "thumb.js", "phone-thumb.js")))                  # its Content-Security-Policy refuses those

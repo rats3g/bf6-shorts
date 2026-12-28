@@ -274,7 +274,7 @@ const StyleForm = {
     }
     for (const [lab, ps] of at) {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'rst'; b.innerHTML = '&#8634;';
+      b.type = 'button'; b.className = 'rst'; b.innerHTML = '<i class="i i-reset"></i>';
       b.title = 'Changed for this short: click to go back to the style\'s setting';
       b.setAttribute('aria-label', 'Reset ' + lab.textContent.trim().toLowerCase());
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); onReset(ps); };

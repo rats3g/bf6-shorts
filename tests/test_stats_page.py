@@ -57,7 +57,7 @@ def test_three_views_dashboard_first(page: Page, home):
     page.locator("tbody tr").first.click()
     expect(page.locator("tr.detail")).to_have_count(1)
     page.get_by_role("button", name="Sessions").click()
-    expect(page.locator("th").first).to_have_text("Date▼")
+    expect(page.locator("th").first).to_have_text("Date")
 
     page.get_by_role("button", name="Records").click()
     expect(page.locator(".rec").first).to_contain_text("Biggest moment")
@@ -116,7 +116,7 @@ def test_a_new_short_from_a_weapon_or_a_session(page: Page, home):
     new.click()
     expect(page.locator("#newform")).to_be_visible()
     expect(page.locator("#nrecipe")).to_have_value("all")
-    expect(page.locator(".wchip")).to_have_text(["SCW-10×"])
+    expect(page.locator(".wchip")).to_have_text(["SCW-10"])
     expect(page.locator("#nrange")).to_have_value("all")
     expect(page.locator("#nmatch")).to_have_text("1 moment matches")
     expect(page).to_have_url(home)                                       # a reload starts afresh
@@ -173,7 +173,7 @@ def test_sort_the_tables_and_the_other_tabs(page: Page, home):
     page.goto(home + "stats/#v=b")
     names, head = page.locator("tbody tr td:first-child"), page.locator("th")
     expect(names).to_have_text(["M4A1", "B36A4", "M67", "SCW-10"])          # most kills first; 3, 3, 1, 1
-    expect(head.filter(has_text="Kills").first).to_have_text("Kills▼")
+    expect(head.filter(has_text="Kills").first).to_have_text("Kills")
     head.filter(has_text="Weapon").click()
     expect(names).to_have_text(["B36A4", "M4A1", "M67", "SCW-10"])
     head.filter(has_text="Weapon").click()                                 # again: the other way round
@@ -181,7 +181,7 @@ def test_sort_the_tables_and_the_other_tabs(page: Page, home):
     head.filter(has_text="Best moment").click()
     expect(names.first).to_have_text(re.compile("B36A4|M4A1"))             # the quad
     head.filter(has_text="Kills per session").click()                      # a drawing: nothing to sort by
-    expect(head.filter(has_text="Best moment")).to_have_text("Best moment▼")
+    expect(head.filter(has_text="Best moment")).to_have_text("Best moment")
 
     page.get_by_role("button", name="Streaks").click()
     expect(page.locator("tbody tr td:first-child")).to_have_text(["4", "4"])
@@ -196,7 +196,7 @@ def test_the_dashboard_says_more_under_the_mouse(page: Page, home):
     page.locator(".hbars .hit", has_text="M67").hover()
     expect(tip).to_be_visible()
     expect(tip).to_contain_text("1 kill · 13% of all")
-    page.locator("h1").hover()
+    page.locator(".nav .brand").hover()
     expect(tip).to_be_hidden()
     page.locator(".colchart .c").first.hover()                             # the one session
     expect(tip).to_contain_text("8 kills · 0 deaths")
@@ -207,5 +207,5 @@ def test_the_dashboard_says_more_under_the_mouse(page: Page, home):
     thumb.hover()
     expect(thumb.locator("video")).to_have_js_property("muted", True)
     page.wait_for_function("() => document.querySelector('.rec .thumb video')?.currentTime > 0", timeout=15000)
-    page.locator("h1").hover()
+    page.locator(".nav .brand").hover()
     expect(thumb.locator("video")).to_have_count(0)

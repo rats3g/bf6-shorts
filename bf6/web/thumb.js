@@ -103,8 +103,8 @@ const Thumb = {
       .fstrip-b .again { margin-left: auto; }</style>`);
     box.innerHTML = `<div class="fstrip-h"><b>Frame</b><span></span></div>
       <div class="fstrip"><img alt="" hidden><input type="range" step="0.05" aria-label="Frame"></div>
-      <div class="fstrip-b"><button type="button" class="b small" aria-label="A little earlier" title="A little earlier (&larr; on the strip)">&#9664;</button>
-        <button type="button" class="b small" aria-label="A little later" title="A little later (&rarr; on the strip)">&#9654;</button>
+      <div class="fstrip-b"><button type="button" class="b small" aria-label="A little earlier" title="A little earlier (&larr; on the strip)"><i class="i i-left"></i></button>
+        <button type="button" class="b small" aria-label="A little later" title="A little later (&rarr; on the strip)"><i class="i i-right"></i></button>
         <button type="button" class="b small again" title="Go back to the biggest moment's last kill">Suggested frame</button></div>`;
     const at = box.querySelector('input'), img = box.querySelector('img'), says = box.querySelector('span'), strip = box.querySelector('.fstrip');
     const [back, on, again] = box.querySelectorAll('button');

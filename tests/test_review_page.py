@@ -2176,7 +2176,7 @@ def test_star_moments_and_show_only_those(page: Page, review):
     page.keyboard.press("u")
     expect(cards).to_have_count(3)
     star.click()
-    expect(chip).to_have_text("★ Starred 2")
+    expect(chip).to_have_text(re.compile(r"^\s*Starred 2$"))
     chip.click()
     expect(page.locator(".card .badge")).to_have_text(["triple", "quad"])
     page.reload()

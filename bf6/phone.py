@@ -804,10 +804,10 @@ class Handler(Replies):
             "/api/build": build, "/api/cancel": cancel, "/api/make": make, "/api/make-sequel": sequel, "/api/look": set_look, "/api/text": set_text,
             "/api/another-title": another_title,
             "/api/thumbnail": set_thumbnail, "/api/rename": rename}
-    # Its pages' files. The last four are the PC's too: the style form with its preview, the thumbnail, the quiet parts, and the fonts.
+    # Its pages' files. The last ones are the PC's too: what every page has, the style form with its preview, the thumbnail, the quiet parts, the fonts and the icons.
     PAGES = {"/": "phone.html", "/phone.js": "phone.js", "/phone-new.js": "phone-new.js", "/phone-thumb.js": "phone-thumb.js",
-             "/favicon.ico": "favicon.svg", "/style.js": "style.js", "/thumb.js": "thumb.js", "/quiet.js": "quiet.js",
-             "/fonts.css": "fonts.css"}
+             "/favicon.ico": "favicon.svg", "/common.js": "common.js", "/style.js": "style.js", "/thumb.js": "thumb.js", "/quiet.js": "quiet.js",
+             "/fonts.css": "fonts.css", "/icons.css": "icons.css"}
     FONT = re.compile(r"/fonts/([a-z-]+\.woff2)")
     MEDIA = re.compile(r"/(thumb|preview|frame|strip|video|save)/([^/]+)\.(jpg|mp4)")
     PICTURE = re.compile(r"/picture/([^/]+)\.png")          # the watermark's of a style (?short=: with that short's changes)

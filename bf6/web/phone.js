@@ -345,7 +345,7 @@ requestAnimationFrame(function tick() {
 let starring = null;        // {id, on} on its way to the PC
 function starShown(m) {
   if (starring && starring.id === m.id) m.starred = starring.on;
-  $('star').textContent = m.starred ? '★' : '☆';
+  $('star').innerHTML = `<i class="i i-star${m.starred ? '-on' : ''}"></i>`;
   $('star').setAttribute('aria-pressed', m.starred);
 }
 $('star').onclick = e => {
@@ -417,7 +417,7 @@ const cv = document.createElement('video');
 cv.playsInline = true; cv.setAttribute('playsinline', ''); cv.setAttribute('webkit-playsinline', '');
 const screen2 = document.createElement('div');
 screen2.className = 'screen';
-screen2.innerHTML = '<div class="pl"><span>&#9654;</span></div>';
+screen2.innerHTML = '<div class="pl"><span><i class="i i-play"></i></span></div>';
 screen2.prepend(cv);
 screen2.onclick = () => toggle(cv);
 loops(cv, () => screen2);
@@ -426,7 +426,7 @@ let opened = null, drag = null;         // the cut whose video shows (its place)
 function renderCuts() {
   if (drag) return;
   const over = S.length > 180;        // build.SHORTS_MAX
-  $('c-sum').textContent = S.cuts.length ? `${plural(S.cuts.length, 'cut')} · ${len(S.length)}${over ? ', over the 3:00 Shorts limit' : ''} · tap one to watch it, drag ≡ to move it` : '';
+  $('c-sum').innerHTML = S.cuts.length ? `${plural(S.cuts.length, 'cut')} · ${len(S.length)}${over ? ', over the 3:00 Shorts limit' : ''} · tap one to watch it, drag <i class="i i-grip"></i> to move it` : '';
   $('c-sum').classList.toggle('warn', over);
   if (opened !== null && !(S.cuts[opened] && !S.cuts[opened].missing)) opened = null;
   const now = JSON.stringify([S.name, S.cuts, opened]);
@@ -436,13 +436,13 @@ function renderCuts() {
   const plays = !cv.paused;             // out of the page, for a moment, it stops
   $('cuts').innerHTML = S.cuts.map((c, i) => `
     <div class="cut" data-i="${i}"><div class="line">
-      <div class="grip" aria-hidden="true">&#8801;</div>
+      <div class="grip" aria-hidden="true"><i class="i i-grip"></i></div>
       <button class="open" aria-expanded="${i === opened}" ${c.missing ? 'disabled data-off' : ''}>
         <span class="pic">${c.missing ? '?' : `<img src="${esc(c.thumb)}" alt="">`}</span>
         <span class="meta"><span class="n">${i + 1}. ${c.missing ? 'Missing moment' : esc(cap(c.label) + (c.multi ? ` (part ${c.multi.part} of ${c.multi.label})` : ''))}</span><br>
           <span class="sub">${esc([c.missing ? '' : weapons(c), c.seconds + ' s'].filter(Boolean).join(' · '))}</span>${!c.missing && c.parts.length > 1 ? `<br><span class="sub">${plural(c.parts.length - 1, 'quiet part')} left out</span>` : ''}${c.text ? `<br><span class="sub">“${esc(c.text)}”</span>` : ''}</span>
       </button>
-      <button class="plain rm" aria-label="Remove cut ${i + 1}">&#10005;</button>
+      <button class="plain rm" aria-label="Remove cut ${i + 1}"><i class="i i-close"></i></button>
     </div></div>`).join('') || '<div class="empty"><b>No cuts yet</b>Accept moments in Pick, and they come here.</div>';
   for (const el of $('cuts').querySelectorAll('.cut')) {
     const i = +el.dataset.i;
@@ -452,7 +452,7 @@ function renderCuts() {
     if (i === opened) {
       const two = document.createElement('div');
       two.className = 'two';
-      two.innerHTML = `<button ${i ? '' : 'disabled data-off'}>&#8593; Move up</button><button ${i < S.cuts.length - 1 ? '' : 'disabled data-off'}>&#8595; Move down</button>`;
+      two.innerHTML = `<button ${i ? '' : 'disabled data-off'}><i class="i i-up"></i>Move up</button><button ${i < S.cuts.length - 1 ? '' : 'disabled data-off'}><i class="i i-down"></i>Move down</button>`;
       two.children[0].onclick = () => moveCut(i, i - 1);
       two.children[1].onclick = () => moveCut(i, i + 1);
       el.append(screen2, two);
@@ -470,7 +470,7 @@ function moveCut(i, to) {
   renderCuts(); lock();
   change('/api/order', () => ({rev: S.rev, order: all}));
 }
-// Dragging a cut by its ≡: the others make room; near the top or bottom the page scrolls along.
+// Dragging a cut by its grip: the others make room; near the top or bottom the page scrolls along.
 function grab(e, el, i) {
   if (drag || !e.isPrimary || e.button || el.querySelector('.rm').disabled || S.cuts.length < 2) return;
   if (opened !== null) { opened = null; renderCuts(); el = $('cuts').children[i]; }
@@ -695,7 +695,7 @@ for (const b of document.querySelectorAll('[data-copy]')) {
   b.onclick = () => {
     const field = $(b.dataset.copy), ok = copy(field.value);
     if (!ok) { field.focus(); field.setSelectionRange(0, field.value.length); }
-    b.textContent = ok ? '✓ Copied' : 'Hold the text above, then tap Copy';
+    b.innerHTML = ok ? '<i class="i i-check"></i>Copied' : 'Hold the text above, then tap Copy';
     clearTimeout(b.t); b.t = setTimeout(() => b.textContent = says, ok ? 2000 : 6000);
   };
 }

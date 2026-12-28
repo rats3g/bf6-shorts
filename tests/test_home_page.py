@@ -191,7 +191,7 @@ def test_kills_without_a_weapon_name_suggest_the_kill_page(page: Page, make_home
         page.keyboard.press("Enter")
         expect(page.locator("#progress")).to_have_text(f"{n} of 2 checked")
 
-    page.get_by_role("link", name="Home").click()
+    page.get_by_role("link", name="Shorts", exact=True).click()
     expect(page).to_have_url(home.url)
     expect(page.locator("#suggest")).to_be_hidden()
     expect(page.locator("#ksum")).to_have_text("Every kill has a weapon name. 8 kills in all.")
@@ -311,13 +311,13 @@ def test_new_short_with_other_weapons_than_the_recipe(page: Page, make_home):
     expect(page.locator("#nmatch")).to_have_text("Pick at least one weapon")
     page.fill("#nwpn", "b36a4")                                           # the quad; spelled as the kills spell it
     page.keyboard.press("Enter")
-    expect(page.locator(".wchip")).to_have_text(["B36A4×"])
+    expect(page.locator(".wchip")).to_have_text(["B36A4"])
     expect(page.locator("#nmatch")).to_have_text("1 moment matches")
     page.fill("#nwpn", "M67")                                             # and the triple
     page.keyboard.press("Enter")
     expect(page.locator("#nmatch")).to_have_text("2 moments match")
     page.get_by_role("button", name="Remove B36A4").click()
-    expect(page.locator(".wchip")).to_have_text(["M67×"])
+    expect(page.locator(".wchip")).to_have_text(["M67"])
     expect(page.locator("#nmatch")).to_have_text("1 moment matches")
     page.fill("#nname", "m67")
     page.get_by_role("button", name="Create and review").click()
@@ -346,7 +346,7 @@ def test_new_short_with_a_recipe_that_has_weapons(page: Page, make_home):
     page.select_option("#nrecipe", "rifles")
     expect(page.locator("#nweapons option").first).to_have_text("the recipe's weapons (M4A1, SCW-10)")
     page.select_option("#nweapons", "pick")
-    expect(page.locator(".wchip")).to_have_text(["M4A1×", "SCW-10×"])
+    expect(page.locator(".wchip")).to_have_text(["M4A1", "SCW-10"])
     page.get_by_role("button", name="Remove M4A1").click()
     page.get_by_role("button", name="Remove SCW-10").click()
     expect(page.locator("#nmatch")).to_have_text("Pick at least one weapon")
@@ -355,7 +355,7 @@ def test_new_short_with_a_recipe_that_has_weapons(page: Page, make_home):
     page.keyboard.press("Enter")
     page.fill("#nwpn", "M4A1")                                            # twice is once
     page.keyboard.press("Enter")
-    expect(page.locator(".wchip")).to_have_text(["M4A1×"])
+    expect(page.locator(".wchip")).to_have_text(["M4A1"])
 
 
 def test_edit_a_recipe_from_new_short(page: Page, make_home):
@@ -366,7 +366,7 @@ def test_edit_a_recipe_from_new_short(page: Page, make_home):
     expect(page.locator("#nmatch")).to_have_text("2 moments match")       # the triple and the quad
     page.locator("#nrecipe-edit").click()
 
-    expect(page).to_have_title("Recipes and styles")
+    expect(page).to_have_title("Recipes and styles · bf6-shorts")
     expect(page.locator("#etitle")).to_have_text("Recipe: multi-kills")
     expect(page.locator("#bsave")).to_be_disabled()
     page.fill("#r-kills", "4")
@@ -382,7 +382,7 @@ def test_edit_a_recipe_from_new_short(page: Page, make_home):
     page.select_option("#r-wmode", "pick")
     page.fill("#r-wpn", "b36a4")                                          # the quad's, as the kills spell it
     page.keyboard.press("Enter")
-    expect(page.locator(".wchip")).to_have_text(["B36A4×"])
+    expect(page.locator(".wchip")).to_have_text(["B36A4"])
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.locator("#estat")).to_have_text("Saved")
     recipe = (home.root / "recipes" / "multi-kills.yaml").read_text(encoding="utf-8")
@@ -443,7 +443,7 @@ def test_recipes_and_styles_open_without_a_hash(page: Page, make_home):
     home = make_home()
     page.goto(home.url)
     page.get_by_role("link", name="Edit recipes and styles").click()     # href="/presets/": no #hash
-    expect(page).to_have_title("Recipes and styles")
+    expect(page).to_have_title("Recipes and styles · bf6-shorts")
     expect(page.locator("#etitle")).to_have_text("Recipe: all")           # the first recipe
     expect(page).to_have_url(home.url + "presets/#recipe=all")
     expect(page.locator("#loading")).to_be_hidden()
@@ -480,7 +480,7 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     single.get_by_role("button", name="Accept", exact=True).click()
     expect(page.locator("#nl")).to_have_text("(1)")
 
-    expect(page).to_have_title("demo")
+    expect(page).to_have_title("demo · bf6-shorts")
     home_page = page.context.new_page()
     home_page.goto(home.url)
     expect(home_page).to_have_title("bf6-shorts")
@@ -489,10 +489,10 @@ def test_build_from_the_review_page_and_play_it(page: Page, make_home):
     expect(page.locator("#buildbtn")).to_have_text("Building…")
     home_page.evaluate("poll()")                                         # it asks every 4 s
     for p in (page, home_page):                                          # both tabs say how far it is
-        expect(p).to_have_title(re.compile(r"^(\d+%|Building|Working) · demo$"))
+        expect(p).to_have_title(re.compile(r"^(\d+%|Building|Working) · demo · bf6-shorts$"))
     expect(page.locator("#tab-v")).to_have_class("on", timeout=120000)  # the finished video opens
-    expect(page).to_have_title("✓ demo built")
-    expect(home_page).to_have_title("✓ demo built")
+    expect(page).to_have_title("✓ demo built · bf6-shorts")
+    expect(home_page).to_have_title("✓ demo built · bf6-shorts")
     home_page.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))")   # until you look
     expect(home_page).to_have_title("bf6-shorts")
     home_page.close()
@@ -544,7 +544,7 @@ def test_a_failed_build_says_which_cut_and_why(page: Page, make_home):
     expect(page.locator("#bfail")).to_be_visible(timeout=60000)
     expect(page.locator("#bftext")).to_have_text(re.compile(
         r"^Cut 2 \(quad · B36A4.*\) couldn't be made: its recording is cut off at 0:1\d\.\d\. Remove that cut to build the rest\.$"))
-    expect(page).to_have_title("✗ demo not built")
+    expect(page).to_have_title("✗ demo not built · bf6-shorts")
     expect(page.locator("#bfwhy")).to_be_hidden()
     page.get_by_role("button", name="Details").click()
     expect(page.locator("#bfwhy")).to_contain_text("ffmpeg")
@@ -600,7 +600,7 @@ def test_builds_wait_in_line(page: Page, make_home):
     review.goto(home.url + "short/three/")
     expect(review.locator("#bstat")).to_have_text("Waiting (2nd in line)")
     expect(review.locator("#buildbtn")).to_have_text("Don't build")
-    expect(review).to_have_title("Waiting · three")
+    expect(review).to_have_title("Waiting · three · bf6-shorts")
     build["two"].click()                                     # Don't build
     expect(build["two"]).to_have_text("Build")
     expect(card["two"].locator(".st")).to_have_text("Not built yet")
@@ -740,7 +740,7 @@ def test_a_quick_draft(page: Page, make_home):
         expect(page.locator(hidden)).to_be_hidden()
     expect(page.locator("#buildbtn")).to_have_text("Build")
     expect(page.locator("#bstat")).to_have_text("")
-    expect(page).to_have_title("demo")
+    expect(page).to_have_title("demo · bf6-shorts")
     assert {f.name: f.read_bytes() for f in folder.iterdir()} == before
     other = page.context.new_page()
     other.goto(home.url)
@@ -1576,7 +1576,7 @@ def test_changing_the_name_later(page: Page, make_home):
     expect(page.locator("#st-note")).to_contain_text("Clips analyzed before keep the kills found for Tester")
     expect(page.locator("#cfgtext")).to_contain_text("Your name: Tester2")
     got = saved(home)
-    assert got == {"clip_sources": ["clips/"], "player_name": "Tester2", "audio_tracks": ["Battlefield"]}
+    assert got == {"clip_sources": ["clips/"], "player_name": "Tester2", "game_process": "bf6-test-game.exe", "audio_tracks": ["Battlefield"]}
     assert status(home)["counts"]["kills"] == 8
 
 

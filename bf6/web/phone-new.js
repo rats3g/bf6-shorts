@@ -40,7 +40,7 @@ function picksShown() {
   $('w-time').textContent = draft.when !== 'session' ? '' : day(s.from) === day(s.to) ? `${day(s.from)}, ${hour(s.from)} to ${hour(s.to)}` : `${when(s.from)} to ${when(s.to)}`;
   $('w-kills').textContent = draft.kills;
   $('w-less').disabled = draft.kills <= 1; $('w-more').disabled = draft.kills >= 99;
-  $('w-weapons').innerHTML = draft.weapons.map(w => `<span class="pill">${esc(w)}<button aria-label="Remove ${esc(w)}">&#10005;</button></span>`).join('');
+  $('w-weapons').innerHTML = draft.weapons.map(w => `<span class="pill">${esc(w)}<button aria-label="Remove ${esc(w)}"><i class="i i-close"></i></button></span>`).join('');
   [...$('w-weapons').children].forEach((el, i) => { el.lastChild.onclick = () => { draft.weapons.splice(i, 1); picksShown(); }; });
   $('w-add').placeholder = draft.weapons.length ? 'Add another weapon' : 'Any weapon. Type to pick';
   offerWeapons();

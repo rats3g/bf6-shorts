@@ -308,7 +308,7 @@ const Subs = {
       <div class="srow${x.id === this.picked ? ' on' : ''}" data-line="${x.id}">
         <button class="sv" data-do="voice" style="--c:${esc(this.look()[x.voice].color || '#ffffff')}" title="${esc(this.called(x.voice))}: click to give it to ${esc(this.called(VOICES.find(v => v !== x.voice)))}" aria-label="Said on ${esc(this.called(x.voice))}: change that"></button>
         <input type="text" class="stx" maxlength="200" value="${esc(x.text)}" aria-label="Text" placeholder="What is said" spellcheck="false">
-        <button class="sx" data-do="remove" data-once title="Remove this line" aria-label="Remove this line">&times;</button>
+        <button class="sx" data-do="remove" data-once title="Remove this line" aria-label="Remove this line"><i class="i i-close"></i></button>
         <div class="stl"><input type="text" class="stm tabnum" data-time="start" value="${this.time(x.start)}" aria-label="Starts at" title="Starts at, in the recording. Arrow up and down: 0.1 s"> to
           <input type="text" class="stm tabnum" data-time="end" value="${this.time(x.end)}" aria-label="Ends at" title="Ends at, in the recording. Arrow up and down: 0.1 s">
           <button class="b small" data-do="start" title="It starts at the playhead">Start here</button><button class="b small" data-do="end" title="It ends at the playhead">End here</button><button class="b small" data-do="play" title="Play just this line">Play</button></div></div>`).join('');
@@ -322,8 +322,8 @@ const Subs = {
       <a href="https://huggingface.co/moondream/parakeet-ultra" target="_blank" rel="noopener">Parakeet Ultra</a> by Moondream (CC BY 4.0).` : "The program that makes them doesn't run on this system."}</div>${d.able ? `<div class="shd"><button class="b" data-do="enable">Enable subtitles (${mb} MB)</button></div>` : ''}${bad}`;
     const cuts = S.cutlist.filter(k => !k.missing), made = this.made(c), left = cuts.filter(k => this.made(k) === false).length, tracks = c.tracks || [];
     const voices = VOICES.filter(v => String(this.look()[v].track || '').trim());
-    let html = `<div class="shd"><button class="b small" data-do="prev" aria-label="The cut before" title="The cut before" ${S.cutlist.slice(0, sel).some(k => !k.missing) ? '' : 'disabled'}>&#9664;</button>
-      <span class="tabnum">Cut ${sel + 1} of ${S.cutlist.length}</span><button class="b small" data-do="next" aria-label="The next cut" title="The next cut" ${S.cutlist.slice(sel + 1).some(k => !k.missing) ? '' : 'disabled'}>&#9654;</button>
+    let html = `<div class="shd"><button class="b small" data-do="prev" aria-label="The cut before" title="The cut before" ${S.cutlist.slice(0, sel).some(k => !k.missing) ? '' : 'disabled'}><i class="i i-left"></i></button>
+      <span class="tabnum">Cut ${sel + 1} of ${S.cutlist.length}</span><button class="b small" data-do="next" aria-label="The next cut" title="The next cut" ${S.cutlist.slice(sel + 1).some(k => !k.missing) ? '' : 'disabled'}><i class="i i-right"></i></button>
       <span class="grow"></span><button class="lnk" data-do="style" title="Their font, size, colors and places">Font, colors, position…</button></div><div class="shd">`;
     if (busy) html += `<span class="note">Listening to ${esc(j.short === S.short ? 'this short' : j.short)}…</span><button class="b small" data-do="cancel">Cancel</button>`;
     else {

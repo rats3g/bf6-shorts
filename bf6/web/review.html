@@ -2,25 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Short review</title>
+<title>Short · bf6-shorts</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/icons.css">
+<link rel="stylesheet" href="/base.css">
 <style>
-  :root {
-    --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
-    --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b;
-    --head: 58px;
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+  :root { --head: 58px; }
+  header { flex-wrap: wrap; gap: 6px 12px; padding: 9px 18px; min-height: 0; } header h1 { margin-right: 8px; }
+  .b.skip { color: var(--muted); }
+  .toolbar input { width: 150px; } .toolbar :is(input, select), .build select { padding: 4px 8px; font-size: 13px; }
+  .kbd { margin-left: 4px; } .sub, .warn { font-size: 12px; }
   /* One line where it fits, else Build and what goes with it move to a second one (and the filter
      text, in a very narrow window, to one of its own). What sticks under it uses its height,
      --head (set in the script). */
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 18px; background: var(--panel);
-           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
   .name { max-width: 100%; }
   .name, .name form { display: flex; align-items: center; gap: 6px; }
   .name input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; width: 240px; }
@@ -62,7 +58,7 @@
   .card .media:hover .play { opacity: 1; }
   .play span { background: rgba(0,0,0,.6); border-radius: 50%; width: 48px; height: 48px; display: grid; place-items: center; font-size: 20px; }
   .meta { padding: 10px 12px; }
-  .meta .w { font-weight: 600; }
+  .meta .w { font-weight: 600; } .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
   /* A low weapon-name confidence: kills on the left, the warning on the right, one line. */
   .meta .sub.line { display: flex; gap: 8px; }
@@ -76,14 +72,6 @@
   .card.used .media img { opacity: .5; }
   .actions { display: flex; gap: 6px; padding: 0 12px 12px; }
   .actions button.b { padding: 6px 10px; white-space: nowrap; }
-  button.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
-             padding: 6px 12px; font: inherit; cursor: pointer; }
-  button.b:hover { border-color: #46505e; }
-  button.b.accept { background: #1f4d34; border-color: #2c6b48; }
-  button.b.wait { border-color: var(--warn); }
-  button.b.skip { color: var(--muted); }
-  button.b.small { padding: 3px 8px; font-size: 12px; }
-  button.b:disabled { opacity: .4; cursor: default; }
   .split { position: relative; display: inline-flex; }
   .split > button.b:first-child { border-radius: 6px 0 0 6px; }
   .actions .split > button.b.caret { border-radius: 0 6px 6px 0; border-left-color: #163a27; padding: 6px 7px; }
@@ -99,8 +87,6 @@
   .empty { color: var(--muted); padding: 40px; text-align: center; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
   .toolbar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
-  .toolbar input { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
-                   padding: 4px 8px; font: inherit; width: 150px; }
   /* The Change… panel: what this short picks (RecipeForm in recipe.js) */
   #picks { background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; padding: 12px 16px 14px; margin-bottom: 14px; }
   #picks h2 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }
@@ -118,18 +104,16 @@
   .wchip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
            padding: 2px 4px 2px 10px; font-size: 13px; }
   .wchip button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 15px; line-height: 1; padding: 0 4px; }
-  .wchip button:hover { color: var(--text); }
+  .wchip button:hover { color: var(--text); } .wchip .i { width: 12px; height: 12px; vertical-align: -1px; }
   @media (max-width: 600px) { #picks .f { grid-template-columns: minmax(0, 1fr); } #picks .go { grid-column: 1; } }
   .chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
   button.chip { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); border-radius: 14px;
                 padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
-  button.chip:hover { border-color: #46505e; color: var(--text); }
+  button.chip:hover { border-color: var(--edge); color: var(--text); }
   button.chip[aria-pressed=true] { background: rgba(79,140,255,.22); border-color: var(--accent); color: var(--text); }
   button.chip .n { opacity: .65; font-variant-numeric: tabular-nums; }
   #shown { color: var(--text); font-variant-numeric: tabular-nums; }
   .toolbar .keys { margin-left: auto; font-size: 12px; }
-  .toolbar select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
-                    padding: 4px 6px; font: inherit; }
 
   .cutwrap { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; gap: 18px; align-items: start; }
   @media (max-width: 760px) { .cutwrap { grid-template-columns: minmax(0, 1fr) minmax(0, 326px); } .controls .grp { flex-wrap: wrap; } }
@@ -141,8 +125,7 @@
   .item .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; cursor: grab; }
   .item img { width: 96px; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; display: block; }
   .item .row { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
-  .item select, .item input, .editor select, .editor input { background: var(--panel2); color: var(--text);
-          border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; font: inherit; font-size: 12px; }
+  .item select, .item input, .editor select, .editor input { padding: 3px 6px; font-size: 12px; }
   .item input[type=number] { width: 56px; }
   .item input.ctext { width: 100%; margin-top: 6px; padding: 4px 7px; font-size: 13px; }
   .item input.ctext.on { border-color: var(--warn); }
@@ -189,7 +172,7 @@
   .lhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
   .subs { font-size: 13px; }
   .shd { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 6px; } .shd label { display: inline-flex; gap: 6px; align-items: center; } .shd[hidden] { display: none; }
-  .subs .grow { flex: 1; } .subs select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font: inherit; font-size: 13px; }
+  .subs .grow { flex: 1; } .subs select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 13px; }
   .subs .note { color: var(--muted); font-size: 12px; margin-bottom: 8px; } .subs .shd .note { margin: 0; } .subs .note.warn { color: var(--warn); } .subs a { color: var(--accent); }
   .sbad { color: var(--bad); margin-bottom: 6px; }
   .dot, .sv { background: var(--c); border: 1px solid #0008; border-radius: 50%; width: 14px; height: 14px; padding: 0; flex: none; box-sizing: border-box; } .sv { cursor: pointer; }
@@ -197,18 +180,15 @@
   .srow { display: grid; grid-template-columns: 14px 1fr 24px; gap: 4px 8px; align-items: center; padding: 7px 8px; margin-bottom: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
   .srow.now { border-color: #6b7482; } .srow.on { border-color: var(--accent); }
   .srow .stl { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; color: var(--muted); }
-  .srow input { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; font: inherit; padding: 3px 6px; min-width: 0; }
+  .srow input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; padding: 3px 6px; min-width: 0; }
   .srow .stm { width: 64px; text-align: right; font-size: 12px; padding: 2px 6px; } .srow .stl .b { padding: 1px 6px; font-size: 12px; } .srow:not(.on) .stl .b { visibility: hidden; }
   .srow .sx { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; } .srow .sx:hover { color: var(--bad); }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
   .controls .grp { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid var(--line); }
   #herebtn { min-width: 146px; text-align: left; }
   .controls .grp:last-of-type { border-right: 0; }      /* (what comes after the groups is a button: #gbtn) */
-  .kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
   .times { display: flex; gap: 16px; color: var(--muted); font-size: 12px; margin-top: 4px; }
   .times b { color: var(--text); font-weight: 600; }
-  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 20; }
-  .modal.on { display: grid; }
   .modal video { max-width: 90vw; max-height: 80vh; border-radius: 8px; }
   .player { width: min(1100px, 92vw); display: flex; flex-direction: column; gap: 10px; background: var(--panel);
             border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; box-shadow: 0 10px 40px #000c; }
@@ -223,8 +203,7 @@
            align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
            padding: 8px 10px 8px 14px; box-shadow: 0 6px 24px #000a; }
   #said:not([hidden]) + #toast { bottom: 80px; }
-  .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
-  .warn { color: var(--warn); font-size: 12px; }
+  .modal .x .i { width: 26px; height: 26px; } .modal .x { position: absolute; top: 18px; right: 24px; font-size: 26px; cursor: pointer; color: #fff; }
   .audio { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
   .audio[hidden] { display: none; }
   .audio .lbl { color: var(--muted); font-size: 12px; margin-right: 2px; }
@@ -232,15 +211,13 @@
   .audio .trk { display: inline-flex; gap: 4px; align-items: center; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; }
   .audio .trk.solo { border-color: var(--warn); }
   .audio .note { color: var(--muted); font-size: 12px; }
-  a.home { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
-  a.home:hover { color: var(--text); }
   #gone, #cant { max-width: 520px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn);
           border-radius: 8px; padding: 18px 20px; font-size: 15px; }
   #gone a, #cant a { color: var(--accent); }
   #cant { overflow-wrap: anywhere; }
   .blank main > section, .blank header > :not(.home) { display: none; }
   /* Why the last build failed, as a line of its own under the rest of the header */
-  #bfail { flex: 1 0 calc(100% + 36px); margin: 4px -18px -10px; padding: 9px 18px; background: #4a2020; border-top: 1px solid var(--bad); font-size: 14px; }
+  #bfail { flex: 1 0 calc(100% + 36px); margin: 4px -18px -10px; padding: 9px 18px; background: var(--bad-bg); border-top: 1px solid var(--bad); font-size: 14px; }
   #bfail[hidden], #bfwhy[hidden] { display: none; }
   #bfail .row { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
   #bfail .lnk { color: var(--text); text-decoration: underline; font-size: 14px; }
@@ -255,7 +232,7 @@
   #expbox .menu small + small:empty { display: none; }
   #lines { flex: 1 0 calc(100% + 36px); margin: 4px -18px -10px; font-size: 14px; }
   #lines .ln { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 9px 18px; background: var(--panel2); border-top: 1px solid var(--line); }
-  #lines .ln.done { border-top-color: var(--ok); } #lines .ln.failed { background: #4a2020; border-top-color: var(--bad); }
+  #lines .ln.done { border-top-color: var(--ok); } #lines .ln.failed { background: var(--bad-bg); border-top-color: var(--bad); }
   #lines .sub { flex: 1 0 100%; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } #lines .sub.warn { color: var(--warn); }
   #lines .bar { background: var(--line); }
   #lines .lnk { color: var(--text); text-decoration: underline; font-size: 14px; }
@@ -263,13 +240,11 @@
   #lines pre { flex: 1 0 100%; margin: 4px 0 2px; padding: 8px 10px; max-height: 40vh; overflow: auto; background: #0006; border-radius: 6px;
                  font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
   #bfail:not([hidden]) + #lines { margin-top: 0; }
-  #offline { background: #4a2020; border-bottom: 1px solid var(--bad); padding: 9px 18px; font-size: 14px; }
+  #offline { background: var(--bad-bg); border-bottom: 1px solid var(--bad); padding: 9px 18px; font-size: 14px; }
   .build { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 8px; }
   .build button { white-space: nowrap; }
   .build label { color: var(--muted); font-size: 13px; }
   @media (max-width: 1700px) { .build label { position: absolute; clip-path: inset(50%); } }      /* only read out: the menu's title says it too */
-  .build select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
-                  padding: 4px 6px; font: inherit; font-size: 13px; }
   #bstat:empty { display: none; }
   #bstat.bad { color: var(--bad); } #bstat.warn { color: var(--warn); }
   .bar { width: 120px; height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
@@ -293,8 +268,8 @@
   .upload .sub { color: var(--muted); font-size: 12px; }
   .upload .n { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .upload .n.over { color: var(--bad); font-weight: 600; }
-  .upload textarea { width: 100%; margin-top: 4px; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-                     border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 13px; resize: vertical; }
+  .upload textarea { width: 100%; margin-top: 4px; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+                     border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; resize: vertical; }
   .upload .tt { min-width: 28px; height: 25px; display: inline-flex; align-items: center; justify-content: center; } .upload .tt[hidden] { display: none; }
   .upload .rolling svg { animation: roll 0.8s linear infinite; } @keyframes roll { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .upload .rolling svg { animation: none; } }
@@ -312,9 +287,6 @@
                    padding: 4px 6px; font: inherit; font-size: 13px; }
   #thopts input[type=range] { width: 100%; min-width: 0; accent-color: var(--accent); }
   #thopts input[type=color] { width: 44px; height: 26px; padding: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; }
-  .upload a.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
-                padding: 6px 12px; text-decoration: none; font-size: 13px; white-space: nowrap; }
-  .upload a.b:hover { border-color: #46505e; }
   /* The cut in its style, beside the whole recording (drawStyled in style.js) */
   .stage { display: flex; gap: 12px; align-items: center; }
   .stage video { flex: 1 1 0; min-width: 0; }
@@ -340,8 +312,8 @@
   #f-style .inl { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   #f-style .sub, #f-style .hint { color: var(--muted); font-size: 12px; }
   #f-style .hint { margin-left: 6px; }
-  #f-style select, #f-style input[type=text], #f-style input[type=number] { background: var(--panel2); color: var(--text);
-          border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font: inherit; font-size: 13px; max-width: 100%; }
+  #f-style select, #f-style input[type=text], #f-style input[type=number] { background: var(--bg); color: var(--text);
+          border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 13px; max-width: 100%; }
   #f-style input[type=number] { width: 72px; }
   #f-style input[type=text] { width: 100%; }
   #f-style input[type=color] { width: 44px; height: 26px; padding: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; }
@@ -354,7 +326,7 @@
 </head>
 <body>
 <header>
-  <a class="home" href="/" title="Home page">&#8592; Home</a>
+  <a class="home" href="/" title="Home page"><i class="i i-back"></i>Home</a>
   <div class="name" id="namebox"><h1 id="title">Short</h1>
     <button class="b small" id="renbtn" onclick="askRename()" title="Rename this short, its folder and its video">Rename</button>
     <form id="renform" onsubmit="event.preventDefault(); renameShort()" hidden>
@@ -380,7 +352,7 @@
     <button class="b" id="draftbtn" onclick="draft(event)"
         title="A small video in a fraction of the time, to check transitions, music, intro and outro. It isn't the video to upload">Quick draft</button>
     <div class="split" id="expbox"><button class="b" id="expbtn" onclick="toggleExport(event)" aria-haspopup="menu" aria-expanded="false"
-        title="Go on with this short in a video editor">Export &#9662;</button>
+        title="Go on with this short in a video editor">Export <i class="i i-down"></i></button>
       <div class="menu" role="menu" aria-label="Export">
         <button role="menuitem" id="exp-resolve" onclick="exportAs('resolve')">For DaVinci Resolve
           <small>A timeline file: your cuts in order, linked to the recordings, with every audio track and a marker at each kill</small><small></small></button>
@@ -393,7 +365,7 @@
     <div class="row"><span><b>Not built.</b> <span id="bftext"></span></span>
       <button class="lnk" id="bfcut" onclick="goToFailed()"></button>
       <button class="lnk" id="bfmore" onclick="$('bfwhy').hidden = !$('bfwhy').hidden; renderFailed()" aria-controls="bfwhy">Details</button>
-      <button class="lnk" onclick="hushed = S.job.id; renderBuild()" title="Hide this" aria-label="Hide this">&times;</button></div>
+      <button class="lnk" onclick="hushed = S.job.id; renderBuild()" title="Hide this" aria-label="Hide this"><i class="i i-close"></i></button></div>
     <pre id="bfwhy" hidden></pre>
   </div>
   <div id="lines" hidden>
@@ -401,11 +373,12 @@
       <button class="b small" id="drcancel" onclick="cancelDraft()">Cancel</button>
       <button class="lnk" id="drcut" onclick="goToFailed(S.draft.job)"></button>
       <button class="lnk" id="drmore" onclick="$('drwhy').hidden = !$('drwhy').hidden; renderDraft()" aria-controls="drwhy">Details</button>
-      <button class="lnk x" id="drx" onclick="exHushed.add(S.draft.job.id); renderBuild()" title="Hide this" aria-label="Hide this">&times;</button>
+      <button class="lnk x" id="drx" onclick="exHushed.add(S.draft.job.id); renderBuild()" title="Hide this" aria-label="Hide this"><i class="i i-close"></i></button>
       <pre id="drwhy" hidden></pre></div>
     <div id="exports" hidden></div>
   </div>
 </header>
+<script src="/common.js"></script>
 <div id="offline" role="alert" hidden>The tool isn't answering, so changes aren't saved. Is its window still open?</div>
 <main>
   <div id="gone" hidden>This short was deleted or renamed. <a href="/">Back to Home</a></div>
@@ -441,16 +414,16 @@
         <div id="subside" hidden><div class="subs" id="subs"></div></div>
         <div id="cutside"><div class="cuthead"><div class="cuttotal" id="cuttotal"></div>
         <button class="b small" id="playall" onclick="playAll()" hidden
-                title="Plays the cuts back to back in the short's style; transitions, music, intro and outro are only in the build and the quick draft">&#9654; Play all</button></div>
+                title="Plays the cuts back to back in the short's style; transitions, music, intro and outro are only in the build and the quick draft"><i class="i i-play"></i>Play all</button></div>
         <ul class="cutlist" id="cutlist"></ul></div>
         <div id="styleside" hidden>
           <div class="shead">
             <div class="row"><span>For this short only, on top of <b id="stbase"></b></span><span class="sub" id="stcount"></span></div>
             <div class="row"><button class="b small" id="streset" onclick="resetStyle()" title="Go back to the style as it is">Reset all</button>
               <button class="b small" id="stsave" onclick="saveStyleAs()" title="Make these settings a style other shorts can use too">Save as new style…</button><span class="grow"></span>
-              <span id="ststep"><button class="b small" id="stprev" onclick="stepCut(-1)" title="Preview on the cut before" aria-label="Preview on the cut before">&#9664;</button>
+              <span id="ststep"><button class="b small" id="stprev" onclick="stepCut(-1)" title="Preview on the cut before" aria-label="Preview on the cut before"><i class="i i-left"></i></button>
                 <span class="sub tabnum" id="stcut"></span>
-                <button class="b small" id="stnext" onclick="stepCut(1)" title="Preview on the next cut" aria-label="Preview on the next cut">&#9654;</button></span></div>
+                <button class="b small" id="stnext" onclick="stepCut(1)" title="Preview on the next cut" aria-label="Preview on the next cut"><i class="i i-right"></i></button></span></div>
             <div id="sterr" role="alert" hidden></div>
             <div class="warn" id="stgone" hidden></div>
           </div>
@@ -481,7 +454,7 @@
         <div class="row"><div><b>Upload help</b> <span class="sub" id="upfrom"></span></div>
           <button class="b small" id="up-reset" onclick="resetTexts()" title="The suggested title, description and tags again, in place of your changes" style="visibility:hidden">Reset to default</button></div>
         <div><div class="row"><label for="up-title">Title</label><span class="n" id="up-title-n"></span>
-          <button class="b small tt" id="tt-back" title="The title before" aria-label="The title before" hidden>&#8249;</button>
+          <button class="b small tt" id="tt-back" title="The title before" aria-label="The title before" hidden><i class="i i-left"></i></button>
           <button class="b small tt" id="tt-dice" title="Another title" aria-label="Another title" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><g fill="currentColor"><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="16" cy="16" r="1.7"/></g></svg></button>
           <button class="b small" id="up-title-copy" onclick="copyField('title')">Copy</button></div>
           <textarea id="up-title" rows="2" oninput="editUpload('title')"></textarea>
@@ -519,7 +492,7 @@
 </main>
 <div class="toast" id="said" role="status" hidden></div>
 <div class="toast" id="toast" hidden><span id="toastt"></span><button class="b small" onclick="undoLast()">Undo<span class="kbd">U</span></button></div>
-<div class="modal" id="modal" onclick="if (event.target === this) closeModal()"><span class="x" onclick="closeModal()">&times;</span>
+<div class="modal" id="modal" onclick="if (event.target === this) closeModal()"><span class="x" onclick="closeModal()"><i class="i i-close"></i></span>
   <div class="player">
     <div id="minfo">
       <div class="phead"><span class="badge" id="mbadge"></span><b id="mweap"></b><span id="mpos"></span></div>
@@ -532,7 +505,7 @@
       <button class="b accept" id="pacc" data-once onclick="decide('a')">Accept<span class="kbd">A</span></button>
       <button class="b accept" id="pstreak" data-once onclick="decide('streak')" title="Accept this streak's moments, each as its own cut">Accept streak</button>
       <button class="b skip" id="pskip" data-once onclick="decide('s')">Skip<span class="kbd">S</span></button>
-      <button class="b" id="pstar" onclick="star(pid)" title="Keep it for later: the star shows in every short"><i>&#9734;</i> Star<span class="kbd">F</span></button>
+      <button class="b" id="pstar" onclick="star(pid)" title="Keep it for later: the star shows in every short"><i class="i i-star"></i>Star<span class="kbd">F</span></button>
       <span class="grow"></span>
       <button class="b" id="pnext" onclick="step(1)">Next<span class="kbd">&rarr; / N</span></button>
       <button class="b" id="pclose" onclick="closeModal()">Close<span class="kbd">Esc</span></button>
@@ -904,7 +877,7 @@ function renderFilters() {
   const st = $('starred');
   st.hidden = !F.starred && !S.candidates.some(m => m.starred);
   st.setAttribute('aria-pressed', F.starred);
-  st.innerHTML = `&#9733; Starred <span class="n">${S.candidates.filter(m => m.starred && passes(m, byStar)).length}</span>`;
+  st.innerHTML = `<i class="i i-star-on"></i> Starred <span class="n">${S.candidates.filter(m => m.starred && passes(m, byStar)).length}</span>`;
   const u = $('hideused');
   u.hidden = !F.hideUsed && !S.candidates.some(m => m.used_in.length);
   u.setAttribute('aria-pressed', F.hideUsed);
@@ -939,9 +912,9 @@ function renderGrid() {
       <div class="media" onclick="openModal('${m.id}')" onmouseenter="hoverPlay(this,'${m.id}')" onmouseleave="hoverStop(this)">
         <img src="${m.thumb}" loading="lazy" alt="">
         <span class="badge ${kcls(killsOf(m))}"${m.multi ? ` title="${esc(multiTip(m))}"` : ''}>${esc(labelOf(m))}${m.multi ? ` · ${m.multi.part}/${m.multi.of}` : ''}</span>
-        <div class="play"><span>&#9654;</span></div>
+        <div class="play"><span><i class="i i-play"></i></span></div>
         <button class="star" aria-pressed="${m.starred}" aria-label="Star" onclick="event.stopPropagation(); star('${m.id}')"
-                title="${m.starred ? 'Starred: click to take the star away' : 'Star it, to find it again later in any short'} (F)">${m.starred ? '&#9733;' : '&#9734;'}</button>
+                title="${m.starred ? 'Starred: click to take the star away' : 'Star it, to find it again later in any short'} (F)"><i class="i i-star${m.starred ? '-on' : ''}"></i></button>
       </div>
       <div class="meta">
         <div class="w" title="${esc(confTip(m))}">${esc(m.weapons)}</div>
@@ -955,7 +928,7 @@ function renderGrid() {
           <button class="b accept" data-once onclick="acceptStreak('${m.streak_id}', false)"
                   title="Accept this streak's moments, each as its own cut">Accept streak</button>
           <button class="b accept caret" onclick="this.parentElement.classList.toggle('open')" title="More ways to accept the streak"
-                  aria-label="More ways to accept the streak">&#9662;</button>
+                  aria-label="More ways to accept the streak"><i class="i i-down"></i></button>
           <div class="menu">
             <button data-once onclick="acceptStreak('${m.streak_id}', false)">Each moment<small>One cut per moment, without the time between them</small></button>
             <button data-once onclick="acceptStreak('${m.streak_id}', true)">As one cut<small>First kill to last, ${S.recipe.leave_out_quiet ? 'without the quiet parts' : 'quiet parts included'}</small></button>
@@ -1002,7 +975,7 @@ function renderPlayer() {
   $('pprev').disabled = pi === 0; $('pnext').disabled = pi === V.length - 1;
   $('pstreak').hidden = !m.whole_streak;
   $('pstar').setAttribute('aria-pressed', m.starred);
-  $('pstar').querySelector('i').textContent = m.starred ? '★' : '☆';
+  $('pstar').querySelector('i').className = 'i i-star' + (m.starred ? '-on' : '');
 }
 function syncPlayer() {   // the grid changed under the player: keep its place
   if (!playerOn()) return;
@@ -1199,15 +1172,15 @@ function renderCut() {
     const t = trOptions(c.transition);
     return `
     <li class="item ${sel === i ? 'sel' : ''} ${c === playing ? 'playing' : ''}" draggable="true" data-i="${i}" onclick="select(${i})">
-      <div class="n" title="Drag to reorder">${c === playing ? '&#9654;' : i + 1}</div>
+      <div class="n" title="Drag to reorder">${c === playing ? '<i class="i i-play"></i>' : i + 1}</div>
       ${c.missing ? '<div></div>' : `<img src="${c.thumb}" alt="">`}
       <div>
         <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons) + partText(c) + multiPart(c)}</b></div>
         <div class="sub tabnum" style="color:var(--muted);font-size:12px">${cutLine(c)}</div>
         ${(c.tracks || []).length > 1 ? `<div style="color:var(--muted);font-size:12px">Audio: ${esc(audioSummary(c))}</div>` : ''}
         <div class="row" onclick="event.stopPropagation()">
-          <button class="b small" data-once onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up">&#9650;</button>
-          <button class="b small" data-once onclick="move(${i},1)" ${i === S.cutlist.length - 1 ? 'disabled' : ''} title="Move down">&#9660;</button>
+          <button class="b small" data-once onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up"><i class="i i-up"></i></button>
+          <button class="b small" data-once onclick="move(${i},1)" ${i === S.cutlist.length - 1 ? 'disabled' : ''} title="Move down"><i class="i i-down"></i></button>
           <select onchange="setTr(${i}, this.value, this.nextElementSibling.value)" title="Transition into this cut">${t.html}</select>
           <input type="number" step="0.1" min="0" placeholder="s" value="${t.dur}" ${t.timed ? '' : 'disabled'}
                  title="${t.timed ? 'Transition duration (s)' : 'Pick a transition to set its length'}"
@@ -1662,7 +1635,7 @@ function playHere() {
 }
 function sayPlaying() {
   const b = $('herebtn');
-  if (b) b.innerHTML = (playing && !vid.paused ? '&#9632; Stop' : '&#9654; Play from here') + '<span class="kbd">H</span>';
+  if (b) b.innerHTML = (playing && !vid.paused ? '<i class="i i-stop"></i>Stop' : '<i class="i i-play"></i>Play from here') + '<span class="kbd">H</span>';
 }
 // at: where in the first cut to start, else at its In.
 function playFrom(i, at = null) {
@@ -1671,7 +1644,7 @@ function playFrom(i, at = null) {
   const c = playing = S.cutlist[i];
   solo = null; sel = i; renderCut();
   document.querySelector('.item.sel').scrollIntoView({block: 'nearest'});
-  $('playall').innerHTML = '&#9632; Stop';
+  $('playall').innerHTML = '<i class="i i-stop"></i>Stop';
   delete vid.dataset.loop;
   if (at !== null) at = Quiet.jump(partsIn(c), at) ?? at;
   const v = vid, start = () => { if (at === null) toIn(c); else if (Math.abs(abs() - at) > 0.02) v.currentTime = at - c.preview_start; };
@@ -1689,7 +1662,7 @@ function stopAll() {
   if (!playing) return;
   playing = null;
   if (vid) vid.pause();
-  $('playall').innerHTML = '&#9654; Play all';
+  $('playall').innerHTML = '<i class="i i-play"></i>Play all';
   renderCut(); sayPlaying();
 }
 
@@ -1931,7 +1904,7 @@ async function openExport(kind) {
   await req('api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({export: kind})});
 }
 function exportLine(kind, j) {
-  const what = EXPORTS[kind], x = `<button class="lnk x" onclick="exHushed.add(${j.id}); renderExports()" title="Hide this" aria-label="Hide this">&times;</button>`;
+  const what = EXPORTS[kind], x = `<button class="lnk x" onclick="exHushed.add(${j.id}); renderExports()" title="Hide this" aria-label="Hide this"><i class="i i-close"></i></button>`;
   if (j.state === 'waiting') return `<div><span>${inLine(j.position)}: <b>${what}</b></span>
     <button class="lnk" onclick="exportAs('${kind}', true)">Don't export</button></div>`;
   if (j.state === 'running') return `<div><span>Exporting <b>${what}</b></span>
@@ -1987,10 +1960,10 @@ function renderFailed() {
 // The tab's title: the short, and how its build is doing, to follow it from another tab.
 function renderTitle() {
   const j = !building() && drafting() ? S.draft.job : S.job, st = j && j.state;
-  document.title = st === 'running' ? `${j.progress != null ? Math.floor(j.progress * 100) + '%' : 'Building'} · ${S.short}`
+  document.title = (st === 'running' ? `${j.progress != null ? Math.floor(j.progress * 100) + '%' : 'Building'} · ${S.short}`
     : st === 'waiting' ? `Waiting · ${S.short}`
     : failed() ? `✗ ${S.short} not built`
-    : st === 'done' && S.built && !S.built.stale ? `✓ ${S.short} built` : S.short;
+    : st === 'done' && S.built && !S.built.stale ? `✓ ${S.short} built` : S.short) + ' · bf6-shorts';
 }
 function renderBuild() {
   const j = S.job, running = j && j.state === 'running', wait = j && j.state === 'waiting', btn = $('buildbtn'), st = $('bstat'), bar = $('bbar');
@@ -2018,9 +1991,9 @@ function renderBuild() {
   if (running) { st.textContent = j.left || (j.last || 'Starting…').trim(); st.title = j.last || ''; }
   else if (wait) { st.textContent = inLine(j.position); st.title = 'Built as it is when its turn comes: you can go on editing'; }
   else if (failed()) st.textContent = '';      // the bar under the header says it
-  else if (S.built && S.built.stale) { st.className = 'warn'; st.textContent = 'Changed since the last build'; st.title = ''; }
-  else if (S.built) { st.textContent = 'Built ' + when(S.built.built); st.title = S.built.file; }
-  else st.textContent = '';
+  else if (S.built && S.built.stale) { st.className = 'warn brief'; st.textContent = 'Changed'; st.title = `The cut list or style changed since the last build (${when(S.built.built)}): Build again includes that`; }
+  else if (S.built) { st.className = 'ok brief'; st.textContent = 'Built'; st.title = `Built ${when(S.built.built)}`; }
+  else { st.textContent = ''; st.title = ''; }
   renderFailed(); renderDraft(); renderExports(); renderTitle(); renderVideo();
   if (S.video && upFor !== S.video) { upFor = S.video; loadUpload(); }
 }

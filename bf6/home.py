@@ -1331,12 +1331,12 @@ class Handler(Replies):
             return self._file(WEB / "favicon.svg", "image/svg+xml")
         if method == "GET" and re.fullmatch(r"/fonts/[a-z-]+\.woff2", path):
             return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
-        if method == "GET" and path in ("/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js", "/quiet.js", "/youtube.js", "/subtitles.js", "/titles.js"):   # forms, the thumbnail, every page's keys
+        if method == "GET" and path in ("/common.js", "/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js", "/quiet.js", "/youtube.js", "/subtitles.js", "/titles.js"):   # forms, the thumbnail, every page's keys
             return self._file(WEB / path[1:], "text/javascript; charset=utf-8")
         if method == "GET" and path == "/youtube-logo.png":
             return self._file(WEB / "youtube-logo.png", "image/png")
-        if method == "GET" and path == "/fonts.css":
-            return self._file(WEB / "fonts.css", "text/css; charset=utf-8")
+        if method == "GET" and path in ("/fonts.css", "/base.css", "/icons.css"):
+            return self._file(WEB / path[1:], "text/css; charset=utf-8")
         if method == "GET" and path == "/api/picture":     # a watermark's, by its path in the style
             # Any picture on this PC: only for the tool's own pages, not one elsewhere that names a path.
             if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):

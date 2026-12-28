@@ -62,7 +62,7 @@ const Keys = (() => {
   function render() {
     const all = [...sections, {title: 'On every page', keys: [['?', 'show or hide these keys']]}];
     box.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="keys-t" tabindex="-1">
-      <div class="kh"><h2 id="keys-t">Keys on this page</h2><button class="kx" title="Close (Esc)" aria-label="Close">&times;</button></div>
+      <div class="kh"><h2 id="keys-t">Keys on this page</h2><button class="kx" title="Close (Esc)" aria-label="Close"><i class="i i-close"></i></button></div>
       ${sections.length ? '' : '<p>This page has no keys of its own.</p>'}
       <div class="ks">${all.map(x => `<section><h3>${esc(x.title)}</h3><dl>${
         x.keys.map(([k, what]) => `<dt>${keyHtml(k)}</dt><dd>${esc(what)}</dd>`).join('')}</dl></section>`).join('')}</div></div>`;
@@ -76,7 +76,7 @@ const Keys = (() => {
   window.addEventListener('keydown', e => {
     const shown = !box.hidden, ask = e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey;
     if (shown) e.stopImmediatePropagation();
-    else if (!ask || typing(e.target)) return;
+    else if (!ask || typing(e.target) || document.querySelector('dialog[open]')) return;
     if (shown && (ask || e.key === 'Escape')) { e.preventDefault(); close(); }
     else if (ask) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
   }, true);

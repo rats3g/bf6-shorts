@@ -2,33 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Stats - bf6-shorts</title>
+<title>Stats · bf6-shorts</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/icons.css">
+<link rel="stylesheet" href="/base.css">
 <style>
-  :root { --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333c; --text: #e6e8eb;
-          --muted: #9aa1ab; --accent: #4f8cff; --ok: #3ccf7a; --warn: #f0b440; --bad: #ef5b5b;
-          --grid: #2a2e36; --axis: #474c56; --series: #338ced; --series-soft: #1b64be; }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: var(--panel);
-           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
-  header a.home { color: var(--muted); text-decoration: none; }
-  header a.home:hover { color: var(--text); }
-  .spacer { flex: 1; }
+  :root { --grid: #2a2e36; --axis: #474c56; --series: #338ced; --series-soft: #1b64be; }
+  .views { max-width: 1180px; margin: 0 auto; padding: 16px 18px 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; }
   main { max-width: 1180px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
   .panel h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .04em;
               display: flex; align-items: baseline; gap: 10px; }
   .panel h2 .right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
-  .muted { color: var(--muted); } .sub { color: var(--muted); font-size: 12px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .seg button { background: var(--panel2); color: var(--muted); border: 0; border-right: 1px solid var(--line); padding: 5px 11px;
                 font: inherit; font-size: 13px; cursor: pointer; }
   .seg button:last-child { border-right: 0; }
-  .seg button.on { background: #1d3b6e; color: var(--text); }
+  .seg button.on { background: var(--on); color: var(--text); }
   .seg button:hover:not(.on) { color: var(--text); }
   .note { color: var(--muted); font-size: 12px; margin-top: -6px; }
   .cols2 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
@@ -95,10 +86,10 @@
   .tabs button .cnt { font-size: 11px; color: var(--muted); margin-left: 4px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line);
-       white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 49px; background: var(--panel); }
+       white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 52px; background: var(--panel); }
   th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   th:hover { color: var(--text); }
-  th .arr { font-size: 10px; margin-left: 3px; }
+  th .i { width: 11px; height: 11px; margin-left: 4px; vertical-align: -1px; }
   td { padding: 6px 8px; border-bottom: 1px solid #22262d; white-space: nowrap; }
   tbody tr:hover td { background: #1f232a; }
   tr.open td { background: #1f232a; }
@@ -132,22 +123,22 @@
   .wcard .facts b { color: var(--text); font-weight: 600; }
   .playable { cursor: pointer; }
   .detail .new { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  .b.accept { display: inline-block; background: #1f4d34; color: var(--text); border: 1px solid #2c6b48; border-radius: 6px; padding: 6px 12px; text-decoration: none; white-space: nowrap; }
-  .b.accept:hover { border-color: #46505e; }
 </style>
 </head>
 <body>
 <header>
-  <a class="home" href="/">bf6-shorts</a><span class="muted">/</span><h1>Stats</h1>
+  <nav class="nav" id="nav" aria-label="Pages"></nav><script src="/common.js"></script><script>Nav.draw(document.getElementById('nav'))</script>
+  <h1 class="vh">Stats</h1><span class="spacer"></span>
+  <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
+</header>
+<div class="views">
   <span class="seg" id="layout">
     <button data-v="a">Dashboard</button><button data-v="b">Tables</button><button data-v="c">Records</button>
   </span>
-  <span class="spacer"></span>
   <span class="seg" id="range">
     <button data-d="0">All time</button><button data-d="90" title="The 90 days up to your latest clip">90 days</button><button data-d="30" title="The 30 days up to your latest clip">30 days</button>
   </span>
-  <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
-</header>
+</div>
 <main id="main"><div class="empty">Loading…</div></main>
 <div id="tip"></div>
 <script src="/keys.js"></script>
@@ -336,7 +327,7 @@ function sorted(rows, key, dir) {
 }
 function table(kind, rows, colsDef, detail) {
   const [key, dir] = state.sort[kind];
-  const head = colsDef.map(([k, name, , num, nosort]) => `<th class="${num ? 'num' : ''}" ${nosort ? 'style="cursor:default"' : `onclick="sortBy('${kind}','${k}')"`}>${name}${k === key ? `<span class="arr">${dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
+  const head = colsDef.map(([k, name, , num, nosort]) => `<th class="${num ? 'num' : ''}" ${nosort ? 'style="cursor:default"' : `onclick="sortBy('${kind}','${k}')"`}>${name}${k === key ? `<i class="i i-${dir > 0 ? 'up' : 'down'}"></i>` : ''}</th>`).join('');
   const body = sorted(rows, key, dir).map(r => {
     const id = kind + ':' + (r.weapon ?? r.n);
     const open = state.open === id;

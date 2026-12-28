@@ -71,7 +71,7 @@ def slide(page: Page, id_: str, to: int):
 def test_making_naming_and_renaming_one(page: Page, tool):
     write(tool.root)
     page.goto(tool("--no-analyze").url)
-    page.get_by_role("link", name="Automatic shorts").click()
+    page.get_by_role("link", name="Automatic", exact=True).click()
     expect(page.locator("#name")).to_have_value("Marauders")                    # after its recipe, until you name it
     page.select_option("#recipe", "multi-kills")
     expect(page.locator("#name")).to_have_value("Multi kills")
