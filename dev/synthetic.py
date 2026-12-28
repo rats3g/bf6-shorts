@@ -31,6 +31,7 @@ SHORT = "demo"
 CONFIG = """# Synthetic sandbox (dev/synthetic.py)
 clip_sources: [clips/]
 player_name: Tester
+game_process: bf6-test-game.exe      # not the real one: a test may run while its owner plays
 audio_tracks: [Battlefield]
 """
 
