@@ -22,7 +22,7 @@ import yaml
 from playwright.sync_api import Page, expect
 
 from bf6.util import find_tool, write_csv
-from conftest import REPO, double_click, free_port, wait_until
+from conftest import REPO, answer, double_click, free_port, from_menu, wait_until
 from dev.synthetic import feed_clip, make_clip
 
 pytestmark = pytest.mark.browser
@@ -842,7 +842,7 @@ def test_delete_a_short(page: Page, make_home):
     page.goto(home.url)
     expect(page.locator(".short")).to_have_count(2)
     card = page.locator(".short", has_text="old test")
-    card.get_by_role("button", name="Delete").click()
+    from_menu(card, "Delete…")
     dlg = page.locator("#deldlg")
     expect(dlg).to_be_visible()
     expect(dlg.locator("h3")).to_have_text("Delete “old test”?")
@@ -852,7 +852,7 @@ def test_delete_a_short(page: Page, make_home):
     expect(dlg).to_be_hidden()
     assert (home.root / "shorts" / "old test").is_dir()
 
-    card.get_by_role("button", name="Delete").click()
+    from_menu(card, "Delete…")
     dlg.get_by_role("button", name="Delete").click()
     expect(page.locator("#sstat")).to_contain_text("Deleted old test (in shorts/.deleted/old test-")
     expect(page.locator(".short")).to_have_count(1)
@@ -1282,7 +1282,7 @@ def test_mark_a_short_as_posted(page: Page, make_home):
     expect(names).to_have_count(2)
     expect(page.locator("#stabs")).to_be_hidden()                      # nothing to split yet
     expect(page.locator('.short[data-name="demo"] [data-act=posted]')).to_have_count(0)     # never built
-    card.get_by_role("button", name="Mark as posted…").click()
+    from_menu(card, "Mark as posted…")
     expect(page.locator("#post-date")).to_have_value(date.today().isoformat())
     expect(page.locator("#post-no")).to_be_hidden()
     page.locator("#post-link").fill("my video")
@@ -1300,7 +1300,7 @@ def test_mark_a_short_as_posted(page: Page, make_home):
     expect(names).to_have_count(2)
     assert not f.exists()
 
-    card.get_by_role("button", name="Mark as posted…").click()
+    from_menu(card, "Mark as posted…")
     page.locator("#post-date").fill("2026-12-20")
     page.locator("#post-link").fill("youtube.com/shorts/abc")
     page.keyboard.press("Enter")
@@ -1312,7 +1312,7 @@ def test_mark_a_short_as_posted(page: Page, make_home):
     page.reload()                                                      # the tab is remembered
     expect(names).to_have_text(["friday"])
 
-    card.get_by_role("button", name="Posted…").click()
+    from_menu(card, "Posted…")
     expect(page.locator("#post-date")).to_have_value("2026-12-20")
     expect(page.locator("#post-link")).to_have_value("https://youtube.com/shorts/abc")
     page.locator("#post-no").click()
@@ -1328,7 +1328,7 @@ def test_rename_a_short_on_the_home_page(page: Page, make_home):
     page.goto(home.url)
     page.evaluate("localStorage.setItem('bf6-sort:/short/demo/', 'newest')")
     card = page.locator(".short")
-    card.get_by_role("button", name="Rename").click()
+    from_menu(card, "Rename…")
     expect(page.locator("#ren-name")).to_have_value("demo")
     page.fill("#ren-name", "a/b")
     page.keyboard.press("Enter")
@@ -1383,7 +1383,7 @@ def test_sequel_from_the_card_and_the_review_page(page: Page, make_home):
     expect(page.locator("#sequelbtn")).to_be_enabled()
 
     page.goto(home.url)
-    page.locator('.short[data-name="demo"]').get_by_role("button", name="Sequel").click()
+    from_menu(page.locator('.short[data-name="demo"]'), "Make a sequel")
     expect(page.locator("#title")).to_have_text("Short: demo 2")
     expect(page.locator(".card .badge")).to_have_text(["single", "quad"])
     expect(page.locator("#used")).to_have_text("1 used before")
@@ -1671,20 +1671,20 @@ def test_a_slow_answer_leaves_the_dialog_of_another_short_open(page: Page, make_
     expect(page.locator(".short")).to_have_count(3)
     page.evaluate(SLOW_ANSWERS, ["-short", 700])
     card = lambda name: page.locator(".short").filter(has=page.locator(".n", has_text=re.compile(f"^{name}$")))  # noqa: E731
-    card("one").get_by_role("button", name="Delete").click()
+    from_menu(card("one"), "Delete…")
     page.click("#del-go")
     page.keyboard.press("Escape")
-    card("two").get_by_role("button", name="Delete").click()
+    from_menu(card("two"), "Delete…")
     expect(page.locator("#sstat")).to_contain_text("Deleted one")
     expect(page.locator("#del-t")).to_have_text("Delete “two”?")
     expect(page.locator("#deldlg")).to_be_visible()
     page.keyboard.press("Escape")
 
-    card("two").get_by_role("button", name="Rename").click()
+    from_menu(card("two"), "Rename…")
     page.fill("#ren-name", "demo")
     page.click("#ren-go")
     page.keyboard.press("Escape")
-    card("demo").get_by_role("button", name="Rename").click()
+    from_menu(card("demo"), "Rename…")
     expect(page.locator("#sstat")).to_contain_text("two: ")
     expect(page.locator("#sstat")).to_contain_text("already")
     expect(page.locator("#ren-t")).to_have_text("Rename “demo”")
@@ -1729,7 +1729,7 @@ def test_buttons_say_when_the_tool_is_closed(page: Page, make_home):
     expect(page.locator(".short")).to_have_count(1)
     page.route("**/api/**", lambda r: r.abort())
     card = page.locator(".short").first
-    card.get_by_role("button", name="Delete").click()
+    from_menu(card, "Delete…")
     page.click("#del-go")
     expect(page.locator("#del-err")).to_have_text("The tool isn't answering. Is its window still open?")
     expect(page.locator("#del-go")).to_be_enabled()

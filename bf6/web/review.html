@@ -358,7 +358,6 @@
           <small>A timeline file: your cuts in order, linked to the recordings, with every audio track and a marker at each kill</small><small></small></button>
         <button role="menuitem" id="exp-cuts" onclick="exportAs('cuts')">One video per cut
           <small>The full picture with your trims and every audio track, no texts or transitions</small><small></small></button></div></div>
-    <button class="b" id="sequelbtn" onclick="sequel()" hidden>Sequel</button>
     <button class="keysbtn" onclick="Keys.open()" title="Keys on this page (?)" aria-label="Keys on this page">?</button>
   </div>
   <div id="bfail" role="alert" hidden>
@@ -445,6 +444,7 @@
         <div class="warn" id="vstale"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="b" id="vfolder" onclick="openFolder()">Open folder</button>
+          <button class="b" id="sequelbtn" onclick="sequel()" hidden>Make a sequel</button>
           <button class="b" id="rebuild" onclick="build(event)">Build again</button>
           <button class="b" id="redraft" onclick="draft(event)">New draft</button>
         </div>
