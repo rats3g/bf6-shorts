@@ -121,7 +121,7 @@ def test_the_handles_leave_out_what_is_quiet_as_they_go(page: Page, slow_review)
 
 
 def middle(page: Page, selector: str) -> tuple[float, float]:
-    b = page.locator(selector).bounding_box()
+    b = wait_until(page.locator(selector).bounding_box, what=selector)      # (none while the page draws it again)
     return b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
 
 

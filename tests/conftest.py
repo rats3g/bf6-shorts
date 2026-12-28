@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,14 @@ os.environ["BF6_NOTIFY"] = "0"
 sys.path.insert(0, str(REPO))
 
 import pytest  # noqa: E402
+from playwright.sync_api import expect  # noqa: E402
+
+# How long a check on a page waits before it fails. Playwright's 5 s is too short for a PC that runs several tests at
+# once; a check that passes takes no longer for it.
+expect.set_options(timeout=15_000)
+
+# A server looks twice a second whether it should stop: a test that stops two of them waited a second for nothing.
+socketserver.BaseServer.serve_forever.__defaults__ = (0.02,)
 
 
 def free_port() -> int:
