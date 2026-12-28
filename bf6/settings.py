@@ -1,10 +1,11 @@
 """The two settings the tool can't do without, asked for on the home page: the clip folders and the
-player's name (`clip_sources` and `player_name` in config.yaml).
+player's name (`clip_sources` and `player_name` in config.yaml). And the default sound (`audio_tracks`).
 
   look()        what is set now, with the clips in each folder, and folders on this PC to suggest
   browse()      a folder's folders, for the page's folder picker
   find_names()  the names the newest clips show next to the kill feed's marker (names.suggest)
-  save()        writes both into config.yaml; the rest of the file and its comments stay
+  audio_choices()  the audio tracks of the newest recordings, to tick the default ones
+  save()        writes them into config.yaml; the rest of the file and its comments stay
   build_on_card()  the home page's tick to build shorts with the graphics card (bf6/encode.py)
 
 The page's own form decides what is asked: nothing here changes config.yaml but the last two.
@@ -22,9 +23,10 @@ from pathlib import Path
 import cv2
 import yaml
 
+from . import audio as A
 from . import encode as E
 from . import names as N
-from .inventory import being_written, in_source, probe_info
+from .inventory import being_written, in_source, load_clips, probe_info
 from .serving import Refused
 from .util import CONFIG, DEFAULTS, ROOT, atomic_write_text, load_config, log
 
@@ -38,6 +40,7 @@ VIDEOS_FOLDER = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell 
 BF6 = re.compile(r"battlefield\W*6|\bbf\W*6", re.I)
 DEPTH, FOLDERS_MAX, SECONDS_MAX = 4, 400, 2.0      # how far suggested folders are looked for
 SUGGEST_MAX = 4
+TRACKS_IN = 12          # newest recordings whose audio tracks can be picked
 
 
 # ---------------------------------------------------------------- folders
@@ -134,7 +137,41 @@ def look() -> dict:
         if not folders and suggested and suggested[0]["bf6"]:
             folders = [folder_info(suggested[0]["path"], cfg)]
     suggested = [s for s in suggested if not any(same_folder(s["path"], f["path"]) for f in folders)]
-    return {"name": cfg["player_name"].strip(), "folders": folders, "suggested": suggested}
+    return {"name": cfg["player_name"].strip(), "folders": folders, "suggested": suggested, "audio": audio_choices(cfg)}
+
+
+# ---------------------------------------------------------------- the default sound
+def _same_track(pick):
+    return pick.lower() if isinstance(pick, str) else pick
+
+
+def audio_choices(cfg: dict) -> list[dict]:
+    """The tracks to pick the default sound from: [{"pick": name or number, "on"}], with those that are
+    set now. A number is for a track without a name that tells it apart. [] when there is nothing to pick."""
+    now = A.parse(cfg.get("audio_tracks"))
+    try:
+        clips = sorted(load_clips().values(), key=lambda c: str(c.get("recorded_at") or ""), reverse=True)
+        paths = [c["path"] for c in clips if Path(c.get("path") or "").is_file()][:TRACKS_IN]
+    except (Exception, SystemExit):         # the rest of the form works without
+        paths = []
+    picks: dict = {}
+    for p in paths:
+        have = A.tracks(p)
+        labels = [t["label"].lower() for t in have]
+        for t in have if len(have) > 1 else []:
+            named = t["label"] and not t["label"].isdigit() and labels.count(t["label"].lower()) == 1
+            pick = t["label"] if named else t["n"]
+            picks.setdefault(_same_track(pick), pick)
+    for pick in now:                        # of older recordings, or written by hand
+        picks.setdefault(_same_track(pick), pick)
+    on = {_same_track(p) for p in now}
+    return [{"pick": p, "on": k in on} for k, p in picks.items()]
+
+
+def check_audio(audio) -> list:
+    if not isinstance(audio, list) or not all(isinstance(p, str) and p.strip() or type(p) is int and p > 0 for p in audio):
+        raise Refused("Send the audio tracks as a list of names and numbers")
+    return audio
 
 
 def _drives() -> list[str]:
@@ -245,10 +282,12 @@ def check(name, folders) -> tuple[str, list[str]]:
     return name, out
 
 
-def save(name, folders) -> dict:
-    """Writes both settings to config.yaml. Returns {"name", "folders", "renamed": the name before, if
-    this is another one}."""
+def save(name, folders, audio=None) -> dict:
+    """Writes the settings to config.yaml (audio: the default tracks, [] the first one, None: as they are).
+    Returns {"name", "folders", "renamed": the name before, if this is another one}, and "sound": True when
+    the default tracks are others now."""
     name, folders = check(name, folders)
+    audio = None if audio is None else check_audio(audio)
     cfg = load_config()
     before = cfg["player_name"].strip()
     text = CONFIG.read_text(encoding="utf-8")
@@ -257,10 +296,15 @@ def save(name, folders) -> dict:
         new = with_setting(new, "clip_sources", folders)
     if name != cfg["player_name"]:
         new = with_setting(new, "player_name", name)
+    sound = audio is not None and {*map(_same_track, audio)} != {*map(_same_track, A.parse(cfg.get("audio_tracks")))}
+    if sound:
+        new = with_setting(new, "audio_tracks", audio)
     if new != text:
         atomic_write_text(CONFIG, new)
-        log(f"Saved in {CONFIG.name}: player_name {name}, clip_sources {', '.join(folders)}")
-    return {"name": name, "folders": folders, "renamed": before if before and before != name else ""}
+        log(f"Saved in {CONFIG.name}: player_name {name}, clip_sources {', '.join(folders)}"
+            + (f", audio_tracks {', '.join(map(str, audio)) or 'the first'}" if sound else ""))
+    return {"name": name, "folders": folders, "renamed": before if before and before != name else "",
+            **({"sound": True} if sound else {})}
 
 
 def build_on_card(on) -> dict:
@@ -281,7 +325,7 @@ def with_setting(text: str, key: str, value) -> str:
     want = {**(yaml.safe_load(text) or {}), key: value}
     fits = lambda new: _loads(new) == want  # noqa: E731
     scalar = lambda v: yaml.safe_dump(v, allow_unicode=True, width=float("inf")).removesuffix("\n").removesuffix("\n...")  # noqa: E731
-    written = f"{key}:" + ("".join(f"\n  - {scalar(v)}" for v in value) if isinstance(value, list) else f" {scalar(value)}")
+    written = f"{key}:" + ("".join(f"\n  - {scalar(v)}" for v in value) if isinstance(value, list) and value else f" {scalar(value)}")
     doc = yaml.compose(text, yaml.SafeLoader)
     found = next(((k, v) for k, v in doc.value if k.value == key), None) if doc else None
     if found and isinstance(value, list) and fits(new := _with_items(text, found[1], value, scalar)):

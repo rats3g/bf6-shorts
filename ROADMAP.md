@@ -67,6 +67,8 @@ Ideas under *Proposed* are not agreed yet.
   one that is read the same twice, and never as the listed one, is kept as written and flagged instead of
   silently becoming the listed weapon. No kill in the regression set's text clips is flagged by it.
 
+- **Default audio tracks on the home page** (2026-12-28): *Change…* in the Clips panel has the tracks of the newest
+  recordings to tick (`settings.audio_choices`), saved as `audio_tracks` in `config.yaml`. In no recipe or style.
 - **One design for every page** (2026-12-27, after a review of all pages): the colors, buttons, fields, dialogs and header are in
   `web/base.css`, the icons in `web/icons.css` (one set of line icons in place of characters from whatever font is there), and
   `web/common.js` has the links that every page now shows (`Nav`), the tool's own questions in place of the browser's box (`Ask`),

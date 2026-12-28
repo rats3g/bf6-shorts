@@ -1578,6 +1578,27 @@ def test_changing_the_name_later(page: Page, make_home):
     assert status(home)["counts"]["kills"] == 8
 
 
+def test_the_default_sound(page: Page, make_home):
+    home = make_home()
+    wait_analysed(home)
+    page.goto(home.url)
+    page.click("#cfgedit")
+    boxes = page.locator("#st-tracks input")
+    expect(page.locator("#st-tracks label")).to_have_text(["Full Mix", "Battlefield", "Discord", "Mic"])
+    assert [boxes.nth(i).is_checked() for i in range(4)] == [False, True, False, False]
+    boxes.nth(1).uncheck()
+    expect(page.locator("#st-sound-s")).to_contain_text("first track is used")
+    boxes.nth(1).check()
+    boxes.nth(3).check()
+    page.click("#st-save")
+    expect(page.locator("#st-note")).to_contain_text("The default sound is changed")
+    assert saved(home)["audio_tracks"] == ["Battlefield", "Mic"]
+
+    def remade():
+        return any('"audio": [2, 4]' in f.read_text(encoding="utf-8") for f in (home.root / "work/previews").glob("*.json"))
+    wait_until(remade, 60, "the previews with the new sound")
+
+
 @pytest.mark.parametrize("sees_done", [True, False])
 def test_the_page_loads_again_after_an_update(page: Page, make_home, sees_done):
     """Also when the tool stopped before the page saw the update finish, which is usual: it stops at once."""

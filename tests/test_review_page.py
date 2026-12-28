@@ -1844,6 +1844,36 @@ def test_a_click_while_the_page_gets_its_data_counts(page: Page, review):
     expect(page.locator("#status")).to_contain_text("Undone")              # and the page goes on with its data
 
 
+def test_j_and_k_go_through_the_cut_list(page: Page, review):
+    cuts = accept_all(review)
+    items = [{"moment_id": c["moment_id"], "in": c["in"], "out": c["out"], "transition": "", "audio": ""} for c in cuts]
+    items.insert(1, {"moment_id": "gone_000100", "in": 1, "out": 3, "transition": "", "audio": ""})   # a missing moment
+    api(review, "api/cutlist", {"items": items})
+    page.set_viewport_size({"width": 1280, "height": 420})                 # the list is longer than the window
+    page.goto(review.url + "#cut")
+    rows, picked = page.locator(".item"), re.compile(r"\bsel\b")
+    expect(rows).to_have_count(4)
+    expect(page.locator(".item.sel")).to_have_count(0)
+    for key, i in (("k", 0), ("k", 0), ("j", 2), ("J", 3), ("j", 3), ("k", 2), ("K", 0), ("j", 2), ("j", 3)):
+        page.keyboard.press(key)                                           # none picked: the first; past the missing one
+        expect(rows.nth(i)).to_have_class(picked)
+        expect(page.locator(".item.sel")).to_have_count(1)
+        expect(rows.nth(i)).to_be_in_viewport()
+        assert page.evaluate("edCut === S.cutlist[sel] && !!vid")          # the editor has it too
+
+    page.locator("#playall").click()                                       # as a click on a cut: it ends Play all
+    expect(rows.nth(0)).to_have_class(re.compile(r"\bplaying\b"))
+    page.keyboard.press("j")
+    expect(rows.nth(2)).to_have_class(picked)
+    expect(page.locator(".item.playing")).to_have_count(0)
+
+    text = rows.nth(2).locator(".ctext")                                   # typed in a field they are letters
+    text.click()
+    page.keyboard.type("jk")
+    expect(text).to_have_value("jk")
+    expect(rows.nth(2)).to_have_class(picked)
+
+
 def test_browser_shortcuts_do_not_change_the_cut(page: Page, review):
     first = accept_all(review)[0]
     open_cut(page, review, 0)
