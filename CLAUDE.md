@@ -138,6 +138,13 @@ Windows paths and Edge above and below:
   Its address is in `docs/CNAME`, `youtube.SITE` and google-review/: change them together. Google reviews that address: another one means a new review.
 - The first line of a sequel's `used.txt` says whose sequel it is: `shorts.sequels` reads it, `shorts.rename` changes it
   (`USED_ABOUT`). Changing that text loses the link for sequels that exist.
+- What every page has is in one place: the colors, buttons, fields and dialogs in `web/base.css`, icons in `web/icons.css` (`<i class="i i-play"></i>`, never a
+  character), and in `web/common.js` the links between the pages (`Nav`; a page that can lose changes sets `Nav.unsaved`), questions (`Ask.yes`, `.say`, `.text`: never
+  `confirm`, `alert` or `prompt`), dates (`When`) and a card's menu (`Menu`). Green (`.accept`) is the next step, blue is where you are, red (`.danger`) takes something away.
+  The phone page has `common.js` and `icons.css`, but styles and colors of its own. tests/test_design.py checks this; answer a question in a test with
+  conftest's `answer`, and press a card's menu with `from_menu`.
+- `Ask` answers later, as `confirm` never did: take what the question is about (`cur`, `shown`) in a variable before you ask, or see that it closes
+  (going back does: `hashchange` and `popstate`).
 - `web/keys.js` also keeps the volume of the videos: one for all pages and every `<video controls>` (localStorage `bf6-volume`), so no page sets a volume itself.
 - A list that is made again between a mouse press and its release loses the click: the review page's `load` waits for the release (`released`).
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too

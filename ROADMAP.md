@@ -67,6 +67,14 @@ Ideas under *Proposed* are not agreed yet.
   one that is read the same twice, and never as the listed one, is kept as written and flagged instead of
   silently becoming the listed weapon. No kill in the regression set's text clips is flagged by it.
 
+- **One design for every page** (2026-12-27, after a review of all pages): the colors, buttons, fields, dialogs and header are in
+  `web/base.css`, the icons in `web/icons.css` (one set of line icons in place of characters from whatever font is there), and
+  `web/common.js` has the links that every page now shows (`Nav`), the tool's own questions in place of the browser's box (`Ask`),
+  one way to write a date (`When`) and the menu of a short's card (`Menu`). Green is the next step, blue is where you are
+  or what is picked, red takes something away; on the phone too. Seen, not done: the phone and the PC have different words for the
+  same (Pick, Cuts and Look; Candidates, Cut list and Style); *Skip* is red on the phone only; taking something off a list is
+  called Remove, Take out or Delete; about 55 colors and 15 text sizes are still a page's own; the website's picture
+  of the review page is older than its Subtitles tab. Not proposed: a light theme.
 - **Multi-kills that go on in the next recording** (2026-12-27): a replay saved too soon and another right after it
   are parts of one multi-kill (`moments.one_after_another`, `multi...` in `moments.csv`). The time in a replay's name
   is when it was *saved*, and saving empties NVIDIA's buffer, so the next one begins where it ended: in the owner's library

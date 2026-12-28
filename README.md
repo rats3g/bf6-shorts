@@ -99,6 +99,8 @@ python run.py home          # the Windows release opens it when you double-click
 A local page at `http://127.0.0.1:8765/` (the next free port if that one is taken; starting
 it again while it runs just opens the page). It analyzes new clips as soon as it starts and
 shows how far it is: the stage, a progress bar and the time left, with the log underneath.
+The links at the top are the same on every page: *Shorts* (this page), *Kills*, *Weapons*, *Recipes and styles*,
+*Automatic*, *Stats* and *Disk use*. A short's review page has *Home*, which leads back here.
 While it stays open, it also analyzes new recordings by itself, but
 [never while you play](#while-you-play).
 The console window prints the same lines, so you can also follow it there.
@@ -120,20 +122,21 @@ The console window prints the same lines, so you can also follow it there.
   YouTube Shorts limit) and build state. *New short* picks
   a recipe, a time range, weapons and a style (each but the recipe defaulting to the
   recipe's), shows how many moments match, and opens the new
-  short's review page. Review, build, play the video or open its folder from its card.
-  *Rename* changes a short's name, its folder's and its video's (also at the top of its review
+  short's review page. Review, build and play the video from its card; the rest is in its **⋯** menu:
+  *Open folder* and the ones below.
+  *Rename…* changes a short's name, its folder's and its video's (also at the top of its review
   page); not while that short builds or waits to.
   *Build* on several shorts puts them in line: they build one after the other, each as it is when
   its turn comes, and *Don't build* takes one out again. *Cancel* stops the one that is building: an
   earlier video of that short stays as it was, and the next in line starts. Closing the tool forgets the line.
-  *Sequel*, once a short is built, starts a new short from the moments it left over (also
-  beside *Build* on its review page): see [Sequels](#sequels).
-  *Delete* (after asking) moves the short's folder (cut list, built video) to the Recycle
+  *Make a sequel*, once a short is built, starts a new short from the moments it left over (also
+  under the video on its review page): see [Sequels](#sequels).
+  *Delete…* (after asking) moves the short's folder (cut list, built video) to the Recycle
   Bin, where you can restore it; your clips, kills and moments stay, and a new short can pick
   the same moments again. Not while that short builds or waits to.
   *Mark as posted…*, once a short is built, notes the date (today, unless you change it) and the
   link if you give one, and splits the list in *To do* and *Posted*. *Undo* right after, or
-  *Posted…* > *Not posted* on its card, takes it back.
+  *Posted…* > *Not posted* in its menu, takes it back.
   *Edit* and *New* beside the recipe and the style open them on the recipes and styles
   page; *Back to New short* returns with what you saved picked.
 - **Recipes and styles**: a page to change them or make new ones with a form (see
@@ -141,19 +144,19 @@ The console window prints the same lines, so you can also follow it there.
   [Building with the graphics card](#building-with-the-graphics-card).
 - A recipe, style or short with a mistake in its file (after editing it by hand) is left out of the
   lists and named, with what's wrong and on which line.
-- **Stats** (top of the page): kills by weapon, multi-kills, sessions over time, kills per
+- **Stats** (`/stats/`): kills by weapon, multi-kills, sessions over time, kills per
   death and kill streaks, as a dashboard, sortable tables or a page of records with your best
   moments; for all time or the last 90 or 30 days of clips. Counted in your clips, which are
   highlights rather than whole matches, so kills per death and streaks are what the clips show.
   In *Tables*, click a weapon or a session, then *New short with these kills…* or *New short from
   this session…*: New short opens with that weapon and those days filled in.
-- **Automatic shorts** (top of the page): shorts made and built by themselves after you play, see
+- **Automatic** (`/auto/`): shorts made and built by themselves after you play, see
   [Automatic shorts](#automatic-shorts). What they made of your last session, and why not when they made
   nothing, is at the top of the home page until you *Hide* it; the shorts are also under *Made for you*.
 - **Use my phone** (top of the page): pick moments and build from the couch, see
   [On your phone](#on-your-phone).
-- **Disk use**: the corner shows what the tool's files take; it opens a page that breaks it
-  down and cleans up (see [Disk use](#disk-use)), and lists the [backups](#backups) of your
+- **Disk use** (`/disk/`): what the tool's files take, and cleaning up (see [Disk use](#disk-use)). The corner of the home page
+  says so when there is something to clean up. It also lists the [backups](#backups) of your
   weapon names, shorts and settings.
 - **Update**: a button in the corner when a newer release is out, and *Check for updates* beside the version number
   to look right away (Windows release).
@@ -186,8 +189,8 @@ This is for the home page: `python run.py` in a terminal analyzes right away.
 ## Automatic shorts
 
 An automation makes a short (or several) from a play session's best clips and builds it, ready to upload. To change something,
-open the short like any other and build it again. Make automations on the *Automatic shorts* page (top of the
-home page). Two examples are there to start with, switched off: tick *Run after each session* and save to use one, change
+open the short like any other and build it again. Make automations on the *Automatic* page (one of the links at
+the top of every page). Two examples are there to start with, switched off: tick *Run after each session* and save to use one, change
 it, or delete it.
 
 | Example | What it makes |
@@ -243,13 +246,13 @@ on the PC, and the phone must be on the same Wi-Fi or router.
 2. Point the phone's camera at the code and open the link.
 
 - **New short**: first what to pick: one of your recipes, from when, how many kills at least and which
-  weapons (type to add one, ✕ takes it out), with a live count of the moments that match. Then how it looks:
+  weapons (type to add one, × takes it out), with a live count of the moments that match. Then how it looks:
   one of your styles, with a preview, switches for the title card, kill counter and punch-in, and every other
   setting under *All options*.
   Change the name if you like; then you go straight to picking.
 - **Pick**: watch a moment (tap it), then *Accept* or *Skip*, or swipe right or left. ☆ stars it, for any
   short, as on the PC. The card says when a moment is part of a longer streak, and which shorts it was posted or used in.
-- **Cuts**: tap a cut to watch it, drag it by ≡ (or use *Move up* and *Move down*), remove it with ✕. One whose
+- **Cuts**: tap a cut to watch it, drag it by its handle (or use *Move up* and *Move down*), remove it with ×. One whose
   [quiet parts](#reviewing) are left out is one cut here too, and plays without them.
 - The pencil beside a short's name renames it: its folder and video on the PC too, so not while it builds.
 - *Undo* takes back what you did on that phone, one step at a time.
@@ -795,11 +798,11 @@ styles*), they are also made for each new cut when a short is built, those of [a
 ### Sequels
 
 A recipe often matches many more moments than fit in one short. **Sequel**, on a built short's
-home page card and beside *Build* on its review page, starts another short from the rest: the
+home page card (*Make a sequel*, in its **⋯** menu) and under the video on its review page, starts another short from the rest: the
 same recipe (time range and weapons too) and the style the short has now, with an empty cut
 list. The short's own *Customize* changes stay with it: the sequel starts from the plain style (one
 started on the phone keeps them).
-It's named after the short (`friday 2`, then `friday 3`; *Rename* changes it).
+It's named after the short (`friday 2`, then `friday 3`; *Rename…* changes it).
 
 Moments in the first short's cut list are not offered again, nor are those of the shorts before
 it when it is a sequel itself. What you skipped stays skipped; *Restore N skipped* brings it
@@ -967,7 +970,7 @@ python run.py disk            # what work/ and the short videos take
 python run.py disk --clean    # delete what nothing needs any more
 ```
 
-The *Disk use* page (from the home page's corner) shows the same and has the buttons.
+The *Disk use* page (`/disk/`) shows the same and has the buttons.
 The speech model for [subtitles](#subtitles) and the language model for title ideas are there too, each with a button to delete it. Most of `work/` is caches the tool makes again when they're needed: moment previews,
 rendered cuts, quick drafts, audio mixes, upload thumbnails and kill images. *Clean up* deletes the files
 of these that nothing uses now:
