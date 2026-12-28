@@ -635,7 +635,7 @@ are, and so does the built video; the seconds are for the moments you accept fro
   YouTube Shorts limit. **Play all**, beside it, plays every cut from its In to its Out in
   order, with each cut's audio pick, to watch the short before building it (transitions,
   music, intro and outro are only in the build and the quick draft); Stop, Esc or clicking a cut ends it.
-  Click an item to trim it:
+  Click an item to trim it, or go through them with the keyboard: `J` picks the next cut, `K` the one before.
   - Drag the handles at either end of the blue range on the timeline to move In and Out; the
     video shows the frame under the handle while you drag. Or Set In (`I`) and Set Out (`O`)
     at the playhead.

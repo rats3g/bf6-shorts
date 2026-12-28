@@ -531,7 +531,7 @@ Keys.list([
     ['F', 'star, or take the star away'], ['Space or Enter', 'open it in the player']]},
   {title: 'Player', keys: [['A', 'accept, and on to the next'], ['S', 'skip, and on to the next'], ['F', 'star, or take the star away'], ['→ or N', 'next'], ['← or P', 'previous'],
     ['Space or Enter', 'play or pause'], ['Esc', 'close']]},
-  {title: 'Cut list', keys: [['I', 'set In at the playhead'], ['O', 'set Out at the playhead'], ['X', 'split here'], ['H', 'play from the playhead on, as the short will be, or stop that'], ['P', 'play the cut'],
+  {title: 'Cut list', keys: [['J or K', 'the next cut, the one before'], ['I', 'set In at the playhead'], ['O', 'set Out at the playhead'], ['X', 'split here'], ['H', 'play from the playhead on, as the short will be, or stop that'], ['P', 'play the cut'],
     ['Delete or Backspace', 'put the picked quiet part back (click one on the timeline to pick it)'],
     ['Space', 'play or pause; on a button you went to with Tab: press it'], ['← →', 'a frame back or on'], ['Shift+← →', 'a second back or on'],
     ['Esc', 'stop Play all or Play from here, and let go of a picked quiet part']]},
@@ -2319,7 +2319,9 @@ function openStyle() {
 function stepCut(d) {
   let i = (sel === null ? -1 : sel) + d;
   while (S.cutlist[i] && S.cutlist[i].missing) i += d;
-  if (S.cutlist[i]) select(i);
+  if (!S.cutlist[i]) return;
+  select(i);
+  document.querySelector('.item.sel').scrollIntoView({block: 'nearest'});
 }
 function setOwn(data) {
   const wm = data.overlays.watermark, blank = wm && !String(wm.text || '').trim() && !wm.picture;   // nothing to show yet: no watermark
@@ -2443,6 +2445,9 @@ document.addEventListener('keydown', e => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key === ' ' && tabbed && e.target.closest?.('button')) return;
   if (e.key === 'Escape') { $('mvideo').pause(); $('modal').classList.remove('on'); stopAll(); if (gapOn) pickGap(null); }
+  if (tab === 'l' && S && ['j', 'k'].includes(e.key.toLowerCase())) {   // none picked yet: the first
+    e.preventDefault(); stepCut(sel === null || e.key.toLowerCase() === 'j' ? 1 : -1); return;
+  }
   if (tab !== 'l' || sel === null || !vid) return;
   if (e.key === 'i' || e.key === 'I') setIn();
   else if (e.key === 'o' || e.key === 'O') setOut();
