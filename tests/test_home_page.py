@@ -879,6 +879,31 @@ def test_delete_a_short(page: Page, make_home):
     expect(review).to_have_url(home.url)
 
 
+def test_a_card_under_the_mouse_or_the_keyboard_when_the_list_is_made_again(page: Page, make_home):
+    """As it is when a build ends. A click was lost, and the open menu went back to its first line."""
+    home = make_home()
+    page.goto(home.url)
+    wait_analysed(home)
+    card = page.locator('.short[data-name="demo"]')
+    more = card.locator(".more > button")
+    box = more.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.evaluate("() => { document.querySelector('.short').dataset.old = 1; window.made = loadLibrary(); }")
+    page.wait_for_timeout(500)
+    page.mouse.up()
+    expect(card.get_by_role("menuitem", name="Rename…")).to_be_visible()
+    page.evaluate("window.made")
+    expect(card).not_to_have_attribute("data-old", "1")                   # made again, once the mouse was up
+    card.get_by_role("menuitem", name="Rename…").focus()
+    page.evaluate("loadLibrary()")
+    expect(card.get_by_role("menuitem", name="Rename…")).to_be_focused()
+    page.keyboard.press("Escape")
+    card.get_by_role("link", name="Review").focus()
+    page.evaluate("loadLibrary()")
+    expect(card.get_by_role("link", name="Review")).to_be_focused()
+
+
 def test_disk_use_and_clean_up(page: Page, make_home):
     home = make_home()
     wait_analysed(home)

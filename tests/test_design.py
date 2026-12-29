@@ -154,7 +154,8 @@ def test_the_menu_of_a_short(page: Page, review):
     expect(lines.nth(0)).to_be_focused()
     page.keyboard.press("ArrowDown")
     page.evaluate("renderShorts()")                                          # the list is made again when a build ends
-    expect(lines.nth(0)).to_be_focused()
+    expect(lines.nth(1)).to_be_focused()                                     # still on that line
+    page.keyboard.press("ArrowUp")
     page.keyboard.press("ArrowUp")
     expect(lines.nth(2)).to_be_focused()
     page.keyboard.press("Escape")

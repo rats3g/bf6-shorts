@@ -7,7 +7,13 @@ const Nav = {
     el.innerHTML = '<a class="brand" href="/"><img src="/favicon.svg" alt="">bf6-shorts</a>' + this.pages.map(([url, name]) =>
       `<a href="${url}"${location.pathname === url ? ' aria-current="page"' : ''}>${name}</a>`).join('');
   },
+  // Resolves when no button is held down (or finger): a list made again between a press and its release has another button
+  // there, and the browser then makes no click at all. A moment after the release, as the click comes after that.
+  held: false,
+  async released() { while (this.held) await new Promise(go => setTimeout(go, 20)); },
 };
+addEventListener('pointerdown', () => Nav.held = true, true);
+for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, e => { if (t !== 'blur' || e.target === window) Nav.held = false; }, true);
 addEventListener('beforeunload', e => { if (Nav.unsaved && Nav.unsaved()) { e.preventDefault(); e.returnValue = ''; } });      // closing the tab: only the browser can ask
 document.addEventListener('click', async e => {
   const a = e.target.closest('header a[href]');

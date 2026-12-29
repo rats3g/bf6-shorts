@@ -158,6 +158,9 @@ def test_a_code_stops_working_when_the_dialog_closes(tool, page: Page, browser):
 
 def test_a_signed_out_phone_is_shown_how_to_sign_in(tool, page: Page, phones):
     m = phones()
+    page.locator("#ph-list .lnk").focus()
+    page.wait_for_timeout(2500)                                           # it is asked for every second
+    expect(page.locator("#ph-list .lnk")).to_be_focused()                # so a click or Enter finds it
     page.locator("#ph-list .lnk").click()
     m.locator(".short").first.tap()
     expect(m.locator("h1")).to_have_text("Sign in")

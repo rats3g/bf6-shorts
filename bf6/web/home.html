@@ -679,6 +679,7 @@ async function loadLibrary() {
   libraryLate = true;
   const run = lastRun(), r = await fetch('/api/library'), got = await r.json();
   if (!r.ok) return;
+  await Nav.released();         // or the click under way is lost
   L = got; libraryLate = false; libraryRun = run;
   $('wlist').innerHTML = L.weapons.map(w => `<option value="${esc(w)}">`).join('');
   $('psum').textContent = `${plural(L.recipes.length, 'recipe')} (which moments a short gets) · ${plural(L.styles.length, 'style')} (how it looks and sounds)`;
@@ -759,6 +760,7 @@ function renderShorts() {
   if (!L.shorts.length) { g.innerHTML = '<div class="empty">No shorts yet. Press <b>New short</b> to pick moments from a recipe.</div>'; return; }
   if (!shown.length) { g.innerHTML = '<div class="empty">Every short is posted. Press <b>New short</b> for the next one.</div>'; return; }
   const open = g.querySelector('.more.open')?.closest('.short').dataset.name;
+  const at = document.activeElement, on = at.closest('#grid .short')?.dataset.name, says = at.textContent;       // where the keyboard is
   g.innerHTML = shown.map(s => {
     const b = s.built, tag = s.posted ? '<span class="tag posted">posted</span>' : b ? (b.stale ? '<span class="tag stale">changed</span>' : '<span class="tag built">built</span>') : '';
     const media = s.thumb ? `<img src="${s.thumb}" alt="" loading="lazy">` : '<span>No cuts yet</span>';
@@ -795,8 +797,9 @@ function renderShorts() {
       </div>
     </div>`;
   }).join('');
-  const again = open && [...g.children].find(s => s.dataset.name === open);
+  const card = name => name && [...g.children].find(s => s.dataset.name === name), again = card(open);
   if (again) Menu.open(again.querySelector('.more'));      // the list was made again under it
+  if (card(on)) [...card(on).querySelectorAll('a, button')].find(b => b.textContent === says)?.focus({preventScroll: true});
   renderBuilds();
 }
 function renderBuilds() {
@@ -1019,9 +1022,10 @@ function renderPhone(p) {
   $('ph-scan').hidden = !scan;
   $('ph-old').hidden = !p.on || scan || !!p.phones.length;
   $('ph-list').hidden = !p.phones.length;
-  $('ph-list').innerHTML = p.phones.map(x => `<div><span class="ok"><i class="i i-check"></i></span> ${esc(x.kind)} <span class="sub">signed in ${when(x.since * 1000)} · ${esc(x.address)}</span>
+  const list = p.phones.map(x => `<div><span class="ok"><i class="i i-check"></i></span> ${esc(x.kind)} <span class="sub">signed in ${when(x.since * 1000)} · ${esc(x.address)}</span>
     <button class="lnk" onclick="phoneOut(${x.id})">Sign out</button></div>`).join('')
     + '<div class="sub">Not one of yours? Sign it out. Phone access stays on until you turn it off or close bf6-shorts.</div>';
+  if ($('ph-list').dataset.html !== list) $('ph-list').innerHTML = $('ph-list').dataset.html = list;          // not every second: a click or the keyboard may be on a button
   $('ph-help').hidden = !p.on;
   $('ph-other').hidden = p.addresses.length < 2;
   if (document.activeElement !== $('ph-addr'))
