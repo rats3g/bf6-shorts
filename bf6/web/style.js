@@ -35,6 +35,7 @@ const StyleForm = {
     <div class="frm"><select id="s-framing" data-k="output.framing">
       <option value="crop">Crop: fill the frame (HUD corners cut off)</option>
       <option value="crop-feed">Crop, with the kill feed pasted back in</option>
+      <option value="crop-medals">Crop, with the medals pasted in</option>
       <option value="blur">Whole frame over a blurred copy</option>
       <option value="fit">Whole frame with black bars</option>
     </select></div>
@@ -42,6 +43,10 @@ const StyleForm = {
     <div class="feed"><input type="number" id="s-fw" data-k="output.feed_width" min="0.1" max="1" step="0.05"><span class="hint">fraction of the frame width</span></div>
     <label for="s-ft" class="feed">Kill feed top</label>
     <div class="feed"><input type="number" id="s-ft" data-k="output.feed_top" min="0" max="0.9" step="0.01"><span class="hint">fraction of the frame height from the top</span></div>
+    <label for="s-mw" class="med">Medals width</label>
+    <div class="med"><input type="number" id="s-mw" data-k="output.medals_width" min="0.1" max="1" step="0.05"><span class="hint">fraction of the frame width</span></div>
+    <label for="s-mt" class="med">Medals top</label>
+    <div class="med"><input type="number" id="s-mt" data-k="output.medals_top" min="0" max="0.9" step="0.01"><span class="hint">fraction of the frame height from the top</span><div class="sub">Triple Kill, Marauder and the like. They show for about 3.5 s after each kill, several medals one after another: a cut that ends sooner can miss the last one.</div></div>
     <label for="s-fps">Frames per second</label>
     <div><input type="number" id="s-fps" data-k="output.fps" min="1" max="240" step="1"></div>
     <label for="s-crf">Quality (crf)</label>
@@ -243,6 +248,7 @@ const StyleForm = {
     this.$('s-custom').hidden = this.$('s-size').value !== 'custom';
     show('.frm', other);
     show('.feed', other && d.output.framing === 'crop-feed');
+    show('.med', other && d.output.framing === 'crop-medals');
     show('.trd', d.transition.type !== 'cut');
     this.$('s-pi-f').hidden = !d.punch_in.enabled;
     this.$('s-tc-f').hidden = !d.title_cards.enabled && !texts;
@@ -398,14 +404,16 @@ function charWidths(g, font) {
 // the next part of a split cut, counted: whose counter stays on from the part before (shorts.without_quiet), text: the
 // cut's own, in place of the title card, subtitles: the clip's lines, sample: draw an example when the style has
 // subtitles on and there are no lines}, t: the time in the clip.
-// Returns what shows at that time: {title, counter, punch, subtitle}, and of the title, wide: it runs off the picture,
+// Returns what shows at that time: {title, counter, punch, medals, subtitle}, and of the title, wide: it runs off the picture,
 // standIn: it isn't in the chosen font.
 // A font or picture that isn't loaded yet is left out, and drawStyled.again() called once it is.
 // In place of the video an image or a canvas will do (the phone page, until the video plays).
 const FEED_BOX = [0.72, 0.035, 0.995, 0.19];     // build.FEED_BOX
+const MEDAL_BOX = [0.235, 0.572, 0.45, 0.742];   // build.MEDAL_BOX
+const MEDAL_TIME = [0.2, 3.6];                   // build.MEDAL_TIME
 const STYLE_FONT = '"Segoe UI", "DejaVu Sans", Arial, sans-serif';     // build.FONT_CANDIDATES, bold
 function drawStyled(canvas, video, d, cut, t) {
-  const shown = {title: false, counter: false, punch: false, subtitle: false, wide: false, standIn: false};
+  const shown = {title: false, counter: false, punch: false, medals: false, subtitle: false, wide: false, standIn: false};
   const vw = video.videoWidth || video.naturalWidth || (video.getContext ? video.width : 0), vh = video.videoHeight || video.naturalHeight || video.height;
   if (!vw || video.readyState < 2) return shown;    // jumping to another time: keep the picture
   const out = d.output, W = +out.width || 1080, H = +out.height || 1920, s = Math.min(W, H) / 1080;
@@ -425,10 +433,13 @@ function drawStyled(canvas, video, d, cut, t) {
     blurred(g, W, H, 20 * k * z, on => place(cover, on));
     place(contain);
   } else place(cover);
-  if (out.framing === 'crop-feed') {
-    const [x0, y0, x1, y1] = FEED_BOX, sw = vw * (x1 - x0), sh = vh * (y1 - y0), fw = W * (+out.feed_width || 0.9);
-    g.drawImage(video, vw * x0, vh * y0, sw, sh, (W - fw) / 2, H * (+out.feed_top || 0), fw, fw * sh / sw);
-  }
+  const paste = ([x0, y0, x1, y1], width, top) => {
+    const sw = vw * (x1 - x0), sh = vh * (y1 - y0), fw = W * (+width || 0.9);
+    g.drawImage(video, vw * x0, vh * y0, sw, sh, (W - fw) / 2, H * (+top || 0), fw, fw * sh / sw);
+  };
+  if (out.framing === 'crop-feed') paste(FEED_BOX, out.feed_width, out.feed_top);
+  shown.medals = out.framing === 'crop-medals' && cut.kill_times.some(x => x < cut.out && t >= x + MEDAL_TIME[0] && t < x + MEDAL_TIME[1]);
+  if (shown.medals) paste(MEDAL_BOX, out.medals_width, out.medals_top);
   g.setTransform(k, 0, 0, k, 0, 0);
   const spot = (cfg, w, h, dmargin) => {
     const m = cfg.margin || {}, pos = cfg.position, tail = pos.split('-').pop();

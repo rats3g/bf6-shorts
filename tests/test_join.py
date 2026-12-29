@@ -150,3 +150,20 @@ def test_blur_shows_the_whole_picture_over_a_blurred_one(tmp_path, clip):
     assert at("crop-feed", 6, 160) == blue
     with pytest.raises(SystemExit, match="Unknown output.framing 'zoom'"):
         at("zoom", 0, 0)
+
+
+def test_the_medals_are_pasted_in_after_a_kill(tmp_path):
+    src, (x0, y0, x1, y1) = tmp_path / "medals.mp4", B.MEDAL_BOX
+    w, h = 640, 360
+    # Red where the medal's name stands, which a center crop leaves out.
+    subprocess.run([find_tool("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=blue:s={w}x{h}:r=30:d=12", "-vf",
+                    f"drawbox=x={x0 * w:.0f}:y={y0 * h:.0f}:w={0.09 * w:.0f}:h={(y1 - y0) * h:.0f}:color=red:t=fill", "-pix_fmt", "yuv420p", str(src)], check=True)
+    seg = {"src": str(src), "src_id": "medals", "in": 1.0, "out": 11.0, "label": "", "weapons": "", "kills": 2, "kill_times": [0.0, 5.0], "audio": [1]}
+
+    def red(framing, t, y=50):
+        style = {"output": {"width": 180, "height": 320, "fps": 30, "preset": "ultrafast", "crf": 10, "framing": framing, "medals_top": 0.1}}
+        r, _, b = pixel(B.render_segment(seg, style), t, 30, y)
+        return r > 100 > b
+    assert not red("crop", 5)
+    assert [t for t in (0.2, 2.4, 2.8, 4.0, 4.4, 6, 7.4, 7.8) if red("crop-medals", t)] == [0.2, 2.4, 4.4, 6, 7.4]
+    assert not red("crop-medals", 5, 25) and not red("crop-medals", 5, 120)         # and only there

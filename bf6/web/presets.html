@@ -54,7 +54,12 @@
   #pv .scene.blurred { filter: blur(6px) brightness(.9); }
   #pv .feed { position: absolute; left: 72%; top: 3.5%; width: 27.5%; height: 15.5%;
               background: repeating-linear-gradient(180deg, rgba(255,255,255,.85) 0 12%, transparent 12% 25%); opacity: .9; }
-  #pv .feed.pasted { left: auto; top: auto; }
+  #pv .medals { position: absolute; left: 23.5%; top: 57.2%; width: 21.5%; height: 17%; container-type: size; opacity: .9; }
+  #pv .medals::before { content: "TRIPLE KILL"; position: absolute; left: 14%; top: 8%; padding: 0 2cqw; font: 700 15cqh/1.5 "Segoe UI", sans-serif;
+                        background: #c9d6e2; color: #2a2723; white-space: nowrap; }
+  #pv .medals::after { content: ""; position: absolute; left: 50%; top: 42%; width: 40%; height: 48%;
+                       background: repeating-linear-gradient(180deg, rgba(255,255,255,.85) 0 25%, transparent 25% 38%); }
+  #pv .feed.pasted, #pv .medals.pasted { left: auto; top: auto; }
   #pv .ov { position: absolute; color: #fff; line-height: 1; white-space: nowrap; font-family: "Segoe UI", sans-serif; }
   #pv .tc { background: rgba(0,0,0,.55); }
   #pv .su { font-weight: 700; } .suv { font-weight: 600; margin-top: 6px; }
@@ -337,12 +342,16 @@ function preview(d) {
   pv.style.width = PW + 'px'; pv.style.height = PH + 'px';
   const contain = A > SA ? {w: PH * SA, h: PH} : {w: PW, h: PW / SA};
   const cover = A > SA ? {w: PW, h: PW / SA} : {w: PH * SA, h: PH};
-  const scene = (r, cls = '') => `<div class="scene ${cls}" style="width:${r.w}px;height:${r.h}px;left:${(PW - r.w) / 2}px;top:${(PH - r.h) / 2}px"><i class="feed"></i></div>`;
+  const scene = (r, cls = '') => `<div class="scene ${cls}" style="width:${r.w}px;height:${r.h}px;left:${(PW - r.w) / 2}px;top:${(PH - r.h) / 2}px"><i class="feed"></i><i class="medals"></i></div>`;
   const fr = Math.abs(A - SA) < 0.01 ? 'fit' : out.framing;
-  let html = fr === 'crop' || fr === 'crop-feed' ? scene(cover) : fr === 'blur' ? scene(cover, 'blurred') + scene(contain) : scene(contain);
+  let html = fr.startsWith('crop') ? scene(cover) : fr === 'blur' ? scene(cover, 'blurred') + scene(contain) : scene(contain);
   if (fr === 'crop-feed') {
     const fw = PW * (+out.feed_width || 0.9), fh = fw * (0.155 * 9) / (0.275 * 16);
     html += `<i class="feed pasted" style="width:${fw}px;height:${fh}px;left:${(PW - fw) / 2}px;top:${PH * (+out.feed_top || 0)}px"></i>`;
+  }
+  if (fr === 'crop-medals') {
+    const mw = PW * (+out.medals_width || 0.9), mh = mw * (0.17 * 9) / (0.215 * 16);
+    html += `<i class="medals pasted" style="width:${mw}px;height:${mh}px;left:${(PW - mw) / 2}px;top:${PH * (+out.medals_top || 0)}px"></i>`;
   }
   const place = (pos, m) => {
     pos = pos || 'top-left';

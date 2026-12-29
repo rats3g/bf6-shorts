@@ -200,6 +200,16 @@ def test_the_sketch_follows_the_frame_and_the_places(page: Page, presets):
     feed, frame = box("#pv .feed.pasted"), box("#pv")
     assert feed["y"] - frame["y"] == pytest.approx(frame["height"] / 2, abs=2)
 
+    expect(page.locator("#s-mt")).to_be_hidden()
+    page.select_option("#s-framing", "crop-medals")
+    expect(page.locator("#s-ft")).to_be_hidden()
+    expect(sketch.locator(".feed.pasted")).to_have_count(0)
+    page.fill("#s-mt", "0.25")
+    page.fill("#s-mw", "0.5")
+    medals, frame = box("#pv .medals.pasted"), box("#pv")
+    assert medals["y"] - frame["y"] == pytest.approx(frame["height"] / 4, abs=2)
+    assert medals["width"] == pytest.approx(frame["width"] / 2, abs=2)
+
     page.check("#s-kc")
     at = {}
     for place in ("top-left", "center", "bottom-right"):

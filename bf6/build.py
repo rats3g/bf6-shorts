@@ -250,16 +250,22 @@ def color_tags(src) -> tuple[str, str]:
 # ---------------------------------------------------------------- step 1: cuts
 # Kill feed area of a 16:9 source frame (x0, y0, x1, y1), for framing: crop-feed.
 FEED_BOX = (0.72, 0.035, 0.995, 0.19)
-FRAMINGS = ("fit", "crop", "blur", "crop-feed")
+# The same of what the game shows left of the middle at each kill, for framing: crop-medals: the medal ("TRIPLE KILL", "MARAUDER 5"),
+# the skulls with the points, the victim and what else the kill was. And when it's there, in seconds from the kill's time: several
+# medals come one after another. Measured on 107 kills of 2025-12 to 2026-12 (the same all along) and a player with a swaying HUD.
+MEDAL_BOX = (0.235, 0.572, 0.45, 0.742)
+MEDAL_TIME = (0.2, 3.6)
+FRAMINGS = ("fit", "crop", "blur", "crop-feed", "crop-medals")
 
 
-def framing_filters(out: dict, W: int, H: int) -> str:
-    """Fit the source into a W x H frame.
+def framing_filters(out: dict, W: int, H: int, kills: list[float] = ()) -> str:
+    """Fit the source into a W x H frame. kills: a cut's kill times, from its start.
 
     fit        whole frame, letterboxed (black bars)
     crop       fill the frame, cutting the sides (a centre crop for vertical output)
     blur       whole frame centred over a blurred, zoomed copy of itself
     crop-feed  centre crop with the kill feed pasted back in near the top
+    crop-medals  the same with the medals, while the game shows them: a centre crop cuts through their names
     """
     mode = str(out.get("framing", "crop")).lower()
     cover = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
@@ -268,15 +274,32 @@ def framing_filters(out: dict, W: int, H: int) -> str:
     if mode == "blur":
         return (f"split[bg][fg];[bg]{cover},boxblur={pixels(24, out, W, H)}:2,eq=brightness=-0.10[bgb];"
                 f"[fg]scale={W}:{H}:force_original_aspect_ratio=decrease[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)/2")
-    if mode == "crop-feed":
-        x0, y0, x1, y1 = FEED_BOX
-        fw = int(W * float(out.get("feed_width", 0.9))) // 2 * 2
-        fy = int(H * float(out.get("feed_top", 0.09)))
+    if mode in ("crop-feed", "crop-medals"):
+        medals = mode == "crop-medals"
+        times = medal_times(kills) if medals else []
+        if medals and not times:
+            return cover
+        (x0, y0, x1, y1), name = (MEDAL_BOX, "medals") if medals else (FEED_BOX, "feed")
+        fw = int(W * float(out.get(f"{name}_width", 0.9))) // 2 * 2
+        fy = int(H * float(out.get(f"{name}_top", 0.09)))
+        when = "+".join(f"gte(t,{a:.3f})*lt(t,{b:.3f})" for a, b in times)
         return (f"split[m][f];[m]{cover}[mc];[f]crop=iw*{x1 - x0:.3f}:ih*{y1 - y0:.3f}:iw*{x0:.3f}:ih*{y0:.3f},"
-                f"scale={fw}:-2[fd];[mc][fd]overlay=(W-w)/2:{fy}")
+                f"scale={fw}:-2[fd];[mc][fd]overlay=(W-w)/2:{fy}" + (f":enable='{when}'" if when else ""))
     if mode != "fit":
         raise SystemExit(f"Unknown output.framing {mode!r}; use one of {', '.join(FRAMINGS)}")
     return f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
+
+
+def medal_times(kills: list[float]) -> list[tuple[float, float]]:
+    """When the medals show in a cut with these kills, both from its start."""
+    out = []
+    for t in sorted(kills):
+        a, b = t + MEDAL_TIME[0], t + MEDAL_TIME[1]
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], b)
+        elif b > 0:                 # else gone before the cut starts
+            out.append((max(0.0, a), b))
+    return out
 
 
 def draft_style(style: dict) -> dict:
@@ -357,7 +380,7 @@ def cut_filters(style: dict, seg: dict, fps: int, W: int, H: int, overlays: bool
     """tags: color_tags of the recording, when the texts have colors."""
     s = min(W, H) / 1080          # text scales with the short side, so vertical output isn't oversized
     out = style.get("output") or {}
-    vf = [framing_filters(out, W, H), "setsar=1", f"fps={fps}", "format=yuv420p"]
+    vf = [framing_filters(out, W, H, [t - seg["in"] for t in seg.get("kill_times") or [] if t < seg["out"]]), "setsar=1", f"fps={fps}", "format=yuv420p"]
     vf += punch_filters(style, seg, W, H)
     picture = ""
     if overlays:
@@ -419,8 +442,10 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
     audio = style.get("audio") or {}
     ov = style.get("overlays")
     before = {k: L.as_before(v) for k, v in ov.items()} if isinstance(ov, dict) else ov
+    # (without the medals' settings where they do nothing: as styles from before those)
+    framed = out if str(out.get("framing")).lower() == "crop-medals" else {k: v for k, v in out.items() if not k.startswith("medals_")}
     key = {"v": RENDER_VERSION, "src": seg["src_id"], "in": round(seg["in"], 2), "out": round(seg["out"], 2),
-           "output": out, "title": L.as_before(style.get("title_cards")) if overlays else None,
+           "output": framed, "title": L.as_before(style.get("title_cards")) if overlays else None,
            "overlays": before if overlays else None, "gain": audio.get("game_volume", 1.0),
            "label": seg.get("label"), "weapons": seg.get("weapons"), "kills": seg.get("kill_times"),
            "counter_offset": seg.get("counter_offset", 0)}

@@ -20,6 +20,7 @@ import yaml
 from playwright.sync_api import Page, expect
 
 from bf6 import audio as A
+from bf6 import build as B
 from conftest import REPO, answer, double_click, wait_until
 from dev.synthetic import CLIPS, ffmpeg, make_clip
 
@@ -1016,6 +1017,39 @@ def test_the_live_preview_punches_in_on_a_kill(page: Page, review):
     assert page.evaluate(zoom, 10.5) == [1.125, True, True]               # as build.punch_filters: 1 + .5 * (1 - .5)^2
     assert page.evaluate(zoom, 11) == [1, False, True]
     assert page.evaluate(zoom, 12.5) == [1.5, True, True]
+
+
+def test_the_medals_in_the_live_preview_are_where_the_build_puts_them(page: Page, review):
+    accept_all(review)                                                    # kills at 10, 12.5 and 15
+    one = api(review, "api/state")["cutlist"][0]
+    api(review, "api/cutlist", {"items": [{"moment_id": one["moment_id"], "in": one["in"], "out": 17, "transition": "", "audio": ""}]})
+    page.goto(review.url + "#cut/0/style")
+    page.wait_for_function("() => vid && vid.readyState >= 2 && !vid.seeking")
+    page.select_option("#s-framing", "crop-medals")                       # paused before the kills: goes to where they show
+    page.wait_for_function("() => !vid.seeking && drawStage().medals")
+    page.fill("#s-mt", "0.3")
+    page.fill("#s-mw", "0.6")
+    wait_until(lambda: own_style(review) == {"output": {"framing": "crop-medals", "medals_top": 0.3, "medals_width": 0.6}}, what="the change")
+    shows = """ts => { const cv = document.getElementById('sv'), c = S.cutlist[0];
+        return ts.map(t => drawStyled(cv, vid, own.data, {...c, offset: 0}, t).medals); }"""
+    assert page.evaluate(shows, [10.1, 10.3, 12.6, 16.9]) == [False, True, True, True]
+
+    api(review, "api/build", {"start": True})
+    job = wait_until(lambda: (j := api(review, "api/build")["job"]) and j["state"] != "running" and j, 60, "the build")
+    assert job["state"] == "done", job
+    at = page.evaluate("vid.currentTime + S.cutlist[0].preview_start") - one["in"]
+    frame = subprocess.run([ffmpeg(), "-v", "error", "-ss", f"{at:.3f}", "-i", str(review.short / "demo.mp4"), "-frames:v", "1",
+                            "-vf", "scale=in_color_matrix=bt709", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+    built = np.frombuffer(frame, np.uint8).reshape(1920, 1080, 3).astype(int)
+    shown = cv2.imdecode(np.frombuffer(base64.b64decode(page.evaluate("""() => { const o = document.createElement('canvas'), c = S.cutlist[0];
+        Object.defineProperty(o, 'clientWidth', {value: 1080 / devicePixelRatio});
+        drawStyled(o, vid, own.data, {...c, offset: 0, continues: false}, vid.currentTime + c.preview_start);
+        return o.toDataURL('image/png').split(',')[1]; }""")), np.uint8), cv2.IMREAD_COLOR).astype(int)
+    x0, y0, x1, y1 = B.MEDAL_BOX
+    wide, top = 648, 576
+    box = slice(top + 8, top + round(wide * (y1 - y0) * 9 / ((x1 - x0) * 16)) - 8), slice((1080 - wide) // 2 + 8, (1080 + wide) // 2 - 8)
+    assert np.median(abs(built[box] - shown[box])) < 12
+    assert np.median(abs(built - shown)) < 12
 
 
 def test_the_live_preview_keeps_its_picture_while_the_video_jumps(page: Page, review):

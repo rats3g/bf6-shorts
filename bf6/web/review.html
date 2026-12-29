@@ -2367,6 +2367,9 @@ function styleEdited(e) {
   else if (id.startsWith('s-kc') && d.overlays.kill_counter.enabled && !shown.counter || id.startsWith('s-pi') && d.punch_in.enabled && !shown.punch) {
     const ks = c.kill_times.filter(t => t >= c.in && t < c.out);
     if (ks.length) at(ks[ks.length - 1] + 0.05);
+  } else if (/^s-(framing|m[wt])$/.test(id) && d.output.framing === 'crop-medals' && !shown.medals) {
+    const ks = c.kill_times.filter(t => t >= c.in && t + 0.5 < c.out);       // with its medal there, after the animation it comes with
+    if (ks.length) at(Math.min(ks[ks.length - 1] + 1.5, c.out - 0.05));
   } else if (id.startsWith('s-su') && d.subtitles.enabled && !shown.subtitle) {
     const x = Subs.forCut(c).find(x => showsIn(c, x.start) && (!/s-su[12]/.test(id) || x.voice === 'voice_' + id[4]));
     if (x) at(x.start + 0.05);

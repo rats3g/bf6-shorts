@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 
 import cv2
 import numpy as np
@@ -51,6 +53,29 @@ def test_styles_without_a_font_or_color_keep_their_rendered_cuts():
     # And the video built from it isn't out of date (shorts.fingerprint).
     for s in (ALL_ON, written):
         assert hashlib.sha1(P.build_settings(s).encode()).hexdigest()[:16] == "8a4b9386bc3d4077"
+
+
+def test_the_medals_settings_only_count_where_they_do_something():
+    def name(**out):
+        return B.cut_file(SEG, {"output": {"width": 1080, "height": 1920, **out}}).stem
+    for framing in ("crop", "crop-feed", "blur"):
+        assert name(framing=framing) == name(framing=framing, medals_width=0.5, medals_top=0.2)
+    assert len({name(framing="crop"), name(framing="crop-medals"), name(framing="crop-medals", medals_top=0.2)}) == 3
+
+
+def test_the_medals_show_after_each_kill():
+    assert B.medal_times([]) == [] == B.medal_times([-3.7])
+    # Before the cut starts: what is left of it. A next kill meanwhile keeps them there.
+    assert B.medal_times([20.0, -1.0, 9.0, 6.0]) == [pytest.approx(x) for x in ((0, 2.6), (6.2, 12.6), (20.2, 23.6))]
+    out = {"framing": "crop-medals"}
+    assert B.framing_filters(out, 1080, 1920) == B.framing_filters({"framing": "crop"}, 1080, 1920)      # an intro
+    assert B.framing_filters(out, 1080, 1920, [2.0]).endswith(":enable='gte(t,2.200)*lt(t,5.600)'")
+
+
+def test_the_preview_pastes_the_same_parts_of_the_picture():
+    js = (REPO / "bf6" / "web" / "style.js").read_text(encoding="utf-8")
+    for name in ("FEED_BOX", "MEDAL_BOX", "MEDAL_TIME"):
+        assert tuple(json.loads(re.search(rf"const {name} = (\[.*?\]);", js)[1])) == getattr(B, name), name
 
 
 def test_a_font_or_color_renders_the_cut_again():

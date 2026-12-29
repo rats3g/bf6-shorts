@@ -913,6 +913,12 @@ Settings:
   - `blur`: the whole frame, centered over a blurred, zoomed copy of itself.
   - `crop-feed`: center crop with the kill feed pasted back in near the top
     (`feed_width`, `feed_top`).
+  - `crop-medals`: center crop with the game's medals (Triple Kill, Quad Kill, Marauder and the
+    rest, with the skulls, points and victim under them) pasted in near the top (`medals_width`,
+    `medals_top`). The game shows them left of the middle, where a center crop cuts through their
+    names. They're there for about 3.5 s after each kill, with several medals one after another:
+    to see them all, let a cut run on that long after its last kill (a recipe's `padding`, or *Out*
+    on the review page).
   - `fit`: the whole frame with black bars.
 - **transition**: any ffmpeg xfade type (`fade`, `wipeleft`, `slideup`, `circleopen`, …)
   with a duration, or `cut`.

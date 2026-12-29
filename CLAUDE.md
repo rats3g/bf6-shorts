@@ -167,6 +167,7 @@ Windows paths and Edge above and below:
   Its `Thumb.strip` picks the frame on both pages; the frame is a moment and a time in its clip (`upload.own_frame`), never a time in the video.
 - A setting added to the title card, counter or watermark goes in `looks.ADDED` with its default, or every
   cut rendered in a style that has it written out gets another name (tests/test_looks.py pins the names).
+  One in a style's `output` is left out of the name where it does nothing (`cut_file`, as the medals' settings).
 - `web/recipe.js` has the recipe fields that the presets page and the review page's *Change…* panel
   share. A new recipe setting goes there, in `presets.PICKS` if a short can change it, and in
   `presets.RECIPE_DEFAULTS`.
