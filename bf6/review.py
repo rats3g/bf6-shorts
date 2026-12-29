@@ -32,6 +32,7 @@ XFADE_TYPES = ["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperi
 _lock = threading.RLock()       # the phone page holds it around a change and what it says of it (changing)
 _mix_lock = threading.Lock()
 MIXES = WORK / "mix"
+GONE = "that moment isn't there any more: its kills were changed meanwhile"
 
 
 # Who changed a short last, and what of it: {short: {(who, what): stamp}}. `who`: one of ELSEWHERE, or the id a
@@ -242,7 +243,7 @@ def _post(name: str, action: str, data: dict) -> dict:
         by_id = with_streaks()
         m = by_id.get(data.get("id"))
         if not m:
-            return {"error": "unknown moment"}
+            return {"error": GONE}
         taken = R.taken_ids(items, by_id)
         if m["id"] not in taken:    # else a double-click, or another tab
             # With the other parts of a multi-kill that goes on in the next recording, not those skipped or used.
@@ -259,7 +260,7 @@ def _post(name: str, action: str, data: dict) -> dict:
         by_id = with_streaks(plain)
         whole = by_id.get(streak_cut_id(data.get("streak_id") or ""))
         if not whole:
-            return {"error": "unknown streak"}
+            return {"error": GONE.replace("moment", "streak")}
         if data.get("as_one"):
             # One cut from the streak's first kill to its last, in place of any of its
             # moments already in the cut list.
@@ -283,7 +284,7 @@ def _post(name: str, action: str, data: dict) -> dict:
         R.save_cutlist(name, items)
     elif action == "star":       # for every short (stars.py)
         if data.get("on") and data.get("id") not in {m["id"] for m in load_moments()}:
-            return {"error": "unknown moment"}
+            return {"error": GONE}
         ST.put(data.get("id") or "", bool(data.get("on")))
     elif action == "skip":
         if data["id"] not in short["skipped"]:

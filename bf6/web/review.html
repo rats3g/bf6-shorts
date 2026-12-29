@@ -786,7 +786,8 @@ async function post(url, body) {
   if (url === 'api/cutlist') cutUnsaved = false;
   if (r.status === 409) { notSaved(await r.json()); return false; }
   if (url !== 'api/star') offerUndo(null);   // any other change ends the undo
-  status(r.ok ? 'Saved' : 'Save failed');
+  if (r.ok) status('Saved');
+  else say('Not saved: ' + ((await r.json().catch(() => ({}))).error || 'something went wrong'));
   if (r.ok && (S.built || S.draft.made)) refreshBuild();   // "changed since the last build"
   return r.ok;
 }
@@ -1013,19 +1014,19 @@ async function star(id) {
 const about = m => m ? labelOf(m) + (m.weapons ? ' · ' + m.weapons : '') : 'moment';
 async function accept(id) {
   const m = byId(id), before = itemsForSave(), n = m ? together(m).length : 1;
-  await post('api/accept', {id}); await load();
-  offerUndo('Accepted ' + (m && m.multi && n < m.multi.of ? `${n} of ${m.multi.of} parts of ` : '') + about(m), () => post('api/cutlist', {items: before}), id);
+  const ok = await post('api/accept', {id}); await load();
+  if (ok) offerUndo('Accepted ' + (m && m.multi && n < m.multi.of ? `${n} of ${m.multi.of} parts of ` : '') + about(m), () => post('api/cutlist', {items: before}), id);
 }
 async function skip(id) {
   const m = byId(id);
-  await post('api/skip', {id}); await load();
-  offerUndo('Skipped ' + (m && m.multi ? `part ${m.multi.part} of ` : '') + about(m), () => post('api/unskip', {id}), id);
+  const ok = await post('api/skip', {id}); await load();
+  if (ok) offerUndo('Skipped ' + (m && m.multi ? `part ${m.multi.part} of ` : '') + about(m), () => post('api/unskip', {id}), id);
 }
 async function acceptStreak(streak_id, as_one) {
   const m = S.candidates.find(c => c.streak_id === streak_id), before = itemsForSave();
   status(as_one ? 'Making the streak\'s preview ...' : 'Saving ...');
-  await post('api/accept_streak', {streak_id, as_one}); await load();
-  offerUndo(`Accepted ${m ? m.streak + '-kill ' : ''}streak` + (as_one ? ' as one cut' : ''),
+  const ok = await post('api/accept_streak', {streak_id, as_one}); await load();
+  if (ok) offerUndo(`Accepted ${m ? m.streak + '-kill ' : ''}streak` + (as_one ? ' as one cut' : ''),
             () => post('api/cutlist', {items: before}), m && m.id);
 }
 // The last accept, skip, removed or split cut can be undone (the toast's Undo, U or Ctrl+Z) until the next change.
@@ -1042,7 +1043,8 @@ async function undoLast() {
   if (!undo) return;
   const u = undo;
   offerUndo(null);
-  await u.run(); await load();
+  if (await u.run() === false) return;       // refused: the page says why
+  await load();
   status('Undone: ' + u.text);
   const i = V.findIndex(c => c.id === u.id);
   if (i >= 0 && playerOn()) playAt(i);   // back on the moment that came back
@@ -1104,7 +1106,12 @@ document.addEventListener('click', () => document.querySelectorAll('.split.open'
 // ------------------------------------------------------------ cut list
 function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || '', text: c.text || '', parts: c.parts})); }
 let edits = 0;      // changes made to the cut list on this page (see load)
-async function saveCut() { edits++; await post('api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; renderBuild(); }
+async function saveCut() {
+  edits++;
+  const ok = await post('api/cutlist', {items: itemsForSave()});
+  $('nl').textContent = `(${S.cutlist.length})`; renderBuild();
+  return ok;
+}
 
 function trOptions(cur) {
   const [type, dur] = (cur || '').split(':');
@@ -1246,8 +1253,9 @@ async function removeCut(i) {
   const what = S.cutlist[i].missing ? 'a missing moment' : about(S.cutlist[i]) + partText(S.cutlist[i]);
   const [c] = S.cutlist.splice(i, 1);
   if (sel === i) sel = null; else if (sel > i) sel--;
-  renderCut(); await saveCut(); await load();
-  offerUndo(`Removed ${what} from the cut list`, () => {   // as it was: trims, transition, audio, text
+  renderCut();
+  const ok = await saveCut(); await load();
+  if (ok) offerUndo(`Removed ${what} from the cut list`, () => {   // as it was: trims, transition, audio, text
     S.cutlist.splice(i, 0, c); sel = i; renderCut();
     return saveCut();
   });
@@ -1552,7 +1560,7 @@ function splitCut() {
   S.cutlist.splice(i + 1, 0, rest);
   sel = i + 1; edCut = rest;
   renderCut();
-  saveCut().then(() => offerUndo(`Split ${what} at ${fmt(t)}`, () => {
+  saveCut().then(ok => ok && offerUndo(`Split ${what} at ${fmt(t)}`, () => {
     S.cutlist.splice(i + 1, 1);
     sel = i; edCut = S.cutlist[i]; Object.assign(edCut, {out, parts, quiet: !!parts});
     renderCut();
@@ -1567,7 +1575,7 @@ function toggleQuiet() {
   if (!gaps.length) return;
   stopAll();
   const some = manyQuiet(gaps.length);
-  setParts(i, was ? null : ps).then(() => offerUndo(was ? `Put ${some} of ${what} back` : `Left ${some} out of ${what}`, () => setParts(i, was)));
+  setParts(i, was ? null : ps).then(ok => ok && offerUndo(was ? `Put ${some} of ${what} back` : `Left ${some} out of ${what}`, () => setParts(i, was)));
 }
 function setParts(i, parts) {
   const c = S.cutlist[i];
@@ -1582,7 +1590,7 @@ function putBack(was) {
   const what = about(c) + partText(c), parts = Quiet.joined(c.parts, g);
   was = was || c.parts; gapOn = null;
   stopAll();
-  setParts(i, parts).then(() => offerUndo(`Put 1 quiet part of ${what} back`, () => setParts(i, was)));
+  setParts(i, parts).then(ok => ok && offerUndo(`Put 1 quiet part of ${what} back`, () => setParts(i, was)));
 }
 // Moves an end of a part beside a quiet one, which is picked as it goes: dragged onto the part next to it, that one
 // goes on without a gap, as with putBack.

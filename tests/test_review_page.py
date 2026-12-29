@@ -1972,6 +1972,39 @@ def test_a_change_that_cant_reach_the_tool_says_so_and_is_saved_when_its_back(pa
     wait_until(lambda: float(cutlist(review)[0]["in"]) == first["in"] + 0.5, what="the trim made meanwhile")
 
 
+def test_a_moment_that_is_gone_is_not_called_accepted(page: Page, review):
+    """Its kills were renamed or read again while the page was open. It said "Accepted" and offered to undo it."""
+    page.goto(review.url)
+    expect(page.locator(".card")).to_have_count(3)
+    with open(review.root / "moments.csv", newline="", encoding="utf-8") as f:
+        head, *rows = csv.reader(f)
+    gone = page.evaluate("S.candidates[0].id")
+    with open(review.root / "moments.csv", "w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows([head, *[r for r in rows if r[head.index("id")] != gone]])
+    page.locator(".card").first.get_by_role("button", name="Accept", exact=True).click()
+    expect(page.locator("#said")).to_have_text("Not saved: that moment isn't there any more: its kills were changed meanwhile")
+    expect(page.locator(".card")).to_have_count(2)
+    assert page.evaluate("undo") is None
+    assert cutlist(review) == []
+
+
+def test_a_cut_that_could_not_be_removed_is_not_offered_back(page: Page, review):
+    """The short was changed in another tab meanwhile: the page takes that over, and its Undo would have added the cut twice."""
+    ids = [c["moment_id"] for c in accept_all(review)]
+    page.goto(review.url + "#cut")
+    expect(page.locator(".item")).to_have_count(3)
+    other = page.context.new_page()
+    other.goto(review.url)
+    other.wait_for_function("() => S && S.cutlist.length === 3")
+    other.evaluate("move(0, 1)")
+    wait_until(lambda: [r["moment_id"] for r in cutlist(review)] == [ids[1], ids[0], ids[2]], what="the other tab's order")
+    page.evaluate("removeCut(0)")
+    expect(page.locator("#status")).to_contain_text("you changed this short in another tab meanwhile")
+    expect(page.locator(".item")).to_have_count(3)
+    assert page.evaluate("undo") is None
+    assert [r["moment_id"] for r in cutlist(review)] == [ids[1], ids[0], ids[2]]
+
+
 def test_the_same_short_in_two_tabs_loses_nothing(page: Page, review):
     """Each tab saved its whole cut list as it knew it: what was accepted in the other one was gone."""
     other = page.context.new_page()
