@@ -256,6 +256,10 @@
       <button class="b" id="a-redetect" onclick="analyse('redetect')" title="Find the kills in every clip again (as long as the first analysis)">Re-detect all kills</button>
     </div>
     <div class="sub" id="anote" style="margin-top:8px"></div>
+    <div id="autostart" style="margin:10px 0" hidden>
+      <label><input type="checkbox" id="start" onchange="startWithWindows(this)" aria-describedby="start-s"> Start with Windows</label>
+      <div class="sub" id="start-s" role="status"></div>
+    </div>
     <div class="sub" id="cfgline" hidden><span id="cfgtext"></span> <button class="lnk" id="cfgedit" onclick="Settings.open()">Change…</button></div>
     <details id="logbox"><summary>Log</summary><pre id="log"></pre></details>
   </section>
@@ -509,6 +513,7 @@ function render() {
   $('cfgtext').textContent = `Your name: ${H.config.name} · Clip folder${H.config.folders.length === 1 ? '' : 's'}: ${H.config.folders.join(', ')}`;
   $('cfgedit').disabled = running(H.jobs.analyse);
   renderCard();
+  renderStart();
 
   const c = H.counts, sg = $('suggest');
   sg.hidden = !(c.unnamed || c.lowconf);
@@ -548,6 +553,31 @@ async function buildOnCard(box) {
   cardAsked = false;
   if (ok) H.config.card = res; else cardError = res.error || 'Could not save this';
   renderCard();
+}
+
+// ------------------------------------------------------------ starting with Windows
+let startAsked = false, startError = '';
+function renderStart() {
+  const st = H.autostart, box = $('start'), says = $('start-s');
+  $('autostart').hidden = !st;             // not on Windows, or a test copy
+  if (!st) return;
+  box.disabled = startAsked;
+  if (!startAsked) box.checked = st.on;
+  const off = st.on && st.blocked;
+  says.className = startError || off ? 'sub bad' : 'sub';
+  says.textContent = startError
+    || (off ? "Windows' own settings have it switched off: switch bf6-shorts on there, under Apps > Startup."
+    : st.other ? `Windows starts the copy in ${st.other} now. Tick this to start this one instead.`
+    : 'In a minimized window, without opening this page, so new recordings and automatic shorts are taken care of. '
+      + `To open the page, ${H.frozen ? 'double-click bf6-shorts.exe' : 'start the tool'} as always.`);
+}
+async function startWithWindows(box) {
+  startAsked = true; startError = '';
+  renderStart();
+  const {ok, res} = await postJSON('/api/autostart', {on: box.checked});
+  startAsked = false;
+  if (ok) H.autostart = res; else startError = res.error || 'Could not save this';
+  renderStart();
 }
 
 // ------------------------------------------------------------ analysis

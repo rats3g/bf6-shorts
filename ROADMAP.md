@@ -527,10 +527,12 @@ of 330 MB instead of 213. At 1080p, VMAF 98.4 with NVIDIA, 97.8 with AMD (the pr
 bigger. Cuts of both kinds joined without rendering: every frame the same as in the cuts, and Edge plays and seeks them as it does x264's alone.
 Not done: Intel's encoder is there but was never tried (no such PC); scaling and texts are still the processor's work.
 
-**P49. Start with Windows.** A tick on the home page: the tool starts minimized, without opening the browser. **Checked:** automatic
-shorts and analysis only run while the window is open, and after it was closed for longer only the last session gets its short.
-Can't be tried here, only on Windows. **Where:** a shortcut in the Startup folder, `home.html`, `update.py` (its restart). **Size** S.
-**Complexity** medium. **Risk** low. **Value** high with automatic shorts.
+~~**P49. Start with Windows.**~~ Done 2026-12-28 (`bf6/autostart.py`; README, *Start with Windows*): a tick under *Clips* on the home page makes a
+shortcut in the Startup folder, which opens the tool in a minimized window, without the browser.
+Decided: the shortcut is the only thing that remembers it (no setting); when Windows' own settings have it switched off, the page says so and leaves that alone;
+another copy's shortcut is named, and only replaced when asked. A window that was started this way never asks *Update now?*, as nobody would see it: the
+home page offers the update. Double-clicking the exe while it runs opens the page, and that second window now closes by itself.
+Not done: an icon beside the clock instead of a window in the taskbar.
 
 **P51. Text to speech.** A generated voice reads a text you type on a cut ("wait for the grenade"), over the game, which goes down while it
 speaks. *Read aloud* beside the cut's own text (P8), or a text that is only heard; voice and speed in the style, and a button to listen

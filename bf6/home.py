@@ -10,7 +10,8 @@ One local server (standard library only) for every page:
   /disk/           what work/ and the videos take, and cleaning up (web/disk.html, bf6/disk.py); recordings
                    you're done with (bf6/recordings.py)
   (uploading a short to YouTube, from its review page: bf6/youtube.py, hidden unless a Google client file is there)
-The home page also asks for the clip folders and the player's name (bf6/settings.py).
+The home page also asks for the clip folders and the player's name (bf6/settings.py), and can start the tool with
+Windows (bf6/autostart.py).
 The phone page is another server (bf6/phone.py), which this one switches on and off.
 
 Analysis starts when the home page does, and by itself when there are new recordings; it waits while the
@@ -41,6 +42,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 # Imported up front, not when first used: after an update has swapped the program files, this
 # process can't import anything (see bf6/update.py) before it hands over to the new version.
 from . import auto as AU
+from . import autostart as AS
 from . import backup as BK
 from . import build as B
 from . import disk as D
@@ -1228,7 +1230,7 @@ def status(since: int = 0) -> dict:
             "builds": {name: j.view() for name, j in list(JOBS.builds.items())},
             "drafting": {name: j.view() for name, j in list(JOBS.drafts.items()) if j.state in ("running", "waiting")},
             "exporting": {name: j.view() for name in list(JOBS.exports) if (j := JOBS.exporting(name))}, "last_analysis": read_made(STATE_JSON, None),
-            "counts": numbers, "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
+            "counts": numbers, "autostart": AS.status(), "phone": {"on": bool(PHONE.server), "phones": len(PHONE.signed_in)}, "phone_changes": RV.all_phone_changes(), "log": LOGBOOK.since(since), "log_seq": LOGBOOK.seq}
 
 
 _old_page_asks = itertools.count(1)
@@ -1437,6 +1439,8 @@ class Handler(Replies):
                 return self._json(save_settings(data))
             if path == "/api/build-on-card":
                 return self._json(SE.build_on_card(data.get("on")))
+            if path == "/api/autostart":
+                return self._json(AS.switch(data.get("on")))
             if path == "/api/new":
                 return self._json(new_short(data))
             if path == "/api/check-update":

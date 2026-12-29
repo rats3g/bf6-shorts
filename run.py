@@ -226,8 +226,9 @@ COMMANDS = {"home": cmd_home, "find-name": cmd_find_name, "name": cmd_name, "ren
 
 
 def main(ask: bool = False):
-    """ask: started by double-click. With no arguments that opens the home page (which offers
-    a newer release itself); with arguments a newer release is offered with a prompt."""
+    """ask: started by double-click. With no arguments that opens the home page; with arguments a newer
+    release is offered with a prompt. Not for the home page, which offers it itself: started with Windows
+    (bf6/autostart.py) its window is minimized, and nobody would see the question it waits for."""
     args = sys.argv[1:]
     if args in (["--version"], ["version"]):
         from bf6.update import current
@@ -240,7 +241,7 @@ def main(ask: bool = False):
     home = ask and not args
     if FROZEN and args[:1] != ["update"] and not {"-h", "--help"} & set(args):
         from bf6.update import startup
-        code = startup(args, ask and not home)
+        code = startup(args, ask and not home and args[:1] != ["home"])
         if code is not None:   # updated, and the new version has run
             sys.exit(code)
     if home:
@@ -263,24 +264,30 @@ def own_console() -> bool:
         return False
 
 
-if __name__ == "__main__":
-    if not own_console():
-        main()
-    else:
-        code = 0
-        try:
-            main(ask=True)
-        except SystemExit as e:
-            if isinstance(e.code, str):
-                print(e.code, file=sys.stderr)
-                code = 1
-            else:
-                code = e.code or 0
-        except BaseException:
-            traceback.print_exc()
+def double_clicked() -> int:
+    """main() in a window that closes with it: it stays until you have read it. Not after the home page: that ended
+    because you wanted it to, or it was open already and is in your browser now. Returns the exit code."""
+    code, read = 0, sys.argv[1:2] not in ([], ["home"])
+    try:
+        main(ask=True)
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            print(e.code, file=sys.stderr)
             code = 1
+        else:
+            code = e.code or 0
+    except BaseException:
+        traceback.print_exc()
+        code = 1
+    if read or code:
         try:
             input("\nPress Enter to close ...")
         except (EOFError, KeyboardInterrupt):
             pass
-        sys.exit(code)
+    return code
+
+
+if __name__ == "__main__":
+    if own_console():
+        sys.exit(double_clicked())
+    main()

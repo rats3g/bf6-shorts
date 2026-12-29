@@ -111,7 +111,8 @@ The console window prints the same lines, so you can also follow it there.
   Recordings that can't be read (empty, cut off before they finished, damaged) are listed with the
   reason and a link to the file, and left alone until the file's size or time changes.
   Recordings still being written are named too, and left until they're finished.
-  Below that: what was found in the last new recordings ("28 kills in 8 new clips: 1 quad, 3 triples").
+  Below that: what was found in the last new recordings ("28 kills in 8 new clips: 1 quad, 3 triples"), and the tick
+  to [start with Windows](#start-with-windows).
   At the bottom: your name and clip folders, with *Change…*
   (see [Clip folders and your name](#clip-folders-and-your-name)).
 - **Kills**: when analysis leaves kills without a weapon name (icons it hasn't seen before),
@@ -186,6 +187,17 @@ the game itself. In `config.yaml`: `game_process` for other games (a name or a l
 `auto_analyze: false` to only analyze when the tool starts or you ask for it, and `notify: false` for no notifications.
 This is for the home page: `python run.py` in a terminal analyzes right away.
 
+### Start with Windows
+
+New recordings are analyzed and [automatic shorts](#automatic-shorts) made only while the tool is open. Tick *Start with
+Windows* under *Clips* on the home page, and it opens by itself when you sign in: in a minimized window, without opening
+your browser. To see the home page, double-click `bf6-shorts.exe` as always: that opens the page of the one that runs.
+To stop it, close its window; it starts again the next time you sign in.
+
+The tick puts a shortcut (`bf6-shorts.lnk`) in your Startup folder, and takes it out again. Nothing else in Windows is changed.
+If you switch the tool off under Windows' *Settings > Apps > Startup*, it stays off until you switch it on there; the home page
+says so. When you move the tool's folder, tick it again in the new place. Before you delete the folder, untick it.
+
 ## Automatic shorts
 
 An automation makes a short (or several) from a play session's best clips and builds it, ready to upload. To change something,
@@ -229,7 +241,7 @@ builds go one after the other: they stop while you play, and go on the next time
 has given a short, also when you have deleted that. With several automations, start with the top one: a clip that one takes isn't used again.
 
 **When they run**: 20 minutes after you closed the game and your last recording ended, once the new clips are analyzed, as long as the tool is
-open. If it was closed, they run the next time it starts, for the last session only. A session is clips less than 3 hours
+open ([Start with Windows](#start-with-windows) sees to that). If it was closed, they run the next time it starts, for the last session only. A session is clips less than 3 hours
 apart, as on the *Stats* page. *Run after each session* switches one off. A recipe with certain weapons waits until the
 session's kills have their weapon names; those below it don't wait for it.
 

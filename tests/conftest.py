@@ -4,7 +4,7 @@ BF6_ROOT is pointed at an empty temporary folder before anything imports bf6, so
 read or change the real config, kills, shorts or work/ next to run.py. Tests that need data
 make their own (see dev/synthetic.py). BF6_RECYCLE=0: a deleted short goes to shorts/.deleted/,
 not the owner's Recycle Bin. BF6_VIDEOS: where clip folders to suggest are looked for.
-BF6_NOTIFY=0: no notifications of Windows.
+BF6_NOTIFY=0: no notifications of Windows. BF6_STARTUP: used instead of the owner's Startup folder.
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ os.environ["BF6_ROOT"] = tempfile.mkdtemp(prefix="bf6-tests-")
 os.environ["BF6_RECYCLE"] = "0"
 os.environ["BF6_VIDEOS"] = os.path.join(os.environ["BF6_ROOT"], "no-videos")
 os.environ["BF6_NOTIFY"] = "0"
+os.environ["BF6_STARTUP"] = os.path.join(os.environ["BF6_ROOT"], "startup")
 sys.path.insert(0, str(REPO))
 
 import pytest  # noqa: E402
