@@ -650,13 +650,19 @@ async function req(url, opts) {
   return r;
 }
 // The tool's window was closed (or the PC slept): a bar says so until it answers again, asking every
-// 2 s. A cut list that couldn't be saved goes out then: the page still has it.
-let offline = false, cutUnsaved = false;
+// 2 s. What couldn't be saved goes out then: the page still has it.
+let offline = false, cutUnsaved = false, stUnsaved = false;
 function setOffline(on) {
   if (on === offline) return;
   offline = on;
   $('offline').hidden = !on;
-  if (!on) { if (cutUnsaved) saveCut(); return; }
+  if (!on) {
+    if (cutUnsaved) saveCut();
+    if (stUnsaved) saveStyle();
+    sendThumb(); sendUpload();
+    Subs.flush().catch(() => {});
+    return;
+  }
   const ask = () => { if (offline && !deleted) req('api/build').catch(() => {}).then(() => setTimeout(ask, 2000)); };
   setTimeout(ask, 2000);
 }
@@ -2037,7 +2043,7 @@ async function loadUpload() {
   do {      // once more when something was typed meanwhile: a build can end at any moment
     typed = upTyped;
     await sendThumb(); await sendUpload();   // edits not sent yet
-    got = await (await fetch('api/upload')).json();
+    got = await (await req('api/upload')).json();
   } while (typed !== upTyped);
   UP = got;
   for (const [k, v] of [['title', UP.title], ['desc', UP.description], ['tags', UP.tags_text]])
@@ -2076,7 +2082,7 @@ function editUpload(k) {
 }
 const postUpload = body => upBusy = upBusy.then(async () => {      // one after the other
   try {
-    const r = await fetch('api/upload-text', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const r = await req('api/upload-text', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     if (!r.ok) throw new Error();
     return true;
   } catch (e) { return false; }
@@ -2200,13 +2206,14 @@ async function sendThumbNow() {
   UP.thumbnail_text = {...was, ...look};
   framePick = undefined;
   try {
-    const r = await fetch('api/thumbnail-text', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(changes)});
+    const r = await req('api/thumbnail-text', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(changes)});
     const got = await r.json();
     if (!r.ok || got.error) throw new Error();
     if (!('frame' in changes)) return;
     UP = {...UP, thumbnail: got.thumbnail, thumbnail_from: got.thumbnail_from, frames: got.frames};
   } catch (e) {
     UP.thumbnail_text = was;
+    editThumb.unsent = true;
     if ('frame' in changes && framePick === undefined) framePick = frame;       // goes along with the next change
     status('Could not keep the thumbnail');
     return;
@@ -2390,8 +2397,9 @@ function saveStyle() {      // one at a time, in order
     try {
       r = await req('api/style_changes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({seen: S.changes, changes}), keepalive: true});
       res = await r.json();
+      stUnsaved = false;
       if (r.status === 409 && res.changed) { stTimer = null; notSaved(res); return; }
-    } catch (e) { r = {ok: false}; res = {error: 'Could not save: is bf6-shorts still running?'}; }
+    } catch (e) { stUnsaved = true; r = {ok: false}; res = {error: 'Could not save: is bf6-shorts still running?'}; }
     if (seq !== stSeq) return;      // a newer edit is on its way
     stErr = r.ok ? '' : res.error || 'Could not save the style';
     offerUndo(null);

@@ -5,7 +5,7 @@
 const Subs = {
   data: null,             // api/subtitles
   picked: null,           // the id of a line
-  waiting: new Map(),     // changes not sent yet: id -> {clip, line}
+  waiting: new Map(),     // changes not sent yet: id -> {clip, line}, without a line for a removed one
   edits: 0, timer: null, seen: null, until: null, listed: '',
   NOTE: 'bf6-subtitles-note',
 
@@ -107,23 +107,31 @@ const Subs = {
     this.edits++;
     this.waiting.set(x.id, {clip: this.cut().clip, line: x});
     clearTimeout(this.sending);
-    if (now) this.flush(); else this.sending = setTimeout(() => this.flush(), 500);
+    const send = () => this.flush().catch(() => {});       // no answer: review.html sends them when there is one again
+    if (now) send(); else this.sending = setTimeout(send, 500);
   },
   bodies() {
     const by = {};
-    for (const {clip, line} of this.waiting.values()) (by[clip] = by[clip] || {clip, put: []}).put.push({...line});
+    for (const [id, {clip, line}] of this.waiting) {
+      const b = by[clip] = by[clip] || {clip, put: [], remove: []};
+      if (line) b.put.push({...line}); else b.remove.push(id);
+    }
     return Object.values(by);
   },
   async flush() {
     clearTimeout(this.sending);
-    const all = this.bodies();
-    this.waiting.clear();
-    for (const b of all) if (await post('api/subtitles-line', b) === false) setTimeout(() => this.load().catch(() => {}));
-    return this.sent = saving;
+    const all = this.bodies(), sent = this.waiting;
+    this.waiting = new Map();
+    let ok = true;
+    try { for (const b of all) ok = await post('api/subtitles-line', b) && ok; }
+    catch (e) { this.waiting = new Map([...sent, ...this.waiting]); throw e; }      // sending one twice does no harm
+    if (!ok) setTimeout(() => this.load().catch(() => {}));
+    await saving;       // also what was on its way already
+    return ok;
   },
   leave() {
     for (const b of this.bodies()) leaveWith('api/subtitles-line', b);
-    this.flush();
+    this.flush().catch(() => {});
   },
   async remove(x) {
     const c = this.cut(), had = {...x, text: x.text.trim() || x.was || '', hand: !!x.hand};
@@ -133,7 +141,8 @@ const Subs = {
     this.render(); drawStage();
     if (x.draft) return;
     delete had.was;
-    if (await post('api/subtitles-line', {clip: c.clip, remove: [x.id]}))
+    this.waiting.set(x.id, {clip: c.clip});
+    if (await this.flush().catch(() => false))
       offerUndo('Removed a subtitle', () => post('api/subtitles-line', {clip: c.clip, put: [had]}));
   },
   add() {

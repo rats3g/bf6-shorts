@@ -97,6 +97,27 @@ def test_correcting_text_and_times(page: Page, said):
     wait_until(lambda: mine() == kept, what="the line back")
 
 
+def test_lines_changed_while_the_tool_is_away_are_saved_when_its_back(page: Page, said):
+    """The page went on showing them, but they were gone the next time."""
+    accept_all(said)
+    open_subtitles(page, said)
+    make(page)
+    row = page.locator(".srow")
+    fixed, gone = (row.nth(i).get_attribute("data-line") for i in (0, 1))
+    away = [True]
+    page.route("**/api/**", lambda r: r.abort() if away else r.continue_())
+    row.nth(0).locator(".stx").fill("Behind you!")
+    expect(page.locator("#offline")).to_be_visible()
+    page.locator(f".srow[data-line='{gone}'] [data-do=remove]").click()
+    expect(page.locator(f".srow[data-line='{gone}']")).to_have_count(0)
+    page.wait_for_function("Subs.waiting.size === 2")
+    away.clear()
+    expect(page.locator("#offline")).to_be_hidden()
+    wait_until(lambda: {x["id"]: x["text"] for x in lines(said)}.get(fixed) == "Behind you!", what="the text")
+    wait_until(lambda: gone not in {x["id"] for x in lines(said)}, what="the removed line")
+    assert page.evaluate("Subs.waiting.size") == 0
+
+
 def test_dragging_a_block(page: Page, said):
     accept_all(said)
     open_subtitles(page, said)

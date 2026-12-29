@@ -1972,6 +1972,30 @@ def test_a_change_that_cant_reach_the_tool_says_so_and_is_saved_when_its_back(pa
     wait_until(lambda: float(cutlist(review)[0]["in"]) == first["in"] + 0.5, what="the trim made meanwhile")
 
 
+def test_the_look_and_the_texts_changed_meanwhile_are_saved_when_the_tool_is_back(page: Page, review):
+    """Only the cut list was. The bar went away again, so the rest looked saved too, and was gone the next time."""
+    with_video(review)
+    page.goto(review.url + "#video")
+    expect(page.locator("#up-title")).to_have_value(re.compile("8 kills"))
+    expect(page.locator("#th-text")).to_have_value("demo")
+    away = [True]
+    page.route("**/api/**", lambda r: r.abort() if away else r.continue_())
+    page.fill("#up-title", "Typed meanwhile")
+    expect(page.locator("#offline")).to_be_visible()                      # a title says it too, not only a cut
+    page.fill("#th-text", "NICE")
+    page.evaluate("show('l'); openStyle()")
+    page.check("#s-kc")
+    expect(page.locator("#sterr")).to_contain_text("Could not save")
+    page.wait_for_function("editThumb.unsent && Object.keys(upEdits).length")
+    away.clear()
+    expect(page.locator("#offline")).to_be_hidden()
+    saved = lambda: api(review, "api/upload")  # noqa: E731
+    wait_until(lambda: saved()["title"] == "Typed meanwhile", what="the title")
+    wait_until(lambda: saved()["thumbnail_text"]["text"] == "NICE", what="the thumbnail's text")
+    wait_until(lambda: api(review, "api/state")["own_style"]["data"]["overlays"]["kill_counter"]["enabled"], what="the style")
+    expect(page.locator("#sterr")).to_be_hidden()
+
+
 def test_a_moment_that_is_gone_is_not_called_accepted(page: Page, review):
     """Its kills were renamed or read again while the page was open. It said "Accepted" and offered to undo it."""
     page.goto(review.url)
