@@ -117,6 +117,17 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); e.stopImmediatePropagation();
 }, true);
 
+// The keyboard stays in an open .modal, as it does in a <dialog> by itself: past its last field comes its first. On the page
+// behind it, a key would press what you don't see, and a video there keeps Esc for itself.
+let tabbedBack = false;
+addEventListener('keydown', e => { if (e.key === 'Tab') tabbedBack = e.shiftKey; }, true);
+document.addEventListener('focusin', e => {
+  const seen = x => x.getClientRects().length > 0, m = [...document.querySelectorAll('.modal')].filter(seen).pop();
+  if (!m || m.contains(e.target) || e.target.closest('dialog')) return;
+  const all = [...m.querySelectorAll('a[href], button, input, select, textarea, summary, video, [tabindex]')].filter(x => seen(x) && !x.disabled && x.tabIndex >= 0);
+  if (all.length) all[tabbedBack ? all.length - 1 : 0].focus(); else e.target.blur();
+});
+
 // A thumbnail that isn't there (yet): its frame says so (.nopic in base.css), until it is.
 for (const how of ['error', 'load']) document.addEventListener(how, e => {
   if (e.target.tagName === 'IMG') e.target.closest('.media, .thumb, .pic')?.classList.toggle('nopic', how === 'error');

@@ -170,6 +170,25 @@ def test_the_menu_of_a_short(page: Page, review):
 
 
 @browser
+def test_the_keyboard_stays_in_an_open_dialog(page: Page, review):
+    """Tab went on to the page behind it, whose buttons it then pressed."""
+    inside = "() => !!document.activeElement.closest('.modal')"
+    page.goto(base(review))
+    from_menu(page.locator(".short").first, "Rename…")
+    field = page.locator("#rendlg input").first
+    expect(field).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator("#rendlg button").last).to_be_focused()             # around, to the last
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        assert page.evaluate(inside) or page.evaluate("document.activeElement === document.body"), page.evaluate("document.activeElement.outerHTML")
+    page.keyboard.press("Escape")
+    expect(page.locator("#rendlg")).to_be_hidden()
+    page.keyboard.press("Tab")
+    assert not page.evaluate(inside)
+
+
+@browser
 def test_dates_are_written_one_way(browser, review):
     """In a time zone west of Greenwich, where new Date('2026-12-24') is the 23rd."""
     context = browser.new_context(timezone_id="America/New_York")
