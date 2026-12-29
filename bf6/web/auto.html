@@ -293,7 +293,10 @@ async function tryIt() {
 }
 
 // ------------------------------------------------------------ saving, running, deleting
-async function save() {
+let saves = Promise.resolve();      // one at a time: after the first click of a double-click there is nothing left to save
+function save() { return saves = saves.then(saveNow, saveNow); }
+async function saveNow() {
+  if (cur.id && !dirty()) return true;
   const sent = collect(), {ok, res} = await postJSON('api/save', sent);
   if (!ok) { say(esc(res.error || 'Could not save it'), 'bad'); if (!$('name').value.trim()) $('name').focus(); return false; }
   history.replaceState(null, '', '#' + res.id);
@@ -310,7 +313,13 @@ async function save() {
   say('Saved', 'ok');
   return true;
 }
+let runs = false;
 async function run(session, from) {
+  if (runs) return;       // (a double-click)
+  runs = true;
+  try { await runNow(session, from); } finally { runs = false; }
+}
+async function runNow(session, from) {
   if ((dirty() || !cur.id) && !await save()) return;
   $('brun').disabled = true;
   say('Making it…');

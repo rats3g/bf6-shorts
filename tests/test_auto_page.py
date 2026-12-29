@@ -136,6 +136,22 @@ def test_what_is_typed_while_it_saves_stays(page: Page, tool, new):
     assert [a["name"] for a in got] == ["Night shift"] and got[0]["length" if new else "clips"][1] == (100 if new else 3)
 
 
+def test_a_double_click_saves_and_runs_once(page: Page, tool):
+    asked = []
+    page.on("request", lambda r: asked.append(r.url.split("/api/")[1]) if r.url.endswith(("api/save", "api/run")) else None)
+    write(tool.root)
+    tool("--no-analyze")
+    page.goto(tool.url + "auto/#new")
+    page.fill("#name", "Friday")
+    page.locator("#bsave").dblclick()
+    expect(page.locator("#stat")).to_have_text("Saved")
+    page.locator("#least").fill("5")
+    page.locator("#brun").dblclick()
+    expect(page.locator("#stat")).not_to_contain_text("Making it")
+    page.wait_for_timeout(300)
+    assert asked == ["save", "save", "run"] and [a["name"] for a in tool.autos()] == ["Friday"]
+
+
 def test_the_examples_to_start_with(page: Page, tool):
     page.goto(tool("--no-analyze").url + "auto/")
     items, rows, title = page.locator("#list li a"), page.locator(".s"), page.locator("#try-t")

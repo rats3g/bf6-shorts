@@ -585,7 +585,6 @@ def save_thumbnail_file(name: str, jpeg: bytes) -> Path:
     try:
         atomic_write_bytes(f, jpeg)
     except PermissionError:
-        delete_file(f.with_name(f.name + ".tmp"))
         raise SystemExit(f"{f.name} is open in another program. Close it and try again.") from None
     return f
 

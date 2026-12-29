@@ -221,6 +221,24 @@ def test_low_confidence_that_is_no_number_is_the_usual_one(value, low):
     assert util.low_confidence({"low_confidence": value}) == low
 
 
+def test_two_that_save_one_file_at_once_both_do(tmp_path):
+    """Such as the two clicks of a double-click on Save: one of them used to find its temporary file gone."""
+    f, wrong = tmp_path / "a.yaml", []
+
+    def save(what):
+        try:
+            for _ in range(40):
+                util.atomic_write_text(f, what * 5000)
+        except OSError as e:
+            wrong.append(e)
+    both = [threading.Thread(target=save, args=(c,)) for c in "ab"]
+    [x.start() for x in both]
+    [x.join() for x in both]
+    assert wrong == []
+    assert f.read_text(encoding="utf-8") in ("a" * 5000, "b" * 5000)
+    assert [x.name for x in tmp_path.iterdir()] == ["a.yaml"]
+
+
 def test_two_that_make_one_file_dont_write_in_each_others(tmp_path):
     """The one that was left behind (the tool was stopped dead, its ffmpeg goes on) and the one that makes it again."""
     f = tmp_path / "cut.mp4"

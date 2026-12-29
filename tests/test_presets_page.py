@@ -110,6 +110,21 @@ def test_save_with_the_button_or_ctrl_s_and_undo(page: Page, presets):
     assert presets.file("recipe", "multi-kills")["confidence_min"] == 0
 
 
+def test_a_double_click_on_save_saves_once(page: Page, presets):
+    saves = []
+    page.on("request", lambda r: saves.append(r.url) if r.url.endswith("api/save") else None)
+    presets.open("#new=recipe")
+    page.fill("#ename", "twice")
+    page.locator("#bsave").dblclick()
+    expect(page.locator("#estat")).to_have_text("Saved as twice")
+    page.fill("#edesc", "changed")
+    page.locator("#bsave").dblclick()
+    expect(page.locator("#estat")).to_have_text("Saved")
+    page.wait_for_timeout(300)
+    assert len(saves) == 2 and page.locator("#estat").inner_text() == "Saved"
+    assert "changed" in (presets.root / "recipes" / "twice.yaml").read_text(encoding="utf-8")
+
+
 def test_save_as_new_leaves_the_one_it_started_from(page: Page, presets):
     presets.open("#recipe=multi-kills")
     before = presets.file("recipe", "multi-kills")

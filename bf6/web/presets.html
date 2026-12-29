@@ -380,7 +380,10 @@ async function send(name, isNew, base) {
   if (!ok) { say(res.error || 'Could not save', 'bad'); return null; }
   return res.name;
 }
-async function save() {
+let saves = Promise.resolve();      // one at a time: after the first click of a double-click there is nothing left to save
+function save() { return saves = saves.then(saveNow, saveNow); }
+async function saveNow() {
+  if (!cur || (!cur.isNew && !dirty())) return;
   const name = cur.isNew ? $('ename').value.trim() : cur.name;
   if (!name) { say('Give it a name first', 'bad'); $('ename').focus(); return; }
   const sent = state(), saved = await send(name, cur.isNew, cur.isNew ? cur.base : null);
