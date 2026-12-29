@@ -250,6 +250,42 @@ def test_the_tick_to_build_with_the_graphics_card(page: Page, make_home):
     assert asked == [{"on": True}] * 2
 
 
+def test_the_tick_to_start_with_windows(page: Page, make_home):
+    home, now, asked = make_home(), {"on": False, "other": "", "blocked": False}, []
+    shown = {"autostart": now}
+
+    def status(route):
+        route.fulfill(json={**json.loads(route.fetch().text()), **shown})
+
+    def answer(route):
+        asked.append(route.request.post_data_json)
+        if len(asked) == 1:
+            return route.fulfill(status=409, json={"error": "Could not change the Startup folder: Access is denied"})
+        now.update(on=route.request.post_data_json["on"], other="")
+        route.fulfill(json=now)
+    page.route("**/api/home*", status)
+    page.route("**/api/autostart", answer)
+    page.goto(home.url)
+    box, says = page.get_by_label("Start with Windows"), page.locator("#start-s")
+    expect(says).to_contain_text("In a minimized window, without opening this page")
+    expect(box).not_to_be_checked()
+    box.click()
+    expect(says).to_have_text("Could not change the Startup folder: Access is denied")
+    expect(box).not_to_be_checked()
+    box.click()
+    expect(says).to_contain_text("In a minimized window")
+    expect(box).to_be_checked()
+    now["blocked"] = True                        # and then what the page hears when it asks again
+    expect(says).to_contain_text("Windows' own settings have it switched off")
+    expect(box).to_be_checked()
+    now.update(on=False, blocked=False, other="D:\\old\\bf6-shorts")
+    expect(says).to_have_text("Windows starts the copy in D:\\old\\bf6-shorts now. Tick this to start this one instead.")
+    expect(box).not_to_be_checked()
+    assert asked == [{"on": True}] * 2
+    shown["autostart"] = None                    # not on Windows, or a test copy
+    expect(box).to_be_hidden()
+
+
 def test_every_kill_of_a_weapon(page: Page, make_home):
     home = make_home()
     page.goto(home.url)

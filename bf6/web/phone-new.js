@@ -274,6 +274,8 @@ function showWhere(id) {
   if (id.startsWith('s-tc') && d.title_cards.enabled) lv.currentTime = s.from;
   else if (s.kill_times.length && (id.startsWith('s-kc') && d.overlays.kill_counter.enabled || id.startsWith('s-pi') && d.punch_in.enabled))
     lv.currentTime = Math.max(s.from, s.kill_times[s.kill_times.length - 1] - 0.3);
+  else if (s.kill_times.length && /^s-(framing|m[wt])$/.test(id) && d.output.framing === 'crop-medals')
+    lv.currentTime = Math.max(s.from, s.kill_times[s.kill_times.length - 1]);
 }
 $('l-form').addEventListener('input', lookEdited);
 $('l-form').addEventListener('change', lookEdited);

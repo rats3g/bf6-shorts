@@ -87,7 +87,8 @@ def test_missing_settings_are_the_builds_defaults(lib):
     """Writing out a setting a file left out must not change the short."""
     seg = {"in": 10.0, "out": 16.0, "label": "triple", "kills": 3, "weapons": "M4A1", "kill_times": [12.0, 13.0, 14.0]}
     for given in ({}, {"title_cards": {"enabled": True}}, {"overlays": {"kill_counter": {"enabled": True}}},
-                  {"output": {"width": 1080, "height": 1920}}, {"output": {"width": 1080, "height": 1920, "framing": "crop-feed"}}):
+                  {"output": {"width": 1080, "height": 1920}}, {"output": {"width": 1080, "height": 1920, "framing": "crop-feed"}},
+                  {"output": {"width": 1080, "height": 1920, "framing": "crop-medals"}}):
         full = P.normalized("style", P.merged(P.defaults("style"), given))
         out = full["output"]
         W, H = out["width"], out["height"]
@@ -188,7 +189,8 @@ def test_an_unreadable_file_opens_with_defaults_and_saving_replaces_it(lib):
     ("recipe", "style", "nope", "No style called 'nope'"),
     ("style", "output.width", 1081, "Width and height must be even numbers"),
     ("style", "output.crf", 60, "Quality (crf) must be between 0 and 51"),
-    ("style", "output.framing", "stretch", "Framing must be one of: crop, blur, crop-feed, fit"),
+    ("style", "output.medals_width", 0, "Medals width must be between 0.1 and 1"),
+    ("style", "output.framing", "stretch", "Framing must be one of: crop, blur, crop-feed, crop-medals, fit"),
     ("style", "output.preset", "turbo", "Encoder preset must be one of"),
     ("style", "transition.type", "fade; rm", "Transition: an ffmpeg xfade name, or cut"),
     ("style", "punch_in.zoom", 0, "Punch-in zoom must be between 1 and 100"),

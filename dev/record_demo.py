@@ -162,7 +162,7 @@ def style_live(d: Demo):
     d.caption("Customize the style for this short")
     d.click("#bchg", 1.2)
     d.caption("Framing updates right away")
-    for v in ("blur", "crop-feed", "fit", "blur"):
+    for v in ("blur", "crop-feed", "crop-medals", "fit", "blur"):
         d.choose("#s-framing", v)
     d.caption("Title card: turn on, edit the text")
     d.click("#s-tc")

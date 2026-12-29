@@ -40,7 +40,7 @@ RECIPE_DEFAULTS = {
 
 STYLE_DEFAULTS = {
     "output": {"width": 1080, "height": 1920, "fps": 60, "crf": 18, "preset": "medium",
-               "framing": "crop", "feed_width": 0.9, "feed_top": 0.09},
+               "framing": "crop", "feed_width": 0.9, "feed_top": 0.09, "medals_width": 0.9, "medals_top": 0.09},
     "transition": {"type": "cut", "duration": 0.5},
     "punch_in": {"enabled": False, "zoom": 12, "duration": 0.35},
     "intro": None,
@@ -60,7 +60,7 @@ WATERMARK_DEFAULTS = {"text": "", "picture": None, "position": "bottom-right", "
                       "font": L.STANDARD, "color": L.WHITE, "picture_size": L.PICTURE_SIZE, "opacity": 0.6}
 
 POSITIONS = ("top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right")
-FRAMINGS = ("crop", "blur", "crop-feed", "fit")       # build.FRAMINGS (build imports ffmpeg helpers)
+FRAMINGS = ("crop", "blur", "crop-feed", "crop-medals", "fit")       # build.FRAMINGS (build imports ffmpeg helpers)
 PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow")
 # ffmpeg's xfade transitions (the page offers these; any other lowercase name is passed on as it is)
 TRANSITIONS = ("cut", "fade", "fadeblack", "fadewhite", "fadegrays", "dissolve", "wipeleft", "wiperight",
@@ -108,9 +108,12 @@ COMMENTS = {
                             "  crop       center crop, fills the screen (kill feed, minimap and ammo are cut off)",
                             "  blur       whole frame in the middle over a blurred, zoomed copy",
                             "  crop-feed  center crop with the kill feed pasted back in near the top",
+                            "  crop-medals  center crop with the medals (Triple Kill, Marauder, ...) pasted in after each kill",
                             "  fit        whole frame with black bars"], ""),
         "output.feed_width": ([], "crop-feed: kill feed width as a fraction of the frame width"),
         "output.feed_top": ([], "crop-feed: kill feed top as a fraction of the frame height"),
+        "output.medals_width": ([], "crop-medals: their width as a fraction of the frame width"),
+        "output.medals_top": ([], "crop-medals: their top as a fraction of the frame height"),
         "transition.type": ([], 'any ffmpeg xfade type (fade, wipeleft, slideup, circleopen, ...) or "cut"'),
         "punch_in": (["A quick zoom at every kill that eases back."], ""),
         "punch_in.zoom": ([], "how much closer at the kill, in percent"),
@@ -394,6 +397,8 @@ def check_style(s: dict) -> dict:
     _choice(out, "framing", "Framing", FRAMINGS)
     _num(out, "feed_width", "Kill feed width", 0.1, 1)
     _num(out, "feed_top", "Kill feed top", 0, 0.9)
+    _num(out, "medals_width", "Medals width", 0.1, 1)
+    _num(out, "medals_top", "Medals top", 0, 0.9)
     tr = s["transition"]
     tr["type"] = str(tr.get("type") or "cut").strip().lower()
     if not re.fullmatch(r"[a-z]+", tr["type"]):
