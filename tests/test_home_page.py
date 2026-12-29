@@ -22,7 +22,7 @@ import yaml
 from playwright.sync_api import Page, expect
 
 from bf6.util import find_tool, write_csv
-from conftest import REPO, answer, double_click, free_port, from_menu, wait_until
+from conftest import REPO, answer, double_click, free_port, from_menu, late, wait_until
 from dev.synthetic import feed_clip, make_clip
 
 pytestmark = pytest.mark.browser
@@ -297,6 +297,22 @@ def test_new_short_from_a_recipe(page: Page, make_home):
     page.fill("#nname", "aux")
     page.get_by_role("button", name="Create and review").click()
     expect(page.locator("#nerr")).to_contain_text("Windows keeps it for itself")
+
+
+def test_buttons_wait_until_the_page_knows_what_there_is(page: Page, make_home):
+    """Pressed before that, they did nothing but fail."""
+    home = make_home()
+    wait_analysed(home)
+    let = [late(page, "**/api/home*"), late(page, "**/api/library*"), late(page, "**/api/state*")]
+    page.goto(home.url)
+    ids = ["#newbtn", "#a-new", "#a-weapons", "#a-redetect", "#card"]
+    assert [i for i in ids if page.locator(i).is_enabled()] == []
+    for i in ids:
+        expect(page.locator(i)).to_be_enabled()
+    page.goto(home.url + "short/demo/")
+    assert not page.locator("#renbtn").is_enabled()
+    expect(page.locator("#renbtn")).to_be_enabled()
+    assert let
 
 
 def test_new_short_with_other_weapons_than_the_recipe(page: Page, make_home):

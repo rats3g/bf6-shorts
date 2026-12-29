@@ -196,7 +196,7 @@
   </div>
 
   <section class="panel" id="shorts">
-    <h2>Shorts <span class="right"><button class="b accept" id="newbtn" onclick="toggleNew()">New short</button></span></h2>
+    <h2>Shorts <span class="right"><button class="b accept" id="newbtn" disabled onclick="toggleNew()">New short</button></span></h2>
     <div class="form" id="newform" hidden>
       <label for="nrecipe">Recipe</label>
       <div><select id="nrecipe" onchange="startPick(); formChanged()"></select><a class="ed" id="nrecipe-edit" title="Change this recipe">Edit</a><a class="ed" id="nrecipe-new" title="Make a new recipe, starting from this one">New</a><span class="hint" id="nrecipe-about"></span></div>
@@ -251,9 +251,9 @@
     <div class="unread" id="writing" hidden></div>
     <div class="unread" id="unread" hidden></div>
     <div class="row abuttons">
-      <button class="b" id="a-new" onclick="analyse('new')" title="Look in your clip folders for new recordings and find the kills in them">Check for new clips</button>
-      <button class="b" id="a-weapons" onclick="analyse('weapons')" title="Match every kill's icon against your saved icons again">Re-identify weapons</button>
-      <button class="b" id="a-redetect" onclick="analyse('redetect')" title="Find the kills in every clip again (as long as the first analysis)">Re-detect all kills</button>
+      <button class="b" id="a-new" disabled onclick="analyse('new')" title="Look in your clip folders for new recordings and find the kills in them">Check for new clips</button>
+      <button class="b" id="a-weapons" disabled onclick="analyse('weapons')" title="Match every kill's icon against your saved icons again">Re-identify weapons</button>
+      <button class="b" id="a-redetect" disabled onclick="analyse('redetect')" title="Find the kills in every clip again (as long as the first analysis)">Re-detect all kills</button>
     </div>
     <div class="sub" id="anote" style="margin-top:8px"></div>
     <div class="sub" id="cfgline" hidden><span id="cfgtext"></span> <button class="lnk" id="cfgedit" onclick="Settings.open()">Change…</button></div>
@@ -281,7 +281,7 @@
     </div>
     <div class="unread" id="punread" hidden></div>
     <div style="margin-top:12px">
-      <label><input type="checkbox" id="card" onchange="buildOnCard(this)" aria-describedby="card-s"> Build shorts with the graphics card</label>
+      <label><input type="checkbox" id="card" disabled onchange="buildOnCard(this)" aria-describedby="card-s"> Build shorts with the graphics card</label>
       <div class="sub" id="card-s" role="status"></div>
     </div>
   </section>
@@ -1058,6 +1058,7 @@ function fillForm() {
   if (L.recipes.some(r => r.name === r0)) rs.value = r0;
   ss.innerHTML = '<option value="">the recipe\'s style</option>' + L.styles.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('') + broken(L.unreadable.styles);
   if (L.styles.some(s => s.name === s0)) ss.value = s0;
+  $('newbtn').disabled = false;
   if (!$('newform').hidden) formChanged();
 }
 function suggestName() {

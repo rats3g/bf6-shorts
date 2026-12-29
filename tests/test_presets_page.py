@@ -125,6 +125,13 @@ def test_a_double_click_on_save_saves_once(page: Page, presets):
     assert "changed" in (presets.root / "recipes" / "twice.yaml").read_text(encoding="utf-8")
 
 
+def test_new_pressed_while_the_page_loads(page: Page, presets):
+    late(page, "**/api/list")
+    page.goto(presets.url)
+    page.get_by_role("button", name="New").nth(1).click()
+    expect(page.locator("#etitle")).to_have_text("New style")
+
+
 def test_save_as_new_leaves_the_one_it_started_from(page: Page, presets):
     presets.open("#recipe=multi-kills")
     before = presets.file("recipe", "multi-kills")

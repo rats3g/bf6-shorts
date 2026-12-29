@@ -331,7 +331,7 @@
 <header>
   <a class="home" href="/" title="Home page"><i class="i i-back"></i>Home</a>
   <div class="name" id="namebox"><h1 id="title">Short</h1>
-    <button class="b small" id="renbtn" onclick="askRename()" title="Rename this short, its folder and its video">Rename</button>
+    <button class="b small" id="renbtn" disabled onclick="askRename()" title="Rename this short, its folder and its video">Rename</button>
     <form id="renform" onsubmit="event.preventDefault(); renameShort()" hidden>
       <input id="renname" aria-label="Name" maxlength="80" spellcheck="false" autocomplete="off" onkeydown="if (event.key === 'Escape') closeRename()">
       <button class="b small accept" id="rengo">Save</button>

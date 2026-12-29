@@ -189,6 +189,7 @@ function dirty() { return !!cur && state() !== snap; }
 let lastHash = null;   // never a hash: the first route() runs even when the page has none
 let asking = false;
 async function route() {
+  if (!LIST) return;       // still loading: then it goes where the address says
   if (location.hash === lastHash) return;
   if (dirty()) {
     const to = location.hash;
