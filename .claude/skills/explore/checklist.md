@@ -8,6 +8,7 @@ not the one place where it was.
 - `'`, `%`, `[ ]`, `&`, `#`, `~`, spaces and other alphabets in: the tool's folder (`copy` has some), clip and folder
   names, names of shorts, recipes, styles and weapons, every text that is drawn on a video [% in a watermark,
   brackets in a clip folder]
+- Characters that a font lacks (emoji, Chinese) in every text that is drawn: in the preview and in the built video [boxes, while the preview showed them]
 - Clips without sound, with one track, damaged, empty, cut off, gone, still being recorded, very short
 - Kills at the very start and end of a clip, two at the same moment, none at all [no picture at the end]
 - Hand-written YAML: one value instead of a list, a wrong type, a misspelled key, an empty file. One bad file must not
@@ -24,6 +25,9 @@ not the one place where it was.
 - Double-click every button, and click again while the first click is being handled [moment added twice]
 - Double-click as slowly as people do (a quarter of a second between the clicks) where the row goes or moves: by the second
   click the next one is under the mouse [two kills decided, two cuts removed]
+- A list that is made again under a pressed mouse button, or under the keyboard's focus, on every page [a click on the home page, just when a build ended]
+- Press every button and key before the page has its data (hold back `api/...`), and *Save* while a picture is still coming [New left the page at *Loading*]
+- Tab past the last field of every dialog: does it stay in the dialog? [it pressed buttons of the page behind]
 - Hold every key of `Keys.list` down [N decided many kills]
 - The keys with Ctrl, Alt and Shift; while typing in a field, while a dialog is open, while the video has focus
 - Esc in every dialog; Enter in every field; Back and Reload on every page and tab: is what you were doing still there?
@@ -50,6 +54,9 @@ not the one place where it was.
 - Back, or a link to another part of the page, just as it draws itself again: does it go there? [the review page put the old address back]
 - Slow down what the browser or the PC does for a page (fonts, a folder dialog): does the page say so, and go on meanwhile?
 - Close the tool while a page is open, then press every button there: does each say so? Start it again: does it go on?
+- Change every field that saves itself while the tool is closed, start it again and reload: is it all saved? [only the cut list was]
+- A change that the tool refuses (a moment that is gone, a damaged file): does the page say why, or that it worked? [it offered an undo]
+- The same file saved twice in the same moment [the second of two clicks on Save failed]
 - Kill the tool in the middle of a build or an analysis: ffmpeg goes on by itself. Do the same again at once [a damaged
   cut, kept for good]
 - Clips deleted, moved or locked by another program while the folders are looked through
@@ -64,6 +71,7 @@ not the one place where it was.
 - 0, 1 and many: "1 kill", "no moments"; just under a minute, an hour, a day [0:60.0]
 - Limits at their very ends: can what they ask for be reached? [an automation of at least 3:00]
 - Ranges include both ends, a day all of its hours; sessions past midnight; clips from another year; a clip dated in the future
+- A multi-kill in two recordings wherever the biggest one is picked [the thumbnail was of a smaller one]
 - Splits, trims and removed cuts: do counts, lengths and times still add up? [the kill counter counted trimmed kills]
   And the words? [a title said TRIPLE with one kill left]
 - Long names and texts: do they push buttons out of view?

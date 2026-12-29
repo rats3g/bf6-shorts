@@ -153,7 +153,13 @@ Windows paths and Edge above and below:
 - `Ask` answers later, as `confirm` never did: take what the question is about (`cur`, `shown`) in a variable before you ask, or see that it closes
   (going back does: `hashchange` and `popstate`).
 - `web/keys.js` also keeps the volume of the videos: one for all pages and every `<video controls>` (localStorage `bf6-volume`), so no page sets a volume itself.
-- A list that is made again between a mouse press and its release loses the click: the review page's `load` waits for the release (`released`).
+- A list that is made again between a mouse press and its release loses the click: the review page's `load` and the home page's `loadLibrary` wait for the
+  release (`Nav.released` in common.js). Made again, it also takes the keyboard's place: `renderShorts` puts that back.
+- A page is there before its data: a button that needs the data starts `disabled`, or does its work once it's in (`upHere` on the review page).
+- What the review page saves by itself is kept while the tool is away, and goes out in `setOffline` once it's back: a new field of that kind goes in there too. A change that is
+  refused says so with the tool's own reason (`post`), and offers no undo.
+- An open `.modal` keeps the keyboard, as a `<dialog>` does (common.js, `focusin`).
+- Which characters a built video can draw is in `presets.choices()["drawn"]`; `cantShow` in `web/style.js` says it on the pages. A new text on the video asks it too.
 - `web/keys.js` shows a page's keys (`?`). A key added to a page goes in its `Keys.list` too
   (tests/test_keys_page.py compares them). A button that takes its row away or moves it gets `data-once` (also in keys.js), or the
   second click of a double-click lands on the row that takes its place.
@@ -242,7 +248,7 @@ Windows paths and Edge above and below:
   never over a file). tests/test_icon_names.py checks icons/. Don't bring `~` back into any
   shipped file name. NTFS name tunneling: a file created with the short name of one deleted
   in the last ~15 s gets that file's long name.
-- Windows can't replace, rename or delete a file that anything has open. Save with `util.atomic_write_*` or
+- Windows can't replace, rename or delete a file that anything has open. Save with `util.atomic_write_*` (each time another temporary file: two may save the same one at once) or
   `util.replace_file`, delete with `util.delete_file` (they wait a moment), and don't hold a file open while waiting for a browser
   (`home.Handler._file` opens it for each piece).
 - What ffmpeg writes goes to a `util.making` file (`part_file`: another name each time), never to a fixed temporary name:
