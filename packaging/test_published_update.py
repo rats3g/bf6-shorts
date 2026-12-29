@@ -216,6 +216,9 @@ def button(dist: Path, at: Path, env: dict, have: str, new: str, reloads: bool, 
             page.goto(home.url)
             page.evaluate("window.oldPage = true")
             page.click("#ubtn", timeout=30_000)
+            ask = page.locator("dialog.ask button.accept")      # from v0.17.0 the page asks in a dialog of its own
+            if ask.count():
+                ask.click()
             said, old, ready, end = [], True, None, time.monotonic() + 300
             # Until the page has loaded again, or hasn't 15 s after the new version answers.
             while old and time.monotonic() < end and not (ready and time.monotonic() - ready > 15):
