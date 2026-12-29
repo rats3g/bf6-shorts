@@ -642,6 +642,53 @@ and then as a suggestion for a recipe ("start cuts 1.5 s before the first kill")
 (not checked for Shorts). It needs a third permission (`yt-analytics.readonly`), another review by Google, and other words in `docs/privacy.html` and `google-review/verification-answers.md`, which can stay as they are until then.
 `youtube.json` would have to keep the timeline of the video that was sent, as a later build replaces it.
 
+## Proposed (2026-12-28, not decided yet)
+
+Found by using every page with test clips, and by measuring real recordings (only reading them). Nothing here is agreed. Most useful first; sizes and
+words as in the first *Proposed*. Pictures are mock-ups on the real pages, with test patterns for clips.
+
+**P56. Show what YouTube covers.** YouTube puts its own buttons, the title and the channel's name over a Short. Nothing in the tool says where, and all its usual places are there: the title
+card and the kill counter 48 px from the top, subtitles 440 and 600 px from the bottom, a watermark in a corner. A button at the preview (review page, styles page, phone) shades what is
+covered, and a style's form says it of a text that is in it ("YouTube's buttons are over this"). New styles start with places that stay free; existing ones keep theirs.
+**Checked:** Google's own measures for vertical video ads are, by [several](https://strikesocial.com/blog/maximize-ad-visibility-and-cut-through-the-noise-with-safe-zone-guides)
+[sites](https://www.socialync.io/tools/safe-zones/youtube-shorts), 288 px at the top, 672 at the bottom, 48 left and 192 right of 1080 x 1920: red in the picture, and all five texts are in it. Google's
+[own page](https://support.google.com/google-ads/answer/9128498) has them in an image. **Not checked:** what covers an ordinary Short, which is less. So first: a screenshot of one of the owner's posted
+shorts on a phone, and the areas taken from that. **Where:** `web/style.js` (`drawStyled` has every text's place already), `review.html`, `presets.html`, `presets.py`. **Size** S to M. **Complexity** low. **Risk** low: only a picture over
+the preview; the new places are for new styles. **Value** high for whoever puts texts on shorts.
+
+![The preview now, and with YouTube's areas in red](docs/ideas/what-youtube-covers.jpg)
+
+**P57. Every cut equally loud.** A build makes the short as a whole -14 LUFS, with one volume for all cuts. Recordings aren't equally loud, so a quiet cut stays quiet beside a loud one. With this, each cut gets its own
+volume first, 6 dB up or down at most; a tick in the style (`audio`), on in new styles. **Checked** on 60 of the owner's moments of 3 kills or more: from -25.1 to -15.2 LUFS. Five of them at random differ by 4 dB as a
+rule, and in 24% of such shorts by more than 6 dB, which is easy to hear. One volume per cut, set on the joined sound, took five real moments from 3.9 dB apart to 0.0: no cut is rendered again, and their files keep their names.
+**Where:** `build.finish_audio` (it measures already; the cuts' times are in the plan; a crossfade changes over in its middle), `presets.py`, `web/style.js`. **Size** S. **Complexity** low. **Risk** low; a quiet, tense
+moment gets louder, hence the limit. **Value** medium to high: every short, without doing anything.
+
+**P58. Copy a short.** A line *Copy…* in a card's menu: the same cuts, trims, texts, skipped moments and look as a new short. Today a second version of a short (wide for YouTube beside vertical, another style, a shorter one) means changing the
+style and building over the first video, or a new short in which every moment is accepted and trimmed again: the owner trimmed 5 of 5 cuts in the two shorts there are. *Sequel* is the opposite: it leaves out what was used. **To settle:** not copied are the video, *posted*, uploads
+and the automation it came from; its moments count as used in the first short, and the other way around. **Where:** `shorts.sequel` (a second one beside it, made of `backup.SHORT_HAND`'s files), `home.py`, `home.html`. **Size** S. **Complexity** low.
+**Risk** low: it only writes in the new folder. **Value** medium.
+
+![Copy in the menu of a short](docs/ideas/copy-a-short.jpg)
+
+**P59. A volume for each sound track.** A track is in the mix or not, as loud as it was recorded. A slider beside each ticked track (review page, default sound on the home page), and *Even out*, which measures the tracks and sets them: the voices a
+little over the game. **Checked** on the six recordings of another player with game, Discord and microphone apart: in four of them the voices are 16 to 27 dB *louder* than the game while someone speaks (in a fifth 43 and more, as its game track is almost silent), so with
+game and microphone ticked there is hardly any game to hear, and nothing on the pages can change that. In the oldest one they are about equal. Letting the game go down while someone speaks works too with ffmpeg (`sidechaincompress`: 10 to 14 dB under Discord), but only makes sense after that. **Where:** `audio.mix_filter` (a volume per
+track), `audio.parse` ("Battlefield+Mic" gets "Battlefield:+14+Mic"), `cut_file` (the name of a cut only changes when a volume is set), `review.py`, `web/settings.js`, `export.py`. **Size** M. **Complexity** medium: everything that reads the `audio` column. **Risk** medium for the names of
+rendered cuts. **Value** high with several tracks; the owner has one such recording among 174 so far.
+
+![A volume beside each ticked track, and Even out](docs/ideas/volume-per-track.jpg)
+
+**P60. Emoji, Chinese, Japanese and Korean in the texts.** They are empty boxes in the built video, for the title card, your own text on a cut, subtitles and the watermark. The pages say so since 2026-12-28 ("The built video can't show 🔥: its font doesn't have it."), but can't help. A text with
+such characters would be drawn in a font that Windows has: the whole text, so it isn't in the font you picked. **Checked** with ffmpeg: `seguisym.ttf` draws emoji in one color (its letters aren't bold), `msyhbd.ttc` Chinese and Japanese, `malgunbd.ttf` Korean. Colored
+emoji can't be drawn this way. **Where:** `looks.font_for` and `build.drawn_in`, `textFont` in `web/style.js`, `looks.advances` for the width of subtitle rows (it doesn't read the part of a font where emoji are), `presets.choices`. **Size** M. **Complexity** medium: the preview has to pick
+the same font. **Risk** low: only texts that are boxes now. **Value** medium: low for English titles, high for players who write in those languages.
+
+![Boxes in the video now, and the same texts in fonts of this PC](docs/ideas/emoji-and-other-scripts.jpg)
+
+**P61. The next free day for a scheduled upload.** The dialog always suggests tomorrow at 18:00, also when another short goes public right then, and doesn't say so (tried: two shorts in a row, both for the same minute). It would suggest the first day without
+one, at the time you chose last, and list what is scheduled. **Where:** `youtube.look` (`_all_records` has every upload), `web/youtube.js` (`tomorrow`). **Size** S. **Complexity** low. **Risk** low. **Value** medium, once uploading is there for everyone (item 6 above).
+
 ## Decided against
 
 - **Stories from the kill feed** (P52, 2026-12-25): paybacks, avenged squadmates, duels and squad pushes, found by reading everybody's lines in the feed. Could be made, but
