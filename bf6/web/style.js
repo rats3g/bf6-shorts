@@ -255,7 +255,8 @@ const StyleForm = {
     show('.wmt', !wm.picture);
     show('.wmi', !!wm.picture);
     for (const [id, cfg, text] of [['s-tcfont', d.title_cards, d.title_cards.enabled ? d.title_cards.text : ''], ['s-wmfont', wm, wm.text]])
-      this.$(id).parentNode.querySelector('.nochar').hidden = !standIn(cfg, text || '');
+      { const el = this.$(id).parentNode.querySelector('.nochar'), no = cantShow(text || ''); el.hidden = !no && !standIn(cfg, text || '');
+        el.textContent = no || "It doesn't have every character of this text: the text is drawn in the standard font."; }
     show('.mus', !!d.audio.music);
     this.$('s-lu').disabled = !d.audio.loudnorm;
   },
@@ -301,6 +302,12 @@ function styleDiff(base, data) {
 // chosen one lacks a character of the text (as looks.font_for).
 const standIn = (cfg, text) => !!cfg.font && cfg.font !== StyleForm.choices.fonts[0] && !new RegExp(StyleForm.choices.font_chars).test(text);
 const textFont = (cfg, text) => !cfg.font || cfg.font === StyleForm.choices.fonts[0] || standIn(cfg, text) ? '' : cfg.font;
+// What to say of a text with characters that the built video can't show (looks.STANDARD lacks them; here the browser takes them from another font); ''.
+function cantShow(text) {
+  const has = cantShow.has ||= StyleForm.choices.drawn && new RegExp(`[${StyleForm.choices.drawn}]`, 'u');
+  const no = has ? [...new Set(text.replace(/[\s\u200d\ufe0e\ufe0f]/g, ''))].filter(c => !has.test(c)) : [];
+  return no.length ? `The built video can't show ${no.slice(0, 8).join(' ')}${no.length > 8 ? ' …' : ''}: its font doesn't have ${no.length > 1 ? 'them' : 'it'}.` : '';
+}
 // A watermark's picture as the build reads it; '' while its path is being typed.
 function pictureUrl(path) {
   path = path.trim().replace(/^"|"$/g, '');
@@ -399,13 +406,13 @@ function charWidths(g, font) {
 // cut's own, in place of the title card, subtitles: the clip's lines, sample: draw an example when the style has
 // subtitles on and there are no lines}, t: the time in the clip.
 // Returns what shows at that time: {title, counter, punch, subtitle}, and of the title, wide: it runs off the picture,
-// standIn: it isn't in the chosen font.
+// standIn: it isn't in the chosen font. cant: what cantShow says of the texts that show.
 // A font or picture that isn't loaded yet is left out, and drawStyled.again() called once it is.
 // In place of the video an image or a canvas will do (the phone page, until the video plays).
 const FEED_BOX = [0.72, 0.035, 0.995, 0.19];     // build.FEED_BOX
 const STYLE_FONT = '"Segoe UI", "DejaVu Sans", Arial, sans-serif';     // build.FONT_CANDIDATES, bold
 function drawStyled(canvas, video, d, cut, t) {
-  const shown = {title: false, counter: false, punch: false, subtitle: false, wide: false, standIn: false};
+  const shown = {title: false, counter: false, punch: false, subtitle: false, wide: false, standIn: false, cant: ''};
   const vw = video.videoWidth || video.naturalWidth || (video.getContext ? video.width : 0), vh = video.videoHeight || video.naturalHeight || video.height;
   if (!vw || video.readyState < 2) return shown;    // jumping to another time: keep the picture
   const out = d.output, W = +out.width || 1080, H = +out.height || 1920, s = Math.min(W, H) / 1080;
@@ -438,6 +445,7 @@ function drawStyled(canvas, video, d, cut, t) {
   };
   // Like drawtext: placed by the glyphs' own bounds, not the line's.
   const text = (str, cfg, dsize, dmargin, o) => {
+    shown.cant = shown.cant || cantShow(str);
     const size = Math.trunc((+cfg.size || dsize) * s), font = textFont(cfg, str);
     g.font = font ? `${size}px "T ${font}"` : `bold ${size}px ${STYLE_FONT}`;
     if (font && !document.fonts.check(g.font)) { document.fonts.load(g.font).then(f => f.length && drawStyled.again(), () => {}); return false; }
@@ -474,6 +482,7 @@ function drawStyled(canvas, video, d, cut, t) {
       const look = su[x.voice], str = x.text.trim(), font = textFont(su, str), m = look.margin || {}, pos = look.position;
       g.font = font ? `${size}px "T ${font}"` : `bold ${size}px ${STYLE_FONT}`;
       if (!str) continue;
+      shown.cant = shown.cant || cantShow(str);
       if (font && !document.fonts.check(g.font)) { document.fonts.load(g.font).then(f => f.length && drawStyled.again(), () => {}); continue; }
       const mx = Math.trunc(Math.trunc(+m.x || 0) * s), my = Math.trunc(Math.trunc(+m.y || 0) * s);
       const rows = wrapRows(str, charWidths(g, font), Math.trunc((W - 2 * mx) * 1000 / size)), high = row * rows.length;

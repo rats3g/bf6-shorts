@@ -1372,8 +1372,8 @@ function drawStage() {
   }
   const shown = drawStyled(cv, vid, own.data, Quiet.piece({...c, ...wholeTitle(sel), offset, continues, subtitles: Subs.forCut(c), sample: side === 's'}, partsIn(c), abs()), abs());
   // What the picture beside it can't show, or could be missed: said while the text shows.
-  if (shown.title || !c.text) $('twarn').textContent = !shown.title ? ''
-    : /\p{Emoji_Presentation}|\uFE0F/u.test(c.text || '') ? "Emoji don't show in the built video."
+  if (shown.cant) $('twarn').textContent = shown.cant;
+  else if (shown.title || !c.text) $('twarn').textContent = !shown.title ? ''
     : shown.standIn && c.text ? `${own.data.title_cards.font} doesn't have every character of this text: it's drawn in the standard font.`
     : shown.wide ? 'The text is wider than the picture: shorten it, or make it smaller under Title cards in the Style tab.' : '';
   return shown;

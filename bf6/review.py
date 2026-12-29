@@ -170,7 +170,7 @@ def _state(name: str, order: str | None) -> dict:
             "posted": {n: p["date"] for n in sorted({n for c in cands for n in c["used_in"]}) if (p := R.posted(n))},
             "skipped": len(set(short["skipped"])), "used": len(used), "xfade_types": XFADE_TYPES, **default_transition(own["data"]),
             "default_audio": default_audio, "low_confidence": low_confidence(cfg), "style": R.style_of(recipe),
-            "styles": R.styles(), "own_style": own, "style_choices": PR.CHOICES,
+            "styles": R.styles(), "own_style": own, "style_choices": PR.choices(),
             "watermark_defaults": PR.WATERMARK_DEFAULTS, "changes": changes(name)[0],
             "phone_stars": phone_stars()}
 

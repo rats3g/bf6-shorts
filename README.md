@@ -661,8 +661,9 @@ are, and so does the built video; the seconds are for the moments you accept fro
     card there, and also when the short has no title cards. It has the title card's position, size
     and time: set them under *Title cards* in the *Style* tab. The picture beside the recording
     shows it as you type, and the page says so when it's too wide. Each part of a split cut can
-    have its own; splitting a cut leaves its text on the first part. No emoji: the build can't
-    draw them.
+    have its own; splitting a cut leaves its text on the first part. No emoji, and no Chinese,
+    Japanese or Korean: the build can't draw them, also not in subtitles or a watermark. The page
+    says so when a text has one.
   - **Play from here** (`H`) plays from the playhead on as the short will be: past what is left out,
     and on into the next cuts, like *Play all*. Drag the playhead (by the grip on top, or from
     anywhere on the timeline) to just before what you changed, and press `H`; `H` again stops there.

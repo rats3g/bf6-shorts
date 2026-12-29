@@ -118,6 +118,21 @@ def test_lines_changed_while_the_tool_is_away_are_saved_when_its_back(page: Page
     assert page.evaluate("Subs.waiting.size") == 0
 
 
+def test_a_character_the_video_cant_show_is_said(page: Page, said):
+    """The preview has it, in another font: the built video had an empty box."""
+    accept_all(said)
+    open_subtitles(page, said)
+    make(page)
+    field = page.locator(".srow .stx").first
+    field.click()
+    page.wait_for_function("() => !vid.seeking && drawStage().subtitle")
+    expect(page.locator("#twarn")).to_have_text("")
+    field.fill("Got him \U0001F602")
+    expect(page.locator("#twarn")).to_have_text("The built video can't show \U0001F602: its font doesn't have it.")
+    field.fill("Got him")
+    expect(page.locator("#twarn")).to_have_text("")
+
+
 def test_dragging_a_block(page: Page, said):
     accept_all(said)
     open_subtitles(page, said)

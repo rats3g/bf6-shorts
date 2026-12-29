@@ -678,7 +678,7 @@ def look_view(ph, who, q) -> dict:
         if path:
             files[k] = {"name": re.split(r"[\\/]", path)[-1], "on": on, "works": PR.file_works(k, path)}
     return {"style": style, "base": _plain(base), "changes": _plain(PR.diff(base, now)), "watermark": _plain({"overlays": {"watermark": _start_watermark(base, off)}})["overlays"]["watermark"],
-            "files": files, "styles": R.styles(), "choices": PR.CHOICES, "tracks": PR.track_names(), **more}
+            "files": files, "styles": R.styles(), "choices": PR.choices(), "tracks": PR.track_names(), **more}
 
 
 def _from_phone(sent) -> dict:

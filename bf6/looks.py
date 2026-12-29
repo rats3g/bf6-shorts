@@ -110,6 +110,17 @@ def advances(path) -> dict[int, int]:
     return _advances(str(path), Path(path).stat().st_mtime_ns)
 
 
+def ranges(chars) -> str:
+    """Characters (code points) as what goes between the [ ] of a JavaScript regular expression: "\\u{20}-\\u{7e}"."""
+    out: list[list[int]] = []
+    for c in sorted(chars):
+        if out and c == out[-1][1] + 1:
+            out[-1][1] = c
+        else:
+            out.append([c, c])
+    return "".join(f"\\u{{{a:x}}}-\\u{{{b:x}}}" for a, b in out)
+
+
 def wrap(text: str, wide: dict[int, int], room: int) -> list[str]:
     """The rows of a subtitle: as few as fit in `room` (thousandths of the text's size), and about as long as each other.
     A word that doesn't fit is a row of its own. (web/style.js wrapRows is the same: whole numbers, so both pages and build

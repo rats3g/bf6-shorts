@@ -71,6 +71,19 @@ TRANSITIONS = ("cut", "fade", "fadeblack", "fadewhite", "fadegrays", "dissolve",
                "vuslice", "vdslice")
 CHOICES = {"positions": POSITIONS, "framings": FRAMINGS, "presets": PRESETS, "transitions": TRANSITIONS,   # for the form
            "fonts": [L.STANDARD, *L.FONTS], "font_chars": L.FONT_CHARS, "pictures": L.PICTURES}
+
+
+
+def choices() -> dict:
+    """CHOICES, and "drawn": the characters that a built video can show, those of the standard font (looks.ranges; "": not known).
+    A browser takes the others from another font."""
+    from .build import font_path
+    try:
+        return {**CHOICES, "drawn": L.ranges(L.advances(font_path().replace(r"\:", ":")))}
+    except SystemExit:          # no font at all: the build says so
+        return {**CHOICES, "drawn": ""}
+
+
 PLACEHOLDERS = {"label": "Triple", "kills": 3, "weapons": "M4A1"}
 
 # Comments written with each setting: (lines above it, comment after it).
@@ -241,7 +254,7 @@ def listing() -> dict:
                             key=lambda x: x["name"].lower())
     return {"recipes": both["recipes"], "styles": [{**s, "users": users(s["name"])} for s in both["styles"]],
             "defaults": {"recipe": defaults("recipe"), "style": defaults("style"), "watermark": WATERMARK_DEFAULTS},
-            "orders": {k: v[0] for k, v in R.ORDERS.items()}, "tracks": track_names(), **CHOICES}
+            "orders": {k: v[0] for k, v in R.ORDERS.items()}, "tracks": track_names(), **choices()}
 
 
 # ---------------------------------------------------------------- checking

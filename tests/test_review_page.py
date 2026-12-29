@@ -449,7 +449,11 @@ def test_a_cuts_own_text(page: Page, review):
     field.nth(1).fill("x" * 60)                                           # another cut's, straight after
     expect(page.locator("#twarn")).to_contain_text("wider than the picture")
     field.nth(1).fill("ok \U0001F480")
-    expect(page.locator("#twarn")).to_contain_text("Emoji")
+    expect(page.locator("#twarn")).to_have_text("The built video can't show \U0001F480: its font doesn't have it.")
+    field.nth(1).fill("ok \u2022 \u041c\u0438\u0440")                                 # those it has
+    expect(page.locator("#twarn")).to_have_text("")
+    field.nth(1).fill("\u4f60\u597d")
+    expect(page.locator("#twarn")).to_have_text("The built video can't show \u4f60 \u597d: its font doesn't have them.")
     field.nth(1).fill("")
     expect(page.locator("#twarn")).to_have_text("")
     wait_until(lambda: texts() == ["clutch", "", ""], what="both cuts' texts")
@@ -972,7 +976,10 @@ def test_font_color_and_picture_on_the_page(page: Page, review):
     note = page.locator("#s-wmfont ~ .nochar")
     expect(note).to_be_hidden()
     page.select_option("#s-wmfont", "Oswald")
-    expect(note).to_be_visible()
+    expect(note).to_contain_text("drawn in the standard font")
+    page.locator("#s-wmt").fill("\u4f60\u597d")
+    expect(note).to_have_text("The built video can't show \u4f60 \u597d: its font doesn't have them.")
+    page.locator("#s-wmt").fill("Привет")
     # A picture takes the text's place, and its settings.
     page.locator("#s-wmi").fill("nope.png")
     expect(page.locator("#sterr")).to_have_text("Watermark picture: no file nope.png")
