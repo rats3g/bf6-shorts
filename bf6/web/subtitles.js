@@ -33,10 +33,17 @@ const Subs = {
       await this.flush();
       n = this.edits;
       const r = await req('api/subtitles');
-      if (!r.ok) return;
-      got = await r.json();
+      got = await r.json().catch(() => ({}));
+      if (!r.ok) { this.data = null; this.broken(got.error || "The subtitles can't be read"); return; }
     } while (n !== this.edits);
     this.take(got);
+  },
+  broken(why) {            // a mistake in subtitles.json, say
+    if (!$('stop')) this.mount();
+    $('stop').innerHTML = `<div class="sbad" role="alert">${esc(why)}</div>`; $('stop').dataset.html = '';
+    $('slist').innerHTML = this.listed = '';
+    $('sadd').hidden = true;
+    this.drawLanes(); drawStage();
   },
   take(got) {
     const draft = this.data && Object.entries(this.data.clips).flatMap(([clip, c]) => c.lines.filter(x => x.draft).map(line => ({clip, line})));

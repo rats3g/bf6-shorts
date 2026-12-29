@@ -133,6 +133,26 @@ def test_a_character_the_video_cant_show_is_said(page: Page, said):
     expect(page.locator("#twarn")).to_have_text("")
 
 
+def test_a_damaged_file_is_said_in_the_tab(page: Page, said):
+    """The tab was empty, without a word."""
+    accept_all(said)
+    open_subtitles(page, said)
+    make(page)
+    expect(page.locator(".srow")).not_to_have_count(0)
+    f = said.short / "subtitles.json"
+    good = f.read_bytes()
+    f.write_text("{", encoding="utf-8")
+    page.reload()
+    page.click("#side-u")
+    expect(page.locator("#subs [role=alert]")).to_contain_text("subtitles.json can't be read")
+    expect(page.locator("#subs [role=alert]")).to_contain_text("Go back to a backup")
+    assert f.read_text(encoding="utf-8") == "{"                           # left alone
+    f.write_bytes(good)
+    page.evaluate("Subs.load()")                                          # mended
+    expect(page.locator(".srow")).not_to_have_count(0)
+    expect(page.locator("#subs [role=alert]")).to_have_count(0)
+
+
 def test_dragging_a_block(page: Page, said):
     accept_all(said)
     open_subtitles(page, said)

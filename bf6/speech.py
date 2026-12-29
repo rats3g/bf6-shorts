@@ -39,7 +39,7 @@ from . import weapons as W
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import used_weapons, with_streaks
-from .util import (APP, FROZEN, ICONS, VOICE_TRACKS_JSON as TRACKS_JSON, WORK, CommandFailed, atomic_write_json, find_tool, log, read_json, run)
+from .util import (APP, FROZEN, ICONS, VOICE_TRACKS_JSON as TRACKS_JSON, WORK, CommandFailed, atomic_write_json, find_tool, log, read_json, read_made, run)
 
 HOME = Path(os.environ["BF6_SPEECH"]).resolve() if os.environ.get("BF6_SPEECH") else WORK / "speech"      # (dev: one download for all sandboxes)
 NOW = WORK / "speech-now"               # the sound of a cut while it's listened to
@@ -274,7 +274,7 @@ def load(name: str) -> dict:
                 x["start"], x["end"], x["text"], x["voice"] = float(x["start"]), float(x["end"]), str(x["text"]), str(x["voice"])
         return {**got, "clips": clips}
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        raise SystemExit(f"{f} can't be read: {R.why_unreadable(e)}") from None
+        raise SystemExit(f"{f} can't be read: {R.why_unreadable(e)}. Go back to a backup on the Disk use page, or delete that file to start over") from None
 
 
 def _save(name: str, data: dict):
@@ -290,10 +290,8 @@ def _layout(path) -> str:
 
 
 def _remembered() -> dict:
-    try:
-        return read_json(TRACKS_JSON, {}) or {}
-    except ValueError:
-        return {}
+    got = read_made(TRACKS_JSON, {})
+    return {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
 
 
 def track_of(entry: dict, path, voice: str, called: str) -> int | None:
