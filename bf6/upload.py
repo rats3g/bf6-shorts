@@ -384,7 +384,10 @@ def thumbnail_source(name: str) -> dict | None:
     cuts, _ = _cuts(rows, with_streaks())
     if not cuts:
         return None
-    c = max(cuts, key=lambda c: (int(c["moment"]["kills"]), -cuts.index(c)))
+    # Of the kills that it still shows, and a multi-kill that goes on in the next recording as one, as the title counts them.
+    best = max(_as_one(cuts), key=lambda c: (len(c["shown"]), c["kills"]))
+    parts = [c for c in cuts if any(c["rows"][0] is r for r in best["rows"])]
+    c = next((c for c in reversed(parts) if c["shown"]), parts[-1])
     last = (c["shown"] or c["times"])[-1]
     row = next((r for r in c["rows"] if _shows(r, last)), c["rows"][-1])      # of a split cut: the part with it
     span = next((s for s in spans if s["row"] is row), None)

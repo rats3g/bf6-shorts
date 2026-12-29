@@ -260,12 +260,31 @@ def test_a_thumbnail_open_in_another_program_is_said(short, monkeypatch):
 
 
 def test_the_thumbnail_is_from_the_part_of_a_split_cut_with_the_last_kill(short):
-    R.save_cutlist("s", [{"moment_id": "c1_1500", "in": 13, "out": 18},     # the quad's kills: 10, 11, 12, 13
+    R.save_cutlist("s", [{"moment_id": "c1_1500", "in": 15.8, "out": 18},     # one kill of three; the quad's: 10, 11, 12, 13
                          {"moment_id": "c1_1000", "in": 8, "out": 10.5}, {"moment_id": "c1_1000", "in": 12.5, "out": 15}])
     assert U.thumbnail_time("s") == ("clip", pytest.approx(13 + U.AFTER_KILL))
     R.video("s").write_bytes(b"video")
-    B.write_timeline("s", R.load_short("s")["cutlist"], [0, 5, 7.5])
-    assert U.thumbnail_time("s") == ("video", pytest.approx(7.5 + 13 - 12.5 + U.AFTER_KILL))
+    B.write_timeline("s", R.load_short("s")["cutlist"], [0, 2.2, 4.7])
+    assert U.thumbnail_time("s") == ("video", pytest.approx(4.7 + 13 - 12.5 + U.AFTER_KILL))
+
+
+def test_the_thumbnail_is_of_the_most_kills_that_are_still_shown(short):
+    """A quad trimmed to its last kill was still the biggest one."""
+    R.save_cutlist("s", [{"moment_id": "c1_1000", "in": 12.5, "out": 15}, {"moment_id": "c1_1500", "in": 13, "out": 18}])
+    assert U.for_short("s")["title"].startswith("4 kills with the ")
+    assert U.thumbnail_time("s") == ("clip", pytest.approx(16 + U.AFTER_KILL))         # the triple's last
+
+
+def test_the_thumbnail_is_of_a_multi_kill_in_two_recordings(short):
+    """The title said "penta, quad" and the frame was the quad's: each part of the penta was counted by itself."""
+    part = lambda n, at, **m: {**m, "multi_id": "c1_1500", "multi_part": f"{n}/2", "multi": "5", "multi_at": f"{at:.2f}"}  # noqa: E731
+    write_csv(ROOT / "moments.csv", [moment("c1_1000", 4, "M4A1"),
+                                     part(1, 0, **{**moment("c1_1500", 3, "SCW-10"), "kill_times": "15.00;15.50;16.00"}),
+                                     part(2, 3, **{**moment("c1_1800", 2, "SCW-10"), "kill_times": "18.00;18.50"})], MOMENT_FIELDS)
+    R.save_cutlist("s", [{"moment_id": "c1_1000", "in": 8, "out": 14}, {"moment_id": "c1_1500", "in": 14, "out": 17},
+                         {"moment_id": "c1_1800", "in": 17, "out": 20}])
+    assert "penta, quad" in U.for_short("s")["title"]
+    assert U.thumbnail_time("s") == ("clip", pytest.approx(18.5 + U.AFTER_KILL))
 
 
 def test_thumbnail_text_starts_as_the_name_and_is_kept(short):
