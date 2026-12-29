@@ -363,6 +363,18 @@ def test_recipes_and_styles_from_the_page(server):
     assert not (ROOT / "recipes" / "p90-pentas.yaml").exists()
 
 
+def test_a_video_built_again_within_a_second_has_another_address(server):
+    """The page tells by it that there is a new one, and the browser would play the old one from its memory."""
+    from bf6 import phone
+    R.new_short("quick", "all", hint=False)
+    v, seen = R.video("quick"), set()
+    v.write_bytes(b"mp4")
+    for ms in (0, 200, 900):
+        os.utime(v, ns=(1_800_000_000_000_000_000 + ms * 1_000_000,) * 2)
+        seen |= {H.video_url("quick"), phone._built("quick")["video"], phone._built("quick")["save"]}
+    assert len(seen) == 9
+
+
 def test_library_lists_shorts_with_their_built_video(server):
     R.new_short("older", "all", hint=False)
     R.new_short("newer", "multi-kills", hint=False)

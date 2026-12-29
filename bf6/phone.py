@@ -240,7 +240,7 @@ def _built(name: str) -> dict | None:
     b = R.built(name)
     if not b:
         return None
-    return {"video": f"/video/{quote(name)}.mp4?v={int(b['mtime'])}", "save": f"/save/{quote(name)}.mp4?v={int(b['mtime'])}",
+    return {"video": f"/video/{quote(name)}.mp4?v={int(b['mtime'] * 1000)}", "save": f"/save/{quote(name)}.mp4?v={int(b['mtime'] * 1000)}",
             "stale": b["stale"], "built": b["built"], "size": b["size"]}
 
 

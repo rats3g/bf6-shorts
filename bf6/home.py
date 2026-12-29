@@ -721,7 +721,7 @@ def short_known(name: str) -> bool:
 
 def video_url(name: str) -> str | None:
     b = R.built(name)
-    return f"/media/shorts/{quote(name)}/{quote(R.video(name).name)}?v={int(b['mtime'])}" if b else None
+    return f"/media/shorts/{quote(name)}/{quote(R.video(name).name)}?v={int(b['mtime'] * 1000)}" if b else None
 
 
 def draft_status(name: str) -> dict:
