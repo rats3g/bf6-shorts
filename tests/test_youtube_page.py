@@ -137,6 +137,17 @@ def test_the_frame_picked_just_before_goes_along(page: Page, signed_in):
     assert same < 0.5 and other > 10 * max(same, 0.1), (same, other)
 
 
+def test_the_thumbnail_goes_along_when_its_frame_comes_late(page: Page, signed_in):
+    def slowly(route):
+        got = route.fetch()
+        page.wait_for_timeout(700)
+        route.fulfill(response=got)
+    page.route("**/api/thumbnail.jpg*", slowly)
+    page.reload()
+    dlg = ask(page)
+    expect(dlg).to_contain_text("and the thumbnail go along")
+
+
 def test_the_panel_goes_with_the_built_video(page: Page, signed_in):
     """While the quick draft plays there, the page doesn't offer to upload: what goes up is the built video."""
     video = signed_in.root / "work" / "drafts" / "demo.mp4"

@@ -1142,6 +1142,22 @@ def test_upload_help_on_the_video_tab(page: Page, review):
     expect(studio).to_have_attribute("target", "_blank")
 
 
+def test_save_thumbnail_waits_for_the_frame(page: Page, review):
+    """Reading it from a recording takes a moment: pressed meanwhile, the button did nothing."""
+    with_video(review)
+
+    def slowly(route):
+        got = route.fetch()
+        page.wait_for_timeout(700)
+        route.fulfill(response=got)
+    page.route("**/api/thumbnail.jpg*", slowly)
+    page.goto(review.url + "#video")
+    expect(page.locator("#upsave")).to_be_visible()
+    f = save_thumbnail(page, review)
+    assert f.read_bytes().startswith(b"\xff\xd8")
+    expect(page.locator("#upsaid")).to_contain_text("Saved in the short's folder")
+
+
 def test_upload_text_is_kept(page: Page, review):
     with_video(review)
     page.goto(review.url + "#video")

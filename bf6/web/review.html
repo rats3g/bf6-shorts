@@ -2032,7 +2032,9 @@ function renderVideo() {
 // A changed one is kept with the short (api/upload-text), also after a new build, until Reset to default.
 let UP = null, thumbImg = null, upTyped = 0;       // upTyped: goes up with every change made here
 const UP_FROM = {video: 'built video', clip: 'recording', preview: 'preview'};
-async function loadUpload() {
+let upHere = Promise.resolve();       // reading them, up to the thumbnail's frame: what takes these along waits for it
+function loadUpload() { const p = readUpload(); upHere = p.catch(() => {}); return p; }
+async function readUpload() {
   let got, typed;
   do {      // once more when something was typed meanwhile: a build can end at any moment
     typed = upTyped;
@@ -2235,10 +2237,12 @@ async function drawThumb() {
 // Into the short's folder, next to its video (upload.save_thumbnail_file).
 async function saveThumb() {
   const said = $('upsaid');
+  said.textContent = 'Saving…';
+  await upHere; await sendThumb();              // the frame that is still being read, or was picked just now
   said.textContent = '';
-  await sendThumb();              // a frame picked just now
   if (framePick !== undefined) return;
-  const face = thumbImg && await thumbFace();
+  if (!thumbImg) { said.textContent = 'Not saved: there is no frame to draw on.'; return; }
+  const face = await thumbFace();
   if (!face) return;
   const typed = upTyped;
   try {
@@ -2258,7 +2262,7 @@ Ideas.mount({box: $('tt'), dice: $('tt-dice'), back: $('tt-back'), field: $('up-
   put: (t, suggested) => { if (UP && !('title' in upEdits)) { UP.title = $('up-title').value = t; UP.suggested.title = suggested; countUpload(); } }});
 // Uploading from here (youtube.js): what it takes along is what the fields say.
 Tube.mount({root: $('yt'), req, short: () => S.short, apply: applyBuild, poll: () => pollBuild(), pictured: () => !!thumbImg, away: showsDraft,
-  saved: async () => { await sendThumb(); await sendUpload(); await upBusy; },
+  saved: async () => { await upHere; await sendThumb(); await sendUpload(); await upBusy; },
   text: () => ({title: $('up-title').value, description: $('up-desc').value, tags: $('up-tags').value}),
   picture: async () => { const face = thumbImg && await thumbFace(); return face ? Thumb.file(thumbImg, thumbLook(), face) : null; }});
 // Tags as YouTube counts them: commas between, quotes around a tag with a space.
