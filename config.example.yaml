@@ -19,6 +19,11 @@ player_name: ""
 # names as the recorder labels them, or numbers (1 = first). Default: the first track.
 # audio_tracks: [Battlefield, Mic]
 
+# Remove voices (friends in Discord that were recorded with the game; soldiers' shouts go too) from
+# every cut that says nothing else on the review page. The home page has a tick for it, which also
+# downloads what it needs.
+# remove_voices: false
+
 # Optional tuning (defaults shown).
 moment_gap: 8              # kills at most this many seconds apart form one moment (BF6 multi-kill window)
 # pad_before: 3          # moment start = first kill - pad_before

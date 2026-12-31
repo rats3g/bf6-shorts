@@ -50,11 +50,12 @@ GROUPS = {
                  "made again by the next analysis"),
     "cuts": ("Rendered cuts", "every cut of a short, rendered for building",
              "rendered again by the next build that needs it"),
-    "mixes": ("Audio mixes", "a cut's picked audio tracks, for the review page", "made again when played"),
+    "mixes": ("Audio mixes", "a cut's picked audio tracks, or its sound without voices", "made again when played or built"),
     "upload": ("Upload thumbnails", "thumbnail frames for upload help", "made again when shown"),
     "drafts": ("Quick drafts", "drafts of shorts and their cuts (review page)", "made again by Quick draft"),
     "speech": ("Subtitles", "the speech model and its program, downloaded when you enabled subtitles", "downloaded again when you enable them again"),
     "titles": ("Title ideas", "the language model and its program, downloaded when you switched title ideas on", "downloaded again when you switch them on again"),
+    "voices": ("Voice remover", "the model that removes voices and its program, downloaded when you first ticked that", "downloaded again when you need it again"),
     "build": ("Unfinished builds", "what a build left when it stopped", "not needed"),
     "kills": ("Kill images", "kill feed crops and snapshots (kill page)", "made again by re-detecting the clip"),
     "backups": ("Backups", "copies of your weapon names, icons, shorts and settings (work/backup-*)", "the last 10 are kept"),
@@ -149,7 +150,9 @@ def classify(p: Path, facts: Facts) -> tuple[str, str]:
         return "speech", "kept"
     if top == "titles":
         return "titles", "kept"
-    if top in ("speech-now", "titles-now"):              # sound that was being listened to; a question to the model
+    if top == "voices":
+        return "voices", "kept"
+    if top in ("speech-now", "titles-now", "voices-now"):              # sound that was being worked on; a question to the model
         return "build", "unused"
     if top in ("build", "drafts"):
         return top, "unused"
@@ -245,12 +248,12 @@ def clean() -> dict:
             n += 1
         except OSError:
             failed += 1
-    for sub in ("build", "drafts", "speech-now", "titles-now", "cuts/text", *KILL_DIRS):       # folders left empty
+    for sub in ("build", "drafts", "speech-now", "titles-now", "voices-now", "cuts/text", *KILL_DIRS):       # folders left empty
         top = WORK / sub
         if not top.is_dir():
             continue
         for d in sorted((d for d in top.rglob("*") if d.is_dir()), key=lambda d: -len(d.parts)) + \
-                ([top] if sub in ("build", "drafts", "speech-now", "titles-now") else []):
+                ([top] if sub in ("build", "drafts", "speech-now", "titles-now", "voices-now") else []):
             try:
                 d.rmdir()
             except OSError:

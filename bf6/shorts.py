@@ -30,6 +30,9 @@ CUT_FIELDS = ["order", "moment_id", "in", "out", "transition", "audio", "text"]
 # needs to know no more. This column tells the two apart: it's filled in on each row that goes on from the one above
 # it, and only there in a cut list with such a row (one more column would make every built short count as changed).
 QUIET, LEFT_OUT = "quiet", "left out"
+# A cut's own choice about the voices in its sound (bf6/voices.py): "remove", "keep", or "" as the settings say. Like the one
+# above only there when a row has it.
+VOICES, REMOVE, KEEP = "voices", "remove", "keep"
 CUT_TEXT_MAX = 100                   # review.html's field has the same limit
 DEFAULT_STYLE = "vertical-1080p"     # a recipe without a style uses it
 # Styles shipped up to v0.6 -> the shipped style that took their place.
@@ -717,7 +720,7 @@ def new_cut(recipe: dict, m: dict, in_out: tuple[float, float], prev: dict | Non
 def _goes_on(before: dict, r: dict) -> bool:
     """Is a row the next part of a cut without its quiet parts? Not when it was given something of its own in the file."""
     return bool((r.get(QUIET) or "").strip()) and r["moment_id"] == before["moment_id"] and float(r["in"]) >= float(before["out"]) \
-        and r.get("transition") == "cut" and not r.get("text") and (r.get("audio") or "") == (before.get("audio") or "")
+        and r.get("transition") == "cut" and not r.get("text") and all((r.get(k) or "") == (before.get(k) or "") for k in ("audio", VOICES))
 
 
 def cards(rows: list[dict]) -> list[dict]:
@@ -742,7 +745,7 @@ def rows_of(cards: list[dict]) -> list[dict]:
         (a, b), *rest = c.get("parts") or [(c["in"], c["out"])]
         out.append({**{k: v for k, v in c.items() if k != "parts"}, "in": a, "out": b})
         out += [{"moment_id": c["moment_id"], "in": a, "out": b, "transition": "cut", "audio": c.get("audio") or "", "text": "",
-                 QUIET: LEFT_OUT} for a, b in rest]
+                 VOICES: c.get(VOICES) or "", QUIET: LEFT_OUT} for a, b in rest]
     return out
 
 
@@ -821,18 +824,22 @@ def load_short(name: str) -> dict:
             "skipped": read_ids(d / "skipped.txt"), "used": read_ids(d / "used.txt")}
 
 
+def voices_choice(row: dict) -> str:
+    """A cut's own REMOVE or KEEP, "" when it has none (or something else was typed in the file)."""
+    value = str(row.get(VOICES) or "").strip().lower()
+    return value if value in (REMOVE, KEEP) else ""
+
+
 def save_cutlist(name: str, items: list[dict]):
     """items: rows, or cards."""
     rows = [{"order": i + 1, "moment_id": it["moment_id"], "in": f"{float(it['in']):.2f}",
              "out": f"{float(it['out']):.2f}", "transition": it.get("transition") or "",
              "audio": it.get("audio") or "",
-             "text": " ".join(str(it.get("text") or "").split())[:CUT_TEXT_MAX], QUIET: it.get(QUIET) or ""}
+             "text": " ".join(str(it.get("text") or "").split())[:CUT_TEXT_MAX],
+             VOICES: voices_choice(it), QUIET: it.get(QUIET) or ""}
             for i, it in enumerate(rows_of(items))]
-    quiet = any(r[QUIET] for r in rows)
-    if not quiet:
-        for r in rows:
-            del r[QUIET]
-    write_csv(short_dir(name) / "cutlist.csv", rows, [*CUT_FIELDS, QUIET] if quiet else CUT_FIELDS)
+    more = [k for k in (VOICES, QUIET) if any(r[k] for r in rows)]
+    write_csv(short_dir(name) / "cutlist.csv", [{k: r[k] for k in (*CUT_FIELDS, *more)} for r in rows], [*CUT_FIELDS, *more])
 
 
 def save_skipped(name: str, ids: list[str]):

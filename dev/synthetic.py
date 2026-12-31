@@ -101,6 +101,52 @@ class Session(Model):
     return home
 
 
+def fake_voices(home: Path) -> Path:
+    """A stand-in for the model that hears voices and its program (bf6/voices.py): for BF6_VOICES, so that nothing is downloaded.
+    To it, everything from 500 to 600 Hz is a voice: the tone of make_clip's third track (550 Hz, Discord). Files beside it: "fails"
+    makes it fail, "slow" has the seconds it takes, and runs.txt gets a line each time."""
+    from bf6 import voices as V
+    pkg = home / f"engine-{V.VERSION}" / "onnxruntime"
+    pkg.mkdir(parents=True)
+    (home / V.MODEL).write_text("no model", encoding="utf-8")
+    (pkg / "__init__.py").write_text('''import time, types
+from pathlib import Path
+import numpy as np
+here = Path(__file__).parent
+
+
+class SessionOptions:
+    pass
+
+
+def disable_telemetry_events():
+    pass
+
+
+def get_available_providers():
+    return ["DmlExecutionProvider", "CPUExecutionProvider"]
+
+
+class InferenceSession:
+    def __init__(self, path, options, providers):
+        with open(here / "runs.txt", "a") as f:
+            f.write(("card" if len(providers) > 1 else "processor") + "\\n")
+        if (here / "fails").exists() and (len(providers) > 1 or (here / "fails").read_text() == "always"):
+            raise RuntimeError("no memory for that")
+        time.sleep(float((here / "slow").read_text()) if (here / "slow").exists() else 0)
+
+    def get_inputs(self):
+        return [types.SimpleNamespace(name="spec")]
+
+    def run(self, names, given):
+        s = given["spec"].copy()                    # (channels, frames, bins, 2)
+        hz = np.arange(s.shape[2]) * 48000 / 2048
+        s[:, :, (hz < 500) | (hz > 600)] = 0
+        return [s.transpose(0, 2, 1, 3)]
+''', encoding="utf-8")
+    return home
+
+
 def fake_titles(home: Path) -> Path:
     """A stand-in for the language model and its program (bf6/titles.py): for BF6_TITLES, so that nothing is downloaded. It
     answers the last title first ("Idea B of Batch Kxq"), and one that isn't true. The question is kept in asked.txt beside it."""

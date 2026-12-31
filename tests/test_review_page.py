@@ -349,7 +349,7 @@ def test_split_a_cut_and_leave_the_middle_out(page: Page, review):
     expect(page.locator("#ewarn")).to_have_text("")
     items.nth(1).click(position=BLANK)
     assert playhead(page) == 14.2
-    page.locator("#aud input[type=checkbox]").nth(3).check()              # and has its own audio pick
+    page.locator("#aud .trk input").nth(3).check()              # and has its own audio pick
     wait_until(lambda: [r[3] for r in rows()] == ["", "Battlefield+Mic"], what="one part's audio pick")
 
     page.reload()                                                         # as saved
@@ -609,11 +609,11 @@ def test_play_all_plays_the_cuts_in_order_then_stops(page: Page, review):
 def test_audio_tracks_pick_save_and_reset(page: Page, review):
     accept_all(review)
     open_cut(page, review, 0)                         # the triple, from the 4-track clip
-    boxes = page.locator("#aud input[type=checkbox]")
+    boxes = page.locator("#aud .trk input")
     expect(boxes).to_have_count(4)
-    expect(page.locator("#aud label")).to_have_text(["1 Full Mix", "2 Battlefield", "3 Discord", "4 Mic"])
+    expect(page.locator("#aud .trk label")).to_have_text(["1 Full Mix", "2 Battlefield", "3 Discord", "4 Mic"])
     assert [boxes.nth(i).is_checked() for i in range(4)] == [False, True, False, False]
-    expect(page.locator("#aud .note")).to_have_text("default (config: Battlefield)")
+    expect(page.locator("#aud > .note")).to_have_text("default (config: Battlefield)")
     page.wait_for_function("() => document.getElementById('ea').src.includes('/media/work/mix/')")
 
     boxes.nth(3).check()
@@ -656,7 +656,7 @@ def test_another_audio_track_of_a_recording_that_went_away_says_why_its_silent(p
     clip = next(c for c in known.values() if c["name"] == CLIPS[0][0])
     there, clip["path"] = clip["path"], str(review.root / "moved" / "away.mp4")
     (review.root / "clips.json").write_text(json.dumps(known), encoding="utf-8")
-    box = page.locator("#aud input[type=checkbox]").nth(3)
+    box = page.locator("#aud .trk input").nth(3)
     box.check()
     expect(page.locator("#aud")).to_contain_text("No sound: the recording is missing, so its audio tracks can't be played.")
     assert page.locator("#ea").get_attribute("src") is None
@@ -679,11 +679,11 @@ def test_audio_tracks_whose_labels_dont_tell_them_apart(page: Page, review):
     config.write_text(config.read_text().replace("audio_tracks: [Battlefield]", 'audio_tracks: ["Game + Mic"]'))
     accept_all(review)
     open_cut(page, review, 0)
-    boxes = page.locator("#aud input[type=checkbox]")
+    boxes = page.locator("#aud .trk input")
     ticked = lambda: [i + 1 for i in range(4) if boxes.nth(i).is_checked()]      # noqa: E731
     expect(boxes).to_have_count(4)
     assert ticked() == [2]
-    expect(page.locator("#aud .note")).to_have_text("default (config: Game + Mic)")
+    expect(page.locator("#aud > .note")).to_have_text("default (config: Game + Mic)")
     for n, on, want in ((3, True, [2, 3]), (2, False, [3]), (4, True, [3, 4]), (3, False, [4])):
         boxes.nth(n - 1).set_checked(on)
         wait_until(lambda: A.resolve(path, cutlist(review)[0]["audio"]) == (want, []), what=f"tracks {want}")
@@ -812,7 +812,8 @@ def test_multi_track_preview_plays_with_its_mix(page: Page, review):
 def test_single_track_clip_has_no_audio_choices(page: Page, review):
     accept_all(review)
     open_cut(page, review, 2)                         # the quad, from the one-track clip
-    expect(page.locator("#aud")).to_be_hidden()
+    expect(page.locator("#aud input")).to_have_count(1)           # only Remove voices (tests/test_voices_page.py)
+    expect(page.locator("#aud .trk")).to_have_count(0)
     expect(page.locator(".item").nth(2)).not_to_contain_text("Audio:")
 
 

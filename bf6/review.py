@@ -20,6 +20,7 @@ from . import stats
 from .inventory import load_clips
 from . import previews as P
 from . import upload as UP
+from . import voices as V
 from .moments import load as load_moments
 from .moments import by_multi, label_for, part, streak_cut_id, with_streaks
 from .util import WORK, find_tool, load_config, log, low_confidence, making, run
@@ -149,7 +150,7 @@ def _state(name: str, order: str | None) -> dict:
         item = {"moment_id": r["moment_id"], "in": float(r["in"]), "out": float(r["out"]),
                 "parts": [[float(a), float(b)] for a, b in r["parts"]] if "parts" in r else None,
                 "transition": r.get("transition") or "", "audio": A.text(r.get("audio")), "text": r.get("text") or "",
-                "missing": m is None}
+                "voices": R.voices_choice(r), "missing": m is None}
         if m:
             item.update(view(m))
             path = clips.get(m["clip"], {}).get("path", "")
@@ -168,7 +169,7 @@ def _state(name: str, order: str | None) -> dict:
             # Of the shorts named in used_in, those that are posted: name -> date ("" when unknown).
             "posted": {n: p["date"] for n in sorted({n for c in cands for n in c["used_in"]}) if (p := R.posted(n))},
             "skipped": len(set(short["skipped"])), "used": len(used), "xfade_types": XFADE_TYPES, **default_transition(own["data"]),
-            "default_audio": default_audio, "low_confidence": low_confidence(cfg), "style": R.style_of(recipe),
+            "default_audio": default_audio, "remove_voices": V.by_default(cfg), "low_confidence": low_confidence(cfg), "style": R.style_of(recipe),
             "styles": R.styles(), "own_style": own, "style_choices": PR.CHOICES,
             "watermark_defaults": PR.WATERMARK_DEFAULTS, "changes": changes(name)[0],
             "phone_stars": phone_stars()}
@@ -187,9 +188,9 @@ def default_transition(style: dict) -> dict:
             "transition_duration": dur}      # of an xfade picked without one
 
 
-def mix_audio(moment_id: str, picked: list[int]) -> Path:
+def mix_audio(moment_id: str, picked: list[int], no_voices: bool = False) -> Path:
     """work/mix/<...>.m4a: the picked tracks of a moment's clip, mixed, over its preview range
-    (so it plays in step with the preview video). Made once, then reused."""
+    (so it plays in step with the preview video), no_voices: without voices (voices.py). Made once, then reused."""
     m = with_streaks().get(moment_id)
     if not m:
         raise KeyError(moment_id)
@@ -199,14 +200,15 @@ def mix_audio(moment_id: str, picked: list[int]) -> Path:
         raise SystemExit("the recording is missing, so its audio tracks can't be played")
     picked = [n for n in picked if n in avail] or [1]
     a, b = float(m["preview_start"]), float(m["preview_end"])
-    key = json.dumps([m["clip"], round(a, 2), round(b, 2), picked])
+    key = json.dumps([m["clip"], round(a, 2), round(b, 2), picked, *([V.MADE_BY] if no_voices else [])])
     out = MIXES / f"{moment_id}_{hashlib.sha1(key.encode()).hexdigest()[:10]}.m4a"
     with _mix_lock:
         if not out.exists():
             MIXES.mkdir(parents=True, exist_ok=True)
             with making(out, by_content=True) as tmp:
-                run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{a:.3f}", "-to", f"{b:.3f}",
-                     "-i", path, "-filter_complex", A.mix_filter(picked), "-map", "[a]", "-vn",
+                sound = (["-i", V.cleaned(moment_id, m["clip"], path, picked, a, b)] if no_voices else
+                         ["-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", path, "-filter_complex", A.mix_filter(picked), "-map", "[a]"])
+                run([find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", *sound, "-vn",
                      "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", tmp])
     return out
 

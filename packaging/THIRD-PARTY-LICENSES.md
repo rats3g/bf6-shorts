@@ -41,6 +41,14 @@ The corresponding FFmpeg source code is available from the links above.
 | LLVM OpenMP runtime, in the same download | Apache 2.0 with LLVM exceptions; license text in its folder | https://openmp.llvm.org |
 | Gemma 4 12B, a language model by Google, in its own 4-bit version | Apache 2.0 | https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf |
 
+## Downloaded only when you first remove voices, to `work/voices/`
+
+| Component | License | Source |
+|---|---|---|
+| ONNX Runtime 1.24.4 (`onnxruntime-directml`; on Linux `onnxruntime`) | MIT; license text in its folder | https://github.com/microsoft/onnxruntime |
+| DirectML, in the same download on Windows | Microsoft Software License Terms | https://www.nuget.org/packages/Microsoft.AI.DirectML |
+| Bandit v2 by Karn N. Watcharasupat, Chih-Wei Wu and Iroro Orife, only its part for speech, converted to ONNX | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/) | https://zenodo.org/records/12701995, as https://huggingface.co/gagni/bandit-v2-speech-onnx |
+
 ## YouTube's logo
 
 `_internal/bf6/web/youtube-logo.png` is YouTube's own logo, made smaller, used under YouTube's

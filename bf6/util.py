@@ -62,6 +62,7 @@ DEFAULTS = {
     "game_process": "bf6.exe",
     "notify": True,
     "build_on_card": False,
+    "remove_voices": False,
 }
 
 

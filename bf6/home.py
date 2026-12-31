@@ -61,6 +61,7 @@ from . import review as RV
 from . import settings as SE
 from . import shorts as R
 from . import speech as SP
+from . import voices as V
 from . import titles as TI
 from . import stats as ST
 from . import update as U
@@ -77,7 +78,7 @@ from .util import (CLIPS_JSON, CMD, CONFIG, CONFIG_EXAMPLE, FROZEN, ICONS, KILLS
 WEB = RV.WEB
 PORT = 8765
 APP_ID = "bf6-shorts"
-LANES = ("analyse", "build", "update", "upload", "speech", "titles")
+LANES = ("analyse", "build", "update", "upload", "speech", "titles", "voices")
 STATE_JSON = WORK / "home.json"      # when analysis last finished, and what it last found in new clips
 STAGE_RE = re.compile(r"Stage (\d): ([^(]+?)\s*(?:\(|$)")
 MODES = {"new": "Analyzing new clips", "redetect": "Re-detecting every kill", "weapons": "Re-identifying weapons"}
@@ -516,8 +517,14 @@ def save_settings(data: dict) -> dict:
     """Saves the name and the clip folders, and analyzes. Not while analysis runs: it began with others."""
     if JOBS.running("analyse"):
         raise Refused("Wait until the analysis has finished")
-    got = SE.save(data.get("name"), data.get("folders"), data.get("audio"))
+    got = SE.save(data.get("name"), data.get("folders"), data.get("audio"), data.get("voices"))
     stop_finding()
+    if data.get("voices") and V.PARTS and not V.installed() and not JOBS.running("voices"):
+        try:
+            get_voice_remover()
+            got["downloading"] = True
+        except Refused:          # updating: a build says that it's missing
+            pass
     try:
         start_analysis("new").anyway = True      # asked for, also while a game runs
     except Refused as e:     # saved all the same
@@ -793,6 +800,25 @@ def subtitles_action(name: str, do: str, data: dict) -> dict:
     else:
         raise LookupError("not found")
     return {"ok": True} if do == "line" else subtitles_status(name)
+
+
+def get_voice_remover() -> Job:
+    return JOBS.start("voices", "Downloading the voice remover", lambda job: V.install(job.on_progress))
+
+
+def voices_status() -> dict:
+    """Beside the review page's Remove voices: voices.view, and "job": its download."""
+    return {**V.view(), "job": JOBS.view("voices")}
+
+
+def voices_action(do: str) -> dict:
+    if do == "enable":
+        get_voice_remover()
+    elif do == "cancel":
+        JOBS.stop_lane("voices")
+    else:
+        raise LookupError("not found")
+    return voices_status()
 
 
 def _not_rendering(name: str):
@@ -1084,6 +1110,13 @@ def remove_titles() -> dict:
         return {"ok": True, "freed": TI.remove()}
 
 
+def remove_voice_remover() -> dict:
+    """The same for what removes voices (voices.remove)."""
+    with JOBS.lock:
+        JOBS.quiet()
+        return {"ok": True, "freed": V.remove()}
+
+
 def recycle_recordings(clips) -> dict:
     """Moves recordings to the Recycle Bin, by their clip ids (recordings.move). Not while analysis or a build runs,
     and with the shorts, automations and data files held: nothing can start to need one meanwhile."""
@@ -1333,7 +1366,7 @@ class Handler(Replies):
             return self._file(WEB / "favicon.svg", "image/svg+xml")
         if method == "GET" and re.fullmatch(r"/fonts/[a-z-]+\.woff2", path):
             return self._file(WEB / "fonts" / path[len("/fonts/"):], "font/woff2")
-        if method == "GET" and path in ("/common.js", "/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js", "/quiet.js", "/youtube.js", "/subtitles.js", "/titles.js"):   # forms, the thumbnail, every page's keys
+        if method == "GET" and path in ("/common.js", "/style.js", "/recipe.js", "/thumb.js", "/keys.js", "/settings.js", "/quiet.js", "/youtube.js", "/subtitles.js", "/titles.js", "/voices.js"):   # forms, the thumbnail, every page's keys
             return self._file(WEB / path[1:], "text/javascript; charset=utf-8")
         if method == "GET" and path == "/youtube-logo.png":
             return self._file(WEB / "youtube-logo.png", "image/png")
@@ -1504,10 +1537,12 @@ class Handler(Replies):
                 return self._json(subtitles_status(name))
             if rest == "/api/titles":
                 return self._json(titles_status(name))
+            if rest == "/api/voices":
+                return self._json(voices_status())
             if rest == "/api/mix":
                 picked = [int(n) for n in (q.get("tracks") or "1").split(",") if n.strip().isdigit()]
                 try:
-                    f = RV.mix_audio(q.get("id", ""), picked)
+                    f = RV.mix_audio(q.get("id", ""), picked, q.get("voices") == "remove")
                 except KeyError:
                     return self._json({"error": "unknown moment"}, 404)
                 return self._json({"url": "/media/" + f.relative_to(ROOT).as_posix()})
@@ -1526,6 +1561,8 @@ class Handler(Replies):
                 return self._json(build_status(name, page))
             if rest.startswith("/api/subtitles-"):
                 return self._json(subtitles_action(name, rest[len("/api/subtitles-"):], data))
+            if rest.startswith("/api/voices-"):
+                return self._json(voices_action(rest[len("/api/voices-"):]))
             if rest.startswith("/api/titles-"):
                 return self._json(titles_action(name, rest[len("/api/titles-"):], data))
             if rest.startswith("/api/youtube-"):
@@ -1643,6 +1680,8 @@ class Handler(Replies):
             return self._json(remove_speech())
         elif rest == "/api/remove-titles":
             return self._json(remove_titles())
+        elif rest == "/api/remove-voices":
+            return self._json(remove_voice_remover())
         elif rest == "/api/clean":
             return self._json(clean_disk())
         elif rest == "/api/restore":

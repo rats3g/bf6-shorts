@@ -29,6 +29,7 @@ from . import encode as E
 from . import looks as L
 from . import shorts as R
 from . import speech as SP
+from . import voices as V
 from .inventory import load_clips
 from .moments import load as load_moments
 from .moments import goes_on, whole, with_streaks
@@ -456,6 +457,8 @@ def cut_file(seg: dict, style: dict, overlays: bool = True, before_v012: bool = 
     picked = seg.get("audio") or [1]
     if picked != [1]:
         key["audio"] = picked           # (first track only: same key as before tracks were selectable)
+    if seg.get("no_voices"):
+        key["voices"] = V.MADE_BY       # taken out, by this model
     counter = overlays and ((style.get("overlays") or {}).get("kill_counter") or {}).get("enabled")
     trimmed = any(t < seg["in"] for t in seg.get("kill_times") or [])
     if counter and trimmed and not before_v012:
@@ -515,7 +518,12 @@ def render_segment(seg: dict, style: dict, overlays: bool = True) -> Path:
     af = f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={float(audio.get('game_volume', 1.0))}"
     cmd = [find_tool("ffmpeg"), "-v", "error", "-y", "-nostdin", "-ss", f"{seg['in']:.3f}", "-t", f"{dur:.3f}",
            "-i", seg["src"]]
-    if has_audio(seg["src"]):
+    if has_audio(seg["src"]) and seg.get("no_voices"):
+        # The chosen tracks, mixed and without voices: a file for all of the moment (see voices.py).
+        a, b = seg["around"]
+        cmd += ["-ss", f"{seg['in'] - a:.3f}", "-t", f"{dur:.3f}", "-i", V.cleaned(seg["id"], seg["src_id"], seg["src"], seg.get("audio") or [1], a, b)]
+        amap = ["-filter_complex", f"[1:a:0]{af}[aout]", "-map", "[aout]"]
+    elif has_audio(seg["src"]):
         # The chosen tracks, mixed (see audio.py), then the usual level and format.
         amap = ["-filter_complex", f"{A.mix_filter(seg.get('audio') or [1])};[a]{af}[aout]", "-map", "[aout]"]
     else:
@@ -627,7 +635,7 @@ def write_timeline(name: str, cuts: list[dict], starts: list[float], made_from: 
     atomic_write_json(R.short_dir(name) / "timeline.json", {
         "video": {"size": st.st_size, "mtime": st.st_mtime}, "made_from": made_from,
         "cuts": [{"moment_id": c["moment_id"], "in": float(c["in"]), "out": float(c["out"]), "start": t,
-                  "audio": c.get("audio") or [], **{k: c[k] for k in AS_RENDERED if k in c}}
+                  "audio": c.get("audio") or [], **({"no_voices": True} if c.get("no_voices") else {}), **{k: c[k] for k in AS_RENDERED if k in c}}
                  for c, t in zip(cuts, starts)]})
 
 
@@ -744,7 +752,8 @@ def plan_short(name: str, quiet: bool = False) -> dict:
     clips = load_clips()
     counter = (style.get("overlays") or {}).get("kill_counter") or {}
     short_mode = counter.get("mode", "cut") in ("short", "reel")
-    default_audio = load_config().get("audio_tracks")
+    cfg = load_config()
+    default_audio, no_voices = cfg.get("audio_tracks"), V.by_default(cfg)
     card = E.wanted()
     before = None
     said = SP.load(name)["clips"] if L.subtitles(style)["enabled"] else {}
@@ -781,8 +790,10 @@ def plan_short(name: str, quiet: bool = False) -> dict:
             before = last_build(name) if before is None else before
             was = before.get((r["moment_id"], round(a, 2), round(b, 2)), {})
             picked, notes = was.get("audio") or [], []
+            silent = V.off(r, was.get("no_voices") is True)        # (another default since then loses no cut)
         else:
             picked, notes = A.resolve(info["path"], r.get("audio") or default_audio)
+            silent = bool(picked) and V.off(r, no_voices)
         if notes and not quiet:
             log(f"  {r['moment_id']}: {'; '.join(notes)} (tracks: {A.describe(info['path'])})")
         # The next part of a split cut goes on where the one before it stopped: no second title
@@ -795,6 +806,8 @@ def plan_short(name: str, quiet: bool = False) -> dict:
                "audio": picked, "kills": int(m["kills"]), "weapons": m["weapons"], "kill_times": kt, "id": m["id"],
                "transition": r.get("transition") or "", "text": r.get("text") or "", "counter_offset": offset, "continues": prev is not None,
                "clip_gone": gone}
+        if silent:
+            seg.update(no_voices=True, around=V.around(m, a, b))
         if prev and prev["n"] == n and (prev.get("counted") or any(prev["in"] <= t <= prev["out"] for t in kt)):
             seg["counted"] = True           # quiet time left out: the counter stays, as in the whole cut
         alone = {k: seg[k] for k in ("label", "kills", "weapons", "counter_offset", "continues")}

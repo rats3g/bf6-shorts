@@ -188,6 +188,10 @@ Windows paths and Edge above and below:
   `VERSION`, compare, and run the built exe with it). Never download in a test: `dev/synthetic.py fake_speech` stands in. A cut's name has subtitles in it only when it shows lines.
   The rows and places are worked out three times the same: `looks.wrap` / `speech.shown` / `build.subtitle_filters`, and in `web/style.js` for the preview
   (`wrapRows`, `subtitlesAt`): change them together (tests/test_subtitles_page.py compares them). Fluffalufugas's January recording has wrong track names.
+- Removing voices (`bf6/voices.py`, `web/voices.js`): the same kind of download, to `work/voices/` (or `BF6_VOICES`), run by `run.py unvoice`. Never download in a test:
+  `dev/synthetic.py fake_voices` (to it 500 to 600 Hz is a voice). After another `VERSION`, run the built exe with it: it has to hold every module of Python's own that
+  onnxruntime imports. Another model gets another `MADE_BY`, which is in the cuts' names. A cut's choice is the column `voices`, only there when a row has one (as `quiet`).
+  A build that can't remove them stops: never build with the voices still in it. Measure a change on Fluffalufugas's tracks (game + Discord mixed, against the game).
 - Title ideas (`bf6/titles.py`, `web/titles.js`): the same kind of download, to `work/titles/` (or `BF6_TITLES`); `bf6/download.py` is for both. Never download
   in a test: `dev/synthetic.py fake_titles`. An idea is only the suggested title (`upload.suggested`), in `titles.json`: never write it to `upload.json`, which is what you
   typed. Gemma is spoken to with its own marks (`ASK`): another model or `VERSION` means other ones, and looking at what it writes for real shorts.

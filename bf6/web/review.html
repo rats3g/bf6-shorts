@@ -211,6 +211,8 @@
   .audio .trk { display: inline-flex; gap: 4px; align-items: center; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; }
   .audio .trk.solo { border-color: var(--warn); }
   .audio .note { color: var(--muted); font-size: 12px; }
+  .audio .voices { display: inline-flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .audio .voices progress { width: 120px; }
   #gone, #cant { max-width: 520px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn);
           border-radius: 8px; padding: 18px 20px; font-size: 15px; }
   #gone a, #cant a { color: var(--accent); }
@@ -524,6 +526,7 @@
 <script src="/youtube.js"></script>
 <script src="/subtitles.js"></script>
 <script src="/titles.js"></script>
+<script src="/voices.js"></script>
 <script>
 let S = null, sel = null, tab = 'c';
 Keys.list([
@@ -608,7 +611,7 @@ async function load() {
   }
   renderSort(); renderStyle(); renderGrid(); renderCut(); renderBuild();
   if (picks) countPicks();
-  Subs.load().catch(() => {});
+  Subs.load().catch(() => {}); Voices.load().catch(() => {});
   if (seq === stSeq) fillStyle();   // not over an edit made meanwhile
 }
 // The short's data. While it can't be read (a mistake in a file edited by hand) the page says why and asks
@@ -1102,7 +1105,7 @@ async function unskipAll() {
 document.addEventListener('click', () => document.querySelectorAll('.split.open').forEach(e => e.classList.remove('open')));
 
 // ------------------------------------------------------------ cut list
-function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || '', text: c.text || '', parts: c.parts})); }
+function itemsForSave() { return S.cutlist.map(c => ({moment_id: c.moment_id, in: c.in, out: c.out, transition: c.transition, audio: c.audio || '', voices: c.voices || '', text: c.text || '', parts: c.parts})); }
 let edits = 0;      // changes made to the cut list on this page (see load)
 async function saveCut() { edits++; await post('api/cutlist', {items: itemsForSave()}); $('nl').textContent = `(${S.cutlist.length})`; renderBuild(); }
 
@@ -1176,7 +1179,7 @@ function renderCut() {
       <div>
         <div><b>${c.missing ? 'missing moment ' + esc(c.moment_id) : esc(c.label) + ' · ' + esc(c.weapons) + partText(c) + multiPart(c)}</b></div>
         <div class="sub tabnum" style="color:var(--muted);font-size:12px">${cutLine(c)}</div>
-        ${(c.tracks || []).length > 1 ? `<div style="color:var(--muted);font-size:12px">Audio: ${esc(audioSummary(c))}</div>` : ''}
+        ${multi(c) || Voices.off(c) ? `<div style="color:var(--muted);font-size:12px">Audio: ${esc(audioSummary(c))}</div>` : ''}
         <div class="row" onclick="event.stopPropagation()">
           <button class="b small" data-once onclick="move(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up"><i class="i i-up"></i></button>
           <button class="b small" data-once onclick="move(${i},1)" ${i === S.cutlist.length - 1 ? 'disabled' : ''} title="Move down"><i class="i i-down"></i></button>
@@ -1313,13 +1316,13 @@ function renderEditor() {
   renderAudio();
   const v = vid;
   v.addEventListener('loadedmetadata', () => { if (vid !== v) return; toIn(edCut); drawTimeline(); });
-  ['play', 'pause', 'seeked', 'ratechange'].forEach(ev => v.addEventListener(ev, () => vid === v && multi(S.cutlist[sel]) && followVideo()));
+  ['play', 'pause', 'seeked', 'ratechange'].forEach(ev => v.addEventListener(ev, () => vid === v && mixed(S.cutlist[sel]) && followVideo()));
   v.addEventListener('timeupdate', () => {
     if (vid !== v) return;
     jumpQuiet(); drawHead();
     const cc = S.cutlist[sel];
     if (vid.dataset.loop && cc && abs() >= cc.out) { vid.pause(); delete vid.dataset.loop; }
-    if (cc && multi(cc)) followVideo();
+    if (cc && mixed(cc)) followVideo();
   });
   $('tl').addEventListener('click', e => {
     if (e.target.classList.contains('hdl') || e.target.id === 'head' || dragged) return;   // the end of a drag
@@ -1669,7 +1672,8 @@ function stopAll() {
 // A clip can have several audio tracks (OBS: Full Mix, Battlefield, Discord, Mic, ...).
 // c.audio is the cut's own pick as "Battlefield+Mic" ('' = the config default). The video's
 // own sound is routed into a silent Web Audio graph and an <audio> mix of the picked tracks
-// follows it, taking its volume and mute from the video's controls.
+// follows it, taking its volume and mute from the video's controls. So does the sound of a cut without voices
+// (web/voices.js), also of a clip with one track.
 let solo = null, actx = null;
 function silenceVideo(v) {
   // Once routed through Web Audio, an element only sounds through the graph: through a
@@ -1690,6 +1694,8 @@ function mirrorVolume(v) {
   ea.muted = v.dataset.silenced === 'muted' ? false : v.muted;
 }
 const multi = c => (c.tracks || []).length > 1;
+// Does its sound come from a mix? Also once the video was silenced for one: that stays.
+const mixed = c => multi(c) || !!(c.tracks || []).length && (Voices.applied(c) || !!vid && !!vid.dataset.silenced);
 function pickedOf(c) {
   if (!c.audio) return c.default_tracks.slice();
   const out = [];
@@ -1706,14 +1712,16 @@ function trackKey(c, n) {
 }
 const trackName = t => t.label || 'Track ' + t.n;
 function audioSummary(c) {
-  const names = pickedOf(c).map(n => trackName(c.tracks.find(t => t.n === n)));
-  return (c.audio ? '' : 'default · ') + names.join(' + ');
+  const names = multi(c) ? [(c.audio ? '' : 'default · ') + pickedOf(c).map(n => trackName(c.tracks.find(t => t.n === n))).join(' + ')] : [];
+  return [...names, ...(Voices.off(c) ? ['voices removed'] : [])].join(' · ');
 }
 function renderAudio() {
   const c = S.cutlist[sel], box = $('aud'), ea = $('ea');
   if (!box) return;
-  if (!multi(c)) { box.innerHTML = ''; box.hidden = true; return; }
-  box.hidden = false; silenceVideo(vid); mirrorVolume(vid);
+  const tick = (c.tracks || []).length ? Voices.html(c) : '';
+  box.hidden = !multi(c) && !tick;
+  if (mixed(c)) { silenceVideo(vid); mirrorVolume(vid); }
+  if (!multi(c)) { box.innerHTML = tick && `<span class="lbl">Audio</span>${tick}`; syncMix(); return; }
   const picked = pickedOf(c);
   box.innerHTML = `<span class="lbl">Audio</span>` + c.tracks.map(t => `
       <span class="trk ${solo === t.n ? 'solo' : ''}">
@@ -1721,7 +1729,7 @@ function renderAudio() {
         <button class="b small" onclick="soloTrack(${t.n})" title="Play this cut with only this track (not saved)">Solo</button>
       </span>`).join('') +
     `<button class="b small" onclick="defaultAudio()" ${c.audio ? '' : 'disabled'} title="Use audio_tracks from config.yaml">Default</button>
-     <span class="note">${c.audio ? 'own pick' : 'default (config: ' + esc(S.default_audio || 'first track') + ')'}</span>`;
+     <span class="note">${c.audio ? 'own pick' : 'default (config: ' + esc(S.default_audio || 'first track') + ')'}</span>` + tick;
   syncMix();
 }
 function saveAudio(c, picked) {
@@ -1745,14 +1753,16 @@ function soloTrack(n) {
 }
 async function syncMix() {
   const c = S.cutlist[sel], ea = $('ea');
-  if (!ea || !multi(c)) return;
-  const tracks = (solo ? [solo] : pickedOf(c)).join(',');
-  if (ea.dataset.tracks === c.moment_id + ':' + tracks) return;
-  ea.dataset.tracks = c.moment_id + ':' + tracks;
-  status('Mixing audio…');
-  const got = await req(`api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}`), r = await got.json().catch(() => ({}));
-  if ($('ea') !== ea || ea.dataset.tracks !== c.moment_id + ':' + tracks) return;   // changed meanwhile, or another cut's player is open
-  status('');
+  if (!ea || !mixed(c)) return;
+  const tracks = (solo ? [solo] : pickedOf(c)).join(','), without = !solo && Voices.applied(c);       // (Solo: that track as it is)
+  const want = `${c.moment_id}:${tracks}${without ? ':without voices' : ''}`;
+  if (ea.dataset.tracks === want) return;
+  ea.dataset.tracks = want;
+  // Taking voices out takes seconds: until then the sound before it goes on.
+  if (without) Voices.working(true); else status('Mixing audio…');
+  const got = await req(`api/mix?id=${encodeURIComponent(c.moment_id)}&tracks=${tracks}${without ? '&voices=remove' : ''}`), r = await got.json().catch(() => ({}));
+  if ($('ea') !== ea || ea.dataset.tracks !== want) return;   // changed meanwhile, or another cut's player is open
+  if (without) Voices.working(false); else status('');
   if (!got.ok) {       // silent then, so say why; asked again when these are drawn again
     ea.removeAttribute('src'); ea.load(); delete ea.dataset.tracks;
     $('aud').insertAdjacentHTML('beforeend', `<span class="warn" role="alert">No sound: ${esc(r.error || 'it could not be made')}.</span>`);
@@ -1918,6 +1928,7 @@ function exportLine(kind, j) {
   return `<div class="done" role="status"><span><b>Exported</b> ${kind === 'cuts' ? `${got.files} video${got.files === 1 ? '' : 's'} to the short's folder <b>cuts</b>` : `<b>${esc(got.file)}</b>`}</span>
     <button class="lnk" onclick="openExport('${kind}')">Open folder</button>${x}
     ${kind === 'resolve' ? `<div class="sub">In Resolve: File &gt; Import &gt; Timeline, and pick this file.${got.tracks ? ` Audio tracks: ${esc(got.tracks)}.` : ''} Audio your cuts don't use is there too, but switched off.</div>` : ''}
+    ${S.cutlist.some(c => Voices.off(c)) ? '<div class="sub">Voices you removed are still in it: an export has the sound of the recordings as they are.</div>' : ''}
     ${left ? `<div class="sub warn">${esc(left)}</div>` : ''}</div>`;
 }
 function renderExports() {

@@ -26,6 +26,7 @@ import yaml
 from . import audio as A
 from . import encode as E
 from . import names as N
+from . import voices as V
 from .inventory import being_written, in_source, load_clips, probe_info
 from .serving import Refused
 from .util import CONFIG, DEFAULTS, ROOT, atomic_write_text, load_config, log
@@ -137,7 +138,8 @@ def look() -> dict:
         if not folders and suggested and suggested[0]["bf6"]:
             folders = [folder_info(suggested[0]["path"], cfg)]
     suggested = [s for s in suggested if not any(same_folder(s["path"], f["path"]) for f in folders)]
-    return {"name": cfg["player_name"].strip(), "folders": folders, "suggested": suggested, "audio": audio_choices(cfg)}
+    return {"name": cfg["player_name"].strip(), "folders": folders, "suggested": suggested, "audio": audio_choices(cfg),
+            "voices": {**V.view(), "on": V.by_default(cfg)}}
 
 
 # ---------------------------------------------------------------- the default sound
@@ -282,11 +284,14 @@ def check(name, folders) -> tuple[str, list[str]]:
     return name, out
 
 
-def save(name, folders, audio=None) -> dict:
-    """Writes the settings to config.yaml (audio: the default tracks, [] the first one, None: as they are).
+def save(name, folders, audio=None, voices=None) -> dict:
+    """Writes the settings to config.yaml (audio: the default tracks, [] the first one; voices: remove them from every
+    cut? None: as they are).
     Returns {"name", "folders", "renamed": the name before, if this is another one}, and "sound": True when
-    the default tracks are others now."""
+    the default sound is another one now."""
     name, folders = check(name, folders)
+    if voices is not None and not isinstance(voices, bool):
+        raise Refused("Send voices: true or false")
     audio = None if audio is None else check_audio(audio)
     cfg = load_config()
     before = cfg["player_name"].strip()
@@ -299,12 +304,16 @@ def save(name, folders, audio=None) -> dict:
     sound = audio is not None and {*map(_same_track, audio)} != {*map(_same_track, A.parse(cfg.get("audio_tracks")))}
     if sound:
         new = with_setting(new, "audio_tracks", audio)
+    other = voices is not None and voices != V.by_default(cfg)
+    if other:
+        new = with_setting(new, "remove_voices", voices)
     if new != text:
         atomic_write_text(CONFIG, new)
         log(f"Saved in {CONFIG.name}: player_name {name}, clip_sources {', '.join(folders)}"
-            + (f", audio_tracks {', '.join(map(str, audio)) or 'the first'}" if sound else ""))
+            + (f", audio_tracks {', '.join(map(str, audio)) or 'the first'}" if sound else "")
+            + (f", remove_voices {str(voices).lower()}" if other else ""))
     return {"name": name, "folders": folders, "renamed": before if before and before != name else "",
-            **({"sound": True} if sound else {})}
+            **({"sound": True} if sound or other else {})}
 
 
 def build_on_card(on) -> dict:

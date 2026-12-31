@@ -228,7 +228,7 @@ def short_named(name) -> str:
 
 def rev(cuts: list[dict]) -> str:
     """What a cut list (shorts.cards) holds, to notice a change made on the PC meanwhile."""
-    return hashlib.sha1(json.dumps([[r.get(k) or "" for k in (*R.CUT_FIELDS[1:], R.QUIET)] for r in R.rows_of(cuts)]).encode()).hexdigest()[:12]
+    return hashlib.sha1(json.dumps([[r.get(k) or "" for k in (*R.CUT_FIELDS[1:], R.VOICES, R.QUIET)] for r in R.rows_of(cuts)]).encode()).hexdigest()[:12]
 
 
 def _cuts(name: str) -> list[dict]:

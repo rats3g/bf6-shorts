@@ -571,7 +571,8 @@ containing:
 
 - `recipe.yaml`: its own copy of the recipe.
 - `cutlist.csv`: `order, moment_id, in, out, transition, audio, text`. A cut whose quiet parts are left out has a row
-  for each part that stays, with `left out` in a column `quiet` from its second row on.
+  for each part that stays, with `left out` in a column `quiet` from its second row on. A column `voices` is there once a cut says `remove` or `keep`
+  (see [Removing voices](#removing-voices)).
 - `skipped.txt`: rejected moment ids.
 - `used.txt`: only in a [sequel](#sequels), the moments the shorts before it used.
 - `style.yaml`: this short's own changes to its style, once you make any (see [Reviewing](#reviewing)).
@@ -687,6 +688,7 @@ are, and so does the built video; the seconds are for the moments you accept fro
   - Audio, for a recording with several audio tracks: check the tracks to mix for this cut.
     Solo plays the cut with one track only, Default goes back to `audio_tracks` from
     `config.yaml`, and Play cut plays the chosen mix.
+  - **Remove voices** takes your friends out of the cut's sound: see [Removing voices](#removing-voices).
 
 Red marks on the timeline are kills: click one to play from 1 s before it. Click anywhere
 else on the timeline to jump there. The gray bar shows the default padding.
@@ -842,6 +844,23 @@ tracks are mixed at their own levels before the short's loudness is set. A per-c
 the review page is saved in the cut list's `audio` column (`Battlefield+Discord`, empty for
 the default), with the number of a track whose name has a `+` in it or that another track has too.
 
+### Removing voices
+
+Some recorders mix Discord with the game on one audio track (NVIDIA's Instant Replay does). **Remove voices**, under a cut on the review
+page, takes the voices out again. For every cut that doesn't say otherwise: *Remove voices from every cut* on the home page,
+under *Change…* in the Clips panel (`remove_voices: true` in `config.yaml`).
+
+- The first time it downloads 101 MB, once, to `work/voices/`: the speech part of the model
+  [Bandit v2](https://github.com/kwatcharasupat/bandit-v2) by Karn N. Watcharasupat, Chih-Wei Wu and Iroro Orife (CC BY-SA 4.0,
+  [as converted](https://huggingface.co/gagni/bandit-v2-speech-onnx)) and [ONNX Runtime](https://onnxruntime.ai), which runs it. It runs on your PC, and
+  no sound leaves it. *Disk use* can delete the download again.
+- It can't tell your friends from the game's own voices: soldiers' shouts and the announcer go too. The rest of the game stays as it was. A trace of
+  a voice can be left where the game is quiet.
+- What you hear on the review page is what the build uses. It takes some seconds per cut with a graphics card (about 2 GB of its memory), and minutes for a long one
+  without, or while the game runs. That's once per moment: trimming a cut needs nothing new.
+- Your own microphone goes too, if its track is one of the cut's. With Discord on a track of its own, untick that track instead: that takes nothing from the game.
+- An export for an editor has the recordings' own sound, with the voices.
+
 ## Recipes
 
 Included (all use the `vertical-1080p` style):
@@ -992,7 +1011,7 @@ python run.py disk --clean    # delete what nothing needs any more
 ```
 
 The *Disk use* page (`/disk/`) shows the same and has the buttons.
-The speech model for [subtitles](#subtitles) and the language model for title ideas are there too, each with a button to delete it. Most of `work/` is caches the tool makes again when they're needed: moment previews,
+The speech model for [subtitles](#subtitles) and the language model for title ideas and what [removes voices](#removing-voices) are there too, each with a button to delete it. Most of `work/` is caches the tool makes again when they're needed: moment previews,
 rendered cuts, quick drafts, audio mixes, upload thumbnails and kill images. *Clean up* deletes the files
 of these that nothing uses now:
 

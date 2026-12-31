@@ -67,6 +67,12 @@ Ideas under *Proposed* are not agreed yet.
   one that is read the same twice, and never as the listed one, is kept as written and flagged instead of
   silently becoming the listed weapon. No kill in the regression set's text clips is flagged by it.
 
+- **Removing voices** (2026-12-31, `bf6/voices.py`, `web/voices.js`; README, *Removing voices*): asked by the owner, whose Instant Replay
+  recordings have Discord mixed with the game. A tick per cut and one for all; a download of 101 MB the first time. Not with Resolve's
+  Dialogue Separator: its scripting (20.3) has no function for it. **Measured** on real game and Discord tracks, mixed equally loud, three pieces of 20 s:
+  Bandit v2 lowers the voices by 20 to 26 dB with 2.2 GB of the card's memory, a remover made for songs (Mel-Band RoFormer) by 7 to 10 dB with 10 GB.
+  MVSep's SC-Former scores higher (13.9 against 12.3 dB on DnR v3) but was only found as an online service: look again whether it can be downloaded.
+  Not done: the exports for an editor and the phone's previews keep the voices.
 - **Default audio tracks on the home page** (2026-12-28): *Change…* in the Clips panel has the tracks of the newest
   recordings to tick (`settings.audio_choices`), saved as `audio_tracks` in `config.yaml`. In no recipe or style.
 - **One design for every page** (2026-12-27, after a review of all pages): the colors, buttons, fields, dialogs and header are in

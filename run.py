@@ -238,6 +238,10 @@ def main(ask: bool = False):
         from bf6.speech import hear
         hear(args[1])
         return
+    if args[:1] == ["unvoice"]:      # voices taken out of a sound, started by the tool itself (bf6/voices.py)
+        from bf6.voices import unvoice
+        unvoice(args[1])
+        return
     home = ask and not args
     if FROZEN and args[:1] != ["update"] and not {"-h", "--help"} & set(args):
         from bf6.update import startup
