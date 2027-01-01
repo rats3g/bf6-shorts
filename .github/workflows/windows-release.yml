@@ -54,7 +54,7 @@ jobs:
           python-version: "3.12"
 
       - name: Cache tool downloads
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/downloads
           key: tool-downloads-${{ hashFiles('packaging/build.ps1') }}
@@ -77,7 +77,7 @@ jobs:
 
       # The zip as it will be published: the next jobs test and publish this very file.
       - name: Upload the zip
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bf6-shorts-win64
           path: build/bf6-shorts-${{ env.RELEASE || 'dev' }}-win64.zip
@@ -118,7 +118,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bf6-shorts-win64
           path: build
@@ -143,7 +143,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bf6-shorts-win64
           path: build

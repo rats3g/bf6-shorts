@@ -82,7 +82,7 @@ jobs:
           requirements: requirements.txt
 
       - name: Regression clips
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/eval-data
           key: eval-data-${{ hashFiles('tests/eval/data.json') }}
