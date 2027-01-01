@@ -75,7 +75,9 @@ def test_a_cut_without_voices_is_heard_and_built(page: Page, quiet):
     assert runs.read_text().split() == ["card"]
     first = json.loads((quiet.short / "timeline.json").read_text(encoding="utf-8"))["cuts"]
     assert first[0]["no_voices"] is True and "no_voices" not in first[1]
-    # Unticked: as it was, and the cut list too.
+    # Unticked: as it was, and the cut list too. (The page shows the video once it's built: back to the cut first.)
+    expect(page.locator("#tab-v")).to_have_class("on")
+    page.click("#tab-l")
     page.get_by_label("Remove voices").uncheck()
     wait_until(lambda: "voices" not in rows(quiet)[0], what="the column gone")
 
