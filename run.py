@@ -258,8 +258,9 @@ def main(ask: bool = False):
 
 def own_console() -> bool:
     """True when the Windows release was started by double-click, so its console window
-    closes as soon as it exits."""
-    if not FROZEN or sys.platform != "win32":
+    closes as soon as it exits. Not for what the tool starts itself without a window (speech.py, voices.py): that is alone
+    in a console too, but one that nobody sees."""
+    if not FROZEN or sys.platform != "win32" or sys.argv[1:2] in (["hear"], ["unvoice"]):
         return False
     try:
         import ctypes

@@ -177,7 +177,7 @@ def _run(here: Path, cpu: bool):
         atomic_write_json(here / "job.json", {"engine": str(engine()), "model": str(HOME / MODEL), "cpu": on_cpu,
                                               "sound": str(here / "sound.raw"), "clean": str(here / "clean.raw")})
         try:
-            run([*program, "unvoice", here / "job.json"],
+            run([*program, "unvoice", here / "job.json"], stdin=subprocess.DEVNULL,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | (getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if cpu else 0))
             return
         except CommandFailed as e:

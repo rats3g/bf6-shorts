@@ -138,7 +138,7 @@ def _listen(pieces: list[dict], words: list[str], cpu: bool) -> list[list]:
             atomic_write_json(here / "job.json", {"engine": str(engine()), "model": str(HOME / MODEL), "cpu": on_cpu, "words": words,
                                                   "pieces": [{"sound": str(here / f"{i}.pcm"), "said": str(here / f"{i}.json")} for i in range(len(pieces))]})
             try:
-                run([*program, "hear", here / "job.json"],
+                run([*program, "hear", here / "job.json"], stdin=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | (getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if cpu else 0))
                 break
             except CommandFailed as e:

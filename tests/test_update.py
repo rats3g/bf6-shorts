@@ -249,7 +249,7 @@ def test_install_refuses_a_zip_whose_program_list_is_wrong(install, tmp_path, se
 
 def test_install_refuses_while_another_copy_runs(install, monkeypatch):
     monkeypatch.setattr(U, "_other_instances", lambda: 1)
-    with pytest.raises(U.UpdateError, match="still running"):
+    with pytest.raises(U.UpdateError, match="still running.*Task Manager"):   # (it may have no window to close)
         U.install({"tag": "v0.2.0", "url": "http://127.0.0.1:9/none.zip", "size": 1, "sha256": ""})
 
 

@@ -12,6 +12,7 @@ folder "extras"), serves v0.0.2 like GitHub on localhost, and checks:
   3. a swap that fails half-way (a file in tools/ held open): everything is put back;
   4. another copy running: the update is refused;
   5. the home page's Update button: installs, then the new version takes over the page's port.
+Before that: what the exe starts of itself without a window (`hear`, `unvoice`) ends by itself.
 """
 from __future__ import annotations
 
@@ -141,6 +142,28 @@ def check(ok: bool, what: str, detail: str = ""):
         raise SystemExit(f"FAILED: {what}\n{detail}")
 
 
+def check_hidden(app: Path, work: Path, env: dict):
+    """In a console of its own, as the tool starts them, they must not wait for Enter: nobody sees it ask."""
+    engine = work / "engine"
+    (engine / "transcribe_cpp").mkdir(parents=True)
+    (engine / "transcribe_cpp" / "__init__.py").write_text(
+        "class Model:\n    def __init__(self, *a, **k): pass\n    def __enter__(self): return self\n    def __exit__(self, *a): pass\n"
+        "    def session(self, **k): return Model()\n    def supports(self, what): return False\n", encoding="utf-8")
+    hidden = subprocess.STARTUPINFO()
+    hidden.dwFlags = subprocess.STARTF_USESHOWWINDOW          # (wShowWindow 0: not shown)
+    for what, folder, code in (("hear", engine, 0), ("hear", work / "none", 1), ("unvoice", work / "none", 1)):
+        job = work / "job.json"
+        job.write_text(json.dumps({"engine": str(folder), "model": "none", "cpu": True, "words": [], "pieces": []}), encoding="utf-8")
+        p = subprocess.Popen([str(app / EXE), what, str(job)], env=env, creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=hidden)
+        try:
+            got = p.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+            got = "still running after 30 s"
+        check(got == code, f"{what} {'works' if code == 0 else 'fails'} and ends by itself", f"{got}, expected {code}")
+
+
 def main(dist: Path):
     dist = dist.resolve()
     if not (dist / EXE).exists():
@@ -154,6 +177,9 @@ def main(dist: Path):
     env = {**os.environ, "BF6_UPDATE_API": f"http://127.0.0.1:{port}/latest.json"}
     env.pop("BF6_ROOT", None)
     try:
+        print("0. programs without a window")
+        check_hidden(dist, work, {**env, "BF6_ROOT": str(work / "hidden")})
+
         print("Making the test releases ...")
         dropped = make_new_release(dist, work, srv, port)
 

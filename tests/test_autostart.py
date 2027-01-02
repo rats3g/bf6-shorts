@@ -2,8 +2,10 @@
 page's tick, and that a window nobody looks at never waits for an answer (run.py)."""
 from __future__ import annotations
 
+import ctypes
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -143,6 +145,16 @@ def test_the_window_stays_only_when_there_is_something_to_read(monkeypatch, args
     monkeypatch.setattr(run.sys, "argv", ["bf6-shorts.exe", *args])
     monkeypatch.setattr("builtins.input", waited.append)
     assert run.double_clicked() == code and bool(waited) == waits
+
+
+@pytest.mark.parametrize("args, own", [([], True), (["name", "--list"], True), (["hear", "job.json"], False), (["unvoice", "job.json"], False)])
+def test_a_program_without_a_window_never_waits_to_be_read(monkeypatch, args, own):
+    """The release starts itself to listen: alone in a console that nobody sees, where "Press Enter to close" waited forever."""
+    monkeypatch.setattr(run, "FROZEN", True)
+    monkeypatch.setattr(run.sys, "platform", "win32")
+    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(kernel32=SimpleNamespace(GetConsoleProcessList=lambda ids, n: 1)), raising=False)
+    monkeypatch.setattr(run.sys, "argv", ["bf6-shorts.exe", *args])
+    assert run.own_console() is own
 
 
 def test_a_second_start_ends_without_an_error(server, monkeypatch):  # noqa: F811

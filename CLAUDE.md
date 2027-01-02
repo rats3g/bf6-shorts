@@ -115,6 +115,9 @@ Windows paths and Edge above and below:
   with `util.busy_clock`. A setting `BF6_NOTIFY=0` (the tests) keeps Windows' notifications away.
 - Start with Windows (bf6/autostart.py) is a shortcut that runs `home --no-browser` in a minimized window: nothing on that way may wait for an
   answer (`input`), as nobody sees it. `BF6_STARTUP` (the tests) is used instead of the owner's Startup folder; without it a test copy (`BF6_ROOT`) has no tick.
+- The exe starts itself without a window (`hear`, `unvoice`). Such a process is alone in its console, as one that was double-clicked, so
+  `run.own_console` has to know its name, or it waits for Enter where nobody sees it (v0.16.0 to v0.18.1: subtitles never ended). It only
+  shows in the exe, not from source: packaging/test_update_exe.py checks it. Another one goes in both.
 - Automatic shorts (bf6/auto.py) run in a thread of their own (`auto.Runner`, ticks like `watch.Watch`), after the analysis and
   20 minutes after the game. A run replaces a short only while it is `untouched`: a new file that the tool itself writes in a short's
   folder goes in `untouched`'s list, one of yours in `backup.SHORT_HAND`, or a short would never, or wrongly, count as untouched.

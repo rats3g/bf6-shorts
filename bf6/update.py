@@ -242,8 +242,8 @@ def install(info: dict):
     version)."""
     others = _other_instances()
     if others:
-        raise UpdateError(f"bf6-shorts is still running ({others} other window(s), e.g. a review page). "
-                          "Close it and try again.")
+        raise UpdateError(f"bf6-shorts is still running ({others} other cop{'y' if others == 1 else 'ies'}). Close its other windows and try again. "
+                          f"If you see none, one is running without a window: end {EXE} in Task Manager (Details), or restart your PC.")
     if STAGE.exists():
         shutil.rmtree(STAGE, ignore_errors=True)
     STAGE.mkdir(parents=True, exist_ok=True)
