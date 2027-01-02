@@ -30,6 +30,50 @@ def test_an_old_track_does_not_claim_a_line_that_scrolled_into_its_place():
     assert spans == [(63.67, 73.0), (76.33, 82.0), (79.33, 89.0)]
 
 
+def spans(samples, height):
+    tr = D.SteadyTracker(height / 1080)
+    for t, hits in samples:
+        tr.step(t, [(y, x, 0.8, None, None, None) for y, x in hits])
+    return sorted((k.first_t, k.last_t) for k in tr.result())
+
+
+def test_dying_jolts_the_feed_without_making_new_kills():
+    # Real 720p clips (2027-01-01). Hit at 115.33: both lines jump 4 px down and 5 to the right,
+    # and were counted again (a double became a quad).
+    both = [(112.67, [(50, 203), (90, 181)]), (113.0, [(50, 202), (90, 181)]), (113.33, [(50, 202), (90, 181)]),
+            (113.67, [(50, 202), (90, 181)]), (114.0, [(50, 202), (90, 181)]), (114.33, [(50, 202), (90, 181)]),
+            (114.67, [(50, 203), (90, 181)]), (115.0, [(50, 202), (90, 181)]), (115.33, [(54, 207), (94, 186)]),
+            (115.67, [(50, 203), (90, 182)]), (116.0, [(32, 206), (72, 184)]), (116.33, [(32, 206), (72, 184)])]
+    assert spans(both, 720) == [(112.67, 116.33), (112.67, 116.33)]
+    # Dead at 28.0: my last line jumps 5 px to the left while the feed scrolls (a quad became a penta).
+    one = [(25.67, [(49, 235)]), (26.0, [(49, 235)]), (26.33, [(49, 235)]), (26.67, [(49, 235)]), (27.0, [(50, 234)]),
+           (27.33, [(31, 235)]), (27.67, [(31, 235)]), (28.0, [(13, 230)]), (28.33, [(11, 230)]), (28.67, [(11, 230)])]
+    assert spans(one, 720) == [(25.67, 28.67)]
+    # 1080p (2026-12-26): 12 px down at 10.67, then up as a new line enters.
+    far = [(9.67, [(106, 304), (136, 316)]), (10.0, [(107, 301), (137, 313)]), (10.33, [(107, 302), (137, 314)]),
+           (10.67, [(119, 305), (149, 317)]), (11.0, [(76, 300), (106, 312), (136, 238)]),
+           (11.33, [(76, 301), (106, 313), (136, 239)])]
+    assert spans(far, 1080) == [(9.67, 11.33), (9.67, 11.33), (11.0, 11.33)]
+
+
+def test_a_line_that_expired_does_not_take_the_next_one_for_itself_jolted():
+    # Real 720p clip (2026-01-07): at 80.67 the top line is gone, and the next one scrolls into
+    # its place, 5 px to the left: as far as a jolt goes.
+    at = lambda *ts: [round(a + i / 3, 2) for a, n in ts for i in range(n)]
+    real = ([(t, [(91, 225)]) for t in at((70.33, 6))] + [(72.33, [(75, 225)]), (72.67, [(56, 225), (91, 199)])]
+            + [(t, [(51, 225), (91, 220)]) for t in at((73.0, 18))] + [(79.0, [(34, 225), (74, 220), (91, 157)])]
+            + [(t, [(31, 225), (71, 220), (91, 170)]) for t in at((79.33, 3))] + [(80.33, [(71, 220), (91, 170)])]
+            + [(t, [(31, 220), (51, 170), (91, 204)]) for t in at((80.67, 6))])
+    assert spans(real, 720) == [(70.33, 80.0), (72.67, 82.34), (79.0, 82.34), (80.67, 82.34)]
+
+
+def test_a_line_that_was_there_its_whole_life_does_not_take_the_next_one_as_jolted():
+    # Real 1080p clip (2026-01-31): the line is gone at 85.67, and the next enters in its row, 12 px to the left.
+    real = ([(round(75.67 + i / 3, 2), [(137, 327)]) for i in range(30)]
+            + [(round(85.67 + i / 3, 2), [(137, 315)]) for i in range(10)])
+    assert spans(real, 1080) == [(75.67, 85.34), (85.67, 88.67)]
+
+
 def kill(t, victim, until):
     return {"timestamp": t, "victim": victim, "_until": until}
 

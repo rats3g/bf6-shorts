@@ -389,6 +389,9 @@ def _dedupe_deaths(deaths: list[dict]) -> list[dict]:
 
 
 KEEP_AFTER_MISS = 8.0   # s a line may go unseen (a feed line lives ~9 s; bright backgrounds hide it)
+JOLT = 14               # px at 1080p: being hit or dying jolts the whole feed for a moment, any way (12 px seen);
+                        # lines are 30 px apart, so a line seen just now is still told from the next
+LINE_STAYS = 9.8        # s: lines seen well stay 9.3-9.7 s; what is in an older one's place is the next line
 LINE_LIFE = 11.0        # s: no feed line stays longer (they last ~9.7 s); older tracks are finished
 
 
@@ -432,32 +435,52 @@ class SteadyTracker:
         self.active = [tr for tr in self.active if t - tr.first_t <= LINE_LIFE]
 
     def step(self, t: float, found: list):
-        s = self.s
         self._retire(t)
+        tracks = sorted(self.active, key=lambda tr: tr.y)
         hit_track: dict[int, Track] = {}
         next_hit = 0
-        for tr in sorted(self.active, key=lambda tr: tr.y):
-            young = t - tr.first_t < 1.0
+        for tr in tracks:
             for hi in range(next_hit, len(found)):
-                y, x = found[hi][0], found[hi][1]
-                if y > tr.y + self.tol:
+                if found[hi][0] > tr.y + self.tol:
                     break
-                dx = x - tr.x
-                gap = t - tr.last_t
-                if young:
-                    ok = -int(3 * s) <= dx <= int(80 * s)          # still sliding in from the left
-                else:
-                    # Settled lines keep their x; explosions shake the HUD by ~5 px for a
-                    # moment, so allow that for a line seen just now, not after a long gap.
-                    ok = abs(dx) <= int((6 if gap <= 1.0 else 3) * s)
-                if ok and gap > 1.0 and abs(dx) > int(2 * s) + 1:
-                    sim = coarse_sim(found[hi][4], tr.sig) if tr.sig is not None and found[hi][4] is not None else 0.5
-                    ok = sim >= 0.3
-                if ok:
+                if self._continues(tr, found[hi], t):
                     hit_track[hi] = tr
                     next_hit = hi + 1
                     break
+        self._jolted(t, found, tracks, hit_track)
         self._apply(t, found, hit_track, fine=False)
+
+    def _continues(self, tr: Track, hit, t: float) -> bool:
+        s = self.s
+        dx, gap = hit[1] - tr.x, t - tr.last_t
+        if t - tr.first_t < 1.0:
+            ok = -int(3 * s) <= dx <= int(80 * s)          # still sliding in from the left
+        else:
+            # Settled lines keep their x; explosions shake the HUD by ~5 px for a
+            # moment, so allow that for a line seen just now, not after a long gap.
+            ok = abs(dx) <= int((6 if gap <= 1.0 else 3) * s)
+        if ok and gap > 1.0 and abs(dx) > int(2 * s) + 1:
+            sim = coarse_sim(hit[4], tr.sig) if tr.sig is not None and hit[4] is not None else 0.5
+            ok = sim >= 0.3
+        return ok
+
+    def _jolted(self, t: float, found: list, tracks: list, hit_track: dict):
+        """Being hit or dying jolts the whole feed further than that. Only for hits that would start
+        a new line, and lines seen just now that have no hit and can still be there: on its own, the
+        wider reach would let an old line claim a newer one that came into its place. Keeps the
+        lines' order."""
+        reach = int(JOLT * self.s)
+        place = {id(tr): i for i, tr in enumerate(tracks)}
+        for hi, (y, x, *_) in enumerate(found):
+            if hi in hit_track:
+                continue
+            above = max((place[id(tr)] for h, tr in hit_track.items() if h < hi), default=-1)
+            below = min((place[id(tr)] for h, tr in hit_track.items() if h > hi), default=len(tracks))
+            for tr in tracks[above + 1:below]:
+                if (t - tr.last_t <= 1.0 and t - tr.first_t <= LINE_STAYS
+                        and y <= tr.y + reach and abs(x - tr.x) <= reach):
+                    hit_track[hi] = tr
+                    break
 
     def _apply(self, t: float, found: list, hit_track: dict, fine: bool):
         for hi, hit in enumerate(found):
