@@ -450,3 +450,12 @@ def test_from_source_there_is_nothing_to_install(monkeypatch):
     monkeypatch.setattr(U, "FROZEN", False)
     with pytest.raises(SystemExit, match="git pull"):
         U.command()
+
+
+def test_the_old_process_keeps_its_version_after_the_swap(monkeypatch, tmp_path):
+    """Its files are the new release's then. Naming that version made the open page load again before the new one answered."""
+    was = U.current()
+    (tmp_path / "bf6-release.json").write_text('{"version": "v9.9.9"}', encoding="utf-8")
+    monkeypatch.setattr(U, "FROZEN", True)
+    monkeypatch.setattr(U.sys, "_MEIPASS", str(tmp_path), raising=False)
+    assert U.release_info()["version"] == "v9.9.9" and U.current() == was

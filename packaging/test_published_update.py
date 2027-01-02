@@ -42,6 +42,8 @@ FIRST = (0, 3, 0)             # the first release that can update itself
 SINCE = {"command": FIRST, "button": (0, 6, 0), "look": (0, 6, 0), "phone": (0, 12, 0)}
 OLD_PAGE = (0, 12, 0)         # up to this release, the page can miss that the tool restarts with the new version;
                               # releases after it make such a page load again
+TOO_SOON = (0, 18, 1)         # up to this release, the old process could name the new version just before it stopped: the
+                              # page then loads again before the new one answers, and may show the browser's error
 FAILED: list[str] = []
 OUT, LINES = threading.Lock(), threading.local()
 
@@ -220,8 +222,8 @@ def button(dist: Path, at: Path, env: dict, have: str, new: str, reloads: bool, 
             if ask.count():
                 ask.click()
             said, old, ready, end = [], True, None, time.monotonic() + 300
-            # Until the page has loaded again, or hasn't 15 s after the new version answers.
-            while old and time.monotonic() < end and not (ready and time.monotonic() - ready > 15):
+            # Until the new version answers and the page has loaded again, or hasn't 15 s later.
+            while time.monotonic() < end and not (ready and (not old or time.monotonic() - ready > 15)):
                 page.wait_for_timeout(200)
                 try:
                     old = page.evaluate("!!window.oldPage")
@@ -234,11 +236,21 @@ def button(dist: Path, at: Path, env: dict, have: str, new: str, reloads: bool, 
                     ready = time.monotonic()
             for text in said:
                 say(f"  page  {text}")
+            for _ in range(60):             # (what named the new version can have been the old process: TOO_SOON)
+                if home.ping() == new:
+                    break
+                time.sleep(1)
             check(home.ping() == new and home.p.poll() is None, f"{new} answers on the same address")
             check(version(app, env) == f"bf6-shorts {new}", f"{new} is installed")
             check_files(app, before)
             lost = [t for t in said if "isn't answering" in t]
             mine = parse(have) > OLD_PAGE
+            if not old:
+                try:
+                    page.wait_for_selector("#ustat", state="attached", timeout=15_000)
+                except Exception:
+                    check(parse(have) <= TOO_SOON, "the page that loaded again is the tool's", page.url)
+                    say("  note  the page loaded again too soon and shows the browser's error (fixed after v0.18.1)")
             for ok, must, good, bad in (
                     (not old, mine or reloads, "the page loaded again by itself", "the page did NOT load again by itself"),
                     (not lost, mine, "the page knew the tool was restarting", "the page said the tool isn't answering")):

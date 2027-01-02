@@ -67,8 +67,13 @@ def release_info() -> dict:
     return read_json(Path(getattr(sys, "_MEIPASS", ROOT / "_internal")) / "bf6-release.json", {}) or {}
 
 
+_RUNNING = release_info().get("version") or "dev"
+
+
 def current() -> str:
-    return release_info().get("version") or "dev"
+    """The version that runs, as it was when it started: once an update is in place the files are the new one's. The old
+    process, asked in its last moments, named that version, and the open page loaded again before anything was there."""
+    return _RUNNING
 
 
 def parse(tag: str) -> tuple | None:
